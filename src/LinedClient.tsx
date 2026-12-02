@@ -14,7 +14,7 @@ import {
   useStoreSlice,
 } from './hud-store';
 import { Game, type HudListener, type MatchResult, type NetMatchEvent } from './game/game';
-import { useAuth, LoginModal, type Account } from './auth';
+import { useAuth, LoginModal, RecoveryCodeModal, type Account, type AuthApi } from './auth';
 import {
   DeckButton,
   ToastStack as MenuToasts, // the in-match HUD has its own ToastStack below
@@ -63,6 +63,8 @@ import { QUALITY_LABEL, STRANGE_RANKS, TIER_META, qualityPrefix, strangeRank } f
 import { qualityTone } from './economy/display';
 import { CHAT_CLIENT_MAX_LEN } from './lobby/helpers';
 import { GlobalChatPanel, OnlinePlayersPanel, OpenLobbies, ServerStatusChip } from './lobby/ServerBrowser';
+import { FriendsPanel, PartyInviteToast } from './panels/Friends';
+import { dismissPartyInvite, fetchFriends, type FriendsData } from './panels/friends-api';
 import { CreateMatchModal, CreateOnlineModal, InviteModal } from './lobby/CreateMatch';
 import { DisconnectedOverlay, JoinErrorOverlay, OnboardingModal, WaitingForOpponents } from './lobby/Overlays';
 import {
@@ -502,6 +504,7 @@ export default function LinedClient() {
         lastResult={lastResult}
         lastProgression={lastProgression}
         account={auth.account}
+        auth={auth}
         onOpenLogin={() => setLoginOpen(true)}
         onLogout={auth.logout}
       />
@@ -3179,6 +3182,7 @@ function Lobby({
   onStart,
   lastResult,
   account,
+  auth,
   onOpenLogin,
   onLogout,
   lastProgression = null,
@@ -3188,6 +3192,7 @@ function Lobby({
   onStart: (config: MatchConfig) => void;
   lastResult: MatchResult | null;
   account: Account;
+  auth: AuthApi;
   onOpenLogin: () => void;
   onLogout: () => void;
   // The finished match's server reward (when the shell passes it through);
@@ -3223,6 +3228,10 @@ function Lobby({
   // Live menu presence + global chat (pushed over the lobby socket).
   const [presence, setPresence] = useState<PresenceState | null>(null);
   const [chatLog, setChatLog] = useState<ChatMessage[]>([]);
+  // Friends + party invites are polled while the menu is open (no push channel);
+  // the dock badge and invite toast both read this one snapshot.
+  const [friendsData, setFriendsData] = useState<FriendsData | null>(null);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
 
   // A custom server URL is a dev/LAN-only convenience. In production we ALWAYS
   // use the same-origin server and ignore any persisted/imported serverUrl, so
@@ -3253,6 +3262,28 @@ function Lobby({
       }, 1000);
     }
   }, []);
+
+  const refreshFriends = useCallback(() => {
+    if (!account) {
+      setFriendsData(null);
+      return;
+    }
+    void fetchFriends().then((d) => {
+      if (d) setFriendsData(d);
+    });
+  }, [account]);
+
+  // Poll the social state while a signed-in player sits in the menu (invites
+  // expire on the server after 10 minutes, so a short interval is plenty).
+  useEffect(() => {
+    if (!account) {
+      setFriendsData(null);
+      return;
+    }
+    refreshFriends();
+    const t = window.setInterval(refreshFriends, 15_000);
+    return () => window.clearInterval(t);
+  }, [account, refreshFriends]);
 
   const startOnline = useCallback(
     (roomId: string, mapId: string) =>
@@ -3519,6 +3550,10 @@ function Lobby({
               <AccountMenu
                 isAdmin={account.isAdmin}
                 onStats={() => setStatsOpen(true)}
+                onProfile={() =>
+                  window.open(`/u/${encodeURIComponent(account.username)}`, '_blank', 'noopener,noreferrer')
+                }
+                onRecovery={() => setRecoveryOpen(true)}
                 onSettings={() => openSettingsAt('controls')}
                 onAdmin={() => setAdminOpen(true)}
                 onLogout={onLogout}
@@ -3715,6 +3750,9 @@ function Lobby({
                 onTab={setDockTab}
                 lobbies={online ? rooms.length : 0}
                 online={presence?.online ?? null}
+                friends={
+                  (friendsData?.incoming.length ?? 0) + (friendsData?.invites.length ?? 0)
+                }
               >
                 {dockTab === 'lobbies' ? (
                   <OpenLobbies
@@ -3724,6 +3762,16 @@ function Lobby({
                     onJoin={(r) => startOnline(r.id, r.mapId)}
                     onSpectate={(r) => startSpectate(r.id, r.mapId)}
                     onRefresh={() => lobbyRef.current?.refresh()}
+                  />
+                ) : dockTab === 'friends' ? (
+                  <FriendsPanel
+                    signedIn={!!account}
+                    data={friendsData}
+                    loading={!friendsData}
+                    onLogin={onOpenLogin}
+                    onChanged={refreshFriends}
+                    onJoin={(roomId, mapId) => startOnline(roomId, mapId)}
+                    onSpectate={(roomId, mapId) => startSpectate(roomId, mapId)}
                   />
                 ) : dockTab === 'chat' ? (
                   <GlobalChatPanel
@@ -3788,6 +3836,19 @@ function Lobby({
         />
       )}
       {statsOpen && <StatsModal onClose={() => setStatsOpen(false)} />}
+      {friendsData && friendsData.invites.length > 0 && (
+        <PartyInviteToast
+          invites={friendsData.invites}
+          onJoin={(roomId, mapId) => {
+            void dismissPartyInvite(friendsData.invites[0].id).then(refreshFriends);
+            startOnline(roomId, mapId);
+          }}
+          onDismiss={(id) => {
+            void dismissPartyInvite(id).then(refreshFriends);
+          }}
+        />
+      )}
+      {recoveryOpen && <RecoveryCodeModal auth={auth} onClose={() => setRecoveryOpen(false)} />}
       {challengesOpen && (
         <ChallengesModal
           guest={!account}

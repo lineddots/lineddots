@@ -18,6 +18,9 @@ export default defineConfig({
     watch: { ignored: ['**/.claude/**', '**/dist/**'] },
     proxy: {
       '/api': { target: `http://localhost:${SERVER_PORT}`, changeOrigin: true },
+      // Server-rendered pages (SEO content + public /u/<name> profiles) live on
+      // the Node server, not the SPA.
+      '/u/': { target: `http://localhost:${SERVER_PORT}`, changeOrigin: true },
       '/ws': { target: `ws://localhost:${SERVER_PORT}`, ws: true },
     },
   },

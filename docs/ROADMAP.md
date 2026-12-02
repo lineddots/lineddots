@@ -115,17 +115,33 @@ Spec (as built) in [`docs/progression.md`](./progression.md).
 **Risk:** matchmaking quality needs population. Keep casual queues unranked and
 always available.
 
-## Phase 4 — Identity, social & retention
+## Phase 4 — Identity, social & retention  ✅ shipped
 
 - [x] **Reconnect / session resume:** a mid-match disconnect holds your slot +
       score for a grace window (resume token) instead of minting a fresh identity.
 - [x] First-run **onboarding** (name prompt + controls primer).
-- [ ] **Profile recovery code:** optional, account-less. Server issues a secret
-      code that re-binds a new browser to an existing `player_id` (solves
-      "cleared cookies / new device wiped my progress"). Still no email/password.
-- [ ] Public profile pages (level, top stats, equipped cosmetics, recent matches).
-- [ ] Friends / parties / invite-to-lobby polish on top of existing private rooms.
-- [ ] Spectate + richer post-match scoreboard.
+- [x] **Profile recovery code:** optional, account-less (no email or password).
+      `POST /api/auth/recovery/code` mints a 16-character code and returns it once
+      (only its SHA-256 hash is stored; minting a new one revokes the old);
+      `POST /api/auth/recovery/redeem` swaps a code for a normal session cookie on
+      a new browser, so progress, cosmetics and ranked standing come back. The
+      Account menu shows the code with a copy button.
+- [x] **Public profile pages:** server-rendered `/u/<name>` (crawlable without JS)
+      with level/XP, career stats, ranked career + season standing, equipped
+      cosmetics and the last six recorded matches. Linked from the SEO
+      leaderboard and the Account menu; unknown names get a real 404.
+- [x] **Friends / parties / invite-to-lobby** on top of the existing private
+      rooms: friends list with requests and live presence (menu / lobby / in
+      match), Join or Watch a friend's lobby straight from the menu's Friends
+      tab, and short-lived party invites from a waiting private lobby
+      (`/api/friends*`). Presence reuses the game server's socket table — the
+      room code is only shown to accepted friends.
+- [x] **Spectate + richer post-match scoreboard:** every live public match is
+      watchable (Watch in the lobby browser, spectator counts shown) and the
+      results board now carries kills, deaths, K/D, accuracy, best streak and
+      ping with title/staff/verified flair. Online stats ride a dedicated 1 Hz
+      server-authoritative `scoreboard` channel instead of widening the 64 Hz
+      state frame.
 
 ## Phase 5 — Content cadence
 

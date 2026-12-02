@@ -25,6 +25,8 @@ import { mountSeoPages, NOT_FOUND_HTML } from './seo-pages';
 import { economyRouter } from './economy-routes';
 import { startTradeSweep } from './trades';
 import { authRouter, adminUsernamesFromEnv } from './auth';
+import { friendsRouter, setFriendPresenceSource } from './friends';
+import { mountProfilePages } from './profile-pages';
 import { adminApiTokenEnabled, adminRouter, setLiveCountsSource } from './admin';
 import { syncAdminsFromEnv } from './db';
 import { attachLinedWs } from './lined-game';
@@ -116,6 +118,7 @@ let liveCounts: () => {
 });
 app.get('/api/live', (_req, res) => res.json(liveCounts()));
 app.use('/api', authRouter);
+app.use('/api', friendsRouter);
 app.use('/api', statsRouter);
 app.use('/api', leaderboardRouter);
 app.use('/api', rankedRouter);
@@ -133,8 +136,10 @@ app.use('/api/admin', adminRouter);
   if (admins.length) console.log(`[admin] ADMIN_USERNAMES=[${admins.join(', ')}] — ${n} synced`);
 }
 
-// Server-rendered content pages for search (server/seo-pages.ts).
+// Server-rendered content pages for search (server/seo-pages.ts) and public
+// player profiles (server/profile-pages.ts).
 mountSeoPages(app);
+mountProfilePages(app);
 
 if (hasBuild) {
   // Long-cache fingerprinted assets; never cache the HTML shell.
@@ -236,7 +241,10 @@ const linedWss = new WebSocketServer({
   maxPayload: 16 * 1024,
   perMessageDeflate: false,
 });
-({ liveCounts } = attachLinedWs(linedWss));
+const linedApi = attachLinedWs(linedWss);
+liveCounts = linedApi.liveCounts;
+// Friends read live lobby presence out of the game server's socket table.
+setFriendPresenceSource(linedApi.accountPresence);
 // Let the token-gated metrics API report live concurrency too (one-call /report).
 setLiveCountsSource(liveCounts);
 linedWss.on('error', (err) => console.error('[ws] server error', err));

@@ -51,6 +51,11 @@ export type RosterEntry = {
   frags: number;
   deaths: number;
   ping: number;
+  // Authoritative per-match stats from the 1 Hz `scoreboard` channel; 0/null
+  // until the first frame arrives.
+  bestStreak: number;
+  headshots: number;
+  accuracy: number | null;
 };
 
 export type KillEvent = {
@@ -108,6 +113,10 @@ type PlayerMeta = {
 type WelcomeMessage = { type: 'welcome'; clientId: string; serverTime: number; resumeToken?: string };
 type StateMessage = { type: 'state'; t: number; players: StatePlayer[]; resumeAt?: number };
 type MetaMessage = { type: 'meta'; players: PlayerMeta[] };
+// Per-player per-match stats for the scoreboard — sent at 1 Hz, not on the 64 Hz
+// state frame (they change slowly and only the results board reads them).
+type ScoreRow = { id: string; bestStreak: number; headshots: number; accuracy: number | null };
+type ScoreboardMessage = { type: 'scoreboard'; players: ScoreRow[] };
 // A player's taunt (relayed by the server to the whole room): `look` is their equipped emote Look.
 type TauntBroadcast = { type: 'taunt'; id: string; look?: Look };
 type KillBroadcast = {
@@ -217,6 +226,7 @@ type ServerMessage =
   | WelcomeMessage
   | StateMessage
   | MetaMessage
+  | ScoreboardMessage
   | TauntBroadcast
   | KillBroadcast
   | JoinedMessage
@@ -390,6 +400,8 @@ export class NetClient {
   // a player is hidden from snapshots during their killcam — so their scoreboard
   // row keeps its score instead of vanishing. Swept alongside metaById.
   private lastStatsById = new Map<string, { frags: number; deaths: number; ping: number }>();
+  // Latest 1 Hz scoreboard stats per player (accuracy / best streak / headshots).
+  private scoreById = new Map<string, ScoreRow>();
   localHat = 'hat.none'; // equipped hat id, sent to the server so remotes render it
   localUnusual = 'unusual.none'; // equipped unusual-effect id
   localEmote = 'emote.cheer'; // equipped podium-emote id (shown on the results podium)
@@ -1077,9 +1089,19 @@ export class NetClient {
         if (!seen.has(id)) {
           this.metaById.delete(id);
           this.lastStatsById.delete(id);
+          this.scoreById.delete(id);
         }
       }
       this.emit();
+      return;
+    }
+    if (msg.type === 'scoreboard') {
+      // Replace wholesale: it is the full room's stats, and stale ids (a leaver)
+      // must not linger after the frame that omitted them.
+      this.scoreById.clear();
+      for (const p of msg.players) {
+        if (p && typeof p.id === 'string') this.scoreById.set(p.id, p);
+      }
       return;
     }
     if (msg.type === 'taunt') {
@@ -1200,6 +1222,7 @@ export class NetClient {
       this.remotes.delete(msg.clientId);
       this.metaById.delete(msg.clientId);
       this.lastStatsById.delete(msg.clientId);
+      this.scoreById.delete(msg.clientId);
       this.emit();
       return;
     }
@@ -1271,6 +1294,9 @@ export class NetClient {
         frags: s?.frags ?? 0,
         deaths: s?.deaths ?? 0,
         ping: s?.ping ?? 0,
+        bestStreak: this.scoreById.get(id)?.bestStreak ?? 0,
+        headshots: this.scoreById.get(id)?.headshots ?? 0,
+        accuracy: this.scoreById.get(id)?.accuracy ?? null,
       });
     }
     return out;

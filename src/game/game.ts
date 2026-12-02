@@ -4130,6 +4130,7 @@ export class Game {
         emote: this.localEmote,
         title: titleById(this.localTitle).text,
         nameColor: this.localNameColor,
+        headshots: this.playerHeadshots,
       },
     ];
     if (this.bots) {
@@ -4185,15 +4186,16 @@ export class Game {
           isLocal: false,
           frags: r.frags,
           deaths: r.deaths,
-          bestStreak: 0,
           currentStreak: 0,
-          accuracy: null, // server doesn't report remote shot counts
           team: r.team,
           hat: r.hat,
           emote: r.emote,
           title: r.titleText ?? titleById(r.title).text,
           nameColor: r.nameColor,
           ping: r.ping,
+          bestStreak: r.bestStreak,
+          accuracy: r.accuracy,
+          headshots: r.headshots,
           admin: r.admin,
           verified: r.verified,
         });

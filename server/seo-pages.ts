@@ -6,7 +6,7 @@
 // /play. Listed in public/sitemap.xml.
 
 import type { Express, Response } from 'express';
-import { getLeaderboard, type LeaderboardEntry } from './db';
+import { findAccountByName, getLeaderboard, type LeaderboardEntry } from './db';
 import {
   DUEL_FRAG_LIMIT,
   MATCH_FRAG_LIMIT,
@@ -34,7 +34,7 @@ const CONTROLS: ReadonlyArray<readonly [string, string]> = [
 const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-type Page = {
+export type Page = {
   path: string;
   title: string; // <title> (≤ 60 chars reads best in results)
   description: string; // meta description (≤ 160 chars)
@@ -78,7 +78,7 @@ kbd{display:inline-block;min-width:2em;padding:1px 7px;border:1px solid rgba(92,
 footer{padding-top:40px;padding-bottom:40px;font-size:13px;color:rgba(255,255,255,.4)}
 `;
 
-function render(p: Page): string {
+export function render(p: Page): string {
   const nav = NAV.map(
     ([href, label]) => `<a href="${href}"${href === p.path ? ' aria-current="page"' : ''}>${label}</a>`,
   ).join('');
@@ -217,10 +217,15 @@ function leaderboardPage(): string {
   }
   const table = rows.length
     ? `<table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Frags</th><th class="n">Wins</th><th class="n">K/D</th><th class="n">Best streak</th></tr></thead><tbody>${rows
-        .map(
-          (r, i) =>
-            `<tr><td class="n">${i + 1}</td><td>${esc(r.userName)}</td><td class="n">${r.totalKills}</td><td class="n">${r.totalWins}</td><td class="n">${r.kd.toFixed(2)}</td><td class="n">${r.bestKillStreak}</td></tr>`,
-        )
+        .map((r, i) => {
+          // Accounts get a public profile page; guests have no durable identity
+          // (and no page), so their name stays plain text.
+          const acct = findAccountByName(r.userName.toLowerCase());
+          const name = acct
+            ? `<a href="/u/${encodeURIComponent(acct.username)}">${esc(r.userName)}</a>`
+            : esc(r.userName);
+          return `<tr><td class="n">${i + 1}</td><td>${name}</td><td class="n">${r.totalKills}</td><td class="n">${r.totalWins}</td><td class="n">${r.kd.toFixed(2)}</td><td class="n">${r.bestKillStreak}</td></tr>`;
+        })
         .join('')}</tbody></table>`
     : '<p>No players on the board yet — be the first.</p>';
   const html = render({

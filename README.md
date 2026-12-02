@@ -37,7 +37,9 @@ No health bars, no loadouts — the whole game is **aim and movement**.
   - 64 Hz binary snapshots, clock sync, fixed-delay interpolation of remotes, dead-reckoning through packet loss.
   - Anti-cheat: fire-rate gate, shot-origin sanity, horizontal **and vertical** speed clamps, message-rate flood guard, and a statistical **aimbot heuristic** (rolling hit/headshot-rate throttle).
   - **Reconnect / session resume** — a mid-match drop holds your slot + score for a grace window.
-- **Rooms & lobby.** Quick-match (per mode), public custom lobbies, and private invite-code matches. End-of-match **map voting** + a **3D podium** of the top 3 (wearing their hats, playing their emotes).
+- **Rooms & lobby.** Quick-match (per mode), public custom lobbies, and private invite-code matches. End-of-match **map voting** + a **3D podium** of the top 3 (wearing their hats, playing their emotes). Watch any live public match; the post-match scoreboard carries K/D, accuracy, best streak and ping.
+- **Friends & parties.** Add friends by name, see who's online (menu / lobby / in match), join or watch their lobby, and invite them into yours from a waiting private room. Invites expire in 10 minutes.
+- **Profiles & recovery.** Server-rendered public profile pages (`/u/name`) with career stats, ranked standing, cosmetics and recent matches, plus an account-less **recovery code** that restores your progress on a new browser without an email.
 - **Weekly challenge + replays.** A fixed weekly speedrun gauntlet with full-run **replay recording** — anyone can rewatch the leaderboard's runs in a first-person replay viewer.
 - **Progression.** XP / levels / credits bound to an optional account (guest progress stays local), daily/weekly **challenges**, and a first-win-of-the-day bonus.
 - **Cosmetics Locker.** Hats, kill-effects, rail-beam colors, "unusual" particles, emotes, killcam playercards, spawn effects, titles, crosshairs, and **announcer voice packs**. Level- or credit-gated, with an unboxing spinner and a live 3D preview. Purely visual — never an advantage. Ownership-checked server-side.
