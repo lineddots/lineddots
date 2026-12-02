@@ -82,6 +82,13 @@ export const RAIL_COOLDOWN = 1.2;
 // positions" Quake/ratz-style — the trail is the primary shot indicator.
 export const RAIL_BEAM_DURATION = 0.9;
 export const RAIL_RANGE = 200;
+// Engine health + damage. The browser client is one-shot, so the rail deals
+// exactly a full health bar's worth: a hit is still always a kill. The native
+// engine's scripting/editor frameworks expose health so a developer's script can
+// change it (a boss with 300 hp, a no-damage duel, a revive, ...).
+export const PLAYER_HEALTH = 100;
+export const BOT_HEALTH = 100;
+export const RAIL_DAMAGE = 100;
 // Rail trail geometry (Q3 CG_RailTrail: a bright solid core + a colored
 // helix spiralling around it). Scaled to our metric world.
 export const RAIL_CORE_RADIUS = 0.035; // solid inner beam thickness

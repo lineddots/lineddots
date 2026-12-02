@@ -141,6 +141,24 @@ npm start                                    # run from the repo
 npx electron-builder --win --x64 --config electron-builder.yml   # zip for Windows
 ```
 
+### Native engine (`Lined/`)
+
+[`Lined/`](Lined/README.md) is the same game as a **native C++ client**: its own
+OpenGL 3.3 renderer and its own UI code, with no HTML, CSS or JavaScript. It
+loads the arenas, movement tuning and bot difficulty from this game via
+`npm run native:data`, so the two clients play identically. Build it with CMake
+(`cmake -S Lined -B Lined/build && cmake --build Lined/build`); the headless
+target (`lined_headless`) runs the full match simulation with no window or GPU.
+
+It has an **embedded Luau runtime**: `.luau` scripts run inside the engine
+process and drive the match through `Game:GetLocalPlayer()`-style bindings
+(position, health, weapons, frags, respawns, events) with no filesystem or
+process access. Each callback runs under a VM execution budget, so a runaway
+script (`while true do end`) is interrupted with a `file:line` error instead of
+freezing the app. Run one with `./Lined/build/lined_headless --script
+scripts/examples/lined/hello.luau`, or open **SCRIPTS** in the native client.
+See [`docs/SCRIPTING.md`](docs/SCRIPTING.md).
+
 [`.github/workflows/desktop.yml`](.github/workflows/desktop.yml) builds that zip
 on `windows-latest` and uploads it as the `lined-windows-x64` artifact. Without a
 game server the desktop app plays what the client can host on its own (solo vs
