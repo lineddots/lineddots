@@ -137,14 +137,21 @@ type JoinedMessage = {
   resumeAt?: number; // warmup/breather end (server clock)
 };
 
-// Per-side rating change after a ranked match (mirrors server db.ts RankedResult).
+// Per-side rating change after a ranked match (mirrors server db.ts RankedSide).
+// `rating` / `delta` / `rank` are the career (all-time) ladder; the `season*`
+// trio is the live season's ladder (optional so an older server still renders).
 export type RankedSide = {
   id: string;
   userName: string;
   rating: number;
   delta: number;
   rank: number;
+  seasonRating?: number;
+  seasonDelta?: number;
+  seasonRank?: number;
 };
+// The season a ranked result counted toward (mirrors src/game/constants).
+export type RankedSeasonInfo = { index: number; startsAt: number; endsAt: number };
 type RankedResultMessage = {
   type: 'ranked-result';
   winnerId: string;
@@ -156,6 +163,7 @@ type RankedResultMessage = {
   loserFrags: number;
   fragLimit: number;
   reduced?: boolean; // rating change damped (repeat opponent)
+  season?: RankedSeasonInfo; // the season ladder this result moved
   rating: { winner: RankedSide; loser: RankedSide } | null; // null if a guest slipped in
 };
 // What the Game forwards to the UI for the ranked end-of-match overlay.
@@ -168,6 +176,7 @@ export type RankedResult = {
   winnerFrags: number;
   loserFrags: number;
   fragLimit: number;
+  season?: RankedSeasonInfo;
   rating: { winner: RankedSide; loser: RankedSide } | null;
 };
 // Confirmation that this connection is now watching a room (read-only). No spawn
@@ -1126,6 +1135,7 @@ export class NetClient {
         winnerFrags: msg.winnerFrags,
         loserFrags: msg.loserFrags,
         fragLimit: msg.fragLimit,
+        season: msg.season,
         rating: msg.rating,
       });
       return;

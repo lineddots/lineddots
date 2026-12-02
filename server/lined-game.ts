@@ -66,9 +66,11 @@ import {
   type BinStatePlayer,
 } from '../src/game/netcodec';
 import {
+  currentRankedStanding,
   findUserById,
   getRankedProfile,
   getRankedRating,
+  getRankedSeasonInfo,
   levelFor,
   logEvent,
   recordMatch,
@@ -572,15 +574,18 @@ function sanitizeCard(
 // The flair text shown under a player's name / on their killcard for their
 // equipped title. Static titles use their manifest text; the live 'ranked' title
 // resolves to the player's CURRENT standing — top-10 → "#N", otherwise their tier
-// name, and '' if they've never played ranked. Resolved server-side so the badge
-// is authoritative (a client can't fake "#1") and stays live as ratings move.
+// name, and '' if they've never played ranked. The standing is the live season's
+// ladder once they've played this season (that's the ladder you're on), else
+// career. Resolved server-side so the badge is authoritative (a client can't fake
+// "#1") and stays live as ratings move.
 function resolveTitleText(playerId: string, titleId: string): string {
   const t = titleById(titleId);
   if (t.dynamic === 'ranked') {
     if (!playerId) return '';
     const p = getRankedProfile(playerId);
     if (!p || p.games === 0) return '';
-    return p.rank >= 1 && p.rank <= 10 ? `#${p.rank}` : rankedTierName(p.rating);
+    const s = currentRankedStanding(p);
+    return s.rank >= 1 && s.rank <= 10 ? `#${s.rank}` : rankedTierName(s.rating);
   }
   return t.text;
 }
@@ -1879,7 +1884,11 @@ export function attachLinedWs(wss: WebSocketServer) {
       loserFrags: loser?.frags ?? 0,
       fragLimit: RANKED_DUEL_FRAG_LIMIT,
       reduced: weight < 1, // rating change was damped (repeat opponent) — UI hint
-      rating, // { winner: { rating, delta, rank }, loser: {...} } | null (guests/missing)
+      // The season the result counted toward, so the overlay can say which
+      // ladder moved. Sent even when rating is null (a guest slipping in).
+      season: getRankedSeasonInfo(now),
+      // Career + season Elo for both sides, or null (guests / missing identity).
+      rating,
     };
     broadcastRoom(room, payload);
     // Record the match for everyone still in it (a forfeiting loser was already

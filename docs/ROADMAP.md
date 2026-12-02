@@ -90,7 +90,7 @@ Spec (as built) in [`docs/progression.md`](./progression.md).
 - [x] Economy fixes: admin items never persisted, best accuracy needs ≥ 20
       shots, killcard level server-forced, rarity/price bands across the catalog.
 
-## Phase 3 — Competitive layer
+## Phase 3 — Competitive layer  ✅ shipped (MMR for other modes gated on population)
 
 - [x] **Leaderboard time windows** — All-time / Weekly / Daily (`lined_period_stats`),
       sortable by kills / wins / accuracy, with your own rank pinned and an
@@ -99,8 +99,18 @@ Spec (as built) in [`docs/progression.md`](./progression.md).
       returns vs a repeat opponent), a login-only first-to-15 1v1 queue with
       rating-gap pairing, visible tiers + a live "#N" ranked title, a ranked
       ladder with live-match spectating. Rank is **separate** from account level.
-- [ ] Seasonal leaderboards (rank + season reset).
-- [ ] Ranked for other modes (TDM/FFA MMR) if population supports it.
+- [x] **Seasonal leaderboards (rank + season reset)** — `lined_ranked_season` is
+      keyed `s<N>`; a new 8-week season key *is* the reset (fresh rows at the base
+      rating, placements re-run, no scheduled job). The live season standing drives
+      the rank card in the lobby's Career stats, the "#N"/tier title and the
+      post-match overlay; the never-reset career Elo keeps all-time history, and
+      the previous season's final placement stays visible.
+      `GET /api/ranked/*?scope=season|career`, season by default. Ranked-card and
+      leaderboard both toggle Season / All-time.
+- [ ] Ranked for other modes (TDM/FFA MMR) — **gated on population**: it needs
+      enough concurrent players per casual mode to pair without long waits, so it
+      is deliberately not built yet. Casual queues stay unranked and always
+      available (see the risk note below).
 
 **Risk:** matchmaking quality needs population. Keep casual queues unranked and
 always available.

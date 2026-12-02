@@ -294,6 +294,12 @@ resume.
   caseKeys, roadLevel, catchUp } }`. `catchUp` lists road steps this request
   just paid (usually `[]`); `equipped` / `unlocked` are back-compat def-id views —
   v3 clients use `GET /api/inventory`.
+- `GET /api/ranked/me` → `{ profile: RankedProfile | null, season }` and
+  `GET /api/ranked/leaderboard?scope=season|career` → `{ entries, me, season }`
+  (scope defaults to `season`). A `RankedProfile` carries the career Elo plus
+  `season` (this season's ladder — the one that resets), `lastSeason` and
+  `seasonInfo`; `profile.ranked` on `GET /api/profile` is the live **season**
+  standing (career fallback), so the rank chip and the dynamic title agree.
 - `POST /api/stats` (offline only) → the reward payload, or `400 { error:
   'offline_only' | 'training' }`, or `429 { error: 'rate_limited' }`.
 - WS `join` / `resume` (fallback join) can now fail with `{ type: 'join-failed',

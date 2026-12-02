@@ -329,4 +329,38 @@ online matches only). It pins the caller's own rank, floors the accuracy board a
 being trivially inflated, `POST /api/stats` is rate-limited (a dependency-free
 in-memory sliding window: ~30 submits per identity per minute, keyed by the player
 cookie or IP).
-```
+
+---
+
+## 10. Ranked ladder & seasons (`server/db.ts`, `server/ranked.ts`)
+
+Ranked Duel is a login-only first-to-15 1v1 queue. The rating is written only by
+the game server from its own match result (`endRankedMatch` →
+`recordRankedResult`); the client never sends an Elo value. Two boards ride that
+one result:
+
+- `lined_ranked` — the **career** ladder. Never resets; keeps the all-time peak.
+- `lined_ranked_season` — the **season** ladder, keyed `(season_key, player_id)`
+  with `season_key = 's<N>'`. A new season key *is* the reset: the first ranked
+  match of a season inserts a fresh row at the base rating (1000), so everyone
+  starts from the same floor, and older seasons stay in the table as history (the
+  profile exposes the previous season's final placement).
+
+Seasons are time-based and independent of the cosmetic item seasons: season 1
+starts Monday 2026-01-05 00:00 UTC and each lasts 8 UTC weeks (`RANKED_SEASON_*`
+in `src/game/constants.ts`, shared by client + server so both label the same
+window). There is no scheduled reset job — the key simply rolls over.
+
+Both boards use symmetric Elo, each computed from that board's own rating pair
+(K 40 for a player's first 10 games, 16 at 2100+, else 24), so a returning player
+doesn't carry a stale Elo into the new season. `weight` < 1 damps a repeat
+opponent's change (anti match-fixing). Matchmaking pairs on the season rating once
+this season's 5 placements are in, and on the career rating before that (a fresh
+season has everyone at base, so career seeds skill into the pairing).
+
+`GET /api/ranked/me` → `{ profile | null, season }`; `profile` carries the career
+fields plus `season` (`null` = no games this season), `lastSeason` and
+`seasonInfo`. `GET /api/ranked/leaderboard?scope=season|career` → the top 50 of
+that board + `me` + `season`; `scope` defaults to `season`. The lobby card, the
+`#N` / tier title and the post-match overlay all use the season standing when
+there is one, else career.

@@ -4,7 +4,7 @@ import { ModalShell } from '../deck';
 import { rankedTier } from '../game/constants';
 import { NameBadges } from '../ui/badges';
 import { Medal, PanelState, Segmented, TableSkeleton } from './parts';
-import type { RankedLeaderEntry, RankedProfile } from './shared';
+import type { RankedLeaderEntry, RankedProfile, RankedSeasonInfo } from './shared';
 
 /* ───────────────────────── Global leaderboard modal ───────────────────────── */
 
@@ -39,6 +39,14 @@ const LEADERBOARD_WINDOWS: ReadonlyArray<{ id: LeaderboardWindow; label: string 
   { id: 'weekly', label: 'This week' },
   { id: 'daily', label: 'Today' },
   { id: 'ranked', label: 'Ranked' },
+];
+
+// The ranked tab shows the live season ladder (the one that resets) by default,
+// with the never-reset career Elo a toggle away.
+type RankedScope = 'season' | 'career';
+const RANKED_SCOPES: ReadonlyArray<{ id: RankedScope; label: string }> = [
+  { id: 'season', label: 'Season' },
+  { id: 'career', label: 'All-time' },
 ];
 
 // A generic "row" the podium + table both render, so the two boards share code.
@@ -133,6 +141,8 @@ export function LeaderboardModal({ onClose }: { onClose: () => void }) {
   const [you, setYou] = useState<LeaderboardYou>(null);
   const [rankedRows, setRankedRows] = useState<RankedLeaderEntry[]>([]);
   const [rankedMe, setRankedMe] = useState<RankedProfile | null>(null);
+  const [rankedScope, setRankedScope] = useState<RankedScope>('season');
+  const [rankedSeason, setRankedSeason] = useState<RankedSeasonInfo | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [nonce, setNonce] = useState(0); // bump to retry
   const isRanked = window === 'ranked';
@@ -141,14 +151,17 @@ export function LeaderboardModal({ onClose }: { onClose: () => void }) {
     let active = true;
     setState('loading');
     if (window === 'ranked') {
-      apiFetch('/api/ranked/leaderboard', { credentials: 'same-origin' })
+      apiFetch(`/api/ranked/leaderboard?scope=${rankedScope}`, { credentials: 'same-origin' })
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error('ranked unavailable'))))
-        .then((d: { entries?: RankedLeaderEntry[]; me?: RankedProfile | null }) => {
-          if (!active) return;
-          setRankedRows(Array.isArray(d.entries) ? d.entries : []);
-          setRankedMe(d.me ?? null);
-          setState('ready');
-        })
+        .then(
+          (d: { entries?: RankedLeaderEntry[]; me?: RankedProfile | null; season?: RankedSeasonInfo }) => {
+            if (!active) return;
+            setRankedRows(Array.isArray(d.entries) ? d.entries : []);
+            setRankedMe(d.me ?? null);
+            if (d.season) setRankedSeason(d.season);
+            setState('ready');
+          },
+        )
         .catch(() => {
           if (active) setState('error');
         });
@@ -170,7 +183,7 @@ export function LeaderboardModal({ onClose }: { onClose: () => void }) {
     return () => {
       active = false;
     };
-  }, [sort, window, nonce]);
+  }, [sort, window, rankedScope, nonce]);
 
   const youId = you?.entry.id;
 
@@ -242,16 +255,31 @@ export function LeaderboardModal({ onClose }: { onClose: () => void }) {
     </>
   );
 
-  const rankedMeEntry: RankedLeaderEntry | null =
-    rankedMe && rankedMe.rank > 0
-      ? {
-          id: rankedMe.id,
-          userName: rankedMe.userName,
+  // The pinned row follows the selected scope: this season's standing, or career.
+  const rankedMeStanding = !rankedMe
+    ? null
+    : rankedScope === 'season'
+      ? rankedMe.season
+      : {
           rating: rankedMe.rating,
+          peak: rankedMe.peak,
           games: rankedMe.games,
           wins: rankedMe.wins,
           losses: rankedMe.losses,
           streak: rankedMe.streak,
+          rank: rankedMe.rank,
+          provisional: rankedMe.provisional,
+        };
+  const rankedMeEntry: RankedLeaderEntry | null =
+    rankedMe && rankedMeStanding && rankedMeStanding.rank > 0
+      ? {
+          id: rankedMe.id,
+          userName: rankedMe.userName,
+          rating: rankedMeStanding.rating,
+          games: rankedMeStanding.games,
+          wins: rankedMeStanding.wins,
+          losses: rankedMeStanding.losses,
+          streak: rankedMeStanding.streak,
           admin: false,
           verified: false,
         }
@@ -268,6 +296,22 @@ export function LeaderboardModal({ onClose }: { onClose: () => void }) {
           <div className='flex items-center gap-3'>
             <span className='deck-label'>Sort by</span>
             <Segmented label='Sort by' value={sort} options={LEADERBOARD_SORTS} onChange={setSort} size='sm' />
+          </div>
+        )}
+        {isRanked && (
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <span className='text-[11px] text-white/45'>
+              {rankedScope === 'season'
+                ? `${rankedSeason ? `Season ${rankedSeason.index}` : 'Season'} ladder · resets each season`
+                : 'All-time ladder · never resets'}
+            </span>
+            <Segmented
+              label='Ranked ladder'
+              value={rankedScope}
+              options={RANKED_SCOPES}
+              onChange={setRankedScope}
+              size='sm'
+            />
           </div>
         )}
       </div>
@@ -290,7 +334,9 @@ export function LeaderboardModal({ onClose }: { onClose: () => void }) {
           title={isRanked ? 'No ranked players yet' : 'Nobody on the board yet'}
           hint={
             isRanked
-              ? 'Queue a Ranked Duel to put the first rating on the ladder.'
+              ? rankedScope === 'season'
+                ? 'Queue a Ranked Duel to take the first spot of the season.'
+                : 'Queue a Ranked Duel to put the first rating on the ladder.'
               : window === 'all'
                 ? 'Finish a match while logged in to appear here.'
                 : 'Play a match while logged in to take the first spot.'
@@ -315,9 +361,9 @@ export function LeaderboardModal({ onClose }: { onClose: () => void }) {
                 {rankedRows.slice(3).map((e, i) => (
                   <BoardRow key={e.id} row={rankedEntryOf(e, i + 3)} cells={rankedCells(e)} index={i} />
                 ))}
-                {rankedMeEntry && (
+                {rankedMeEntry && rankedMeStanding && (
                   <BoardRow
-                    row={{ ...rankedEntryOf(rankedMeEntry, rankedMe!.rank - 1), you: true }}
+                    row={{ ...rankedEntryOf(rankedMeEntry, rankedMeStanding.rank - 1), you: true }}
                     cells={rankedCells(rankedMeEntry)}
                     sticky
                   />

@@ -246,6 +246,32 @@ export function rankedTierName(rating: number): string {
   return rankedTier(rating).name;
 }
 
+// ── Ranked seasons ─────────────────────────────────────────────────────────
+// The competitive ladder resets on a fixed, time-based cadence (independent of
+// the cosmetic "Season 0 — Origins" item sets in src/game/items): every
+// RANKED_SEASON_LENGTH_MS the season index ticks and the seasonal board starts
+// clean at the base rating, so a newcomer climbs from the same floor as a
+// veteran. Career (all-time) Elo is kept, and the previous season's final rows
+// stay readable as history. Shared client+server so the lobby, the ladder and
+// the result overlay label the same season.
+// Season 1 starts Monday 2026-01-05 00:00 UTC and each lasts 8 UTC weeks.
+export const RANKED_SEASON_LENGTH_MS = 56 * 24 * 60 * 60_000;
+export const RANKED_SEASON_EPOCH_MS = Date.UTC(2026, 0, 5);
+export type RankedSeasonInfo = { index: number; startsAt: number; endsAt: number };
+export function rankedSeasonIndex(now: number = Date.now()): number {
+  return Math.max(1, Math.floor((now - RANKED_SEASON_EPOCH_MS) / RANKED_SEASON_LENGTH_MS) + 1);
+}
+export function rankedSeasonBounds(now: number = Date.now()): RankedSeasonInfo {
+  const index = rankedSeasonIndex(now);
+  const startsAt = RANKED_SEASON_EPOCH_MS + (index - 1) * RANKED_SEASON_LENGTH_MS;
+  return { index, startsAt, endsAt: startsAt + RANKED_SEASON_LENGTH_MS };
+}
+// The season's storage key (`s6`). Season rows are keyed by it, so a rollover is
+// simply a new key — no scheduled job and no destructive reset.
+export function rankedSeasonKey(index: number = rankedSeasonIndex()): string {
+  return `s${index}`;
+}
+
 // TDM: two teams; first team to TDM_FRAG_LIMIT total frags wins.
 export const TDM_FRAG_LIMIT = 40;
 export const TEAM_COUNT = 2;

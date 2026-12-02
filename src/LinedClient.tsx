@@ -3822,6 +3822,7 @@ function Lobby({
             // Leaving the ranked screen cancels any pending search.
             if (rankedStatus?.state === 'searching') lobbyRef.current?.rankedCancel();
             setRankedOpen(false);
+            setRefreshTick((t) => t + 1); // the season standing the lobby chip shows may have moved
           }}
         />
       )}

@@ -3,11 +3,16 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Account } from '../auth';
 import { sfxProps } from '../deck-core';
 import { DeckButton, ModalShell, Skeleton } from '../deck';
-import { RANKED_TIERS, rankedTier } from '../game/constants';
+import { RANKED_TIERS, rankedTier, type RankedSeasonInfo } from '../game/constants';
 import type { RankedRoom, RankedStatus } from '../game/net';
 import { NameBadges } from '../ui/badges';
-import { Medal, PanelCard, PanelState, RankEmblem, TableSkeleton } from './parts';
+import { Medal, PanelCard, PanelState, RankEmblem, Segmented, TableSkeleton } from './parts';
 import { RANKED_BASE, type RankedLeaderEntry, type RankedProfile } from './shared';
+
+const RANKED_SCOPES: ReadonlyArray<{ id: 'season' | 'career'; label: string }> = [
+  { id: 'season', label: 'Season' },
+  { id: 'career', label: 'All-time' },
+];
 
 // Ranked Duel lobby modal: your rank card (emblem, Elo, progress to the next
 // tier, form), the queue as the primary CTA, the ladder, and a side panel of
@@ -76,6 +81,8 @@ export function RankedModal({
 }) {
   const [profile, setProfile] = useState<RankedProfile | null>(null);
   const [ladder, setLadder] = useState<RankedLeaderEntry[]>([]);
+  const [scope, setScope] = useState<'season' | 'career'>('season');
+  const [season, setSeason] = useState<RankedSeasonInfo | null>(null);
   // Both fetches answered (ok or not) → the skeletons give way to real data /
   // the empty state, never a flash of "1000 · Unranked" before the answer.
   const [loaded, setLoaded] = useState(false);
@@ -86,14 +93,20 @@ export function RankedModal({
     if (!account) return;
     const me = apiFetch('/api/ranked/me', { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { profile?: RankedProfile } | null) => setProfile(d?.profile ?? null))
+      .then((d: { profile?: RankedProfile | null; season?: RankedSeasonInfo } | null) => {
+        setProfile(d?.profile ?? null);
+        if (d?.season) setSeason(d.season);
+      })
       .catch(() => {});
-    const board = apiFetch('/api/ranked/leaderboard', { credentials: 'same-origin' })
+    const board = apiFetch(`/api/ranked/leaderboard?scope=${scope}`, { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { entries?: RankedLeaderEntry[] } | null) => setLadder(d?.entries ?? []))
+      .then((d: { entries?: RankedLeaderEntry[]; season?: RankedSeasonInfo } | null) => {
+        setLadder(d?.entries ?? []);
+        if (d?.season) setSeason(d.season);
+      })
       .catch(() => {});
     void Promise.all([me, board]).then(() => setLoaded(true));
-  }, [account]);
+  }, [account, scope]);
 
   useEffect(() => {
     refreshProfile();
@@ -117,14 +130,20 @@ export function RankedModal({
     return () => clearInterval(t);
   }, [searching, status?.since]);
 
-  const rating = profile?.rating ?? RANKED_BASE;
+  // The ladder you're on now is the season's: after a reset everyone is back at
+  // the base rating until their first game, while career Elo keeps its history.
+  const info = season ?? profile?.seasonInfo ?? null;
+  const standing = profile?.season ?? null;
+  const games = standing?.games ?? 0;
+  const rating = standing && games > 0 ? standing.rating : RANKED_BASE;
   const { cur: tier, next, pct } = tierProgress(rating);
+  const rank = standing && games > 0 ? standing.rank : 0;
   const loading = !!account && !loaded;
-  const games = profile?.games ?? 0;
-  const winRate = games > 0 ? Math.round(((profile?.wins ?? 0) / games) * 100) : 0;
+  const winRate = games > 0 ? Math.round(((standing?.wins ?? 0) / games) * 100) : 0;
+  const daysLeft = info ? Math.max(0, Math.ceil((info.endsAt - Date.now()) / 86_400_000)) : null;
 
   return (
-    <ModalShell title='Ranked Duel' tone='emerald' size={account ? 'xl' : 'md'} onClose={onClose} bodyClassName='gap-4'>
+    <ModalShell title='Ranked Duel' tone='emerald' size={account ? 'xl' : 'md'} onClose={onClose} bodyClassName='gap-4' scroll>
       {!account ? (
         <div className='flex flex-col items-center gap-4 py-4 text-center'>
           <RankEmblem color={RANKED_TIERS[RANKED_TIERS.length - 3].color} letter='?' size={72} />
@@ -170,7 +189,8 @@ export function RankedModal({
                       <span className='font-display text-[13px] font-semibold uppercase tracking-[0.14em] text-white/80'>
                         {tier.name}
                       </span>
-                      {profile?.provisional && <span className='deck-chip border-amber-400/40 text-amber-300'>Provisional</span>}
+                      {standing?.provisional && <span className='deck-chip border-amber-400/40 text-amber-300'>Provisional</span>}
+                      {info && <span className='deck-chip border-white/20 text-white/70'>Season {info.index}</span>}
                     </div>
                     <div className='pn-tierbar mt-3' role='progressbar' aria-label='Progress to next tier' aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
                       <span style={{ width: `${pct}%` }} />
@@ -183,12 +203,12 @@ export function RankedModal({
                       ) : (
                         'Top tier reached'
                       )}
-                      {profile && profile.rank > 0 ? (
+                      {rank > 0 ? (
                         <>
-                          {' · '}Ladder <span className='text-cyan-200'>#{profile.rank}</span>
+                          {' · '}Season <span className='text-cyan-200'>#{rank}</span>
                         </>
                       ) : (
-                        <span className='text-white/35'> · Unranked</span>
+                        <span className='text-white/35'> · Unranked this season</span>
                       )}
                     </div>
                   </>
@@ -221,28 +241,60 @@ export function RankedModal({
               </div>
             </div>
 
-            {/* Career line: record, win rate, peak, form. */}
+            {/* Season + career line: this season's record/peak, the all-time Elo,
+                the season reset countdown (and last season's final placement). */}
             {!loading && (
               <div className='flex flex-wrap items-end gap-x-7 gap-y-3 border-t border-white/[0.08] pt-4 sm:col-span-2'>
-                <Mini label='Record' value={`${profile?.wins ?? 0}W · ${profile?.losses ?? 0}L`} mono />
+                <Mini label='Season record' value={`${standing?.wins ?? 0}W · ${standing?.losses ?? 0}L`} mono />
                 <Mini label='Win rate' value={games > 0 ? `${winRate}%` : '—'} />
-                <Mini label='Peak' value={profile?.peak ?? RANKED_BASE} />
+                <Mini label='Season peak' value={standing?.peak ?? RANKED_BASE} />
+                <Mini
+                  label='All-time'
+                  value={profile && profile.rank > 0 ? `${profile.rating} · #${profile.rank}` : (profile?.rating ?? RANKED_BASE)}
+                />
+                {info && <Mini label={`Season ${info.index}`} value={daysLeft != null ? `${daysLeft}d left` : '—'} />}
+                {profile?.lastSeason && (
+                  <Mini
+                    label={`Season ${profile.lastSeason.index} final`}
+                    value={`#${profile.lastSeason.rank} · ${profile.lastSeason.rating}`}
+                  />
+                )}
                 <div className='ml-auto'>
                   <div className='deck-label mb-1.5'>Form</div>
-                  <FormPips streak={profile?.streak ?? 0} />
+                  <FormPips streak={standing?.streak ?? profile?.streak ?? 0} />
                 </div>
               </div>
             )}
           </div>
 
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <span className='text-[11px] text-white/45'>
+              {scope === 'season'
+                ? `${info ? `Season ${info.index} ladder` : 'Season ladder'}${daysLeft != null ? ` · resets in ${daysLeft}d` : ''}`
+                : 'All-time ladder · never resets'}
+            </span>
+            <Segmented label='Ladder scope' value={scope} options={RANKED_SCOPES} onChange={setScope} size='sm' />
+          </div>
+
           <div className='grid gap-4 md:grid-cols-[1.2fr_1fr]'>
-            <PanelCard title='Ladder' aside={ladder.length > 0 ? `Top ${ladder.length}` : undefined} bodyClassName='p-0'>
+            <PanelCard
+              title={scope === 'season' ? 'Season ladder' : 'All-time ladder'}
+              aside={ladder.length > 0 ? `Top ${ladder.length}` : undefined}
+              bodyClassName='p-0'
+            >
               {loading ? (
                 <div className='p-3'>
                   <TableSkeleton rows={6} />
                 </div>
               ) : ladder.length === 0 ? (
-                <PanelState title='No ranked players yet' hint='Play the first ranked match to claim the top of the ladder.' />
+                <PanelState
+                  title='No ranked players yet'
+                  hint={
+                    scope === 'season'
+                      ? 'Play a ranked duel to take the first spot of the season.'
+                      : 'Play the first ranked match to claim the top of the ladder.'
+                  }
+                />
               ) : (
                 <div className='deck-scroll max-h-[264px] overflow-y-auto'>
                   <table className='w-full text-left text-[12px]'>
