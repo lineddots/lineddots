@@ -18,6 +18,11 @@ import {
   type RoadStep,
   type XpLine,
 } from '../src/game/progression';
+import {
+  rankedSeasonBounds,
+  rankedSeasonKey,
+  type RankedSeasonInfo,
+} from '../src/game/constants';
 import type { ItemInstanceWire, ItemSlot, Loadout } from '../src/game/items/types';
 import {
   ensureEconomySchema,
@@ -984,7 +989,9 @@ export function getProfile(playerId: string): Profile {
     equippedUids: equipped,
     looks,
     stats: getStats(playerId),
-    ranked: rp ? { rating: rp.rating, rank: rp.rank, provisional: rp.provisional } : null,
+    // The chip shows the standing that means "where you are now" — this season's
+    // ladder once there are games in it, else career (see currentRankedStanding).
+    ranked: rp ? currentRankedStanding(rp) : null,
     freeRolls: prog?.free_rolls ?? 0,
     caseKeys: prog?.free_rolls ?? 0,
     roadLevel: Math.max(1, prog?.road_level ?? 1),
@@ -1842,6 +1849,25 @@ CREATE TABLE IF NOT EXISTS lined_ranked (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_ranked_rating ON lined_ranked(rating);
+
+-- Seasonal ladder: one row per (season, account), same shape as the career row.
+-- A new season key IS the reset — the first match of a season inserts a fresh
+-- row at the base rating, while older seasons stay readable as history.
+CREATE TABLE IF NOT EXISTS lined_ranked_season (
+  season_key TEXT NOT NULL,              -- 's<N>' (see rankedSeasonKey)
+  player_id  TEXT NOT NULL,
+  user_name  TEXT NOT NULL,
+  rating     INTEGER NOT NULL DEFAULT 1000,
+  peak       INTEGER NOT NULL DEFAULT 1000,
+  games      INTEGER NOT NULL DEFAULT 0,
+  wins       INTEGER NOT NULL DEFAULT 0,
+  losses     INTEGER NOT NULL DEFAULT 0,
+  streak     INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (season_key, player_id)
+);
+CREATE INDEX IF NOT EXISTS idx_ranked_season_rating ON lined_ranked_season(season_key, rating);
 `);
 
 export const RANKED_BASE_RATING = 1000;
@@ -1869,6 +1895,23 @@ const rankedRankStmt = sqlite.prepare(
   `SELECT COUNT(*) AS n FROM lined_ranked WHERE games > 0 AND rating > ?`,
 );
 
+const seasonRowStmt = sqlite.prepare(
+  `SELECT * FROM lined_ranked_season WHERE season_key = ? AND player_id = ?`,
+);
+const seasonEnsureStmt = sqlite.prepare(`
+  INSERT OR IGNORE INTO lined_ranked_season
+    (season_key, player_id, user_name, rating, peak, created_at, updated_at)
+  VALUES (@seasonKey, @playerId, @userName, ${RANKED_BASE_RATING}, ${RANKED_BASE_RATING}, @now, @now)`);
+const seasonUpdateStmt = sqlite.prepare(`
+  UPDATE lined_ranked_season
+     SET user_name = @userName, rating = @rating, peak = max(peak, @rating),
+         games = games + 1, wins = wins + @win, losses = losses + @loss,
+         streak = @streak, updated_at = @now
+   WHERE season_key = @seasonKey AND player_id = @playerId`);
+const seasonRankStmt = sqlite.prepare(
+  `SELECT COUNT(*) AS n FROM lined_ranked_season WHERE season_key = ? AND games > 0 AND rating > ?`,
+);
+
 type RankedRow = {
   player_id: string;
   user_name: string;
@@ -1882,20 +1925,81 @@ type RankedRow = {
   updated_at: number;
 };
 
-export type RankedProfile = {
-  id: string;
-  userName: string;
+// This season's standing for one player (null = no ranked games yet this season).
+export type RankedSeasonStanding = {
   rating: number;
   peak: number;
   games: number;
   wins: number;
   losses: number;
   streak: number;
-  rank: number; // ladder position (1 = top); 0 if unranked (no games)
+  rank: number; // season ladder position (1 = top); 0 if no games this season
   provisional: boolean;
 };
 
-function toRankedProfile(r: RankedRow): RankedProfile {
+// A previous season's final standing, for "last season" history.
+export type RankedPreviousSeason = {
+  index: number;
+  rating: number;
+  peak: number;
+  games: number;
+  wins: number;
+  losses: number;
+  rank: number;
+};
+
+export type RankedProfile = {
+  id: string;
+  userName: string;
+  rating: number; // career (all-time) Elo — never resets
+  peak: number;
+  games: number;
+  wins: number;
+  losses: number;
+  streak: number;
+  rank: number; // all-time ladder position (1 = top); 0 if unranked (no games)
+  provisional: boolean;
+  season: RankedSeasonStanding | null; // the live season's ladder
+  lastSeason: RankedPreviousSeason | null;
+  seasonInfo: RankedSeasonInfo; // current season window (index + bounds)
+};
+
+function seasonStanding(seasonKey: string, playerId: string): RankedSeasonStanding | null {
+  const r = seasonRowStmt.get(seasonKey, playerId) as RankedRow | undefined;
+  if (!r) return null;
+  return {
+    rating: r.rating,
+    peak: r.peak,
+    games: r.games,
+    wins: r.wins,
+    losses: r.losses,
+    streak: r.streak,
+    rank: r.games > 0 ? num(seasonRankStmt.get(seasonKey, r.rating)) + 1 : 0,
+    provisional: r.games < RANKED_PLACEMENT_GAMES,
+  };
+}
+
+// The previous season's final row. A new season key IS the reset, so history is
+// just the older key's rows. Null on season 1 or if they didn't play it.
+function previousSeasonStanding(playerId: string, now: number): RankedPreviousSeason | null {
+  const { index } = rankedSeasonBounds(now);
+  if (index <= 1) return null;
+  const key = rankedSeasonKey(index - 1);
+  const r = seasonRowStmt.get(key, playerId) as RankedRow | undefined;
+  if (!r) return null;
+  return {
+    index: index - 1,
+    rating: r.rating,
+    peak: r.peak,
+    games: r.games,
+    wins: r.wins,
+    losses: r.losses,
+    rank: num(seasonRankStmt.get(key, r.rating)) + 1,
+  };
+}
+
+function toRankedProfile(r: RankedRow, now: number): RankedProfile {
+  const seasonInfo = rankedSeasonBounds(now);
   return {
     id: r.player_id,
     userName: r.user_name,
@@ -1907,34 +2011,88 @@ function toRankedProfile(r: RankedRow): RankedProfile {
     streak: r.streak,
     rank: r.games > 0 ? num(rankedRankStmt.get(r.rating)) + 1 : 0,
     provisional: r.games < RANKED_PLACEMENT_GAMES,
+    season: seasonStanding(rankedSeasonKey(seasonInfo.index), r.player_id),
+    lastSeason: previousSeasonStanding(r.player_id, now),
+    seasonInfo,
   };
 }
 
 // A player's ranked profile (null = never queued ranked). The base rating for a
 // brand-new ranked player (so the queue can match on it before their first game).
-export function getRankedProfile(playerId: string): RankedProfile | null {
+export function getRankedProfile(playerId: string, now: number = Date.now()): RankedProfile | null {
   if (!playerId) return null;
   const r = rankedRowStmt.get(playerId) as RankedRow | undefined;
-  return r ? toRankedProfile(r) : null;
+  return r ? toRankedProfile(r, now) : null;
 }
 
-// Current rating for matchmaking — the stored value, or the base for a newcomer.
-export function getRankedRating(playerId: string): number {
-  const r = rankedRowStmt.get(playerId) as RankedRow | undefined;
-  return r?.rating ?? RANKED_BASE_RATING;
+// The current season's identity (index + UTC window), for the ladder UI.
+export function getRankedSeasonInfo(now: number = Date.now()): RankedSeasonInfo {
+  return rankedSeasonBounds(now);
 }
 
+// The standing that means "where you are now": this season's ladder once you've
+// played a game in it, else career. Drives the profile chip + the live title.
+export function currentRankedStanding(p: RankedProfile): {
+  rating: number;
+  rank: number;
+  provisional: boolean;
+} {
+  if (p.season && p.season.games > 0) {
+    return { rating: p.season.rating, rank: p.season.rank, provisional: p.season.provisional };
+  }
+  return { rating: p.rating, rank: p.rank, provisional: p.provisional };
+}
+
+// Current rating for matchmaking. Once this season's placements are in, pair on
+// the season rating (current form); before that, seed from the career rating so a
+// fresh season — everyone back at base — still pairs newcomers into the right
+// skill band. A brand-new player is seeded at the base rating.
+export function getRankedRating(playerId: string, now: number = Date.now()): number {
+  const s = seasonRowStmt.get(rankedSeasonKey(rankedSeasonBounds(now).index), playerId) as
+    | RankedRow
+    | undefined;
+  if (s && s.games >= RANKED_PLACEMENT_GAMES) return s.rating;
+  const c = rankedRowStmt.get(playerId) as RankedRow | undefined;
+  return c?.rating ?? RANKED_BASE_RATING;
+}
+
+export type RankedSide = {
+  id: string;
+  userName: string;
+  rating: number; // career (all-time) Elo after the match
+  delta: number;
+  rank: number; // all-time ladder position
+  seasonRating: number; // this season's Elo after the match
+  seasonDelta: number;
+  seasonRank: number; // season ladder position
+};
 export type RankedResult = {
-  winner: { id: string; userName: string; rating: number; delta: number; rank: number };
-  loser: { id: string; userName: string; rating: number; delta: number; rank: number };
+  winner: RankedSide;
+  loser: RankedSide;
+  season: RankedSeasonInfo; // the season the result counted toward
 };
 
-// Apply a ranked 1v1 result (server-authoritative). Symmetric Elo: the winner
-// gains what the loser sheds, scaled by the upset. `weight` (0..1) damps the
-// rating change for a repeat opponent (anti match-fixing — see endRankedMatch);
-// at weight 1 it's a normal full-value game. Both rows are created on demand,
-// floored at 100 so a rating can't go negative. Synchronous + single-threaded,
-// so the read-compute-write can't interleave. Audited as 'ranked.match'.
+// One Elo step for a pair: the winner gains what the loser sheds, scaled by the
+// upset. `weight` (0..1) damps a repeat opponent's change; ratings floor at 100.
+function eloStep(
+  w: { rating: number; games: number },
+  l: { rating: number; games: number },
+  weight: number,
+): { newW: number; newL: number } {
+  const expectedW = 1 / (1 + 10 ** ((l.rating - w.rating) / 400));
+  const dW = Math.round(kFactor(w.games, w.rating) * (1 - expectedW) * weight);
+  const dL = Math.round(kFactor(l.games, l.rating) * (0 - (1 - expectedW)) * weight);
+  return { newW: Math.max(100, w.rating + dW), newL: Math.max(100, l.rating + dL) };
+}
+
+// Apply a ranked 1v1 result (server-authoritative). Symmetric Elo on BOTH boards —
+// the career ladder and the current season's ladder — from each board's own
+// standing, so a season reset doesn't hand a returning player free movement.
+// `weight` (0..1) damps the rating change for a repeat opponent (anti
+// match-fixing — see endRankedMatch); at weight 1 it's a normal full-value game.
+// Rows are created on demand, floored at 100 so a rating can't go negative.
+// Synchronous + single-threaded, so the read-compute-write can't interleave.
+// Audited as 'ranked.match'.
 export function recordRankedResult(
   winnerId: string,
   winnerName: string,
@@ -1945,19 +2103,22 @@ export function recordRankedResult(
 ): RankedResult | null {
   if (!winnerId || !loserId || winnerId === loserId) return null;
   const w8 = Math.max(0, Math.min(1, weight));
+  const seasonInfo = rankedSeasonBounds(now);
+  const seasonKey = rankedSeasonKey(seasonInfo.index);
   rankedEnsureStmt.run({ playerId: winnerId, userName: winnerName, now });
   rankedEnsureStmt.run({ playerId: loserId, userName: loserName, now });
+  seasonEnsureStmt.run({ seasonKey, playerId: winnerId, userName: winnerName, now });
+  seasonEnsureStmt.run({ seasonKey, playerId: loserId, userName: loserName, now });
   const w = rankedRowStmt.get(winnerId) as RankedRow;
   const l = rankedRowStmt.get(loserId) as RankedRow;
-  const expectedW = 1 / (1 + 10 ** ((l.rating - w.rating) / 400));
-  const dW = Math.round(kFactor(w.games, w.rating) * (1 - expectedW) * w8);
-  const dL = Math.round(kFactor(l.games, l.rating) * (0 - (1 - expectedW)) * w8);
-  const newW = Math.max(100, w.rating + dW);
-  const newL = Math.max(100, l.rating + dL);
+  const sw = seasonRowStmt.get(seasonKey, winnerId) as RankedRow;
+  const sl = seasonRowStmt.get(seasonKey, loserId) as RankedRow;
+  const career = eloStep(w, l, w8);
+  const season = eloStep(sw, sl, w8);
   rankedUpdateStmt.run({
     playerId: winnerId,
     userName: winnerName,
-    rating: newW,
+    rating: career.newW,
     win: 1,
     loss: 0,
     streak: w.streak >= 0 ? w.streak + 1 : 1,
@@ -1966,10 +2127,30 @@ export function recordRankedResult(
   rankedUpdateStmt.run({
     playerId: loserId,
     userName: loserName,
-    rating: newL,
+    rating: career.newL,
     win: 0,
     loss: 1,
     streak: l.streak <= 0 ? l.streak - 1 : -1,
+    now,
+  });
+  seasonUpdateStmt.run({
+    seasonKey,
+    playerId: winnerId,
+    userName: winnerName,
+    rating: season.newW,
+    win: 1,
+    loss: 0,
+    streak: sw.streak >= 0 ? sw.streak + 1 : 1,
+    now,
+  });
+  seasonUpdateStmt.run({
+    seasonKey,
+    playerId: loserId,
+    userName: loserName,
+    rating: season.newL,
+    win: 0,
+    loss: 1,
+    streak: sl.streak <= 0 ? sl.streak - 1 : -1,
     now,
   });
   logEvent({
@@ -1977,17 +2158,47 @@ export function recordRankedResult(
     actorId: winnerId,
     actorName: winnerName,
     targetId: loserId,
-    detail: { winnerRating: newW, loserRating: newL, dW, dL, weight: w8, loser: loserName },
+    detail: {
+      winnerRating: career.newW,
+      loserRating: career.newL,
+      dW: career.newW - w.rating,
+      dL: career.newL - l.rating,
+      weight: w8,
+      loser: loserName,
+      season: { key: seasonKey, winnerRating: season.newW, loserRating: season.newL },
+    },
     now,
   });
   return {
-    winner: { id: winnerId, userName: winnerName, rating: newW, delta: newW - w.rating, rank: num(rankedRankStmt.get(newW)) + 1 },
-    loser: { id: loserId, userName: loserName, rating: newL, delta: newL - l.rating, rank: num(rankedRankStmt.get(newL)) + 1 },
+    winner: {
+      id: winnerId,
+      userName: winnerName,
+      rating: career.newW,
+      delta: career.newW - w.rating,
+      rank: num(rankedRankStmt.get(career.newW)) + 1,
+      seasonRating: season.newW,
+      seasonDelta: season.newW - sw.rating,
+      seasonRank: num(seasonRankStmt.get(seasonKey, season.newW)) + 1,
+    },
+    loser: {
+      id: loserId,
+      userName: loserName,
+      rating: career.newL,
+      delta: career.newL - l.rating,
+      rank: num(rankedRankStmt.get(career.newL)) + 1,
+      seasonRating: season.newL,
+      seasonDelta: season.newL - sl.rating,
+      seasonRank: num(seasonRankStmt.get(seasonKey, season.newL)) + 1,
+    },
+    season: seasonInfo,
   };
 }
 
-const rankedLeaderboardStmt = sqlite.prepare(
+const rankedCareerLeaderboardStmt = sqlite.prepare(
   `SELECT * FROM lined_ranked WHERE games > 0 ORDER BY rating DESC, wins DESC LIMIT ?`,
+);
+const rankedSeasonLeaderboardStmt = sqlite.prepare(
+  `SELECT * FROM lined_ranked_season WHERE season_key = ? AND games > 0 ORDER BY rating DESC, wins DESC LIMIT ?`,
 );
 export type RankedLeaderEntry = {
   id: string;
@@ -2000,9 +2211,20 @@ export type RankedLeaderEntry = {
   admin: boolean;
   verified: boolean;
 };
-export function getRankedLeaderboard(limit: number): RankedLeaderEntry[] {
+export type RankedScope = 'season' | 'career';
+// The top of a ladder. `season` (the default) is the live seasonal board — the
+// one that resets — while `career` is the never-reset all-time Elo ladder.
+export function getRankedLeaderboard(
+  limit: number,
+  scope: RankedScope = 'season',
+  now: number = Date.now(),
+): RankedLeaderEntry[] {
   const n = Math.max(1, Math.min(100, Math.floor(limit)));
-  const rows = rankedLeaderboardStmt.all(n) as RankedRow[];
+  const rows = (
+    scope === 'career'
+      ? rankedCareerLeaderboardStmt.all(n)
+      : rankedSeasonLeaderboardStmt.all(rankedSeasonKey(rankedSeasonBounds(now).index), n)
+  ) as RankedRow[];
   const base: RankedLeaderEntry[] = rows.map((r) => ({
     id: r.player_id,
     userName: r.user_name,

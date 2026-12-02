@@ -64,18 +64,22 @@ export function RankedResultOverlay({
 }) {
   const won = result.won;
   const mine = result.rating ? (won ? result.rating.winner : result.rating.loser) : null;
-  const delta = mine?.delta ?? 0;
-  const before = mine ? mine.rating - delta : 0;
-  const tier = mine ? rankedTier(mine.rating) : null;
+  // The overlay walks the SEASON rating — that's the ladder this match moved (a
+  // season reset puts everyone back at base, while career Elo keeps its history).
+  const seasonRating = mine?.seasonRating ?? mine?.rating ?? 0;
+  const seasonRank = mine?.seasonRank ?? mine?.rank ?? 0;
+  const delta = mine?.seasonDelta ?? mine?.delta ?? 0;
+  const before = mine ? seasonRating - delta : 0;
+  const tier = mine ? rankedTier(seasonRating) : null;
   const tierBefore = mine ? rankedTier(before) : null;
   const reduced = reducedEffects || prefersReducedMotion();
-  const ratingRef = useCountTo(before, mine?.rating ?? 0, reduced, 700, false);
+  const ratingRef = useCountTo(before, seasonRating, reduced, 700, false);
   const deltaRef = useCountTo(0, delta, reduced, 700, true);
 
   // Progress inside the current tier band toward the next one.
   const idx = tier ? RANKED_TIERS.findIndex((t) => t.name === tier.name) : -1;
   const next = idx > 0 ? RANKED_TIERS[idx - 1] : null;
-  const pct = mine && tier && next ? Math.min(100, Math.max(0, ((mine.rating - tier.min) / (next.min - tier.min)) * 100)) : 100;
+  const pct = mine && tier && next ? Math.min(100, Math.max(0, ((seasonRating - tier.min) / (next.min - tier.min)) * 100)) : 100;
   const promoted = !!(tier && tierBefore && tier.min > tierBefore.min);
   const demoted = !!(tier && tierBefore && tier.min < tierBefore.min);
   const accent = won ? 'text-emerald-300' : 'text-rose-300';
@@ -110,6 +114,7 @@ export function RankedResultOverlay({
           </div>
           <div className='mt-1 text-[12px] uppercase tracking-[0.2em] text-white/45'>
             Ranked Duel · {result.winnerFrags}–{result.loserFrags}
+            {result.season ? ` · Season ${result.season.index}` : ''}
             {result.forfeit && ' · forfeit'}
           </div>
         </div>
@@ -141,7 +146,7 @@ export function RankedResultOverlay({
               </div>
 
               <div className='min-w-0 flex-1'>
-                <div className='deck-label'>New rating</div>
+                <div className='deck-label'>New season rating</div>
                 <div className='flex items-baseline gap-3'>
                   <span
                     ref={ratingRef}
@@ -154,7 +159,7 @@ export function RankedResultOverlay({
                   />
                 </div>
                 <div className='mt-1.5 text-[12px] text-white/60'>
-                  <span style={{ color: tier.color }}>{tier.name}</span> · ladder #{mine.rank}
+                  <span style={{ color: tier.color }}>{tier.name}</span> · season ladder #{seasonRank}
                   {promoted && <span className='rw-chip rw-chip-emerald ml-2'>Promoted</span>}
                   {demoted && <span className='rw-chip rw-chip-plain ml-2'>Demoted</span>}
                 </div>
@@ -162,7 +167,8 @@ export function RankedResultOverlay({
                   <div className='h-full' style={{ width: `${pct}%`, background: tier.color, transition: 'width 600ms' }} />
                 </div>
                 <div className='mt-1 text-[11px] text-white/40'>
-                  {next ? `${next.min - mine.rating} to ${next.name}` : 'Top tier'}
+                  {next ? `${next.min - seasonRating} to ${next.name}` : 'Top tier'}
+                  <span className='text-white/30'> · all-time {mine.rating} · #{mine.rank}</span>
                 </div>
               </div>
             </div>

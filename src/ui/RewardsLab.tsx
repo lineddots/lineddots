@@ -248,7 +248,16 @@ function OverlayLab({ view }: { view: string }) {
     myVote: 'lounge',
   }));
   const won = view !== 'rankedloss';
-  const side = (rating: number, delta: number) => ({ id: 'x', userName: 'Wraith', rating, delta, rank: 42 });
+  const side = (rating: number, delta: number) => ({
+    id: 'x',
+    userName: 'Wraith',
+    rating,
+    delta,
+    rank: 42,
+    seasonRating: rating,
+    seasonDelta: delta,
+    seasonRank: 42,
+  });
   const ranked: RankedResult = {
     won,
     forfeit: false,
@@ -258,6 +267,7 @@ function OverlayLab({ view }: { view: string }) {
     winnerFrags: 15,
     loserFrags: 9,
     fragLimit: 15,
+    season: { index: 6, startsAt: Date.now() - 86_400_000, endsAt: Date.now() + 5 * 86_400_000 },
     rating: won
       ? { winner: side(1418, 27), loser: side(1300, -27) }
       : { winner: side(1500, 20), loser: side(1391, -21) },

@@ -222,7 +222,7 @@ function leaderboardPage(): string {
             `<tr><td class="n">${i + 1}</td><td>${esc(r.userName)}</td><td class="n">${r.totalKills}</td><td class="n">${r.totalWins}</td><td class="n">${r.kd.toFixed(2)}</td><td class="n">${r.bestKillStreak}</td></tr>`,
         )
         .join('')}</tbody></table>`
-    : '<p>No ranked players yet — be the first.</p>';
+    : '<p>No players on the board yet — be the first.</p>';
   const html = render({
     path: '/leaderboard',
     title: 'Leaderboard — Top Lined Players',
