@@ -37,11 +37,3 @@ design/shots/**/*.png
 design/sounds/
 # Third-party reference previews (Ratz workshop) — local critique only, never committed.
 design/refs/ratz/*.jpg
-
-# native engine build output
-Lined/build/
-
-# the native engine's shared arena/tuning export is committed so `cmake` builds
-# work without Node; regenerate it with `npm run native:data`
-!Lined/data/
-!Lined/data/linengine.txt

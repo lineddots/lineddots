@@ -1,0 +1,14 @@
+# Lined — https://lined.win
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+# Dev-lab routes (cosmetic preview sandboxes) — not for the index.
+Disallow: /podiumlab
+Disallow: /lockerlab
+Disallow: /rewardslab
+Disallow: /gunlab
+Disallow: /fxlab
+Disallow: /customgunlab
+
+Sitemap: https://lined.win/sitemap.xml

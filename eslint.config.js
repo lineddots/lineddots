@@ -5,9 +5,7 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  // `Lined/build` holds the native CMake build tree (including CMake's
-  // `compiler_depend.ts` dependency files, which are not TypeScript).
-  { ignores: ['dist', 'build', 'Lined/build', 'node_modules', 'data', '.claude/**'] },
+  { ignores: ['dist', 'node_modules', 'data', '.claude/**'] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['**/*.{ts,tsx}'],
