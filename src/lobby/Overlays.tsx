@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DeckButton, ModalShell, UtilButton } from '../deck';
 import { CONTROLS } from '../controls';
+import { InviteFriendsInline } from '../panels/Friends';
 import { inviteLink, copyInviteLink } from './helpers';
 import { IconAlert, IconCheck, IconCopy, IconCrosshair, IconRadar, IconWifiOff } from './shared';
 import './lobby.css';
@@ -183,6 +184,7 @@ export function WaitingForOpponents({
             Lobby code <b>{roomId}</b>
           </div>
         )}
+        {roomId && <InviteFriendsInline roomId={roomId} />}
       </div>
       <DeckButton onClick={onLeave} full center sound='uiBack'>
         Leave to Lobby

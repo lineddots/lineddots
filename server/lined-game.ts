@@ -2810,6 +2810,8 @@ export function attachLinedWs(wss: WebSocketServer) {
   // each tick fires surfaces that class of problem regardless of its source.
   // Surfaced via liveCounts() → /api/live so it can be read without a redeploy.
   const TICK_INTERVAL_MS = 1000 / SNAPSHOT_HZ;
+  // Room → last time the 1 Hz scoreboard stats were pushed (see the tick).
+  const lastScoreAt = new WeakMap<Room, number>();
   let lastTickAt = 0;
   let loopLagEmaMs = 0; // smoothed recent lag (~150ms time constant)
   let loopLagMaxMs = 0; // peak lag over a rolling ≤30s window
@@ -2904,6 +2906,29 @@ export function attachLinedWs(wss: WebSocketServer) {
       for (const id of room.spectators) {
         const c = clients.get(id);
         if (c) sendUnreliable(c, buf);
+      }
+      // Per-player score stats (accuracy / best streak / headshots) at 1 Hz.
+      // They change slowly and the results scoreboard is the only reader, so
+      // they ride their own channel instead of widening every 64 Hz state frame.
+      if (now - (lastScoreAt.get(room) ?? 0) >= 1000) {
+        lastScoreAt.set(room, now);
+        const players: {
+          id: ClientId;
+          bestStreak: number;
+          headshots: number;
+          accuracy: number | null;
+        }[] = [];
+        for (const id of room.members) {
+          const c = clients.get(id);
+          if (!c || c.disconnectedAt > 0) continue;
+          players.push({
+            id: c.id,
+            bestStreak: c.mBestStreak,
+            headshots: c.mHeadshots,
+            accuracy: c.mShots > 0 ? Math.round((c.mHits / c.mShots) * 100) : null,
+          });
+        }
+        if (players.length > 0) broadcastRoom(room, { type: 'scoreboard', players });
       }
     }
     if (NETCODE_DIAG && now - snapshotDiagStarted >= NETCODE_DIAG_INTERVAL_MS) {
@@ -3066,7 +3091,9 @@ export function attachLinedWs(wss: WebSocketServer) {
   rankedTimer.unref?.();
   sweepTimer.unref?.();
 
-  // Live counts for the lobby/landing "N playing now" social-proof readout.
+  // Live counts for the lobby/landing "N playing now" social-proof readout, plus
+  // a read-only presence lookup for the friends API (which lobby an account is
+  // sitting in right now — only ever exposed to that account's friends).
   return {
     liveCounts() {
       let inMatch = 0;
@@ -3080,6 +3107,29 @@ export function attachLinedWs(wss: WebSocketServer) {
         loopLagMs: Math.round(loopLagEmaMs), // smoothed event-loop lag
         loopLagMaxMs: Math.round(loopLagMaxMs), // peak lag, rolling ≤30s window
       };
+    },
+    accountPresence(accountId: string): {
+      inMatch: boolean;
+      roomId: string | null;
+      mapId: string | null;
+      joinable: boolean;
+    } | null {
+      if (!accountId) return null;
+      for (const c of clients.values()) {
+        if (c.playerId !== accountId || c.disconnectedAt > 0) continue;
+        if (c.roomId) {
+          const r = rooms.get(c.roomId);
+          if (!r) return { inMatch: true, roomId: null, mapId: null, joinable: false };
+          return {
+            inMatch: true,
+            roomId: r.id,
+            mapId: r.mapId,
+            joinable: r.members.size < r.capacity,
+          };
+        }
+        return { inMatch: c.spectating != null, roomId: null, mapId: null, joinable: false };
+      }
+      return null;
     },
   };
 }

@@ -364,3 +364,51 @@ fields plus `season` (`null` = no games this season), `lastSeason` and
 that board + `me` + `season`; `scope` defaults to `season`. The lobby card, the
 `#N` / tier title and the post-match overlay all use the season standing when
 there is one, else career.
+
+---
+
+## 11. Identity, social & public profiles
+
+**Accounts are optional** (guest-by-default): `lined_users` + an opaque httpOnly
+session cookie, progression keyed by the account id. Phase 4 adds three surfaces
+on top of that, none of which changes the no-email model:
+
+- **Recovery codes** (`lined_recovery_codes`). `POST /api/auth/recovery/code`
+  mints a 16-symbol code (32-symbol alphabet without 0/O/1/I), returns it once
+  and stores only its SHA-256 hash; minting again deletes the old row, so there
+  is exactly one live code per account. `POST /api/auth/recovery/redeem` hashes
+  the presented code, issues a normal session cookie for that account and logs
+  `recovery.redeem`. Redemption is rate-limited per IP (6/min) — the code is a
+  bearer secret, so treat it like a password. No email or password reset exists.
+- **Public profiles** (`/u/:name`, `server/profile-pages.ts`). Server-rendered
+  HTML reusing the SEO page shell: level/XP, career stats, ranked career +
+  season standing, equipped cosmetics (tier-coloured chips) and the last six
+  `match` audit rows for that account. Built from read-only queries — notably
+  *not* `getProfile()`, which pays out Career Road catch-up — and cached for a
+  minute. Unknown names are a real 404; guests have no page (no durable id).
+- **Friends, parties and presence** (`server/friends.ts`, `lined_friends`,
+  `lined_party_invites`). One canonical row per relationship (`a_id < b_id`,
+  `requested_by`, `pending` → `accepted`), so requests can't be duplicated from
+  both directions and only the recipient can accept. Live presence is not stored
+  here: `attachLinedWs` exposes `accountPresence(accountId)` (the account's
+  socket → current room, map and whether it's joinable) and `server/index.ts`
+  injects it into the router. `GET /api/friends` merges the two, exposing a
+  friend's room code **only** to an accepted friend. A "party" is the existing
+  private room; `POST /api/friends/invite` writes a 10-minute invite row that the
+  friend's menu polls, and accepting just joins through the normal WS `join`
+  (capacity/duplicate rules still apply). Friends with a joinable lobby show
+  **Join**; a live full match shows **Watch**.
+
+**Spectate** was already built on the room model: `spectate` adds a connection to
+`room.spectators` (never `members`), so spectators receive meta/state/kill/vote
+broadcasts but appear in no snapshot, shot, team or vote. The lobby browser lists
+public rooms with a **Watch** action and a spectator count, and ranked duels have
+their own live list. Rooms release spectators (`spectate-ended`) when they empty.
+
+**Scoreboard channel.** The end-of-match board needs per-player accuracy, best
+streak and headshots, which change slowly and only that screen reads. Rather than
+widening every 64 Hz state frame, the tick sends a `{type:'scoreboard', players:
+[{id, bestStreak, headshots, accuracy}]}` broadcast once a second to members and
+spectators; `NetClient` keeps the latest map and the `roster()` rows merge it in.
+The server-side counters are the same ones used for progression, so the board is
+as authoritative as the rewards.

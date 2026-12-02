@@ -251,24 +251,32 @@ function onBoardScroll(e: UIEvent<HTMLDivElement>) {
 }
 
 // Full scoreboard: rank medals for the top 3, a frag-share bar behind each row,
-// team pips in TDM, K/D per player. Rows stagger in after the performance card.
+// team pips in TDM, and the authoritative per-match line — kills, deaths, K/D,
+// accuracy, best streak and ping (online stats arrive from the server at 1 Hz;
+// bot matches compute them locally). Rows stagger in after the performance card.
 function Scoreboard({ scores, mode }: { scores: PlayerScore[]; mode: ResultsMode }) {
   const top = Math.max(1, ...scores.map((s) => s.frags));
-  const cols = 'grid-cols-[1.75rem_1fr_3rem_3rem_3.25rem]';
+  const cols = 'grid-cols-[1.75rem_minmax(7rem,1fr)_2.25rem_2.25rem_2.75rem_2.75rem_2.75rem_2.5rem]';
+  const fmtAcc = (v: number | null | undefined): string =>
+    v == null ? '—' : `${Math.round(v)}%`;
   return (
     <section aria-label='Scoreboard'>
       <div className='pg-section-label pg-rise mb-2 [--pg-base:950ms]'>Scoreboard</div>
-      <div className='pg-board border border-white/10' data-more={scores.length > 5 ? '1' : '0'}>
-       <div className='pg-board-scroll deck-scroll' onScroll={onBoardScroll}>
+      <div className='pg-board overflow-x-auto border border-white/10' data-more={scores.length > 5 ? '1' : '0'}>
+       <div className='pg-board-scroll deck-scroll min-w-[560px]' onScroll={onBoardScroll}>
         <div className={`sticky top-0 z-10 grid ${cols} gap-2 bg-[#171a20] px-3 py-1.5 text-[12px] text-white/50`}>
-          <span>#</span>
+          <span aria-label='Place'>#</span>
           <span>Player</span>
-          <span className='text-right'>Kills</span>
-          <span className='text-right'>Deaths</span>
-          <span className='text-right'>K/D</span>
+          <span className='text-right' title='Kills'>K</span>
+          <span className='text-right' title='Deaths'>D</span>
+          <span className='text-right' title='Kill / death ratio'>K/D</span>
+          <span className='text-right' title='Shots hit / shots fired'>Acc</span>
+          <span className='text-right' title='Longest kill streak'>Best</span>
+          <span className='text-right' title='Round-trip latency'>Ping</span>
         </div>
         {scores.map((s, i) => {
           const st = { '--i': i, '--pg-base': '1000ms' } as CSSProperties;
+          const kd = s.deaths > 0 ? s.frags / s.deaths : s.frags;
           return (
             <div
               key={s.id}
@@ -299,14 +307,22 @@ function Scoreboard({ scores, mode }: { scores: PlayerScore[]; mode: ResultsMode
                     style={{ background: TEAM_COLORS[s.team] ?? '#888' }}
                   />
                 )}
-                <span className='truncate'>{s.name}</span>
-                {s.isLocal && !isPlainYou(s.name) && <span className='rw-chip rw-chip-cyan shrink-0'>You</span>}
+                <span className='min-w-0'>
+                  <span className='flex min-w-0 items-baseline gap-1.5'>
+                    <span className='truncate'>{s.name}</span>
+                    {s.isLocal && !isPlainYou(s.name) && <span className='rw-chip rw-chip-cyan shrink-0'>You</span>}
+                    {s.admin && <span className='shrink-0 text-[9px] font-bold uppercase text-amber-300' title='Staff'>Staff</span>}
+                    {s.verified && <span className='shrink-0 text-[9px] font-bold uppercase text-cyan-300' title='Verified'>Verified</span>}
+                  </span>
+                  {s.title && <span className='block truncate text-[10px] leading-tight text-white/40'>{s.title}</span>}
+                </span>
               </span>
               <span className='text-right tabular-nums'>{s.frags}</span>
               <span className='text-right tabular-nums'>{s.deaths}</span>
-              <span className='text-right tabular-nums text-white/55'>
-                {(s.deaths > 0 ? s.frags / s.deaths : s.frags).toFixed(2)}
-              </span>
+              <span className='text-right tabular-nums text-white/55'>{kd.toFixed(2)}</span>
+              <span className='text-right tabular-nums text-white/55'>{fmtAcc(s.accuracy)}</span>
+              <span className='text-right tabular-nums text-white/55'>{s.bestStreak > 0 ? s.bestStreak : '—'}</span>
+              <span className='text-right tabular-nums text-white/45'>{s.ping != null ? `${Math.round(s.ping)}` : '—'}</span>
             </div>
           );
         })}

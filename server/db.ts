@@ -1713,36 +1713,314 @@ export type MatchRow = {
   mode: string | null;
 };
 
+type MatchAuditRow = { id: number; ts: number; actor_id: string; actor_name: string; detail: string };
+function toMatchRow(r: MatchAuditRow): MatchRow {
+  let d: Record<string, unknown> = {};
+  try {
+    d = JSON.parse(r.detail) as Record<string, unknown>;
+  } catch {
+    /* malformed/empty detail → zeros */
+  }
+  const intOf = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+  return {
+    id: r.id,
+    ts: r.ts,
+    playerId: r.actor_id,
+    playerName: r.actor_name || 'Guest',
+    kills: intOf(d.kills),
+    deaths: intOf(d.deaths),
+    won: d.won === true,
+    headshots: intOf(d.headshots),
+    accuracy: intOf(d.accuracy),
+    offline: d.offline === true,
+    xp: intOf(d.xp),
+    mode: typeof d.mode === 'string' ? d.mode : null,
+  };
+}
+
 // Recent recorded matches, newest first, keyset-paginated by audit id (pass the
 // last id you saw as `beforeId`). The per-match detail blob is parsed here.
 export function getRecentMatches(limit: number, beforeId?: number): MatchRow[] {
   const n = Math.max(1, Math.min(200, Math.floor(limit)));
   const rows = (
     beforeId && beforeId > 0 ? mRecentMatchesBefore.all(beforeId, n) : mRecentMatches.all(n)
-  ) as { id: number; ts: number; actor_id: string; actor_name: string; detail: string }[];
-  return rows.map((r) => {
-    let d: Record<string, unknown> = {};
-    try {
-      d = JSON.parse(r.detail) as Record<string, unknown>;
-    } catch {
-      /* malformed/empty detail → zeros */
-    }
-    const intOf = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-    return {
-      id: r.id,
-      ts: r.ts,
-      playerId: r.actor_id,
-      playerName: r.actor_name || 'Guest',
-      kills: intOf(d.kills),
-      deaths: intOf(d.deaths),
-      won: d.won === true,
-      headshots: intOf(d.headshots),
-      accuracy: intOf(d.accuracy),
-      offline: d.offline === true,
-      xp: intOf(d.xp),
-      mode: typeof d.mode === 'string' ? d.mode : null,
-    };
-  });
+  ) as MatchAuditRow[];
+  return rows.map(toMatchRow);
+}
+
+const mRecentMatchesFor = sqlite.prepare(
+  `SELECT id, ts, actor_id, actor_name, detail FROM lined_audit
+     WHERE event = 'match' AND actor_id = ? ORDER BY id DESC LIMIT ?`,
+);
+// One account's latest recorded matches (public profile page).
+export function getRecentMatchesFor(playerId: string, limit = 6): MatchRow[] {
+  if (!playerId) return [];
+  const n = Math.max(1, Math.min(20, Math.floor(limit)));
+  return (mRecentMatchesFor.all(playerId, n) as MatchAuditRow[]).map(toMatchRow);
+}
+
+// ── Identity, social & public profile ────────────────────────────────────────
+// Account recovery codes: optional and account-less (no email/password reset
+// needed). A code is a bearer secret that re-binds a new browser to an existing
+// account id (the same player_id progression keys off). Only its hash is stored,
+// and issuing a new code revokes the previous one, so a database dump can't be
+// turned back into live codes.
+sqlite.exec(`
+CREATE TABLE IF NOT EXISTS lined_recovery_codes (
+  code_hash    TEXT PRIMARY KEY,
+  user_id      TEXT NOT NULL,
+  created_at   INTEGER NOT NULL,
+  last_used_at INTEGER NOT NULL DEFAULT 0,
+  uses         INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_recovery_user ON lined_recovery_codes(user_id);
+`);
+
+const recoveryByUserStmt = sqlite.prepare(
+  `SELECT code_hash, created_at, last_used_at, uses FROM lined_recovery_codes WHERE user_id = ?`,
+);
+const recoveryByHashStmt = sqlite.prepare(
+  `SELECT user_id FROM lined_recovery_codes WHERE code_hash = ?`,
+);
+const recoveryTouchStmt = sqlite.prepare(
+  `UPDATE lined_recovery_codes SET last_used_at = ?, uses = uses + 1 WHERE code_hash = ?`,
+);
+const recoveryDeleteStmt = sqlite.prepare(`DELETE FROM lined_recovery_codes WHERE user_id = ?`);
+const recoveryInsertStmt = sqlite.prepare(
+  `INSERT INTO lined_recovery_codes (code_hash, user_id, created_at) VALUES (?, ?, ?)`,
+);
+
+// Store a new code for this account, revoking any earlier one (one live code per
+// account keeps "the code in my drawer" unambiguous).
+export function setRecoveryCode(userId: string, codeHash: string, now = Date.now()): void {
+  sqlite.transaction(() => {
+    recoveryDeleteStmt.run(userId);
+    recoveryInsertStmt.run(codeHash, userId, now);
+  })();
+}
+
+export function hasRecoveryCode(userId: string): boolean {
+  return !!recoveryByUserStmt.get(userId);
+}
+
+// Resolve a presented code hash to its account id ('' if unknown), recording the
+// use for abuse triage. Codes stay valid until replaced.
+export function recoveryUserForCode(codeHash: string, now = Date.now()): string {
+  const r = recoveryByHashStmt.get(codeHash) as { user_id: string } | undefined;
+  if (!r) return '';
+  recoveryTouchStmt.run(now, codeHash);
+  return r.user_id;
+}
+
+// Friends: one row per relationship, stored canonically (a_id < b_id) so a pair
+// can't be inserted twice from opposite directions. `requested_by` says who has
+// to accept; `status` is 'pending' until they do.
+sqlite.exec(`
+CREATE TABLE IF NOT EXISTS lined_friends (
+  a_id         TEXT NOT NULL,
+  b_id         TEXT NOT NULL,
+  requested_by TEXT NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'pending',
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL,
+  PRIMARY KEY (a_id, b_id)
+);
+CREATE INDEX IF NOT EXISTS idx_friends_b ON lined_friends(b_id);
+
+CREATE TABLE IF NOT EXISTS lined_party_invites (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  from_id    TEXT NOT NULL,
+  to_id      TEXT NOT NULL,
+  room_id    TEXT NOT NULL,
+  map_id     TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  seen       INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_party_to ON lined_party_invites(to_id, created_at);
+`);
+
+export type FriendRow = {
+  otherId: string;
+  otherName: string;
+  direction: 'incoming' | 'outgoing' | 'friend';
+  since: number;
+};
+type FriendJoinRow = {
+  a_id: string;
+  b_id: string;
+  requested_by: string;
+  status: string;
+  created_at: number;
+  updated_at: number;
+  other_id: string;
+  other_name: string;
+};
+const friendsForStmt = sqlite.prepare(`
+  SELECT f.a_id, f.b_id, f.requested_by, f.status, f.created_at, f.updated_at,
+         u.id AS other_id, u.username AS other_name
+    FROM lined_friends f
+    JOIN lined_users u ON u.id = CASE WHEN f.a_id = ? THEN f.b_id ELSE f.a_id END
+   WHERE f.a_id = ? OR f.b_id = ?
+   ORDER BY u.username_lower`);
+const friendRowStmt = sqlite.prepare(
+  `SELECT a_id, b_id, requested_by, status, created_at, updated_at FROM lined_friends
+    WHERE a_id = ? AND b_id = ?`,
+);
+const friendInsertStmt = sqlite.prepare(`
+  INSERT INTO lined_friends (a_id, b_id, requested_by, status, created_at, updated_at)
+  VALUES (?, ?, ?, 'pending', ?, ?)`);
+const friendAcceptStmt = sqlite.prepare(
+  `UPDATE lined_friends SET status = 'accepted', updated_at = ?
+    WHERE a_id = ? AND b_id = ? AND requested_by <> ?`,
+);
+const friendDeleteStmt = sqlite.prepare(
+  `DELETE FROM lined_friends WHERE a_id = ? AND b_id = ?`,
+);
+
+const friendPair = (x: string, y: string): [string, string] => (x < y ? [x, y] : [y, x]);
+
+// Everyone this account has a relationship with, split for the UI.
+export function listFriends(userId: string): FriendRow[] {
+  if (!userId) return [];
+  return (friendsForStmt.all(userId, userId, userId) as FriendJoinRow[]).map((r) => ({
+    otherId: r.other_id,
+    otherName: r.other_name,
+    direction:
+      r.status === 'accepted' ? 'friend' : r.requested_by === userId ? 'outgoing' : 'incoming',
+    since: r.created_at,
+  }));
+}
+
+// Ask someone to be friends. If they already asked us, this accepts instead of
+// leaving two crossed requests. Returns the resulting state for the UI.
+export function requestFriend(
+  meId: string,
+  otherId: string,
+  now = Date.now(),
+): 'friend' | 'outgoing' | 'incoming' | 'created' {
+  const [a, b] = friendPair(meId, otherId);
+  const r = friendRowStmt.get(a, b) as
+    | { requested_by: string; status: string }
+    | undefined;
+  if (r) {
+    if (r.status === 'accepted') return 'friend';
+    if (r.requested_by === meId) return 'outgoing';
+    friendAcceptStmt.run(now, a, b, meId);
+    return 'friend';
+  }
+  friendInsertStmt.run(a, b, meId, now, now);
+  return 'created';
+}
+
+// Accept or decline a pending request addressed to us. Only the recipient may
+// respond (the UPDATE requires requested_by <> me).
+export function respondFriend(meId: string, otherId: string, accept: boolean, now = Date.now()): boolean {
+  const [a, b] = friendPair(meId, otherId);
+  if (accept) return friendAcceptStmt.run(now, a, b, meId).changes > 0;
+  const r = friendRowStmt.get(a, b) as { requested_by: string; status: string } | undefined;
+  if (!r || r.status === 'accepted' || r.requested_by === meId) return false;
+  return friendDeleteStmt.run(a, b).changes > 0;
+}
+
+// Remove a friend (or cancel an outgoing request); either side may do it.
+export function removeFriend(meId: string, otherId: string): boolean {
+  const [a, b] = friendPair(meId, otherId);
+  return friendDeleteStmt.run(a, b).changes > 0;
+}
+
+// Party = the existing private room. An invite is a short-lived row the friend's
+// lobby polls; no push channel is needed, and the room code itself stays in the
+// server's hands until it's accepted.
+export type PartyInviteRow = {
+  id: number;
+  fromId: string;
+  fromName: string;
+  roomId: string;
+  mapId: string;
+  createdAt: number;
+};
+const inviteInsertStmt = sqlite.prepare(`
+  INSERT INTO lined_party_invites (from_id, to_id, room_id, map_id, created_at)
+  VALUES (?, ?, ?, ?, ?)`);
+const inviteDedupeStmt = sqlite.prepare(
+  `DELETE FROM lined_party_invites WHERE from_id = ? AND to_id = ? AND room_id = ?`,
+);
+const invitesForStmt = sqlite.prepare(`
+  SELECT i.id, i.from_id AS fromId, i.room_id AS roomId, i.map_id AS mapId,
+         i.created_at AS createdAt, u.username AS fromName
+    FROM lined_party_invites i JOIN lined_users u ON u.id = i.from_id
+   WHERE i.to_id = ? AND i.created_at > ?
+   ORDER BY i.created_at DESC LIMIT 8`);
+const inviteDismissStmt = sqlite.prepare(
+  `DELETE FROM lined_party_invites WHERE id = ? AND to_id = ?`,
+);
+const invitePruneStmt = sqlite.prepare(`DELETE FROM lined_party_invites WHERE created_at <= ?`);
+
+export const PARTY_INVITE_TTL_MS = 10 * 60_000;
+
+export function createPartyInvite(
+  fromId: string,
+  toId: string,
+  roomId: string,
+  mapId: string,
+  now = Date.now(),
+): void {
+  sqlite.transaction(() => {
+    inviteDedupeStmt.run(fromId, toId, roomId);
+    inviteInsertStmt.run(fromId, toId, roomId, mapId, now);
+    invitePruneStmt.run(now - PARTY_INVITE_TTL_MS);
+  })();
+}
+
+export function listPartyInvites(
+  toId: string,
+  now = Date.now(),
+): PartyInviteRow[] {
+  if (!toId) return [];
+  return invitesForStmt.all(toId, now - PARTY_INVITE_TTL_MS) as PartyInviteRow[];
+}
+
+export function dismissPartyInvite(id: number, toId: string): boolean {
+  return inviteDismissStmt.run(id, toId).changes > 0;
+}
+
+// A public profile: account identity + career stats + cosmetics + recent
+// matches. Read-only and side-effect free — it must NOT call getProfile(), which
+// pays out Career Road catch-up.
+export type PublicProfile = {
+  id: string;
+  userName: string;
+  admin: boolean;
+  verified: boolean;
+  level: number;
+  totalXp: number;
+  createdAt: number;
+  stats: PublicStats;
+  ranked: RankedProfile | null;
+  equipped: { slot: string; defId: string }[];
+  recent: MatchRow[];
+};
+const publicXpStmt = sqlite.prepare(
+  `SELECT total_xp, created_at FROM lined_stats WHERE player_id = ?`,
+);
+export function getPublicProfile(usernameLower: string): PublicProfile | null {
+  const acct = findAccountByName(usernameLower);
+  if (!acct) return null;
+  const prog = publicXpStmt.get(acct.id) as { total_xp: number; created_at: number } | undefined;
+  const { looks } = resolveEquipped(acct.id);
+  return {
+    id: acct.id,
+    userName: acct.username,
+    admin: acct.isAdmin,
+    verified: acct.isVerified,
+    level: levelFor(acct.id),
+    totalXp: prog?.total_xp ?? 0,
+    createdAt: prog?.created_at ?? 0,
+    stats: getStats(acct.id),
+    ranked: getRankedProfile(acct.id),
+    equipped: Object.entries(looks).map(([slot, look]) => ({ slot, defId: look.d })),
+    recent: getRecentMatchesFor(acct.id, 6),
+  };
 }
 
 export type PlayerRow = {

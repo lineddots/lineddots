@@ -4,15 +4,18 @@
 // compared in constant time. The session is an opaque httpOnly cookie token.
 
 import { Router, type Request } from 'express';
-import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import {
   createSession,
   createUser,
   deleteSession,
   findUserById,
   findUserByName,
+  hasRecoveryCode,
   logEvent,
+  recoveryUserForCode,
   SESSION_MAX_AGE,
+  setRecoveryCode,
   userIdFromSession,
 } from './db';
 import { containsProfanity, isReservedName } from './profanity';
@@ -87,6 +90,31 @@ const attempts = new RateLimiter(12, 60_000);
 function rateLimited(ip: string, now: number): boolean {
   return !attempts.allow(ip, now);
 }
+// Recovery codes are high-entropy (80 bits) but still a bearer secret: cap
+// redemption attempts per IP harder than logins, and cap code issuances too.
+const recoveryRedeems = new RateLimiter(6, 60_000);
+const recoveryIssues = new RateLimiter(6, 60_000);
+
+// No 0/O/1/I — the alphabet is meant to be read aloud and typed from paper. It
+// is exactly 32 symbols, so the byte→symbol map is uniform (no modulo bias).
+const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const RECOVERY_CODE_LEN = 16;
+
+function genRecoveryCode(): string {
+  const bytes = randomBytes(RECOVERY_CODE_LEN);
+  let out = '';
+  for (let i = 0; i < RECOVERY_CODE_LEN; i++) out += RECOVERY_ALPHABET[bytes[i] % RECOVERY_ALPHABET.length];
+  return out.replace(/(.{4})(?=.)/g, '$1-');
+}
+const normalizeRecoveryCode = (raw: string): string =>
+  raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+const hashRecoveryCode = (normalized: string): string =>
+  createHash('sha256').update(normalized).digest('hex');
+const publicUser = (u: { username: string; isAdmin: boolean; isVerified: boolean }) => ({
+  username: u.username,
+  isAdmin: u.isAdmin,
+  isVerified: u.isVerified,
+});
 
 export const authRouter = Router();
 
@@ -99,6 +127,73 @@ authRouter.get('/auth/me', (req, res) => {
       ? { username: user.username, isAdmin: user.isAdmin, isVerified: user.isVerified }
       : null,
   });
+});
+
+// Does this account already have a live recovery code? (The code itself is only
+// ever returned once, at creation, so the UI can say "replace" vs "create".)
+authRouter.get('/auth/recovery', (req, res) => {
+  const id = accountId(req);
+  if (!id) {
+    res.status(401).json({ error: 'login_required' });
+    return;
+  }
+  res.json({ hasCode: hasRecoveryCode(id) });
+});
+
+// Mint a new code, replacing any previous one. Returned in plaintext exactly
+// once; only its hash is stored.
+authRouter.post('/auth/recovery/code', (req, res) => {
+  const id = accountId(req);
+  if (!id) {
+    res.status(401).json({ error: 'login_required' });
+    return;
+  }
+  if (!recoveryIssues.allow(clientIp(req), Date.now())) {
+    res.status(429).json({ error: 'rate_limited' });
+    return;
+  }
+  const user = findUserById(id);
+  if (!user) {
+    res.status(401).json({ error: 'login_required' });
+    return;
+  }
+  const code = genRecoveryCode();
+  setRecoveryCode(id, hashRecoveryCode(normalizeRecoveryCode(code)));
+  logEvent({ event: 'recovery.issue', actorId: id, actorName: user.username, ip: clientIp(req) });
+  res.json({ code });
+});
+
+// Redeem a code on a new browser: issues a normal session cookie for that
+// account, so all progression/ranked/social state comes back. No email or
+// password is involved (an account may not have an email at all).
+authRouter.post('/auth/recovery/redeem', (req, res) => {
+  if (!recoveryRedeems.allow(clientIp(req), Date.now())) {
+    res.status(429).json({ error: 'rate_limited' });
+    return;
+  }
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const raw = typeof body.code === 'string' ? body.code.slice(0, 64) : '';
+  const normalized = normalizeRecoveryCode(raw);
+  if (normalized.length !== RECOVERY_CODE_LEN) {
+    res.status(400).json({ error: 'bad_code' });
+    return;
+  }
+  const userId = recoveryUserForCode(hashRecoveryCode(normalized));
+  const user = userId ? findUserById(userId) : undefined;
+  if (!user) {
+    res.status(401).json({ error: 'invalid' });
+    return;
+  }
+  const token = genToken();
+  createSession(token, user.id, Date.now());
+  res.cookie(SESSION_COOKIE, token, cookieOpts);
+  logEvent({
+    event: 'recovery.redeem',
+    actorId: user.id,
+    actorName: user.username,
+    ip: clientIp(req),
+  });
+  res.json({ user: publicUser(user) });
 });
 
 authRouter.post('/auth/register', async (req, res, next) => {

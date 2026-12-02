@@ -300,6 +300,17 @@ resume.
   `season` (this season's ladder — the one that resets), `lastSeason` and
   `seasonInfo`; `profile.ranked` on `GET /api/profile` is the live **season**
   standing (career fallback), so the rank chip and the dynamic title agree.
+- Account recovery (login required to mint): `POST /api/auth/recovery/code` →
+  `{ code }` (shown once; replaces any earlier code) and
+  `POST /api/auth/recovery/redeem` `{ code }` → `{ user }` + a session cookie.
+  `GET /api/auth/recovery` → `{ hasCode }`.
+- Social (login required): `GET /api/friends` →
+  `{ friends, incoming, outgoing, invites }`, where a friend is
+  `{ id, name, online, inMatch, roomId, mapId, joinable }` (the room is only
+  visible to accepted friends). `POST /api/friends/request { name }`,
+  `/respond { id, accept }`, `/remove { id }`, `/invite { id }` (must be sitting
+  in a room) and `/invite/dismiss { id }`. Party invites expire after 10 minutes.
+- Public profiles are server-rendered at `/u/<username>` (no JSON endpoint).
 - `POST /api/stats` (offline only) → the reward payload, or `400 { error:
   'offline_only' | 'training' }`, or `429 { error: 'rate_limited' }`.
 - WS `join` / `resume` (fallback join) can now fail with `{ type: 'join-failed',

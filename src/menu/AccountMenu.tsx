@@ -8,12 +8,16 @@ import './menu.css';
 export function AccountMenu({
   isAdmin,
   onStats,
+  onProfile,
+  onRecovery,
   onSettings,
   onAdmin,
   onLogout,
 }: {
   isAdmin: boolean;
   onStats: () => void;
+  onProfile?: () => void; // opens the public /u/<name> page
+  onRecovery: () => void;
   onSettings: () => void;
   onAdmin: () => void;
   onLogout: () => void;
@@ -69,6 +73,14 @@ export function AccountMenu({
         <div id='menu-account-pop' aria-label='Account' className='menu-acct-pop'>
           <button type='button' onClick={run(onStats)}>
             Stats
+          </button>
+          {onProfile && (
+            <button type='button' onClick={run(onProfile)}>
+              Public profile
+            </button>
+          )}
+          <button type='button' onClick={run(onRecovery)}>
+            Recovery code
           </button>
           <button type='button' onClick={run(onSettings)}>
             Settings

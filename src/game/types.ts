@@ -75,6 +75,9 @@ export type PlayerScore = {
   nameColor?: string;
   // Round-trip ping (ms) for online players; undefined for bots / offline.
   ping?: number;
+  // Headshot frags this match (online: server-authoritative 1 Hz stats; local /
+  // bots: tracked client-side). Omitted when unknown.
+  headshots?: number;
   // Account moderation flags (online only): staff badge + verified blue check.
   admin?: boolean;
   verified?: boolean;
