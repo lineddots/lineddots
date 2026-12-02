@@ -1,0 +1,39 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+.vite/
+desktop/node_modules/
+desktop/release/
+desktop-out/
+
+# runtime data (SQLite stats DB lives here)
+data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# env
+.env
+.env.local
+.env.*.local
+
+# logs / os
+*.log
+npm-debug.log*
+.DS_Store
+
+# critique captures
+design/shots/*.png
+design/shots/*.jpg
+design/shots/**/*.jpg
+design/shots/**/*.png
+
+# agent worktrees
+.claude/worktrees/
+
+# rendered sound previews (audio critique)
+design/sounds/
+# Third-party reference previews (Ratz workshop) — local critique only, never committed.
+design/refs/ratz/*.jpg
