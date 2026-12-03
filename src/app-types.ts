@@ -2,7 +2,7 @@
 // LinedClient.tsx so the Locker, results and menu modules can import them
 // without a runtime import cycle.
 import type { AnnouncerPackId } from './game/audio';
-import type { BotDifficulty, KeybindAction } from './game/constants';
+import type { BotDifficulty, KeybindAction, WeaponId } from './game/constants';
 import type { KillEffectStyle } from './game/cosmetics';
 import type { RewardExtras, RoadStep } from './game/progression';
 import type { ItemInstanceWire, ItemSlot, Loadout } from './game/items/types';
@@ -64,6 +64,7 @@ export type Settings = {
   multiplayer: boolean;
   serverUrl: string;
   playerName: string;
+  weapon: WeaponId; // starting gun in normal modes (Gun Game assigns its own)
   mapId: string; // remembered Create-Match map
   difficulty: BotDifficulty; // remembered Create-Match / quick-match bot difficulty
   crosshair: CrosshairConfig;

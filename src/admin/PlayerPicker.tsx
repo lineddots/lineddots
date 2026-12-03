@@ -125,7 +125,7 @@ export function PlayerPicker({
           <Avatar name={value.userName} />
           <span className='min-w-0 truncate font-medium'>{value.userName}</span>
           <LevelBadge level={value.level} />
-          <PlayerFlags admin={value.admin} verified={value.verified} />
+          <PlayerFlags admin={value.admin} verified={value.verified} banned={value.banned} />
           <span className='ml-auto shrink-0 text-[12px] text-[var(--adm-ink-3)]'>Change</span>
         </button>
       </div>
@@ -240,7 +240,7 @@ function PlayerRowBody({ p, q }: { p: AdminPlayer; q: string }) {
           <span className='truncate font-medium text-[var(--adm-ink)]'>
             <Highlight text={p.userName} q={q} />
           </span>
-          <PlayerFlags admin={p.admin} verified={p.verified} />
+          <PlayerFlags admin={p.admin} verified={p.verified} banned={p.banned} />
         </span>
         <span className='truncate text-[11px] text-[var(--adm-ink-3)]'>
           {p.games ? `${fmt(p.games)} games` : 'No games yet'} · seen {ago(p.lastSeen)}
@@ -276,7 +276,7 @@ export function PlayerSummary({ p, actions }: { p: AdminPlayer; actions?: React.
           <div className='flex flex-wrap items-center gap-2'>
             <span className='truncate text-[17px] font-semibold text-[var(--adm-ink)]'>{p.userName}</span>
             <LevelBadge level={p.level} />
-            <PlayerFlags admin={p.admin} verified={p.verified} />
+            <PlayerFlags admin={p.admin} verified={p.verified} banned={p.banned} />
           </div>
           <div className='mt-0.5 truncate text-[12px] text-[var(--adm-ink-3)]'>
             Joined {p.createdAt ? shortDate(p.createdAt) : '—'} · seen {ago(p.lastSeen)} · <span className='font-mono'>{p.id}</span>

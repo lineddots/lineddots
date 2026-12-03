@@ -12,6 +12,7 @@ import {
   DEFAULT_VIEWMODEL_OFFSET,
   DEFAULT_VOLUME,
   DEFAULT_ZOOM_FOV,
+  weaponById,
 } from '../game/constants';
 import { DEFAULT_ANNOUNCER_PACK } from '../game/audio';
 import {
@@ -75,6 +76,7 @@ export const DEFAULT_SETTINGS: Settings = {
   multiplayer: false,
   serverUrl: '',
   playerName: '',
+  weapon: 'rail',
   mapId: 'causeway',
   difficulty: DEFAULT_BOT_DIFFICULTY,
   crosshair: DEFAULT_CROSSHAIR,
@@ -193,6 +195,7 @@ export function decodeSettings(code: string): Settings | null {
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      weapon: weaponById(parsed.weapon),
       enemyOutline: !!(parsed.enemyOutline ?? DEFAULT_SETTINGS.enemyOutline),
       enemyOutlineColor: sanitizeHex(parsed.enemyOutlineColor, DEFAULT_SETTINGS.enemyOutlineColor),
       enemyOutlineWidth: clampOutlineWidth(parsed.enemyOutlineWidth ?? DEFAULT_SETTINGS.enemyOutlineWidth),

@@ -51,6 +51,9 @@ export type AdminPlayerHit = {
   level: number;
   admin: boolean;
   verified: boolean;
+  banned: boolean;
+  banReason: string;
+  bannedAt: number;
   createdAt: number;
   lastSeen: number;
   credits: number;
@@ -67,6 +70,9 @@ type HitRow = {
   created_at: number;
   is_admin: number;
   is_verified: number;
+  is_banned: number;
+  ban_reason: string;
+  banned_at: number;
   level: number;
   credits: number;
   rolls: number;
@@ -78,6 +84,7 @@ type HitRow = {
   items: number;
 };
 const HIT_COLS = `u.id, u.username, u.created_at, u.is_admin, u.is_verified,
+  u.is_banned, u.ban_reason, u.banned_at,
   COALESCE(s.level, 1) AS level, COALESCE(s.credits, 0) AS credits, COALESCE(s.free_rolls, 0) AS rolls,
   COALESCE(s.total_games, 0) AS games, COALESCE(s.total_kills, 0) AS kills, COALESCE(s.total_deaths, 0) AS deaths,
   COALESCE(s.total_wins, 0) AS wins, MAX(COALESCE(s.updated_at, 0), u.created_at) AS last_seen,
@@ -88,6 +95,9 @@ const toHit = (r: HitRow): AdminPlayerHit => ({
   level: r.level,
   admin: !!r.is_admin,
   verified: !!r.is_verified,
+  banned: !!r.is_banned,
+  banReason: r.ban_reason ?? '',
+  bannedAt: r.banned_at ?? 0,
   createdAt: r.created_at,
   lastSeen: r.last_seen,
   credits: r.credits,

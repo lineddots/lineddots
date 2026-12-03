@@ -713,6 +713,10 @@ textarea.adm-input {
   color: var(--adm-rail);
   background: var(--adm-rail-dim);
 }
+.adm-flag.banned {
+  color: var(--adm-bad);
+  background: color-mix(in srgb, var(--adm-bad) 14%, transparent);
+}
 
 /* States */
 .adm-state {

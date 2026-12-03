@@ -6,7 +6,14 @@ import { NameBadges } from '../ui/badges';
 
 /* ───────────────────────── Admin / moderation modal ───────────────────────── */
 
-type AdminLookup = { username: string; admin: boolean; verified: boolean };
+type AdminLookup = {
+  username: string;
+  admin: boolean;
+  verified: boolean;
+  banned: boolean;
+  banReason: string;
+  bannedAt: number;
+};
 type AuditEntry = {
   id: number;
   ts: number;
@@ -50,6 +57,7 @@ function formatAuditTime(ts: number): string {
 export function AdminModal({ onClose }: { onClose: () => void }) {
   const [username, setUsername] = useState('');
   const [target, setTarget] = useState<AdminLookup | null>(null);
+  const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [auditState, setAuditState] = useState<'loading' | 'ready'>('loading');
@@ -74,7 +82,9 @@ export function AdminModal({ onClose }: { onClose: () => void }) {
         credentials: 'same-origin',
       });
       if (r.ok) {
-        setTarget((await r.json()) as AdminLookup);
+        const next = (await r.json()) as AdminLookup;
+        setTarget(next);
+        setReason(next.banned ? next.banReason : '');
       } else {
         setTarget(null);
         toast(r.status === 404 ? `No player named “${q}”.` : 'Lookup failed.', { tone: 'err' });
@@ -87,7 +97,7 @@ export function AdminModal({ onClose }: { onClose: () => void }) {
   }, []);
 
   const act = useCallback(
-    async (path: 'verify' | 'grant', body: object, label: string) => {
+    async (path: 'verify' | 'grant' | 'ban', body: object, label: string) => {
       if (!target) return;
       setBusy(true);
       const r = await adminPost(path, { username: target.username, ...body });
@@ -97,7 +107,17 @@ export function AdminModal({ onClose }: { onClose: () => void }) {
         await lookup(target.username);
         refreshAudit();
       } else {
-        toast(r.error === 'forbidden' ? 'Not authorized.' : `Failed (${r.error}).`, { tone: 'err' });
+        const why =
+          r.error === 'reason_required'
+            ? 'Add a reason first.'
+            : r.error === 'target_admin'
+              ? 'Demote this account first.'
+              : r.error === 'self'
+                ? 'You can’t ban yourself.'
+                : r.error === 'forbidden'
+                  ? 'Not authorized.'
+                  : `Failed (${r.error}).`;
+        toast(why, { tone: 'err' });
       }
     },
     [target, lookup, refreshAudit],
@@ -150,9 +170,12 @@ export function AdminModal({ onClose }: { onClose: () => void }) {
               <span className={`deck-chip ${target.verified ? 'border-sky-400/50 text-sky-300' : 'text-white/45'}`}>
                 {target.verified ? 'Verified' : 'Not verified'}
               </span>
+              <span className={`deck-chip ${target.banned ? 'border-rose-400/50 text-rose-300' : 'text-white/45'}`}>
+                {target.banned ? 'Banned' : 'Not banned'}
+              </span>
             </div>
           </div>
-          <div className='grid w-full grid-cols-2 gap-2 sm:w-auto'>
+          <div className='grid w-full grid-cols-2 gap-2 sm:w-auto sm:grid-cols-3'>
             <DeckButton
               onClick={() => act('verify', { verified: !target.verified }, target.verified ? 'Unverified.' : 'Verified ✓')}
               disabled={busy}
@@ -171,7 +194,37 @@ export function AdminModal({ onClose }: { onClose: () => void }) {
             >
               {target.admin ? 'Revoke admin' : 'Make admin'}
             </DeckButton>
+            <DeckButton
+              onClick={() =>
+                act(
+                  'ban',
+                  target.banned ? { banned: false } : { banned: true, reason },
+                  target.banned ? 'Ban lifted.' : 'Account banned.',
+                )
+              }
+              disabled={busy || (!target.banned && !reason.trim())}
+              accent={target.banned ? 'cyan' : 'rose'}
+              size='sm'
+              center
+              className='col-span-2 sm:col-span-1'
+            >
+              {target.banned ? 'Unban' : 'Ban player'}
+            </DeckButton>
           </div>
+          {target.banned ? (
+            <div className='w-full border-t border-white/[0.07] pt-2 text-[11px] text-white/50'>
+              Reason: <span className='text-white/75'>{target.banReason || 'No reason recorded.'}</span>
+            </div>
+          ) : (
+            <input
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder='Ban reason (required)'
+              aria-label='Ban reason'
+              maxLength={200}
+              className='deck-input w-full text-[12px]'
+            />
+          )}
         </div>
       )}
 

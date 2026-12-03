@@ -106,6 +106,7 @@ export type PlayerRow = {
   createdAt: number;
   admin: boolean;
   verified: boolean;
+  banned: boolean;
 };
 export type EconFlows = {
   faucet: number;
@@ -179,6 +180,9 @@ export type AdminPlayer = {
   level: number;
   admin: boolean;
   verified: boolean;
+  banned: boolean;
+  banReason: string;
+  bannedAt: number;
   createdAt: number;
   lastSeen: number;
   credits: number;
@@ -198,7 +202,7 @@ export async function searchPlayers(q: string, limit = 20): Promise<{ ok: true; 
     if (!r.ok) return { ok: false, message: 'Search failed.' };
     return {
       ok: true,
-      players: r.players.map((p) => ({ id: p.id, userName: p.userName, level: p.level, admin: !!p.admin, verified: false, createdAt: 0, lastSeen: p.lastSeen, credits: 0, freeRolls: 0, items: 0, games: 0, kills: 0, deaths: 0, wins: 0 })),
+      players: r.players.map((p) => ({ id: p.id, userName: p.userName, level: p.level, admin: !!p.admin, verified: false, banned: false, banReason: '', bannedAt: 0, createdAt: 0, lastSeen: p.lastSeen, credits: 0, freeRolls: 0, items: 0, games: 0, kills: 0, deaths: 0, wins: 0 })),
     };
   }
   const r = await getJSON<{ players: AdminPlayer[] }>(`/api/admin/players/search?q=${encodeURIComponent(q)}&limit=${limit}`);

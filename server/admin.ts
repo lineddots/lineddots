@@ -26,10 +26,12 @@ import {
   getRecentMatches,
   getRetention,
   getWeeklyChallengeStats,
+  listBannedAccounts,
   listFeedback,
   adminCount,
   logEvent,
   setAdmin,
+  setBanned,
   setFeedbackStatus,
   setVerified,
   type AccountInfo,
@@ -49,6 +51,7 @@ import {
   searchPlayers,
   startConcurrencySampler,
 } from './admin-metrics';
+import { kickAccount } from './lined-game';
 
 export const adminRouter = Router();
 
@@ -95,7 +98,15 @@ function tokenOk(req: Request): boolean {
 
 // Synthetic identity for a token caller (never used to mutate — denyToken blocks
 // that — so it never lands in an audit row).
-const TOKEN_ADMIN: AccountInfo = { id: 'api-token', username: 'api-token', isAdmin: true, isVerified: false };
+const TOKEN_ADMIN: AccountInfo = {
+  id: 'api-token',
+  username: 'api-token',
+  isAdmin: true,
+  isVerified: false,
+  isBanned: false,
+  banReason: '',
+  bannedAt: 0,
+};
 
 // The current request's admin account, or null if the caller isn't an admin.
 function currentAdmin(req: Request): AccountInfo | null {
@@ -338,7 +349,69 @@ adminRouter.get('/lookup', (req, res) => {
     res.status(404).json({ error: 'not_found' });
     return;
   }
-  res.json({ username: target.username, admin: target.isAdmin, verified: target.isVerified });
+  res.json({
+    username: target.username,
+    admin: target.isAdmin,
+    verified: target.isVerified,
+    banned: target.isBanned,
+    banReason: target.banReason,
+    bannedAt: target.bannedAt,
+  });
+});
+
+// ── Bans ────────────────────────────────────────────────────────────────────
+// Ban or unban by username (or account id for the staff tooling). Session-only:
+// a leaked read-only API token can never ban anyone. Banning revokes all of the
+// target's sessions and closes their live game sockets before responding.
+adminRouter.get('/bans', (_req, res) => {
+  res.json({ bans: listBannedAccounts(200) });
+});
+
+adminRouter.post('/ban', (req, res) => {
+  if (denyToken(req, res)) return;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const target = resolvePlayer(body.username ?? body.player);
+  if (!target) {
+    res.status(404).json({ error: 'not_found' });
+    return;
+  }
+  const admin = (req as AdminRequest).admin;
+  if (target.id === admin.id) {
+    res.status(400).json({ error: 'self' });
+    return;
+  }
+  // Staff accounts have to be demoted first, so one account can't lock another
+  // admin out or ban a colleague mid-investigation.
+  if (target.isAdmin) {
+    res.status(400).json({ error: 'target_admin' });
+    return;
+  }
+  const banned = body.banned !== false;
+  const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 200) : '';
+  if (banned && !reason) {
+    res.status(400).json({ error: 'reason_required' });
+    return;
+  }
+  if (!setBanned(target.id, banned, reason)) {
+    res.status(404).json({ error: 'not_found' });
+    return;
+  }
+  if (banned) kickAccount(target.id, reason || 'banned');
+  logEvent({
+    event: banned ? 'admin.ban' : 'admin.unban',
+    actorId: admin.id,
+    actorName: admin.username,
+    targetId: target.id,
+    detail: { username: target.username, ...(banned ? { reason } : {}) },
+    ip: clientIp(req),
+  });
+  res.json({
+    ok: true,
+    username: target.username,
+    banned,
+    reason: banned ? reason : '',
+    bannedAt: banned ? Date.now() : 0,
+  });
 });
 
 // Update a player feedback row's moderation status (open → ack → resolved /

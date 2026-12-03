@@ -295,13 +295,18 @@ export function Avatar({ name, large = false }: { name: string; large?: boolean 
   );
 }
 
-export function PlayerFlags({ admin, verified }: { admin?: boolean; verified?: boolean }) {
+export function PlayerFlags({ admin, verified, banned }: { admin?: boolean; verified?: boolean; banned?: boolean }) {
   return (
     <>
       {admin && <span className='adm-flag staff'>Staff</span>}
       {verified && (
         <span className='adm-flag verified' title='Verified'>
           ✓ Verified
+        </span>
+      )}
+      {banned && (
+        <span className='adm-flag banned' title='Banned account'>
+          Banned
         </span>
       )}
     </>

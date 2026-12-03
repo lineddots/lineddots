@@ -116,6 +116,7 @@ const ERRORS: Record<string, { field?: 'username' | 'password' | 'code'; text: s
   reserved: { field: 'username', text: 'That username is reserved. Pick another.' },
   profane: { field: 'username', text: 'That username isn’t allowed. Pick another.' },
   bad_code: { field: 'code', text: 'A recovery code is 16 letters and numbers (groups of 4).' },
+  banned: { text: 'This account has been banned. Contact staff if you think this is a mistake.' },
   invalid: { text: 'Wrong username or password.' },
   rate_limited: { text: 'Too many attempts. Wait a minute and try again.' },
   network: { text: 'Network error. Check your connection and try again.' },

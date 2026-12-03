@@ -122,6 +122,14 @@ export const authRouter = Router();
 authRouter.get('/auth/me', (req, res) => {
   const id = accountId(req);
   const user = id ? findUserById(id) : undefined;
+  // A banned account has no usable session. Revocation happens when the ban is
+  // applied; this is the defense-in-depth check for a session minted concurrently.
+  if (user?.isBanned) {
+    const token = req.cookies?.[SESSION_COOKIE];
+    if (typeof token === 'string') deleteSession(token);
+    res.json({ user: null });
+    return;
+  }
   res.json({
     user: user
       ? { username: user.username, isAdmin: user.isAdmin, isVerified: user.isVerified }
@@ -182,6 +190,10 @@ authRouter.post('/auth/recovery/redeem', (req, res) => {
   const user = userId ? findUserById(userId) : undefined;
   if (!user) {
     res.status(401).json({ error: 'invalid' });
+    return;
+  }
+  if (user.isBanned) {
+    res.status(403).json({ error: 'banned' });
     return;
   }
   const token = genToken();
@@ -291,10 +303,15 @@ authRouter.post('/auth/login', async (req, res, next) => {
       res.status(401).json({ error: 'invalid' });
       return;
     }
+    const acct = findUserById(user!.id);
+    // Checked after the password so a banned account can't be probed without it.
+    if (acct?.isBanned) {
+      res.status(403).json({ error: 'banned' });
+      return;
+    }
     const token = genToken();
     createSession(token, user!.id, Date.now());
     res.cookie(SESSION_COOKIE, token, cookieOpts);
-    const acct = findUserById(user!.id);
     logEvent({ event: 'login', actorId: user!.id, actorName: user!.username, ip: clientIp(req) });
     res.json({
       user: { username: user!.username, isAdmin: !!acct?.isAdmin, isVerified: !!acct?.isVerified },

@@ -139,7 +139,7 @@ const SORTS: { value: Sort; label: string }[] = [
 export function PlayersTab({
   onOpen,
 }: {
-  onOpen: (tab: 'items' | 'grant' | 'gifts' | 'staff', player: string) => void;
+  onOpen: (tab: 'items' | 'grant' | 'gifts' | 'staff' | 'bans', player: string) => void;
 }) {
   const [sort, setSort] = useState<Sort>('recent');
   const [q, setQ] = useState('');
@@ -193,7 +193,7 @@ export function PlayersTab({
                     <span className='flex items-center gap-2.5'>
                       <Avatar name={p.userName} />
                       <span className='strong'>{p.userName}</span>
-                      <PlayerFlags admin={p.admin} verified={p.verified} />
+                      <PlayerFlags admin={p.admin} verified={p.verified} banned={p.banned} />
                     </span>
                   </td>
                   <td>
@@ -219,6 +219,9 @@ export function PlayersTab({
                       </button>
                       <button type='button' className='adm-btn sm' onClick={() => onOpen('staff', p.id)} data-action='player-staff'>
                         Staff
+                      </button>
+                      <button type='button' className='adm-btn sm' onClick={() => onOpen('bans', p.id)} data-action='player-ban'>
+                        Ban
                       </button>
                     </span>
                   </td>

@@ -45,6 +45,7 @@ import {
   WEAPONS,
   WEAPON_ORDER,
   gunGameWeapon,
+  weaponById,
   type WeaponId,
   RAIL_COOLDOWN,
   RAIL_HELIX_COLOR,
@@ -3122,6 +3123,15 @@ export class Game {
   private tryTrainingRestart() {
     if (!this.trainingRange || this.chatOpen || !this.locked) return;
     this.trainingTeleport(this.trainingRange.restart());
+  }
+
+  // Starting gun for a normal match (the menu's loadout picker). Gun Game still
+  // overrides this with its tier weapon; 1 / 2 / 3 remains a live swap.
+  setStartingWeapon(id: unknown) {
+    const next = weaponById(id);
+    if (next === this.localWeapon) return;
+    this.localWeapon = next;
+    this.emitHud();
   }
 
   // The gun actually fired: Gun Game forces the ladder weapon, otherwise the

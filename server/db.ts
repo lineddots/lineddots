@@ -191,6 +191,12 @@ function ensureUserColumns() {
     sqlite.exec(`ALTER TABLE lined_users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0`);
   if (!cols.has('is_verified'))
     sqlite.exec(`ALTER TABLE lined_users ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 0`);
+  if (!cols.has('is_banned'))
+    sqlite.exec(`ALTER TABLE lined_users ADD COLUMN is_banned INTEGER NOT NULL DEFAULT 0`);
+  if (!cols.has('ban_reason'))
+    sqlite.exec(`ALTER TABLE lined_users ADD COLUMN ban_reason TEXT NOT NULL DEFAULT ''`);
+  if (!cols.has('banned_at'))
+    sqlite.exec(`ALTER TABLE lined_users ADD COLUMN banned_at INTEGER NOT NULL DEFAULT 0`);
 }
 ensureUserColumns();
 
@@ -1493,10 +1499,10 @@ const userByLowerStmt = sqlite.prepare(
   `SELECT id, username, pw_hash, pw_salt FROM lined_users WHERE username_lower = ?`,
 );
 const userByIdStmt = sqlite.prepare(
-  `SELECT id, username, is_admin, is_verified FROM lined_users WHERE id = ?`,
+  `SELECT id, username, is_admin, is_verified, is_banned, ban_reason, banned_at FROM lined_users WHERE id = ?`,
 );
 const accountByLowerStmt = sqlite.prepare(
-  `SELECT id, username, is_admin, is_verified FROM lined_users WHERE username_lower = ?`,
+  `SELECT id, username, is_admin, is_verified, is_banned, ban_reason, banned_at FROM lined_users WHERE username_lower = ?`,
 );
 export const SESSION_MAX_AGE = 30 * 24 * 60 * 60_000;
 const sessionHash = (token: string): string => createHash('sha256').update(token).digest('hex');
@@ -1519,13 +1525,44 @@ pruneSessions.run(Date.now() - SESSION_MAX_AGE);
 setInterval(() => pruneSessions.run(Date.now() - SESSION_MAX_AGE), 60 * 60_000).unref();
 const setVerifiedStmt = sqlite.prepare(`UPDATE lined_users SET is_verified = @v WHERE id = @id`);
 const setAdminStmt = sqlite.prepare(`UPDATE lined_users SET is_admin = @v WHERE id = @id`);
+const setBannedStmt = sqlite.prepare(
+  `UPDATE lined_users SET is_banned = @banned, ban_reason = @reason, banned_at = @bannedAt WHERE id = @id`,
+);
+const deleteSessionsForUserStmt = sqlite.prepare(`DELETE FROM lined_sessions WHERE user_id = ?`);
 
 export type UserRow = { id: string; username: string; pw_hash: string; pw_salt: string };
-// Public account info (no secrets) — id, name, and moderation flags.
-export type AccountInfo = { id: string; username: string; isAdmin: boolean; isVerified: boolean };
-type FlagsRow = { id: string; username: string; is_admin: number; is_verified: number };
+// Public account info (no secrets) — id, name, and moderation flags. Ban
+// details are staff-only and never included in a public auth response.
+export type AccountInfo = {
+  id: string;
+  username: string;
+  isAdmin: boolean;
+  isVerified: boolean;
+  isBanned: boolean;
+  banReason: string;
+  bannedAt: number;
+};
+type FlagsRow = {
+  id: string;
+  username: string;
+  is_admin: number;
+  is_verified: number;
+  is_banned: number;
+  ban_reason: string;
+  banned_at: number;
+};
 const toAccountInfo = (r: FlagsRow | undefined): AccountInfo | undefined =>
-  r ? { id: r.id, username: r.username, isAdmin: !!r.is_admin, isVerified: !!r.is_verified } : undefined;
+  r
+    ? {
+        id: r.id,
+        username: r.username,
+        isAdmin: !!r.is_admin,
+        isVerified: !!r.is_verified,
+        isBanned: !!r.is_banned,
+        banReason: r.ban_reason ?? '',
+        bannedAt: r.banned_at ?? 0,
+      }
+    : undefined;
 
 export function createUser(u: {
   id: string;
@@ -1572,6 +1609,37 @@ export function setVerified(id: string, value: boolean): boolean {
 }
 export function adminCount(): number {
   return (sqlite.prepare(`SELECT COUNT(*) AS n FROM lined_users WHERE is_admin = 1`).get() as { n: number }).n;
+}
+
+// Ban or unban an account. Banning revokes every live session immediately, so
+// the next HTTP request is a guest and the game socket can be kicked. Returns
+// false when the account does not exist.
+export function setBanned(id: string, banned: boolean, reason = '', now = Date.now()): boolean {
+  const ok = sqlite.transaction(() => {
+    const changed = setBannedStmt.run({
+      id,
+      banned: banned ? 1 : 0,
+      reason: banned ? reason.trim().slice(0, 200) : '',
+      bannedAt: banned ? now : 0,
+    }).changes > 0;
+    if (changed && banned) deleteSessionsForUserStmt.run(id);
+    return changed;
+  })();
+  return ok;
+}
+
+// Currently banned accounts, newest ban first — the admin Bans tab's list.
+export type BannedAccount = { id: string; username: string; reason: string; bannedAt: number };
+export function listBannedAccounts(limit = 100): BannedAccount[] {
+  const n = Math.max(1, Math.min(500, Math.floor(limit)));
+  return (
+    sqlite
+      .prepare(
+        `SELECT id, username, ban_reason, banned_at FROM lined_users
+          WHERE is_banned = 1 ORDER BY banned_at DESC LIMIT ?`,
+      )
+      .all(n) as { id: string; username: string; ban_reason: string; banned_at: number }[]
+  ).map((r) => ({ id: r.id, username: r.username, reason: r.ban_reason, bannedAt: r.banned_at }));
 }
 
 export function setAdmin(id: string, value: boolean): boolean {
@@ -2156,6 +2224,7 @@ export type PlayerRow = {
   createdAt: number; // registration (users) or first stat row
   admin: boolean;
   verified: boolean;
+  banned: boolean;
 };
 
 type PlayerTableRow = {
@@ -2173,6 +2242,7 @@ type PlayerTableRow = {
   created_at: number;
   is_admin: number;
   is_verified: number;
+  is_banned: number;
 };
 
 // Whitelisted sort → ORDER BY clause. The key is validated against this map's
@@ -2188,7 +2258,8 @@ const PLAYER_SORTS: Record<string, string> = {
 const PLAYER_COLS = `s.player_id, s.user_name, s.level, s.total_games, s.total_kills,
   s.total_deaths, s.headshots, s.best_accuracy, s.total_xp, s.credits, s.updated_at,
   COALESCE(u.created_at, s.created_at) AS created_at,
-  COALESCE(u.is_admin, 0) AS is_admin, COALESCE(u.is_verified, 0) AS is_verified`;
+  COALESCE(u.is_admin, 0) AS is_admin, COALESCE(u.is_verified, 0) AS is_verified,
+  COALESCE(u.is_banned, 0) AS is_banned`;
 
 export function getPlayersTable(opts: {
   sort?: string;
@@ -2222,6 +2293,7 @@ export function getPlayersTable(opts: {
     createdAt: r.created_at,
     admin: !!r.is_admin,
     verified: !!r.is_verified,
+    banned: !!r.is_banned,
   }));
 }
 

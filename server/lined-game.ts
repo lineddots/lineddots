@@ -723,6 +723,14 @@ function rayAabb(
   return tmin < 0 ? 0 : tmin;
 }
 
+// The admin API asks the live game server to drop a banned account's sockets
+// immediately. Registered by attachLinedWs; a no-op before the socket attaches
+// (and in unit tests that only import the database).
+let kickAccountSockets: ((playerId: string, reason: string) => void) | null = null;
+export function kickAccount(playerId: string, reason = 'banned'): void {
+  kickAccountSockets?.(playerId, reason);
+}
+
 export function attachLinedWs(wss: WebSocketServer) {
   const controlHits = new RateLimiter(30, 10_000);
   const clients = new Map<ClientId, ClientRecord>();
@@ -733,6 +741,21 @@ export function attachLinedWs(wss: WebSocketServer) {
   };
   const rooms = new Map<RoomId, Room>();
   const listers = new Set<ClientId>();
+  kickAccountSockets = (playerId, reason) => {
+    for (const c of clients.values()) {
+      if (c.playerId !== playerId) continue;
+      try {
+        sendRaw(c.socket, { type: 'banned', reason });
+      } catch {
+        // The socket may already be closing; close() below is still idempotent.
+      }
+      try {
+        c.socket.close(4003, 'banned');
+      } catch {
+        // ignore
+      }
+    }
+  };
   // Ranked Duel matchmaking queue: account-only sockets waiting for a 1v1. The
   // pairing tick (below) matches the two closest-rated waiters, widening the
   // acceptable rating gap the longer someone waits. Keyed by connection id.
@@ -2399,6 +2422,13 @@ export function attachLinedWs(wss: WebSocketServer) {
     // per-room "Guest N" on join (assignGuestName). This is the only name other
     // players ever see, so a modified client can't inject a slur via `name`.
     const account = playerId ? findUserById(playerId) : undefined;
+    // A banned account cannot open the game socket at all. The cookie is the
+    // only identity here, so clearing it falls back to a guest connection.
+    if (account?.isBanned) {
+      sendRaw(socket, { type: 'banned', reason: account.banReason || 'banned' });
+      socket.close(4003, 'banned');
+      return;
+    }
     const accountName = account?.username;
     const record: ClientRecord = {
       id,

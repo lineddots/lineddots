@@ -269,7 +269,8 @@ type ServerMessage =
   | { type: 'peer-joined'; clientId: string; name: string }
   | { type: 'peer-left'; clientId: string }
   | { type: 'pong'; ts: number; serverTime: number }
-  | { type: 'error'; message: string };
+  | { type: 'error'; message: string }
+  | { type: 'banned'; reason?: string };
 
 export type NetStatus = 'idle' | 'connecting' | 'open' | 'closed' | 'error';
 
@@ -572,7 +573,10 @@ export class NetClient {
         // ignore malformed
       }
     };
-    this.ws.onclose = () => {
+    this.ws.onclose = (e) => {
+      // 4003 = banned by an admin. The server also sends a `banned` message;
+      // this covers a close that raced ahead of it.
+      if (e.code === 4003) this.noReconnect = true;
       this.ws = null;
       this.clientId = null;
       this.remotes.clear();
@@ -1220,6 +1224,13 @@ export class NetClient {
       this.events.onJoinFailed?.(msg.reason);
       return;
     }
+    if (msg.type === 'banned') {
+      // The account was banned mid-session. Never reconnect: a fresh socket
+      // would only be rejected again (and would loop forever).
+      this.noReconnect = true;
+      this.events.onJoinFailed?.('banned');
+      return;
+    }
     if (msg.type === 'error') {
       // The server kicked us (AFK) and is closing the socket. Don't auto-
       // reconnect — that silently rejoined as a fresh player, undoing the kick
@@ -1442,6 +1453,7 @@ export class LobbyClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private graceTimer: ReturnType<typeof setTimeout> | null = null;
+  private noReconnect = false; // banned accounts must not loop on the socket
   private uiStatus: LobbyStatus = 'connecting'; // last status surfaced to onStatus
   onRooms: (rooms: LobbyRoom[]) => void = () => {};
   onStatus: (s: LobbyStatus) => void = () => {};
@@ -1459,6 +1471,7 @@ export class LobbyClient {
   onChatRejected: (reason: ChatRejectReason) => void = () => {};
   onRankedStatus: (s: RankedStatus) => void = () => {};
   onRankedRooms: (rooms: RankedRoom[]) => void = () => {};
+  onBanned: (reason?: string) => void = () => {};
 
   constructor(url: string, name: string) {
     this.url = url;
@@ -1511,7 +1524,7 @@ export class LobbyClient {
         players?: PresencePlayer[];
         messages?: ChatMessage[];
         mode?: GameMode;
-        reason?: ChatRejectReason;
+        reason?: string;
         state?: string; // ranked-status
         size?: number; // ranked queue size
         since?: number; // ranked search start (server clock)
@@ -1578,9 +1591,14 @@ export class LobbyClient {
           this.onRankedRooms(Array.isArray(rr) ? rr : []);
           break;
         }
+        case 'banned':
+          this.noReconnect = true;
+          this.onBanned(msg.reason);
+          break;
       }
     };
-    this.ws.onclose = () => {
+    this.ws.onclose = (e) => {
+      if (e.code === 4003) this.noReconnect = true;
       this.ws = null;
       this.handleDrop();
     };
@@ -1661,7 +1679,7 @@ export class LobbyClient {
   }
 
   private scheduleReconnect() {
-    if (this.disposed || this.reconnectTimer) return;
+    if (this.disposed || this.noReconnect || this.reconnectTimer) return;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       this.connect();

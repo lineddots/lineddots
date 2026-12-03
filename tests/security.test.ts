@@ -222,8 +222,68 @@ test('metrics token cannot mutate admin state', async () => {
   assert.equal((await request('/admin/metrics/live', undefined, undefined, headers)).status, 200);
   assert.equal((await request('/admin/codes', undefined, undefined, headers)).status, 403);
   assert.equal((await request('/admin/inventory/alice', undefined, undefined, headers)).status, 403);
-  for (const path of ['/admin/grant', '/admin/codes', '/admin/gifts', '/admin/items/mint']) assert.equal((await request(path, {}, undefined, headers)).status, 403);
+  for (const path of ['/admin/grant', '/admin/codes', '/admin/gifts', '/admin/items/mint', '/admin/ban']) assert.equal((await request(path, {}, undefined, headers)).status, 403);
+  assert.equal((await request('/admin/bans', undefined, undefined, headers)).status, 403);
   assert.equal((await request('/admin/codes', undefined, 'alice')).status, 403);
+});
+test('admin bans revoke sessions and block login until unbanned', async () => {
+  const registered = await request('/auth/register', { username: 'BanAudit', password: 'ban-audit-password' });
+  assert.equal(registered.status, 200);
+  const token = /igsession=([^;]+)/.exec(registered.headers.get('set-cookie') ?? '')?.[1] ?? '';
+  const acct = db.findAccountByName('banaudit');
+  assert.ok(acct);
+  if (!acct) return;
+  assert.equal(db.userIdFromSession(token), acct.id);
+  try {
+    // A live game socket is kicked immediately by the ban, not on its next
+    // reconnect.
+    const live = await socket(undefined, `igsession=${token}`);
+    const closed = new Promise<number>((resolve) => live.ws.once('close', (code) => resolve(code)));
+    // Only a real admin session can ban; a reason is required and self-bans are
+    // refused before anything is written.
+    assert.equal((await request('/admin/ban', { username: 'BanAudit', reason: 'Audit test' }, 'alice')).status, 403);
+    const noReason = await request('/admin/ban', { username: 'BanAudit' }, 'admin');
+    assert.equal(noReason.status, 400);
+    assert.equal((await noReason.json()).error, 'reason_required');
+    const self = await request('/admin/ban', { username: 'ExistingAdmin', reason: 'Audit test' }, 'admin');
+    assert.equal(self.status, 400);
+    assert.equal((await self.json()).error, 'self');
+
+    const banned = await request('/admin/ban', { username: 'BanAudit', reason: 'Audit test' }, 'admin');
+    assert.equal(banned.status, 200);
+    const bannedBody = (await banned.json()) as { ok: boolean; username: string; banned: boolean; reason: string; bannedAt: number };
+    assert.equal(bannedBody.ok, true);
+    assert.equal(bannedBody.username, 'BanAudit');
+    assert.equal(bannedBody.banned, true);
+    assert.equal(bannedBody.reason, 'Audit test');
+    assert.ok(bannedBody.bannedAt > 0);
+    assert.equal((await live.wait('banned')).reason, 'Audit test');
+    assert.equal(await closed, 4003);
+
+    // The ban is persisted, every existing session is gone, and login is refused
+    // without revealing the reason.
+    assert.equal(db.findUserById(acct.id)?.isBanned, true);
+    assert.equal(db.userIdFromSession(token), '');
+    const login = await request('/auth/login', { username: 'BanAudit', password: 'ban-audit-password' });
+    assert.equal(login.status, 403);
+    assert.equal((await login.json()).error, 'banned');
+    const lookup = await request('/admin/lookup?username=BanAudit', undefined, 'admin');
+    assert.equal(lookup.status, 200);
+    const looked = (await lookup.json()) as { banned: boolean; banReason: string };
+    assert.equal(looked.banned, true);
+    assert.equal(looked.banReason, 'Audit test');
+    const list = (await (await request('/admin/bans', undefined, 'admin')).json()) as { bans: { username: string }[] };
+    assert.equal(list.bans.some((b) => b.username === 'BanAudit'), true);
+
+    const lifted = await request('/admin/ban', { username: 'BanAudit', banned: false }, 'admin');
+    assert.equal(lifted.status, 200);
+    assert.equal(db.findUserById(acct.id)?.isBanned, false);
+    const again = await request('/auth/login', { username: 'BanAudit', password: 'ban-audit-password' });
+    assert.equal(again.status, 200);
+    assert.equal((await again.json()).user.username, 'BanAudit');
+  } finally {
+    db.setBanned(acct.id, false);
+  }
 });
 test('reward claims enforce owner, expiry, once-only grants and atomic rollback', () => {
   const gift = rewards.adminSendGift('admin', { playerId: 'alice', title: 'Audit gift', reward: { credits: 13 } });

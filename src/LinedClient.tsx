@@ -115,6 +115,7 @@ import { MapVoteOverlay } from './ui/MapVote';
 import { RankedResultOverlay } from './ui/RankedResult';
 import { PlayerCard } from './ui/player-card';
 import { buildCardPayload } from './ui/player-card-data';
+import { WeaponPicker } from './menu/WeaponPicker';
 import { SettingsModal, type SettingsTab } from './settings/SettingsModal';
 import { keyLabel } from './settings/keys';
 import { DEFAULT_CROSSHAIR, DEFAULT_SETTINGS, clampOutlineWidth, decodeCrosshair, encodeCrosshair, sanitizeHex } from './settings/codec';
@@ -166,6 +167,8 @@ function loadSettings(): Settings {
     const merged: Settings = {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      weapon:
+        parsed.weapon === 'rifle' || parsed.weapon === 'shotgun' ? parsed.weapon : 'rail',
       // Nested objects need an explicit merge so newly-added fields survive.
       crosshair: { ...DEFAULT_CROSSHAIR, ...(parsed.crosshair ?? {}) },
       keybinds: mergeKeybinds(parsed.keybinds),
@@ -674,9 +677,11 @@ function GameView({
             ? 'That lobby is full.'
             : ev.reason === 'afk'
               ? 'You were removed from the match for inactivity.'
-              : ev.reason === 'duplicate'
-                ? "You're already in this match in another tab."
-                : 'That lobby no longer exists.',
+              : ev.reason === 'banned'
+                ? 'This account has been banned.'
+                : ev.reason === 'duplicate'
+                  ? "You're already in this match in another tab."
+                  : 'That lobby no longer exists.',
         );
       } else if (ev.type === 'ranked-result') {
         setRankedResult(ev.result);
@@ -686,6 +691,7 @@ function GameView({
       }
     });
     applySettingsToGame(game, settings);
+    game.setStartingWeapon(settings.weapon);
     applyMatchConfig(game, config);
     // Loading-screen signals, all real: the arena mesh + audio graph are built
     // synchronously above; "lighting" = the first frame (and its shader
@@ -1168,7 +1174,13 @@ function SpectatorView({
     game.setNetEventListener((ev: NetMatchEvent) => {
       if (ev.type === 'spectate-ended') onExit();
       else if (ev.type === 'join-failed') {
-        setError(ev.reason === 'full' ? 'That match is no longer available.' : 'That match no longer exists.');
+        setError(
+          ev.reason === 'banned'
+            ? 'This account has been banned.'
+            : ev.reason === 'full'
+              ? 'That match is no longer available.'
+              : 'That match no longer exists.',
+        );
       }
     });
     applySettingsToGame(game, settings);
@@ -3384,6 +3396,11 @@ function Lobby({
       );
     lobby.onRankedStatus = setRankedStatus;
     lobby.onRankedRooms = setRankedRooms;
+    lobby.onBanned = () =>
+      toast('This account is banned. Contact staff if you think this is a mistake.', {
+        tone: 'err',
+        sound: 'uiError',
+      });
     lobby.connect();
     return () => {
       lobby.dispose();
@@ -3644,7 +3661,14 @@ function Lobby({
                 </div>
               )}
 
-              <div className='menu-in mt-8' style={{ ['--d' as string]: 2 }}>
+              <div className='menu-in mt-6' style={{ ['--d' as string]: 2 }}>
+                <WeaponPicker
+                  value={settings.weapon}
+                  onChange={(weapon) => onChangeSettings({ ...settings, weapon })}
+                />
+              </div>
+
+              <div className='menu-in mt-4' style={{ ['--d' as string]: 2 }}>
                 <MenuPlayButton
                   onClick={playNow}
                   disabled={playDisabled || searching || (!online && !offline)}
