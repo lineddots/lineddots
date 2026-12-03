@@ -1422,7 +1422,13 @@ export class LobbyClient {
   private uiStatus: LobbyStatus = 'connecting'; // last status surfaced to onStatus
   onRooms: (rooms: LobbyRoom[]) => void = () => {};
   onStatus: (s: LobbyStatus) => void = () => {};
-  onResolved: (info: { roomId: string; mapId: string; kind: 'created' | 'matched'; isPublic?: boolean }) => void =
+  onResolved: (info: {
+    roomId: string;
+    mapId: string;
+    kind: 'created' | 'matched';
+    isPublic?: boolean;
+    mode?: GameMode;
+  }) => void =
     () => {};
   onPresence: (p: PresenceState) => void = () => {};
   onChat: (m: ChatMessage) => void = () => {};
@@ -1481,6 +1487,7 @@ export class LobbyClient {
         guests?: number;
         players?: PresencePlayer[];
         messages?: ChatMessage[];
+        mode?: GameMode;
         reason?: ChatRejectReason;
         state?: string; // ranked-status
         size?: number; // ranked queue size
@@ -1497,11 +1504,17 @@ export class LobbyClient {
           break;
         case 'created':
           if (msg.roomId && msg.mapId)
-            this.onResolved({ roomId: msg.roomId, mapId: msg.mapId, kind: 'created', isPublic: msg.isPublic });
+            this.onResolved({
+              roomId: msg.roomId,
+              mapId: msg.mapId,
+              kind: 'created',
+              isPublic: msg.isPublic,
+              mode: msg.mode,
+            });
           break;
         case 'matched':
           if (msg.roomId && msg.mapId)
-            this.onResolved({ roomId: msg.roomId, mapId: msg.mapId, kind: 'matched' });
+            this.onResolved({ roomId: msg.roomId, mapId: msg.mapId, kind: 'matched', mode: msg.mode });
           break;
         case 'presence':
           if (typeof msg.online === 'number' && Array.isArray(msg.players))

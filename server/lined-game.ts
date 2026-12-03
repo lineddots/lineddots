@@ -2635,7 +2635,7 @@ export function attachLinedWs(wss: WebSocketServer) {
             });
           }
           rankedQueue.delete(record.id); // chose casual → leave the ranked queue
-          sendRaw(socket, { type: 'matched', roomId: target.id, mapId: target.mapId });
+          sendRaw(socket, { type: 'matched', roomId: target.id, mapId: target.mapId, mode: target.mode });
           break;
         }
 
@@ -3275,8 +3275,8 @@ export function attachLinedWs(wss: WebSocketServer) {
           hostId: null,
           isRanked: true,
         });
-        sendRaw(ca.socket, { type: 'matched', roomId: room.id, mapId: room.mapId, ranked: true });
-        sendRaw(cb.socket, { type: 'matched', roomId: room.id, mapId: room.mapId, ranked: true });
+        sendRaw(ca.socket, { type: 'matched', roomId: room.id, mapId: room.mapId, mode: 'duel', ranked: true });
+        sendRaw(cb.socket, { type: 'matched', roomId: room.id, mapId: room.mapId, mode: 'duel', ranked: true });
       }
     }
   }, 1500);

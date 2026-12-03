@@ -134,7 +134,17 @@ export type MatchConfig =
     }
   // pendingMap: the map is a placeholder until the server confirms the join
   // (invite links) — the loading screen waits for the real one.
-  | { mode: 'multiplayer'; mapId: string; serverUrl: string; roomId: string; pendingMap?: boolean }
+  | {
+      mode: 'multiplayer';
+      mapId: string;
+      serverUrl: string;
+      roomId: string;
+      pendingMap?: boolean;
+      // The room's mode, known at create/quick-match time — lets the loading
+      // screen name the real mode instead of flashing free-for-all while the
+      // socket joins (the join ack remains authoritative).
+      roomMode?: GameMode;
+    }
   // Watch a live match read-only (first-person POV). mapId is a placeholder until
   // the server confirms which room/map we're spectating (Game adopts it then).
   | { mode: 'spectator'; mapId: string; serverUrl: string; roomId: string };
@@ -854,7 +864,14 @@ function GameView({
         : null
       : config.mapId;
   const flavor: MatchFlavor = online
-    ? { mode: netLoad.mode, ranked: joined && gameRef.current?.getMatchModeTag() === 'ranked' }
+    ? {
+        mode: joined
+          ? netLoad.mode
+          : config.mode === 'multiplayer'
+            ? (config.roomMode ?? 'ffa')
+            : 'ffa',
+        ranked: joined && gameRef.current?.getMatchModeTag() === 'ranked',
+      }
     : {
         mode: config.mode === 'local' ? (config.gameMode ?? 'ffa') : 'ffa',
         training: config.mode === 'local' && config.training,
@@ -3307,8 +3324,8 @@ function Lobby({
   }, [account, refreshFriends]);
 
   const startOnline = useCallback(
-    (roomId: string, mapId: string) =>
-      onStart({ mode: 'multiplayer', mapId, serverUrl, roomId }),
+    (roomId: string, mapId: string, roomMode?: GameMode) =>
+      onStart({ mode: 'multiplayer', mapId, serverUrl, roomId, roomMode }),
     [onStart, serverUrl],
   );
 
@@ -3327,9 +3344,9 @@ function Lobby({
     lobby.onStatus = setLobbyStatus;
     lobby.onResolved = (info) => {
       if (info.kind === 'matched') {
-        startOnline(info.roomId, info.mapId);
+        startOnline(info.roomId, info.mapId, info.mode);
       } else if (info.isPublic) {
-        startOnline(info.roomId, info.mapId);
+        startOnline(info.roomId, info.mapId, info.mode);
       } else {
         // Private: show the invite link; the host enters when ready.
         setInvite({ roomId: info.roomId, mapId: info.mapId });
@@ -3780,7 +3797,7 @@ function Lobby({
                     rooms={rooms}
                     online={online}
                     status={lobbyStatus}
-                    onJoin={(r) => startOnline(r.id, r.mapId)}
+                    onJoin={(r) => startOnline(r.id, r.mapId, r.mode)}
                     onSpectate={(r) => startSpectate(r.id, r.mapId)}
                     onRefresh={() => lobbyRef.current?.refresh()}
                   />
