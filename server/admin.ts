@@ -27,6 +27,7 @@ import {
   getRetention,
   getWeeklyChallengeStats,
   listFeedback,
+  adminCount,
   logEvent,
   setAdmin,
   setFeedbackStatus,
@@ -176,8 +177,18 @@ adminRouter.post('/grant', (req, res) => {
     return;
   }
   const value = body.admin !== false; // default true
-  setAdmin(target.id, value);
   const admin = (req as AdminRequest).admin;
+  // Prom/"demote" guard: staff can't strip their own access (which could lock a
+  // one-admin install out) or remove the last remaining admin.
+  if (!value && target.id === admin.id) {
+    res.status(400).json({ error: 'self' });
+    return;
+  }
+  if (!value && adminCount() <= 1) {
+    res.status(409).json({ error: 'last_admin' });
+    return;
+  }
+  setAdmin(target.id, value);
   logEvent({
     event: value ? 'admin.grant' : 'admin.revoke',
     actorId: admin.id,

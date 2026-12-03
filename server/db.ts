@@ -1570,6 +1570,10 @@ export function findAccountByName(usernameLower: string): AccountInfo | undefine
 export function setVerified(id: string, value: boolean): boolean {
   return setVerifiedStmt.run({ id, v: value ? 1 : 0 }).changes > 0;
 }
+export function adminCount(): number {
+  return (sqlite.prepare(`SELECT COUNT(*) AS n FROM lined_users WHERE is_admin = 1`).get() as { n: number }).n;
+}
+
 export function setAdmin(id: string, value: boolean): boolean {
   const ok = setAdminStmt.run({ id, v: value ? 1 : 0 }).changes > 0;
   if (ok) {

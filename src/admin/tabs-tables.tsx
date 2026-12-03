@@ -136,7 +136,11 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: 'xp', label: 'Total XP' },
 ];
 
-export function PlayersTab({ onOpen }: { onOpen: (tab: 'items' | 'grant' | 'gifts', player: string) => void }) {
+export function PlayersTab({
+  onOpen,
+}: {
+  onOpen: (tab: 'items' | 'grant' | 'gifts' | 'staff', player: string) => void;
+}) {
   const [sort, setSort] = useState<Sort>('recent');
   const [q, setQ] = useState('');
   const [dq, setDq] = useState('');
@@ -212,6 +216,9 @@ export function PlayersTab({ onOpen }: { onOpen: (tab: 'items' | 'grant' | 'gift
                       </button>
                       <button type='button' className='adm-btn sm' onClick={() => onOpen('gifts', p.id)} data-action='player-gift'>
                         Gift
+                      </button>
+                      <button type='button' className='adm-btn sm' onClick={() => onOpen('staff', p.id)} data-action='player-staff'>
+                        Staff
                       </button>
                     </span>
                   </td>
