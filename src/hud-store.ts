@@ -138,6 +138,7 @@ function derive(prev: HudSnapshot, next: HudState): HudSnapshot {
     killcam: prev.killcam && next.killcam ? prev.killcam : next.killcam,
     scores: keepScores(prev.scores, next.scores),
     teamScores: keepTuple(prev.teamScores, next.teamScores),
+    modeState: keepShallow(prev.modeState, next.modeState),
     matchOver: keepShallow(prev.matchOver, next.matchOver),
     vote: keepVote(prev.vote, next.vote),
     pom: keepShallow(prev.pom, next.pom),

@@ -1,7 +1,7 @@
 import { memo, useState } from 'react';
 import { TEAM_NAMES, type GameMode } from '../game/constants';
 import { OFFLINE_XP_SCALE, XP_PER_HEADSHOT, XP_PER_KILL, XP_PER_STREAK } from '../game/progression';
-import type { KillConfirm, PlayerScore } from '../game/types';
+import type { KillConfirm, ModeState, PlayerScore } from '../game/types';
 import { useHudSlice } from '../hud-store';
 import { ordinal, standingOf } from './match-info';
 
@@ -39,15 +39,19 @@ export const ScoreBoxes = memo(function ScoreBoxes({
   teamScores,
   localTeam,
   fragLimit,
+  modeState,
+  localGgTier,
 }: {
   scores: PlayerScore[];
   mode: GameMode;
   teamScores: [number, number] | null;
   localTeam: number | null;
   fragLimit: number | null;
+  modeState: ModeState | null;
+  localGgTier: number;
 }) {
   let boxes: React.ReactNode;
-  if (mode === 'tdm' && teamScores) {
+  if ((mode === 'tdm' || mode === 'ctf') && teamScores) {
     boxes = ([0, 1] as const).map((t) => (
       <ScoreBox
         key={t}
@@ -66,10 +70,31 @@ export const ScoreBoxes = memo(function ScoreBoxes({
       </>
     );
   }
+  // Mode-specific line under the boxes (the frag limit is meaningless in the
+  // objective modes; LMS shows the survivors, Gun Game your ladder step).
+  let objective: string | null = null;
+  if (mode === 'ctf') {
+    objective = `First to ${modeState?.ctf?.toWin ?? 3} captures`;
+  } else if (mode === 'lms') {
+    objective = `${modeState?.lms?.alive ?? 0} alive · no respawns`;
+  } else if (mode === 'gungame') {
+    objective = `Tier ${localGgTier} / ${modeState?.gungame?.toWin ?? 10}`;
+  } else if (fragLimit != null) {
+    objective = `First to ${fragLimit}`;
+  }
   return (
     <div className='absolute inset-x-0 top-3 flex flex-col items-center'>
       <div className='flex items-stretch gap-[3px]'>{boxes}</div>
-      {fragLimit != null && <div className='hud-panel hud-sbox-limit'>First to {fragLimit}</div>}
+      {objective && <div className='hud-panel hud-sbox-limit'>{objective}</div>}
+      {mode === 'ctf' && modeState?.ctf && (
+        <div className='hud-panel hud-sbox-limit mt-1 flex gap-3'>
+          {modeState.ctf.flags.map((f) => (
+            <span key={f.team} style={{ color: f.team === 0 ? '#ff8f8f' : '#8fb6ff' }}>
+              {TEAM_NAMES[f.team]} flag {f.state === 'base' ? 'home' : f.state === 'dropped' ? 'dropped' : 'taken'}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 });

@@ -143,13 +143,38 @@ always available.
       server-authoritative `scoreboard` channel instead of widening the 64 Hz
       state frame.
 
-## Phase 5 — Content cadence
+## Phase 5 — Content cadence  ✅ shipped
 
-- [ ] Seasons: a free seasonal track (challenges → cosmetics) with a reset and a
-      fresh cosmetic set each season.
-- [ ] New maps + a community map format; revisit a map editor / Steam-Workshop-
-      style sharing if population supports it.
-- [ ] New modes (CTF-lined, Last-Man-Standing, Gun-Game-style ladder).
+- [x] **Free seasonal track.** Online match XP (challenges included) fills a
+      12-tier pass on the same 8-week cadence as the ranked ladder: credits,
+      hat-case keys, and a season-exclusive cosmetic set at tiers 4 / 8 / 12.
+      Every tier pays automatically and mints its cosmetic as a **bound** item
+      (never tradable, never in cases). The table is keyed by the season
+      (`lined_season_progress.season_key`), so a new season *is* the reset —
+      no scheduled job, and last season's rows stay as history. Seasons 6–8
+      ship sets (`Season 6 — Glass Horizon`, `7 — Iron Meridian`,
+      `8 — Wild Signal`); adding the next set is three catalog entries plus one
+      `SEASON_SETS` line (`src/game/season.ts`). Shown in the menu's Challenges
+      widget and dialog (`GET /api/season`).
+- [x] **New maps + community map format.** Two new arenas: **Foundry** (96 × 72 m
+      FFA/TDM steel mill with a crane-bridge apex) and **Bastion** (64 × 56 m
+      rotationally symmetric 1v1 bunker), both in the public pools and map vote.
+      The **community map format** (`src/game/community-map.ts`) is a strict,
+      versioned JSON contract — bounded box/spawn counts, coordinate limits,
+      spawn-support and inside-geometry checks, base64url share codes — playable
+      in Solo vs Bots today (`Solo → Community map → Paste a map`). Spec in
+      [`docs/community-maps.md`](./community-maps.md). The map **editor /
+      Workshop-style upload** remains deliberately deferred until population
+      supports moderating shared maps; the format is the storage contract it
+      will use.
+- [x] **New online modes.** **Capture the Flag** (server-owned flags, pickups,
+      returns, classic “own flag home” captures, first to 3, 3D flag markers +
+      HUD flag status), **Last Man Standing** (no respawns, last alive wins the
+      round, eliminated players get an overlay), and **Gun Game** (each counting
+      frag climbs one of 10 tiers; first to the top wins — visual tiers only, so
+      skill stays sacred). All three ride a dedicated 1 Hz authoritative
+      `mode-state` channel rather than widening the 64 Hz state frame, and are
+      offered in Create Match / quick-match; Solo vs Bots keeps FFA / TDM / Duel.
 
 ---
 

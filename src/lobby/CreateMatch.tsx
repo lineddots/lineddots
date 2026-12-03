@@ -6,6 +6,8 @@ import type { MatchConfig } from '../LinedClient';
 import { GAME_MODES, MAX_PLAYERS, type BotDifficulty, type GameMode } from '../game/constants';
 import { MAPS } from '../game/map';
 import { ONLINE_MAP_POOL } from '../game/arena-data';
+import { registerSessionMap } from '../game/arena-map-data';
+import { parseCommunityMap } from '../game/community-map';
 import { inviteLink, copyInviteLink } from './helpers';
 import { IconCopy, MapPicker } from './shared';
 import './lobby.css';
@@ -18,10 +20,12 @@ function ModePicker({
   value,
   onChange,
   labels,
+  modes = GAME_MODES,
 }: {
   value: GameMode;
   onChange: (m: GameMode) => void;
   labels?: Partial<Record<GameMode, string>>;
+  modes?: typeof GAME_MODES;
 }) {
   return (
     <div className='flex flex-col gap-2'>
@@ -29,7 +33,7 @@ function ModePicker({
         <span>Game mode</span>
       </div>
       <div className='grid grid-cols-1 gap-2 sm:grid-cols-3' role='radiogroup' aria-label='Game mode'>
-        {GAME_MODES.map((m) => (
+        {modes.map((m) => (
           <button
             key={m.id}
             type='button'
@@ -224,6 +228,12 @@ export function CreateMatchModal({
   const [mapId, setMapId] = useState(settings.mapId);
   const [difficulty, setDifficulty] = useState<BotDifficulty>(settings.difficulty);
   const [gameMode, setGameMode] = useState<GameMode>('ffa');
+  // Community map paste-in (Solo vs Bots). Validated + registered for the
+  // session, then played through the normal local match path.
+  const [communityOpen, setCommunityOpen] = useState(false);
+  const [communityText, setCommunityText] = useState('');
+  const [communityError, setCommunityError] = useState('');
+  const [communityName, setCommunityName] = useState('');
 
   // Duel is always 1v1 (1 bot); FFA/TDM use the slider.
   const effPlayers = gameMode === 'duel' ? 2 : players;
@@ -252,7 +262,12 @@ export function CreateMatchModal({
         </DeckButton>
       }
     >
-      <ModePicker value={gameMode} onChange={setGameMode} labels={{ ffa: 'FFA', tdm: 'TDM', duel: 'Duel' }} />
+      <ModePicker
+        value={gameMode}
+        onChange={setGameMode}
+        labels={{ ffa: 'FFA', tdm: 'TDM', duel: 'Duel' }}
+        modes={GAME_MODES.filter((m) => !m.onlineOnly)}
+      />
       <MapPicker label='Arena' maps={MAPS} value={mapId} onChange={setMapId} />
       <PlayersSlider
         label='Players'
@@ -266,9 +281,115 @@ export function CreateMatchModal({
         onChange={setPlayers}
       />
       <DifficultyPicker value={difficulty} onChange={setDifficulty} />
+      <div className='flex flex-col gap-2'>
+        <div className='lb-field-label'>
+          <span>Community map</span>
+          <UtilButton tone='cyan' sound='none' onClick={() => setCommunityOpen((v) => !v)}>
+            {communityOpen ? 'Hide' : 'Paste a map'}
+          </UtilButton>
+        </div>
+        {communityOpen && (
+          <div className='flex flex-col gap-2'>
+            <div className='lb-note'>
+              Paste a Lined map JSON or share code (format: <code>v</code>, <code>name</code>, <code>boxes</code>,{' '}
+              <code>spawns</code>). It is validated locally and played in this session only.
+            </div>
+            <textarea
+              value={communityText}
+              onChange={(e) => {
+                setCommunityText(e.target.value);
+                setCommunityError('');
+              }}
+              rows={6}
+              spellCheck={false}
+              placeholder='{"v":1,"name":"My Arena","boxes":[...],"spawns":[...]}'
+              className='deck-input w-full resize-y font-mono text-[12px] leading-relaxed'
+              aria-label='Community map JSON or share code'
+            />
+            {communityError && <div className='font-sans text-[12px] text-rose-300'>{communityError}</div>}
+            {communityName && !communityError && (
+              <div className='font-sans text-[12px] text-emerald-300'>Loaded “{communityName}” — press Start on this map.</div>
+            )}
+            <div className='flex flex-wrap gap-2'>
+              <UtilButton
+                tone='cyan'
+                sound='none'
+                onClick={() => {
+                  const parsed = parseCommunityMap(communityText);
+                  if (!parsed.ok) {
+                    setCommunityError(parsed.error);
+                    setCommunityName('');
+                    return;
+                  }
+                  const id = `community-${Date.now().toString(36)}`;
+                  registerSessionMap(id, parsed.map, parsed.theme);
+                  setCommunityName(parsed.name);
+                  setMapId(id);
+                  toast(`Loaded ${parsed.name}`, { tone: 'ok' });
+                }}
+              >
+                Load map
+              </UtilButton>
+              <UtilButton
+                tone='cyan'
+                sound='none'
+                onClick={() => {
+                  setCommunityText(JSON.stringify(COMMUNITY_EXAMPLE, null, 2));
+                  setCommunityError('');
+                  setCommunityName('');
+                }}
+              >
+                Insert example
+              </UtilButton>
+              <UtilButton
+                tone='cyan'
+                sound='none'
+                onClick={() => {
+                  const parsed = parseCommunityMap(communityText);
+                  if (!parsed.ok) {
+                    setCommunityError(parsed.error);
+                    return;
+                  }
+                  const id = `community-${Date.now().toString(36)}`;
+                  registerSessionMap(id, parsed.map, parsed.theme);
+                  onChangeSettings({ ...settings, difficulty });
+                  onStart({ mode: 'local', mapId: id, botCount: Math.max(1, effPlayers - 1), difficulty, gameMode });
+                }}
+              >
+                Play this map
+              </UtilButton>
+            </div>
+          </div>
+        )}
+      </div>
     </ModalShell>
   );
 }
+
+// The smallest complete arena: a 40 × 40 m shell with four spawns. Good enough
+// to prove the format and to paste as a starting point.
+const COMMUNITY_EXAMPLE = {
+  v: 1,
+  name: 'My Arena',
+  theme: 'causeway',
+  boxes: [
+    [-20, -1, -20, 20, 0, 20, 'floor'],
+    [-20, 12, -20, 20, 13, 20, 'cap'],
+    [-20, 0, -20, -19, 12, 20, 'perimeter'],
+    [19, 0, -20, 20, 12, 20, 'perimeter'],
+    [-20, 0, -20, 20, 12, -19, 'perimeter'],
+    [-20, 0, 19, 20, 12, 20, 'perimeter'],
+    [-4, 0, -4, 4, 2.5, 4, 'cover'],
+    [-12, 0, 8, -7, 1.6, 12, 'cover'],
+    [7, 0, -12, 12, 1.6, -7, 'cover'],
+  ],
+  spawns: [
+    [-15, 0.05, -15],
+    [15, 0.05, -15],
+    [-15, 0.05, 15],
+    [15, 0.05, 15],
+  ],
+};
 
 export function DifficultyPicker({
   value,

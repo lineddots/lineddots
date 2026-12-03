@@ -141,6 +141,7 @@ function legacy(slot: ItemSlot, list: readonly Legacy[]): ItemDef[] {
   return list.map((c) => {
     const isDefault = c.source.type === 'default';
     const staff = c.source.type === 'admin';
+    const seasonal = c.source.type === 'season';
     return {
       id: c.id,
       slot,
@@ -149,8 +150,9 @@ function legacy(slot: ItemSlot, list: readonly Legacy[]): ItemDef[] {
       tier: LEGACY_TIER[c.id] ?? (staff ? 'unobtainable' : fromRarity(c.rarity)),
       art: c.id,
       default: isDefault || undefined,
-      tradable: !isDefault && !staff,
-      inCases: !isDefault && !staff,
+      // Season-track rewards are minted bound by the track, never traded or dropped.
+      tradable: !isDefault && !staff && !seasonal,
+      inCases: !isDefault && !staff && !seasonal,
     };
   });
 }

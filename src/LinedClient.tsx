@@ -309,6 +309,9 @@ const INITIAL_HUD: HudState = {
   mode: 'ffa',
   localTeam: null,
   teamScores: null,
+  modeState: null,
+  eliminated: false,
+  localGgTier: 0,
   training: null,
   pom: null,
   chat: { open: false, lines: [] },
@@ -1715,6 +1718,7 @@ const HudLayout = memo(function HudLayout({
       <HudNetDebug />
       <HudTraining restartKey={settings.keybinds.restart ? keyLabel(settings.keybinds.restart) : 'Restart (unbound — set in Settings)'} />
       <HudBanner />
+      <HudEliminated />
       <HudCaptions captions={settings.captions} />
       <HudFragPopup />
       <HudXpTicker enabled={xpTicker} />
@@ -1785,6 +1789,8 @@ function HudScoreBoxes({ fragLimit }: { fragLimit: number | null }) {
       mode: s.mode,
       teamScores: s.teamScores,
       localTeam: s.localTeam,
+      modeState: s.modeState,
+      localGgTier: s.localGgTier,
       hidden: s.training !== null || s.spectator !== null,
     }),
     shallowEqual,
@@ -1796,6 +1802,8 @@ function HudScoreBoxes({ fragLimit }: { fragLimit: number | null }) {
       mode={b.mode}
       teamScores={b.teamScores}
       localTeam={b.localTeam}
+      modeState={b.modeState}
+      localGgTier={b.localGgTier}
       fragLimit={fragLimit}
     />
   );
@@ -1827,6 +1835,19 @@ function HudTraining({ restartKey }: { restartKey: string }) {
         </div>
       )}
     </>
+  );
+}
+
+function HudEliminated() {
+  const out = useHudSlice((s) => s.eliminated);
+  if (!out) return null;
+  return (
+    <div className='pointer-events-none absolute inset-x-0 top-[40%] flex flex-col items-center gap-1.5 text-center'>
+      <span className='font-display text-[26px] font-bold uppercase tracking-[0.26em] text-rose-300 drop-shadow-[0_2px_12px_rgba(255,60,80,.55)]'>
+        Eliminated
+      </span>
+      <span className='font-sans text-[13px] text-white/55'>Waiting for the round to end…</span>
+    </div>
   );
 }
 

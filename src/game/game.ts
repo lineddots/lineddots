@@ -68,6 +68,7 @@ import { TRAINING_LAYOUT } from './maps/training';
 import { InputManager } from './input';
 import { buildMapMesh, DEFAULT_MAP, MAPS, mapById, rayAabb, setMapBuildQuality, type ArenaMap } from './map';
 import { BANNER_MEDALS, MEDAL_LABELS, MedalTracker, medalSting } from './medals';
+import { sessionMapTheme } from './arena-map-data';
 import { FOOTSTEP_STRIDE, MotionTracker } from './sfx/motion-tracker';
 import { floorBelow, setCharacterFxQuality, setGibFloorProbe } from './character/gibs';
 import { CharacterOutline, OutlineStyle } from './character/outline';
@@ -304,6 +305,10 @@ export class Game {
   private postFxPrefs: PostFxOptions = { bloom: true, shadows: true, aa: true, vignette: true };
   private map: ArenaMap = DEFAULT_MAP;
   private mapMesh: THREE.Group;
+  // CTF flag markers (poles + team-coloured cloth), built with the arena and
+  // positioned from the authoritative mode-state each HUD tick.
+  private flagGroup: THREE.Group | null = null;
+  private flagPoles: { team: number; group: THREE.Group }[] = [];
   private player: Player;
   private weapon = new Railgun();
   private input: InputManager;
@@ -656,6 +661,7 @@ export class Game {
     this.mapMesh = buildMapMesh(this.map);
     applyMapShadowFlags(this.mapMesh, this.map);
     this.scene.add(this.mapMesh);
+    this.buildFlagMarkers();
     this.effects.warm(this.scene); // FX lights present before the first compile
     // Compile every FX / gun shader variant now (async), not on the first kill
     // or the first remote with a new finish mid-match.
@@ -1723,6 +1729,89 @@ export class Game {
     this.recolorRemotes();
   }
 
+  // CTF flags: a slim pole with a team-coloured cloth, one per team. The server
+  // owns where they are; this only renders them (and hides them in other modes).
+  private buildFlagMarkers() {
+    if (this.flagGroup) {
+      this.scene.remove(this.flagGroup);
+      disposeGroup(this.flagGroup);
+      this.flagGroup = null;
+      this.flagPoles = [];
+    }
+    const spawns = this.map.spawns;
+    if (spawns.length < 2) return;
+    let west = spawns[0];
+    let east = spawns[0];
+    for (const sp of spawns) {
+      if (sp.x < west.x) west = sp;
+      if (sp.x > east.x) east = sp;
+    }
+    const group = new THREE.Group();
+    group.name = 'ctf-flags';
+    this.flagPoles = [0, 1].map((team) => {
+      const g = new THREE.Group();
+      const color = new THREE.Color(TEAM_COLORS[team]);
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.06, 0.06, 2.9, 8),
+        new THREE.MeshBasicMaterial({ color: 0xdfe8f4 }),
+      );
+      pole.position.y = 1.45;
+      const cloth = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.05, 0.62),
+        new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }),
+      );
+      cloth.position.set(0.52, 2.5, 0);
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.9, 1.15, 28),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, side: THREE.DoubleSide }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.03;
+      g.add(pole, cloth, ring);
+      g.userData.team = team;
+      const base = team === 0 ? west : east;
+      g.position.set(base.x, base.y, base.z);
+      group.add(g);
+      return { team, group: g };
+    });
+    group.visible = this.netMode === 'ctf';
+    this.flagGroup = group;
+    this.scene.add(group);
+  }
+
+  // Place the flags from the server's mode-state: a carried flag rides its
+  // carrier's live (interpolated) position, otherwise it sits where it was.
+  private updateFlagMarkers() {
+    const group = this.flagGroup;
+    if (!group) return;
+    const ctf = this.net?.modeState?.ctf;
+    group.visible = !!ctf;
+    if (!ctf) return;
+    for (const flag of this.flagPoles) {
+      const f = ctf.flags.find((x) => x.team === flag.team);
+      if (!f) continue;
+      let x = f.x;
+      let y = f.y;
+      let z = f.z;
+      if (f.state === 'carried' && f.carrierId) {
+        if (f.carrierId === this.net?.clientId) {
+          x = this.player.pos.x;
+          y = this.player.pos.y;
+          z = this.player.pos.z;
+        } else {
+          const rp = this.remotePlayers.get(f.carrierId);
+          if (rp) {
+            x = rp.group.position.x;
+            y = rp.group.position.y;
+            z = rp.group.position.z;
+          }
+        }
+        y += 1.6; // carried high on the back, readable across the arena
+      }
+      flag.group.position.set(x, y, z);
+    }
+  }
+
   // Swap the arena in place (keeps the renderer/canvas — a second WebGL context
   // can't be created on the same canvas, so we rebuild scene contents instead).
   setMap(map: ArenaMap) {
@@ -1733,6 +1822,7 @@ export class Game {
     this.mapMesh = buildMapMesh(map);
     applyMapShadowFlags(this.mapMesh, map);
     this.scene.add(this.mapMesh);
+    this.buildFlagMarkers();
     this.applyWorldStyle(); // re-tint the freshly-built materials
     // Room reverb + floor surface + ambience bed (crossfades if running).
     this.audio.setMap(mapIdOf(map));
@@ -4211,9 +4301,12 @@ export class Game {
         a.name.localeCompare(b.name),
     );
 
-    // TDM team frag totals [red, blue] from the (authoritative) scoreboard.
+    // TDM team frag totals [red, blue] from the (authoritative) scoreboard;
+    // CTF uses the server's capture scores instead.
     let teamScores: [number, number] | null = null;
-    if (this.netMode === 'tdm') {
+    if (this.netMode === 'ctf' && this.net?.modeState?.ctf) {
+      teamScores = [...this.net.modeState.ctf.scores] as [number, number];
+    } else if (this.netMode === 'tdm') {
       const totals: [number, number] = [0, 0];
       for (const s of board) {
         if (s.team === 0) totals[0] += s.frags;
@@ -4224,6 +4317,7 @@ export class Game {
 
     // Match-drama cues read the local player's standing — skip while spectating.
     if (!this.spectator && !this.practiceBots) this.updateMatchDrama(board, teamScores);
+    this.updateFlagMarkers();
 
     // Spectator HUD: who's in view + the switch list + their crosshair share-code.
     let spectatorHud: SpectatorHud | null = null;
@@ -4282,6 +4376,17 @@ export class Game {
       mode: this.netMode,
       localTeam: this.localTeam,
       teamScores,
+      modeState: this.net?.modeState ?? null,
+      localGgTier:
+        this.netMode === 'gungame' && this.net?.clientId
+          ? this.net.modeState?.gungame?.tiers[this.net.clientId] ?? 0
+          : 0,
+      eliminated:
+        this.netMode === 'lms' &&
+        !this.spectator &&
+        !!this.net?.modeState?.lms &&
+        !!this.net.clientId &&
+        !this.net.modeState.lms.aliveIds.includes(this.net.clientId),
       training: this.trainingRange ? this.trainingRange.hud() : null,
       pom: this.pom ? { ...this.pom } : null,
       chat: { open: this.chatOpen, lines: this.chatLines.map((l) => ({ ...l })) },
@@ -4586,7 +4691,7 @@ export class Game {
 // resources are ours to free.
 // Registry id of a map (drives the per-map audio: room, surface, ambience).
 function mapIdOf(map: ArenaMap): string {
-  return MAPS.find((m) => m.map === map)?.id ?? map.name.toLowerCase().replace(/\s+/g, '');
+  return sessionMapTheme(map) ?? MAPS.find((m) => m.map === map)?.id ?? map.name.toLowerCase().replace(/\s+/g, '');
 }
 
 // A railgun finish's custom-model key ('' = the standard gun).

@@ -237,6 +237,21 @@ Replaced by the case system in docs/economy.md §2 (`POST /api/cases/open`).
   per frag, rate-bounded by the killcam respawn; FFA/TDM decays after 5 frags
   per victim, duels don't).
 
+## 8b. Free seasonal track
+
+Separate from the Career Road: a 12-tier seasonal pass (`src/game/season.ts`)
+funded by the same server-authoritative match XP, reset by the ranked season key.
+
+- **XP:** every online match adds its full XP (challenges included) to
+  `lined_season_progress` for the current season key. Offline XP is excluded.
+- **Tiers:** 500 XP each. Rewards: credits, hat-case keys, and three cosmetics per
+  season (`source: { type: 'season' }`, minted as **bound** item instances with
+  origin `season` — never tradable, never in cases).
+- **Reset:** a new season key means fresh rows; last season's rows are kept.
+- **API:** `GET /api/season` → `{ season: SeasonProgress }`, and every match's
+  reward payload carries `season` for the results/reveal UI. There is no claim
+  step — a reached tier pays immediately.
+
 ## 9. Data
 
 `lined_stats` (additive `ALTER TABLE` guards in `ensureColumns`):
@@ -256,6 +271,9 @@ Replaced by the case system in docs/economy.md §2 (`POST /api/cases/open`).
 
 `lined_challenges (player_id, challenge, period, progress, goal, claimed)` —
 progress per challenge instance; definitions live in code.
+
+`lined_season_progress (player_id, season_key, xp, claimed, updated_at)` — the
+free seasonal track; `claimed` is a JSON array of paid tier numbers.
 
 ## 10. API
 

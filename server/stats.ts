@@ -13,6 +13,7 @@ import {
   findUserById,
   getChallenges,
   getProfile,
+  getSeasonProgress,
   getStats,
   logEvent,
   recordMatch,
@@ -188,6 +189,11 @@ statsRouter.post('/stats', (req, res) => {
 statsRouter.get('/profile', (req, res) => {
   const id = playerId(req);
   res.json({ profile: getProfile(id) });
+});
+
+// Free seasonal track (current season, XP, tiers + claimed state).
+statsRouter.get('/season', (req, res) => {
+  res.json({ season: getSeasonProgress(playerId(req)) });
 });
 
 // Economy v3: the old per-cosmetic equip / shop / hat-case endpoints moved to the

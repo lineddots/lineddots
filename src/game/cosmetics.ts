@@ -36,7 +36,8 @@ export type CosmeticSource =
   | { type: 'credits'; price: number }
   | { type: 'achievement'; stat: AchievementStat; min: number; minGames?: number }
   | { type: 'case' } // case-exclusive: only ever drops from the hat case (the "jackpot")
-  | { type: 'admin' }; // staff-exclusive: auto-granted to admins, never earnable/buyable
+  | { type: 'admin' } // staff-exclusive: auto-granted to admins, never earnable/buyable
+  | { type: 'season' }; // free seasonal-track reward: minted bound when its tier is reached
 
 // ── Kill-effect slot ("Finisher") ─────────────────────────────────────────────
 // How your victims die: the KILLER's equipped finisher picks both the death
@@ -124,6 +125,11 @@ export const RAIL_COLORS: readonly RailColorCosmetic[] = [
   { id: 'rail.ratz',   name: 'Ratz',     blurb: 'Hot-pink neon, straight out of 2003.', rarity: 'epic',   source: { type: 'credits', price: 1500 }, data: { core: 0xffd6f4, helix: 0xff2bd6 } },
   { id: 'rail.void',   name: 'Void',     blurb: 'A deep violet slash of light.',        rarity: 'rare',   source: { type: 'level', level: 45 },     data: { core: 0xd9d0ff, helix: 0x5a3cff } },
   { id: 'rail.spectrum', name: 'Spectrum', blurb: 'The helix cycles through every hue.', rarity: 'legendary', source: { type: 'level', level: 50 }, data: { core: 0xffffff, helix: 0xff4fd8 }, mode: 'spectrum' },
+  // Seasonal-track rewards (source: 'season') — bound to the season that granted
+  // them, never in cases, never purchasable. See src/game/season.ts.
+  { id: 'rail.solstice', name: 'Solstice', blurb: 'A low amber sun along the rail — Season 6.', rarity: 'epic', source: { type: 'season' }, data: { core: 0xfff0c8, helix: 0xffa42e } },
+  { id: 'rail.meridian', name: 'Meridian', blurb: 'Cold deep-sea teal — Season 7.', rarity: 'epic', source: { type: 'season' }, data: { core: 0xd8fff8, helix: 0x2ee6c8 } },
+  { id: 'rail.verdigris', name: 'Verdigris', blurb: 'Weathered copper-green — Season 8.', rarity: 'epic', source: { type: 'season' }, data: { core: 0xe4ffe0, helix: 0x59c98a } },
 ];
 
 export function railColorById(id: string): RailColorCosmetic {
@@ -191,6 +197,10 @@ export const RAILGUN_FINISHES: readonly RailgunFinishCosmetic[] = [
   { id: 'gun.seraph',    name: 'Seraph',         blurb: 'White-gold wings fold along a hard-light barrel.',          rarity: 'legendary', source: { type: 'case' }, data: { body: 0xece6d8, metal: 0xc9a44a, metalLt: 0xfff1c4, accent: 0xffe08a, accentHot: 0xffffff, model: 'seraph' } },
   { id: 'gun.oblivion',  name: 'Oblivion',       blurb: 'A rail forged around a captive black hole.',               rarity: 'legendary', source: { type: 'case' }, data: { body: 0x07060c, metal: 0x1a1426, metalLt: 0x6a4cff, accent: 0x9b6bff, accentHot: 0xf0e4ff, model: 'oblivion' } },
   { id: 'gun.celestial', name: 'Celestial',      blurb: 'A living starfield in the shape of a railgun.',            rarity: 'legendary', source: { type: 'case' }, data: { body: 0x05060f, metal: 0x1c2240, metalLt: 0x8fb2ff, accent: 0x7fd4ff, accentHot: 0xffffff, model: 'celestial' } },
+  // Seasonal-track finishes (see src/game/season.ts).
+  { id: 'gun.solstice', name: 'Solstice',    blurb: 'Sun-baked bronze with a molten rail — Season 6.', rarity: 'epic', source: { type: 'season' }, data: { body: 0x2a1a0a, metal: 0x6a4a1e, metalLt: 0xd89a3a, accent: 0xffa42e, accentHot: 0xfff0c8, pattern: 'enamel' } },
+  { id: 'gun.meridian', name: 'Meridian',    blurb: 'Abyssal teal with a cold current — Season 7.',    rarity: 'epic', source: { type: 'season' }, data: { body: 0x06161a, metal: 0x12343a, metalLt: 0x2ee6c8, accent: 0x2ee6c8, accentHot: 0xd8fff8, pattern: 'plasma' } },
+  { id: 'gun.verdigris', name: 'Verdigris',  blurb: 'Oxidised copper and green glass — Season 8.',     rarity: 'epic', source: { type: 'season' }, data: { body: 0x121a14, metal: 0x3a5a44, metalLt: 0x8ac9a2, accent: 0x59c98a, accentHot: 0xe4ffe0, pattern: 'hex' } },
 ];
 
 export function railgunFinishById(id: string): RailgunFinishCosmetic {
@@ -223,6 +233,10 @@ export const NAME_COLORS: readonly NameColorCosmetic[] = [
   { id: 'name.violet',  name: 'Violet',  blurb: 'Royalty in the arena.',    rarity: 'epic',   source: { type: 'credits', price: 1400 }, color: '#c08aff' },
   { id: 'name.white',   name: 'Pristine',blurb: 'Pure, clean, unmissable.', rarity: 'epic',   source: { type: 'level', level: 56 },     color: '#ffffff' },
   { id: 'name.admin',   name: 'Sovereign',blurb: 'Staff gold — admin only.', rarity: 'epic',  source: { type: 'admin' },                color: '#ffd700' },
+  // Seasonal-track name colours.
+  { id: 'name.solstice',  name: 'Solstice',  blurb: 'Warm amber lettering — Season 6.',  rarity: 'epic', source: { type: 'season' }, color: '#ffb347' },
+  { id: 'name.meridian',  name: 'Meridian',  blurb: 'Cold teal lettering — Season 7.',   rarity: 'epic', source: { type: 'season' }, color: '#54f0d6' },
+  { id: 'name.verdigris', name: 'Verdigris', blurb: 'Patina-green lettering — Season 8.', rarity: 'epic', source: { type: 'season' }, color: '#7fe0a8' },
 ];
 
 export function nameColorById(id: string): NameColorCosmetic {
@@ -743,5 +757,7 @@ export function sourceLabel(source: CosmeticSource): string {
       return 'Hat Case';
     case 'admin':
       return 'Admin';
+    case 'season':
+      return 'Season track';
   }
 }

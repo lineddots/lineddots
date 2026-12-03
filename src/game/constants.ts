@@ -193,17 +193,33 @@ export const LOCAL_WARMUP_SEC = 3; // offline pre-match countdown (no fragging y
 // ── Game modes ─────────────────────────────────────────────────────────────
 // Shared client+server. FFA is the original mode; duel + tdm build on the same
 // room/snapshot machinery (see server/lined-game.ts).
-export type GameMode = 'ffa' | 'duel' | 'tdm';
+export type GameMode = 'ffa' | 'duel' | 'tdm' | 'ctf' | 'lms' | 'gungame';
 export const DEFAULT_GAME_MODE: GameMode = 'ffa';
+// `onlineOnly` modes need the authoritative game server (they use rules and
+// world state the offline bot game does not implement), so Solo vs Bots hides
+// them while online create/quick-match offers them.
 export const GAME_MODES: ReadonlyArray<{
   id: GameMode;
   label: string;
   blurb: string;
+  onlineOnly?: boolean;
 }> = [
   { id: 'ffa', label: 'Free-for-all', blurb: 'Everyone for themselves — first to the frag limit.' },
   { id: 'duel', label: 'Duel (1v1)', blurb: 'One on one — first to the frag limit.' },
   { id: 'tdm', label: 'Team Deathmatch', blurb: 'Red vs Blue — first team to the frag limit.' },
+  { id: 'ctf', label: 'Capture the Flag', blurb: 'Steal the enemy flag and run it home — first to 3 captures.', onlineOnly: true },
+  { id: 'lms', label: 'Last Man Standing', blurb: 'No respawns. Win the round by being the last player alive.', onlineOnly: true },
+  { id: 'gungame', label: 'Gun Game', blurb: 'Every frag climbs a gun tier — first to the top tier wins.', onlineOnly: true },
 ];
+
+// ── CTF / Last Man Standing / Gun Game ──────────────────────────────────────
+export const CTF_CAPTURES_TO_WIN = 3;
+// Reach a flag this far (horizontal metres) to pick it up, return it, or capture.
+export const CTF_FLAG_RADIUS = 2.4;
+// Gun Game: every frag advances the killer one tier; reaching this tier wins.
+// In a one-shot railgun game the ladder is the gun's visual tier (no stat
+// advantage) — the mode is about the climb, not a different weapon.
+export const GUN_GAME_TIERS = 10;
 
 // Duel (casual + ranked share one format): a single continuous 1v1 race to the
 // frag limit — no rounds, no between-round pauses (anti-camp spawns do the rest).

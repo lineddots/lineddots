@@ -28,6 +28,9 @@ import {
   KILLCAM_DURATION_SEC,
   TDM_FRAG_LIMIT,
   TEAM_COUNT,
+  CTF_CAPTURES_TO_WIN,
+  CTF_FLAG_RADIUS,
+  GUN_GAME_TIERS,
   modeCapacity,
   rankedTierName,
   type GameMode,
@@ -361,7 +364,12 @@ type ClientRecord = {
   mStartedAt: number; // ms: when this player's current match began (join / reset)
   mSettled: boolean; // this match's progression is already recorded
   undeliveredProgression: object | null; // a `progression` push that found the socket closed (resent on resume)
-  team: number | null; // team index (0/1) in TDM; null otherwise
+  team: number | null; // team index (0/1) in TDM/CTF; null otherwise
+  // CTF/LMS/Gun Game per-match state. `alive` is authoritative for LMS (a dead
+  // player does not respawn until the next match). `ggTier` is the Gun Game
+  // ladder step (0 = first gun, advances per counting frag).
+  alive: boolean;
+  ggTier: number;
   hat: string; // equipped hat cosmetic id (echoed to other players in snapshots)
   unusual: string; // equipped unusual-effect cosmetic id
   emote: string; // equipped podium-emote cosmetic id
@@ -419,7 +427,20 @@ type Room = {
   // Players who already left this match with a recorded partial — they still
   // count as opponents for the "someone else played" win rule. Reset per match.
   matchLeft: { id: ClientId; playerId: string; netId: string }[];
+  // CTF flag state (null outside CTF). Two flags, one per team; a carried flag
+  // tracks the carrier's live position, a dropped one stays where it fell.
+  ctf: CtfState | null;
 };
+
+type CtfFlag = {
+  team: number; // the team that OWNS this flag
+  state: 'base' | 'carried' | 'dropped';
+  carrierId: ClientId | null;
+  x: number;
+  y: number;
+  z: number;
+};
+type CtfState = { flags: CtfFlag[]; scores: [number, number] };
 
 type ClientMessage =
   | { type: 'hello'; name?: string }
@@ -665,7 +686,7 @@ function clampInt(v: unknown, lo: number, hi: number, fb: number): number {
 }
 
 function parseMode(v: unknown): GameMode {
-  return v === 'duel' || v === 'tdm' ? v : 'ffa';
+  return v === 'duel' || v === 'tdm' || v === 'ctf' || v === 'lms' || v === 'gungame' ? v : 'ffa';
 }
 
 // Ray vs axis-aligned box; returns entry distance t (along a unit dir) or null.
@@ -914,8 +935,10 @@ export function attachLinedWs(wss: WebSocketServer) {
       createdAt: Date.now(),
       recentSpawns: [],
       matchLeft: [],
+      ctf: null,
     };
     rooms.set(room.id, room);
+    if (room.mode === 'ctf') room.ctf = newCtfState(room);
     return room;
   };
 
@@ -937,11 +960,11 @@ export function attachLinedWs(wss: WebSocketServer) {
     record.name = `Guest ${n}`;
   };
 
-  // ── Teams (TDM) ───────────────────────────────────────────────────────
+  // ── Teams (TDM / CTF) ─────────────────────────────────────────────────
   // Assign the joining player to the smaller team (ties → team 0) so sides
-  // stay balanced. Returns null outside TDM.
+  // stay balanced. Returns null outside the team modes.
   const assignTeam = (room: Room): number | null => {
-    if (room.mode !== 'tdm') return null;
+    if (room.mode !== 'tdm' && room.mode !== 'ctf') return null;
     const counts = new Array<number>(TEAM_COUNT).fill(0);
     for (const id of room.members) {
       const c = clients.get(id);
@@ -997,6 +1020,170 @@ export function attachLinedWs(wss: WebSocketServer) {
         : room.mode === 'tdm'
           ? TDM_FRAG_LIMIT
           : MATCH_FRAG_LIMIT;
+
+
+  // ── CTF / LMS / Gun Game ───────────────────────────────────────────────
+  // The server owns the rules; the client only renders what it is told. Flags
+  // are simple points (one per team) and pickups/captures/returns are checked
+  // on the snapshot tick from authoritative positions.
+  const ctfBase = (mapId: string, team: number): Vec => {
+    const spawns = arenaNet(mapId).spawns;
+    let best = spawns[0];
+    for (const sp of spawns) {
+      if (team === 0 ? sp.x < best.x : sp.x > best.x) best = sp;
+    }
+    return { x: best.x, y: best.y, z: best.z };
+  };
+
+  const newCtfState = (room: Room): CtfState => ({
+    flags: [0, 1].map((team) => {
+      const b = ctfBase(room.mapId, team);
+      return { team, state: 'base' as const, carrierId: null, x: b.x, y: b.y, z: b.z };
+    }),
+    scores: [0, 0],
+  });
+
+  const resetCtfFlag = (room: Room, team: number) => {
+    if (!room.ctf) return;
+    const f = room.ctf.flags[team];
+    const b = ctfBase(room.mapId, team);
+    f.state = 'base';
+    f.carrierId = null;
+    f.x = b.x;
+    f.y = b.y;
+    f.z = b.z;
+  };
+
+  // A compact authoritative mode snapshot: CTF flags + captures, LMS alive
+  // count, or the Gun Game ladder. Rides its own message (1 Hz + on change) so
+  // the 64 Hz state frame stays numeric.
+  const modeStateMsg = (room: Room) => {
+    const base = { type: 'mode-state' as const, mode: room.mode };
+    if (room.mode === 'ctf' && room.ctf) {
+      return {
+        ...base,
+        ctf: {
+          scores: room.ctf.scores,
+          toWin: CTF_CAPTURES_TO_WIN,
+          flags: room.ctf.flags.map((f) => {
+            const carrier = f.carrierId ? clients.get(f.carrierId) : undefined;
+            const carried = f.state === 'carried' && carrier;
+            return {
+              team: f.team,
+              state: f.state,
+              carrierId: f.carrierId,
+              x: carried ? carrier.pos.x : f.x,
+              y: carried ? carrier.pos.y : f.y,
+              z: carried ? carrier.pos.z : f.z,
+            };
+          }),
+        },
+      };
+    }
+    if (room.mode === 'lms') {
+      const alive = [...room.members]
+        .map((id) => clients.get(id))
+        .filter((c): c is ClientRecord => !!c && c.disconnectedAt === 0 && c.alive)
+        .map((c) => c.id);
+      return { ...base, lms: { alive: alive.length, aliveIds: alive } };
+    }
+    if (room.mode === 'gungame') {
+      const tiers: Record<string, number> = {};
+      for (const id of room.members) {
+        const c = clients.get(id);
+        if (c && c.disconnectedAt === 0) tiers[c.id] = c.ggTier;
+      }
+      return { ...base, gungame: { tiers, toWin: GUN_GAME_TIERS } };
+    }
+    return base;
+  };
+  const broadcastModeState = (room: Room) => broadcastRoom(room, modeStateMsg(room));
+
+  // True when this player should win the LMS round: the last one still alive.
+  const endLmsIfOver = (room: Room, fallbackId: ClientId | null) => {
+    if (room.mode !== 'lms' || room.state !== 'active') return;
+    const alive = [...room.members]
+      .map((id) => clients.get(id))
+      .filter((c): c is ClientRecord => !!c && c.disconnectedAt === 0 && c.alive);
+    if (alive.length <= 1) startVote(room, alive[0]?.id ?? fallbackId);
+  };
+
+  // Flag logic, run once per snapshot tick on live CTF matches. Returns true if
+  // the match ended (a capture reached the target).
+  const updateCtf = (room: Room, now: number): boolean => {
+    const ctf = room.ctf;
+    if (!ctf || room.state !== 'active' || now < room.resumeAt) return false;
+    let changed = false;
+    for (const flag of ctf.flags) {
+      const enemy = flag.team === 0 ? 1 : 0;
+      // Return your own dropped flag by touching it.
+      if (flag.state === 'dropped') {
+        for (const id of room.members) {
+          const c = clients.get(id);
+          if (!c || c.disconnectedAt > 0 || c.respawnAt > now || c.team !== flag.team) continue;
+          if (Math.hypot(c.pos.x - flag.x, c.pos.z - flag.z) > CTF_FLAG_RADIUS) continue;
+          if (Math.abs(c.pos.y - flag.y) > 3) continue;
+          resetCtfFlag(room, flag.team);
+          changed = true;
+          break;
+        }
+      }
+      // Pick up an enemy flag that is at base or on the ground.
+      if (flag.state !== 'carried') {
+        for (const id of room.members) {
+          const c = clients.get(id);
+          if (!c || c.disconnectedAt > 0 || c.respawnAt > now || c.team !== enemy) continue;
+          if (Math.hypot(c.pos.x - flag.x, c.pos.z - flag.z) > CTF_FLAG_RADIUS) continue;
+          if (Math.abs(c.pos.y - flag.y) > 3) continue;
+          flag.state = 'carried';
+          flag.carrierId = c.id;
+          flag.x = c.pos.x;
+          flag.y = c.pos.y;
+          flag.z = c.pos.z;
+          changed = true;
+          break;
+        }
+      }
+      if (flag.state !== 'carried' || !flag.carrierId) continue;
+      const carrier = clients.get(flag.carrierId);
+      if (!carrier || carrier.disconnectedAt > 0 || carrier.respawnAt > now) {
+        // Carrier gone: leave the flag where it last was.
+        flag.state = 'dropped';
+        flag.carrierId = null;
+        changed = true;
+        continue;
+      }
+      flag.x = carrier.pos.x;
+      flag.y = carrier.pos.y;
+      flag.z = carrier.pos.z;
+      if (carrier.team == null) continue;
+      // Capture: the enemy carrier reaches their OWN base while their own flag
+      // is home (classic CTF rule — no capture with your flag away).
+      const home = ctfBase(room.mapId, carrier.team);
+      const own = ctf.flags[carrier.team];
+      if (own.state === 'carried') continue;
+      if (Math.hypot(carrier.pos.x - home.x, carrier.pos.z - home.z) > CTF_FLAG_RADIUS) continue;
+      if (Math.abs(carrier.pos.y - home.y) > 3.5) continue;
+      ctf.scores[carrier.team] += 1;
+      resetCtfFlag(room, flag.team);
+      changed = true;
+      broadcastRoom(room, {
+        type: 'ctf-capture',
+        team: carrier.team,
+        by: carrier.id,
+        byName: carrier.name,
+        scores: ctf.scores,
+        toWin: CTF_CAPTURES_TO_WIN,
+      });
+      if (ctf.scores[carrier.team] >= CTF_CAPTURES_TO_WIN) {
+        broadcastModeState(room);
+        startVote(room, null, carrier.team);
+        return true;
+      }
+    }
+    if (changed) broadcastModeState(room);
+    return false;
+  };
 
   // ── Server-authoritative progression ─────────────────────────────────────
   // Every online match is recorded HERE from server-known counters (frags,
@@ -1260,6 +1447,8 @@ export function attachLinedWs(wss: WebSocketServer) {
     record.pitch = 0;
     record.frags = 0;
     record.deaths = 0;
+    record.alive = true;
+    record.ggTier = 0;
     resetMatchStats(record, Date.now());
     record.invulnUntilMs = Date.now() + SPAWN_INVULN_MS;
     record.history.length = 0;
@@ -1293,6 +1482,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     // arrive moments later (after the welcome handshake) and re-broadcast via
     // bumpMeta — see the cosmetic setters.
     broadcastMeta(room);
+    sendRaw(record.socket, modeStateMsg(room));
   };
 
   // Reclaim a dropped player's slot: migrate the OLD record's match state onto
@@ -1305,6 +1495,8 @@ export function attachLinedWs(wss: WebSocketServer) {
     listers.delete(record.id);
     record.roomId = room.id;
     record.team = old.team;
+    record.alive = old.alive;
+    record.ggTier = old.ggTier;
     record.name = old.name; // keep the held slot's name (account username / "Guest N")
     record.pos = { ...old.pos };
     record.yaw = old.yaw;
@@ -1421,6 +1613,19 @@ export function attachLinedWs(wss: WebSocketServer) {
       endSpectators(room);
     } else if (room.hostId === record.id) {
       room.hostId = room.members.values().next().value ?? null;
+    }
+    // CTF: a carrier who leaves drops the flag where they stood.
+    if (room.ctf) {
+      const f = room.ctf.flags.find((x) => x.carrierId === record.id);
+      if (f) {
+        f.state = 'dropped';
+        f.carrierId = null;
+        broadcastModeState(room);
+      }
+    }
+    // LMS: losing a player can leave a single survivor — that player wins.
+    if (room.mode === 'lms' && room.state === 'active' && room.members.size > 0) {
+      endLmsIfOver(room, record.id);
     }
     // Duel: a player bailing mid-match forfeits — the lone survivor wins and the
     // map vote opens (size === 1 means the room had 2 and one just left).
@@ -1820,7 +2025,10 @@ export function attachLinedWs(wss: WebSocketServer) {
       c.pos = { ...pickSpawn(room, c, null) };
       c.invulnUntilMs = now + SPAWN_INVULN_MS + POST_MATCH_RESET_SEC * 1000;
       c.respawnAt = 0; // fresh match — everyone visible
+      c.alive = true;
+      c.ggTier = 0;
     }
+    room.ctf = room.mode === 'ctf' ? newCtfState(room) : null;
     // Per-client so each gets their OWN server-assigned spawn — otherwise every
     // client would self-pick the same default spot and stack on one spawn.
     for (const id of room.members) {
@@ -1960,8 +2168,8 @@ export function attachLinedWs(wss: WebSocketServer) {
       if (id === shooter.id) continue;
       const victim = clients.get(id);
       if (!victim) continue;
-      // TDM: no friendly fire — teammates can't be hit.
-      if (room.mode === 'tdm' && victim.team != null && victim.team === shooter.team) continue;
+      // Team modes: no friendly fire — teammates can't be hit.
+      if ((room.mode === 'tdm' || room.mode === 'ctf') && victim.team != null && victim.team === shooter.team) continue;
       if (victim.invulnUntilMs > now) continue;
       if (victim.respawnAt > now) continue; // hidden during their killcam → untargetable
       if (victim.disconnectedAt > 0) continue; // dropped player can't be fragged mid-grace
@@ -2037,6 +2245,10 @@ export function attachLinedWs(wss: WebSocketServer) {
       if (bestHeadshot) shooter.mHeadshots += 1;
       shooter.mStreak += 1;
       if (shooter.mStreak > shooter.mBestStreak) shooter.mBestStreak = shooter.mStreak;
+      // Gun Game: every COUNTING frag climbs one tier; the final tier wins.
+      if (room.mode === 'gungame' && shooter.ggTier < GUN_GAME_TIERS) {
+        shooter.ggTier += 1;
+      }
     } else {
       shooter.mShots = Math.max(0, shooter.mShots - 1);
     }
@@ -2063,6 +2275,18 @@ export function attachLinedWs(wss: WebSocketServer) {
         : shooter.card,
       t: now,
     });
+    // CTF: a dead carrier drops the flag where they fell.
+    if (room.ctf) {
+      const f = room.ctf.flags.find((x) => x.carrierId === victim.id);
+      if (f) {
+        f.state = 'dropped';
+        f.carrierId = null;
+        f.x = victim.pos.x;
+        f.y = victim.pos.y;
+        f.z = victim.pos.z;
+        broadcastModeState(room);
+      }
+    }
     victim.pos = { ...respawnPos };
     victim.history.length = 0;
     victim.posSamples.length = 0; // reappear cleanly at the spawn (no resample slide)
@@ -2073,6 +2297,10 @@ export function attachLinedWs(wss: WebSocketServer) {
     // Invuln spans the killcam + a full spawn grace after they reappear (see
     // KILL_RESPAWN_INVULN_MS) so they're protected the whole time they can't act.
     victim.invulnUntilMs = now + KILL_RESPAWN_INVULN_MS;
+
+    // LMS: the dead stay dead until the next match (the round ends when one
+    // player is left). Hide them for good by parking respawnAt far in the future.
+    if (room.mode === 'lms') victim.alive = false;
 
     // Mode-aware resolution of the kill.
     if (room.isRanked) {
@@ -2089,6 +2317,17 @@ export function attachLinedWs(wss: WebSocketServer) {
       // Casual Duel: a single first-to-N 1v1 race (same format as ranked, but it
       // ends in the normal map vote instead of an Elo update + dissolve).
       if (shooter.frags >= DUEL_FRAG_LIMIT) startVote(room, shooter.id);
+    } else if (room.mode === 'lms') {
+      victim.respawnAt = now + 365 * 24 * 3_600_000; // out for the rest of the round
+      victim.invulnUntilMs = 0;
+      broadcastModeState(room);
+      endLmsIfOver(room, shooter.id);
+    } else if (room.mode === 'gungame') {
+      // A hit on the top tier already ended the match in the mode branch above.
+      if (shooter.ggTier >= GUN_GAME_TIERS) startVote(room, shooter.id);
+      broadcastModeState(room);
+    } else if (room.mode === 'ctf') {
+      broadcastModeState(room); // the flag drop is already in the message
     } else {
       // FFA: first to the frag limit ends the match (no early mercy stop).
       if (shooter.frags >= MATCH_FRAG_LIMIT) startVote(room, shooter.id);
@@ -2176,6 +2415,8 @@ export function attachLinedWs(wss: WebSocketServer) {
       crosshair: '',
       card: null,
       playerId,
+      alive: true,
+      ggTier: 0,
       netId: netIdFrom(req),
       admin: !!account?.isAdmin,
       verified: !!account?.isVerified,
@@ -2907,6 +3148,8 @@ export function attachLinedWs(wss: WebSocketServer) {
         const c = clients.get(id);
         if (c) sendUnreliable(c, buf);
       }
+      // CTF flag pickups / returns / captures run on the authoritative tick.
+      if (room.mode === 'ctf' && updateCtf(room, now)) continue;
       // Per-player score stats (accuracy / best streak / headshots) at 1 Hz.
       // They change slowly and the results scoreboard is the only reader, so
       // they ride their own channel instead of widening every 64 Hz state frame.
@@ -2929,6 +3172,10 @@ export function attachLinedWs(wss: WebSocketServer) {
           });
         }
         if (players.length > 0) broadcastRoom(room, { type: 'scoreboard', players });
+        // Mode rules (CTF flags/scores, LMS alive count, Gun Game tiers) at 1 Hz.
+        if (room.mode === 'ctf' || room.mode === 'lms' || room.mode === 'gungame') {
+          broadcastModeState(room);
+        }
       }
     }
     if (NETCODE_DIAG && now - snapshotDiagStarted >= NETCODE_DIAG_INTERVAL_MS) {

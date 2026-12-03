@@ -412,3 +412,36 @@ widening every 64 Hz state frame, the tick sends a `{type:'scoreboard', players:
 spectators; `NetClient` keeps the latest map and the `roster()` rows merge it in.
 The server-side counters are the same ones used for progression, so the board is
 as authoritative as the rewards.
+
+---
+
+## 12. Content cadence: seasons, community maps, modes
+
+**Free seasonal track.** `src/game/season.ts` (THREE-free) defines the 12-tier
+track on the ranked-season cadence; the catalogue items it pays are ordinary
+item defs with `source: { type: 'season' }`, so they equip through the normal
+inventory. `server/db.ts` stores `lined_season_progress (player_id, season_key,
+xp, claimed)` keyed by the season key — a new key is the reset. On every online
+match, after challenge payouts, the server adds the match's XP to the current
+season and pays each newly reached tier inside the same SQLite transaction
+(credits/keys on the ledger, cosmetics minted bound with origin `season`).
+`GET /api/season` and the `season` field on the profile/match reply feed the
+menu's Challenges widget + dialog.
+
+**Community maps.** `src/game/community-map.ts` validates a versioned JSON map
+(≤ 600 boxes, ≤ 32 spawns, ±320 m, spawns must stand on geometry and not clip)
+into an `ArenaMap`. The client registers validated maps for the session
+(`registerSessionMap`), and `mapById` resolves them so every normal match path
+(render, collision, bots) works unchanged; the map's `theme` selects one of the
+shipped world looks. Online upload/sharing stays deferred (population); the
+format is the contract a future Workshop-style flow would store.
+
+**Special modes.** `server/lined-game.ts` owns the rules. Room state carries
+`ctf` flags/scores; per-player records carry `alive` (LMS) and `ggTier` (Gun
+Game). Flag pickups/returns/captures are checked on the snapshot tick; a carrier
+who dies or leaves drops the flag. LMS leaves the dead out (hidden via a parked
+`respawnAt`) and opens the vote when one player remains; Gun Game advances a tier
+per counting frag and ends at the top tier. All three push a compact
+`mode-state` message (flags/scores, alive list, tiers) at 1 Hz and on change, so
+the 64 Hz snapshot stays numeric; the client renders flags as simple team-
+coloured poles and surfaces scores/tiers/elimination in the HUD.

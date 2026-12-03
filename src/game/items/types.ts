@@ -80,7 +80,7 @@ export const SLOT_ATTRS: Record<ItemSlot, readonly SlotAttr[]> = {
 };
 export const slotAllows = (slot: ItemSlot, attr: SlotAttr): boolean => SLOT_ATTRS[slot].includes(attr);
 
-export type ItemOrigin = 'case' | 'spin' | 'code' | 'gift' | 'admin' | 'road' | 'challenge' | 'founder' | 'title' | 'market' | 'trade' | 'legacy';
+export type ItemOrigin = 'case' | 'spin' | 'code' | 'gift' | 'admin' | 'road' | 'challenge' | 'founder' | 'title' | 'market' | 'trade' | 'legacy' | 'season';
 export type ItemState = 'owned' | 'listed' | 'traded' | 'salvaged' | 'revoked';
 
 // An owned item as sent to its owner (and in market/trade views).

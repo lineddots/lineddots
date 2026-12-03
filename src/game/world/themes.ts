@@ -1,8 +1,10 @@
 // World-theme registry: map id → look (world/looks/<mapId>.ts). Types and
 // helpers live in theme-kit.ts and are re-exported here for the renderer.
+import { BASTION_LOOK } from './looks/bastion';
 import { VOID } from './looks/causeway';
 import { NIGHTPORT } from './looks/containeryard';
 import { RUSTDUSK } from './looks/derrick';
+import { FOUNDRY_LOOK } from './looks/foundry';
 import { LOUNGE } from './looks/lounge';
 import { DUSK } from './looks/nuketown';
 import { REACTOR } from './looks/reactor';
@@ -18,6 +20,8 @@ const BY_MAP: Record<string, WorldTheme> = {
   nuketown: DUSK,
   containeryard: NIGHTPORT,
   derrick: RUSTDUSK,
+  foundry: FOUNDRY_LOOK,
+  bastion: BASTION_LOOK,
   training: LAB,
 };
 

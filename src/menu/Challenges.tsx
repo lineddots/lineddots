@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { sfxProps } from '../deck-core';
 import { ModalShell, Skeleton } from '../deck';
-import { claimChallengeReward, fetchChallenges, useNow, useRefetchAtReset } from './menu-hooks';
+import { claimChallengeReward, fetchChallenges, useNow, useRefetchAtReset, useSeason } from './menu-hooks';
 import { challengeState, fmtCountdown, resetTime, type ChallengeLists, type ChallengeView } from './road-data';
+import { SeasonLoading, SeasonStripLine, SeasonTrack } from './Season';
 import './menu.css';
 
 // Daily + weekly challenges: a compact widget on the menu (one line per
@@ -159,6 +160,7 @@ export function ChallengesStrip({
   onClaimed: () => void;
 }) {
   const now = useNow();
+  const { season, ready: seasonReady } = useSeason(true);
   const [claiming, setClaiming] = useState<string | null>(null);
   const claim = async (id: string) => {
     setClaiming(id);
@@ -189,6 +191,13 @@ export function ChallengesStrip({
           <button type='button' onClick={onOpen} {...sfxProps('uiClick')} className='menu-panel-action'>
             View all
           </button>
+        )}
+      </div>
+      <div className='px-[0.9rem] pb-1'>
+        {seasonReady ? (
+          <SeasonStripLine season={season} guest={guest} onOpen={onOpen} />
+        ) : (
+          <Skeleton className='h-9 w-full' />
         )}
       </div>
       {lists ? (
@@ -318,6 +327,7 @@ export function ChallengesModal({ guest, onClose, onLogin }: { guest: boolean; o
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [claiming, setClaiming] = useState<string | null>(null);
   const now = useNow();
+  const { season, ready: seasonReady } = useSeason(true);
 
   const load = useCallback(() => {
     void fetchChallenges().then((d) => {
@@ -391,6 +401,7 @@ export function ChallengesModal({ guest, onClose, onLogin }: { guest: boolean; o
       )}
       {state === 'ready' && data && (
         <div className='flex flex-col gap-6'>
+          {seasonReady ? <SeasonTrack season={season} guest={guest} /> : <SeasonLoading />}
           <Summary lists={data} guest={guest} />
           {section('daily', data.daily)}
           {section('weekly', data.weekly)}

@@ -155,6 +155,7 @@ export const ORIGIN_LABEL: Record<ItemInstanceWire['origin'], string> = {
   market: 'Bought on the market',
   trade: 'Received in a trade',
   legacy: 'Carried over from v2',
+  season: 'Season track reward',
 };
 
 export const salvageValue = (i: ItemInstanceWire): number => TIER_META[instTier(i)].salvage;

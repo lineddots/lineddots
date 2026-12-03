@@ -23,12 +23,20 @@ import {
   rankedSeasonKey,
   type RankedSeasonInfo,
 } from '../src/game/constants';
+import {
+  SEASON_TIER_XP,
+  seasonTierForXp,
+  seasonTrack,
+  type SeasonProgress,
+  type SeasonReward,
+} from '../src/game/season';
 import type { ItemInstanceWire, ItemSlot, Loadout } from '../src/game/items/types';
 import {
   ensureEconomySchema,
   ensureOnboarded,
   ensureStaffItems,
   entitlementsFor,
+  grantBoundOnce,
   initEconomy,
   mintRoadRewards,
   ownedDefIds,
@@ -109,6 +117,18 @@ CREATE TABLE IF NOT EXISTS lined_sessions (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON lined_sessions(user_id);
+
+-- Free seasonal-track progress. Keyed by the ranked season key (s6), so a new
+-- season IS the reset: fresh rows at 0 XP, last season's rows kept as history.
+-- claimed is a JSON array of tier numbers already paid out this season.
+CREATE TABLE IF NOT EXISTS lined_season_progress (
+  player_id  TEXT NOT NULL,
+  season_key TEXT NOT NULL,
+  xp         INTEGER NOT NULL DEFAULT 0,
+  claimed    TEXT NOT NULL DEFAULT '[]',
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (player_id, season_key)
+);
 `);
 
 // Additive progression columns. SQLite has no `ADD COLUMN IF NOT EXISTS`, and we
@@ -712,6 +732,7 @@ export type Progression = {
 // (progression.ts RewardExtras). Same shape for the offline POST /api/stats
 // reply and the online WS `progression` push.
 export type RewardReply = RewardExtras & {
+  season?: SeasonProgress; // free seasonal track after this match (null for guests)
   xpGained: number; // total XP added (match + challenges)
   creditsGained: number; // total credits added (match + challenges + road)
   leveledUp: boolean;
@@ -888,11 +909,15 @@ const recordMatchTx = sqlite.transaction((delta: MatchDelta): MatchRecordResult 
   if (!delta.offline) trackChallenges(delta.playerId, delta);
   const challenges = payoutCompletedChallenges(l, lines, delta.now);
 
+  // Free seasonal track: online matches only (offline XP is client-reported), and
+  // it sees the full XP earned including challenge payouts.
+  const seasonAward = delta.offline ? null : awardSeasonXp(l, l.totalXp - before.totalXp, delta.now);
   const roadRewards = grantRoad(l);
   saveLedger(l);
   return {
     stats,
     ...buildReply(l, before, { saved: true, offline: delta.offline, xpLines: lines, roadRewards, challenges }),
+    season: seasonAward?.progress,
   };
 });
 
@@ -935,6 +960,92 @@ function previewMatch(delta: MatchDelta): MatchRecordResult {
   };
 }
 
+// ── Free seasonal track ────────────────────────────────────────────────────
+// Season XP is the account's own match XP (server-derived, challenges included),
+// fed into the track that belongs to the CURRENT ranked season key. Tiers pay
+// once: credits/keys land on the match ledger, cosmetics are minted as BOUND
+// item instances (origin 'season'), so they equip through the normal inventory.
+const seasonSelectStmt = sqlite.prepare(
+  `SELECT xp, claimed FROM lined_season_progress WHERE player_id = ? AND season_key = ?`,
+);
+const seasonUpsertStmt = sqlite.prepare(`
+  INSERT INTO lined_season_progress (player_id, season_key, xp, claimed, updated_at)
+  VALUES (@playerId, @key, @xp, @claimed, @now)
+  ON CONFLICT(player_id, season_key) DO UPDATE SET
+    xp = excluded.xp, claimed = excluded.claimed, updated_at = excluded.updated_at`);
+
+function parseClaimed(raw: string | undefined): number[] {
+  try {
+    const v = JSON.parse(raw ?? '[]');
+    return Array.isArray(v) ? v.filter((n): n is number => typeof n === 'number') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function getSeasonProgress(playerId: string, now: number = Date.now()): SeasonProgress {
+  const track = seasonTrack(now);
+  const row = playerId
+    ? (seasonSelectStmt.get(playerId, track.key) as { xp: number; claimed: string } | undefined)
+    : undefined;
+  const xp = row?.xp ?? 0;
+  const claimed = parseClaimed(row?.claimed);
+  const claimedSet = new Set(claimed);
+  const tier = seasonTierForXp(xp);
+  const capped = tier >= track.tiers.length;
+  return {
+    index: track.index,
+    key: track.key,
+    name: track.name,
+    title: track.title,
+    startsAt: track.startsAt,
+    endsAt: track.endsAt,
+    xp,
+    tier,
+    tierXp: capped ? track.tiers[track.tiers.length - 1].xp : (tier + 1) * SEASON_TIER_XP,
+    xpInto: capped ? 0 : xp - tier * SEASON_TIER_XP,
+    claimed,
+    tiers: track.tiers.map((t) => ({ ...t, claimed: claimedSet.has(t.tier) })),
+  };
+}
+
+type SeasonAward = { progress: SeasonProgress; minted: ItemInstanceWire[] };
+
+// Add `gain` season XP and pay every newly reached tier. Must be called inside
+// the match transaction so the ledger writes and the item mints stay atomic.
+function awardSeasonXp(l: Ledger, gain: number, now: number): SeasonAward | null {
+  if (!l.playerId || gain <= 0) return null;
+  const track = seasonTrack(now);
+  const row = seasonSelectStmt.get(l.playerId, track.key) as { xp: number; claimed: string } | undefined;
+  const before = row?.xp ?? 0;
+  const claimed = new Set(parseClaimed(row?.claimed));
+  const after = before + gain;
+  const reached = seasonTierForXp(after);
+  const minted: ItemInstanceWire[] = [];
+  for (const t of track.tiers) {
+    if (t.tier > reached || claimed.has(t.tier)) continue;
+    const r: SeasonReward = t.reward;
+    if (r.type === 'credits') l.credits += r.amount;
+    else if (r.type === 'case') l.freeRolls += r.count;
+    else {
+      const w = grantBoundOnce(l.playerId, r.id, 'season', [], { season: track.index, tier: t.tier });
+      if (w) {
+        minted.push(w);
+        l.newItems.push(w);
+      }
+    }
+    claimed.add(t.tier);
+  }
+  seasonUpsertStmt.run({
+    playerId: l.playerId,
+    key: track.key,
+    xp: after,
+    claimed: JSON.stringify([...claimed].sort((a, b) => a - b)),
+    now,
+  });
+  return { progress: getSeasonProgress(l.playerId, now), minted };
+}
+
 export type Profile = {
   level: number;
   totalXp: number;
@@ -955,6 +1066,7 @@ export type Profile = {
   // Road steps this request just paid out as a catch-up (road_level had fallen
   // behind the XP level — e.g. the first visit after the curve change). Usually [].
   catchUp: RoadStep[];
+  season: SeasonProgress; // free seasonal track (current season key)
 };
 
 // Catch-up: pay any Career Road steps between the stored road_level and the
@@ -996,6 +1108,7 @@ export function getProfile(playerId: string): Profile {
     caseKeys: prog?.free_rolls ?? 0,
     roadLevel: Math.max(1, prog?.road_level ?? 1),
     catchUp,
+    season: getSeasonProgress(playerId),
   };
 }
 

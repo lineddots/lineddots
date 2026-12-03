@@ -1,6 +1,6 @@
 import type { GameMode } from './constants';
 import type { ProgressionResp } from '../app-types';
-import type { CardPayload, NetDebugStats } from './types';
+import type { CardPayload, ModeState, NetDebugStats } from './types';
 import { decodeState, encodePos, encodePosTick, toView } from './netcodec';
 import type { Loadout, Look } from './items/types';
 import { looksToLegacy } from './look-runtime';
@@ -117,6 +117,17 @@ type MetaMessage = { type: 'meta'; players: PlayerMeta[] };
 // state frame (they change slowly and only the results board reads them).
 type ScoreRow = { id: string; bestStreak: number; headshots: number; accuracy: number | null };
 type ScoreboardMessage = { type: 'scoreboard'; players: ScoreRow[] };
+// CTF/LMS/Gun Game authoritative rules state (1 Hz + on change).
+type ModeStateMessage = { type: 'mode-state' } & ModeState;
+// A capture happened: drives the HUD toast + announcement.
+type CtfCaptureMessage = {
+  type: 'ctf-capture';
+  team: number;
+  by: string;
+  byName: string;
+  scores: [number, number];
+  toWin: number;
+};
 // A player's taunt (relayed by the server to the whole room): `look` is their equipped emote Look.
 type TauntBroadcast = { type: 'taunt'; id: string; look?: Look };
 type KillBroadcast = {
@@ -227,6 +238,8 @@ type ServerMessage =
   | StateMessage
   | MetaMessage
   | ScoreboardMessage
+  | ModeStateMessage
+  | CtfCaptureMessage
   | TauntBroadcast
   | KillBroadcast
   | JoinedMessage
@@ -287,6 +300,8 @@ export type NetEvents = {
   onVoteUpdate?: (counts: Record<string, number>) => void;
   onVoteResult?: (r: { mapId: string; resumeAtClient: number; spawn?: Vec3 }) => void;
   onChat?: (m: ChatMessage) => void; // in-game (room) chat broadcast
+  // CTF: an enemy flag was captured (HUD callout + score update).
+  onCtfCapture?: (c: { team: number; by: string; byName: string; scores: [number, number]; toWin: number }) => void;
   onTaunt?: (id: string, look: Look | undefined) => void; // another player's (or our own echoed) taunt
   onBeam?: (b: {
     id: string;
@@ -402,6 +417,8 @@ export class NetClient {
   private lastStatsById = new Map<string, { frags: number; deaths: number; ping: number }>();
   // Latest 1 Hz scoreboard stats per player (accuracy / best streak / headshots).
   private scoreById = new Map<string, ScoreRow>();
+  // Authoritative CTF/LMS/Gun Game state (null outside those modes).
+  modeState: ModeState | null = null;
   localHat = 'hat.none'; // equipped hat id, sent to the server so remotes render it
   localUnusual = 'unusual.none'; // equipped unusual-effect id
   localEmote = 'emote.cheer'; // equipped podium-emote id (shown on the results podium)
@@ -1095,6 +1112,25 @@ export class NetClient {
       this.emit();
       return;
     }
+    if (msg.type === 'mode-state') {
+      this.modeState = {
+        mode: msg.mode,
+        ctf: msg.ctf,
+        lms: msg.lms,
+        gungame: msg.gungame,
+      };
+      return;
+    }
+    if (msg.type === 'ctf-capture') {
+      this.events.onCtfCapture?.({
+        team: msg.team,
+        by: msg.by,
+        byName: msg.byName,
+        scores: msg.scores,
+        toWin: msg.toWin,
+      });
+      return;
+    }
     if (msg.type === 'scoreboard') {
       // Replace wholesale: it is the full room's stats, and stale ids (a leaver)
       // must not linger after the frame that omitted them.
@@ -1125,6 +1161,7 @@ export class NetClient {
       return;
     }
     if (msg.type === 'joined') {
+      this.modeState = null;
       this.mode = msg.mode ?? 'ffa';
       this.ranked = msg.ranked === true;
       this.localTeam = msg.team ?? null;

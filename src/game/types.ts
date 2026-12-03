@@ -166,6 +166,26 @@ export type CardPayload = {
   admin?: boolean; // staff badge (server-set from the account)
 };
 
+// Authoritative rules state for the special online modes (CTF / LMS / Gun Game),
+// pushed on its own 1 Hz channel. Null outside those modes.
+export type ModeState = {
+  mode: string;
+  ctf?: {
+    scores: [number, number];
+    toWin: number;
+    flags: Array<{
+      team: number;
+      state: 'base' | 'carried' | 'dropped';
+      carrierId: string | null;
+      x: number;
+      y: number;
+      z: number;
+    }>;
+  };
+  lms?: { alive: number; aliveIds: string[] };
+  gungame?: { tiers: Record<string, number>; toWin: number };
+};
+
 export type KillcamState = {
   killerId: string;
   killerName: string;
@@ -281,6 +301,12 @@ export type HudState = {
   localTeam: number | null; // your team index in TDM; null otherwise
   // TDM team frag totals [red, blue]; null outside TDM.
   teamScores: [number, number] | null;
+  // CTF/LMS/Gun Game rules state (flags, alive list, tiers) from the server.
+  modeState: ModeState | null;
+  // LMS: you are out for the rest of the round (no respawn until the next match).
+  eliminated: boolean;
+  // Gun Game: your tier (1-based once you have a frag) for the HUD ladder line.
+  localGgTier: number;
   // Training-range live stats; null outside the training range.
   training: TrainingHud | null;
   // Play of the Match cinematic; non-null → replay playing, results deferred.

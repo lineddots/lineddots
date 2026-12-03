@@ -8,7 +8,7 @@ import { bakeLightmap, faceUv, type LmFace, type LmLight, type Lightmap, type V3
 import { applyMapShading, createMapShading, type MapShading } from './world/map-material';
 import { defaultSlot, FACE_NORMAL, themeForMapId, type SlotParams, type WorldTheme } from './world/themes';
 
-import { MAPS, type ArenaMap, type MapBox } from './arena-map-data';
+import { MAPS, sessionMapTheme, type ArenaMap, type MapBox } from './arena-map-data';
 export { LOUNGE, CAUSEWAY, REACTOR, CONTAINERYARD, DERRICK, TRAINING, NUKETOWN, MAPS, DEFAULT_MAP, mapById, type ArenaMap } from './arena-map-data';
 export { movePlayer, rayAabb, rayAabbNormal, raySphere, type CollisionResult } from './collision';
 
@@ -135,7 +135,9 @@ type WorldBake = {
 const bakeCache = new Map<string, WorldBake>();
 
 function mapIdOf(map: ArenaMap): string | undefined {
-  return MAPS.find((m) => m.map === map)?.id ?? MAPS.find((m) => m.map.name === map.name)?.id;
+  // Community maps carry the look they were authored with, so the theme lookup
+  // and bake cache behave exactly like a built-in arena.
+  return sessionMapTheme(map) ?? MAPS.find((m) => m.map === map)?.id ?? MAPS.find((m) => m.map.name === map.name)?.id;
 }
 
 // Tall boundary walls (touching the arena bounds in x or z).

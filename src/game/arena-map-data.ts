@@ -6,7 +6,9 @@ import type { AABB, Vec3 } from './types';
 import type { MapBox } from './maps/kit';
 import { CAUSEWAY } from './maps/causeway';
 import { CONTAINERYARD } from './maps/containeryard';
+import { BASTION } from './maps/bastion';
 import { DERRICK } from './maps/derrick';
+import { FOUNDRY } from './maps/foundry';
 import { LOUNGE } from './maps/lounge';
 import { NUKETOWN } from './maps/nuketown';
 import { REACTOR } from './maps/reactor';
@@ -32,7 +34,7 @@ export type ArenaMap = {
   accent?: number;
 };
 
-export { CAUSEWAY, CONTAINERYARD, DERRICK, LOUNGE, NUKETOWN, REACTOR, TRAINING };
+export { BASTION, CAUSEWAY, CONTAINERYARD, DERRICK, FOUNDRY, LOUNGE, NUKETOWN, REACTOR, TRAINING };
 
 // Selectable map registry — the competitive pool plus the single-player
 // practice range. The large maps carry FFA/TDM; the duel maps carry 1v1.
@@ -42,15 +44,31 @@ export const MAPS: ReadonlyArray<{ id: string; label: string; map: ArenaMap }> =
   { id: 'reactor', label: 'Reactor (FFA/TDM)', map: REACTOR },
   { id: 'lounge', label: 'Lounge (FFA/TDM)', map: LOUNGE },
   { id: 'nuketown', label: 'Nuketown (FFA/TDM)', map: NUKETOWN },
+  { id: 'foundry', label: 'Foundry (FFA/TDM)', map: FOUNDRY },
   // 1v1 duel maps
   { id: 'containeryard', label: 'Container Yard (1v1)', map: CONTAINERYARD },
   { id: 'derrick', label: 'Derrick (1v1)', map: DERRICK },
+  { id: 'bastion', label: 'Bastion (1v1)', map: BASTION },
   // practice
   { id: 'training', label: 'Training Range', map: TRAINING },
 ];
 
 export const DEFAULT_MAP: ArenaMap = CAUSEWAY;
 
+// Session-registered community maps (client-only; see community-map.ts). They
+// resolve through mapById so the normal match/vote/spectate paths can load one
+// without a parallel registry, and keep the world theme they were authored for.
+const SESSION_MAPS = new Map<string, { map: ArenaMap; theme: string }>();
+
+export function registerSessionMap(id: string, map: ArenaMap, theme: string): void {
+  SESSION_MAPS.set(id, { map, theme });
+}
+
+export function sessionMapTheme(map: ArenaMap): string | undefined {
+  for (const entry of SESSION_MAPS.values()) if (entry.map === map) return entry.theme;
+  return undefined;
+}
+
 export function mapById(id: string): ArenaMap {
-  return MAPS.find((m) => m.id === id)?.map ?? DEFAULT_MAP;
+  return SESSION_MAPS.get(id)?.map ?? MAPS.find((m) => m.id === id)?.map ?? DEFAULT_MAP;
 }

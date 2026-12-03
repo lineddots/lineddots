@@ -2,7 +2,9 @@
 // existing state (HudState + the match config) — no engine changes needed.
 
 import {
+  CTF_CAPTURES_TO_WIN,
   DUEL_FRAG_LIMIT,
+  GUN_GAME_TIERS,
   MATCH_FRAG_LIMIT,
   RANKED_DUEL_FRAG_LIMIT,
   TDM_FRAG_LIMIT,
@@ -25,6 +27,8 @@ export type MatchFlavor = {
 export function fragLimitFor(f: MatchFlavor): number | null {
   if (f.training) return null;
   if (f.mode === 'tdm') return TDM_FRAG_LIMIT;
+  if (f.mode === 'ctf') return CTF_CAPTURES_TO_WIN;
+  if (f.mode === 'lms' || f.mode === 'gungame') return null; // objective/round based
   if (f.mode === 'duel') return f.ranked ? RANKED_DUEL_FRAG_LIMIT : DUEL_FRAG_LIMIT;
   return f.challenge ? WEEKLY_CHALLENGE_FRAG_LIMIT : MATCH_FRAG_LIMIT;
 }
@@ -33,14 +37,20 @@ export function modeTitle(f: MatchFlavor): string {
   if (f.training) return 'Training range';
   if (f.challenge) return 'Weekly challenge';
   if (f.mode === 'tdm') return 'Team deathmatch';
+  if (f.mode === 'ctf') return 'Capture the flag';
+  if (f.mode === 'lms') return 'Last man standing';
+  if (f.mode === 'gungame') return 'Gun game';
   if (f.mode === 'duel') return f.ranked ? 'Ranked duel' : 'Duel';
   return 'Free-for-all';
 }
 
 // "Free-for-all · first to 25 frags"
 export function modeLine(f: MatchFlavor): string {
+  if (f.mode === 'lms') return 'Last man standing · no respawns · last alive wins';
+  if (f.mode === 'gungame') return `Gun game · a tier per frag · first to tier ${GUN_GAME_TIERS}`;
   const limit = fragLimitFor(f);
   if (limit == null) return `${modeTitle(f)} · free practice`;
+  if (f.mode === 'ctf') return `${modeTitle(f)} · first to ${limit} captures`;
   return `${modeTitle(f)} · first to ${limit} ${f.mode === 'tdm' ? 'team frags' : 'frags'}`;
 }
 
@@ -93,7 +103,7 @@ export function placementLine(
   mode: GameMode,
   teamScores: [number, number] | null,
 ): string | null {
-  if (mode === 'tdm' && teamScores) {
+  if ((mode === 'tdm' || mode === 'ctf') && teamScores) {
     const [r, b] = teamScores;
     if (r === b) return `Teams are tied at ${r}`;
     const lead = r > b ? 0 : 1;

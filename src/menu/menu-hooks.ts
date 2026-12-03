@@ -1,8 +1,9 @@
 import { apiFetch } from '../backend';
 // Small menu-side plumbing (kept out of the component files so they stay
 // Fast-Refresh friendly).
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from '../deck-core';
+import type { SeasonProgress } from '../game/season';
 import { nextReset, type ChallengeLists } from './road-data';
 
 // Wall clock for countdowns, re-rendered every `stepMs` (not an animation).
@@ -78,4 +79,33 @@ export async function claimChallengeReward(id: string): Promise<boolean> {
     toast('Network error.', { tone: 'err' });
   }
   return false;
+}
+
+export async function fetchSeason(): Promise<SeasonProgress | null> {
+  try {
+    const r = await apiFetch('/api/season', { credentials: 'same-origin' });
+    if (!r.ok) return null;
+    const d = (await r.json()) as { season?: SeasonProgress };
+    return d.season ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// Data hook shared by the Challenges widget + dialog: fetch once, refresh when
+// the dialog opens (`active`), so a match's season XP shows up without a reload.
+export function useSeason(active: boolean) {
+  const [season, setSeason] = useState<SeasonProgress | null>(null);
+  const [ready, setReady] = useState(false);
+  const load = useCallback(() => {
+    void fetchSeason().then((s) => {
+      setSeason(s);
+      setReady(true);
+    });
+  }, []);
+  useEffect(() => {
+    if (!active) return;
+    load();
+  }, [active, load]);
+  return { season, ready, reload: load };
 }
