@@ -34,6 +34,7 @@ import {
   WEAPONS,
   weaponById,
   gunGameWeapon,
+  shotgunDirections,
   modeCapacity,
   rankedTierName,
   type GameMode,
@@ -2176,84 +2177,113 @@ export function attachLinedWs(wss: WebSocketServer) {
     // Firing ends your own spawn invuln — you can't shoot from behind protection.
     if (shooter.invulnUntilMs > now) shooter.invulnUntilMs = 0;
 
-    let wallCap = Number.isFinite(msg.maxDist)
-      ? Math.min(KILL_MAX_RANGE, Math.max(0, msg.maxDist as number))
-      : KILL_MAX_RANGE;
-    wallCap = Math.min(wallCap, stats.range);
     const origin = { x: msg.ox, y: msg.oy, z: msg.oz };
     const direction = { x: dx, y: dy, z: dz };
     const originDelta = { x: msg.ox - ex, y: msg.oy - ey, z: msg.oz - ez };
-    for (const box of mapById(room.mapId).boxes) {
+    const boxes = mapById(room.mapId).boxes;
+    for (const box of boxes) {
       // The client eye may lead a received position, but cannot cross a wall.
       const between = rayBox({ x: ex, y: ey, z: ez }, originDelta, box);
       if (between !== null && between <= 1) return;
-      const hit = rayBox(origin, direction, box);
-      if (hit !== null) wallCap = Math.min(wallCap, hit);
     }
     const rt = Number.isFinite(msg.renderTime)
       ? Math.max(now - MAX_REWIND_MS, Math.min(now, msg.renderTime as number))
       : now - MAX_REWIND_MS;
+    const aimCap = Number.isFinite(msg.maxDist)
+      ? Math.min(KILL_MAX_RANGE, Math.max(0, msg.maxDist as number))
+      : KILL_MAX_RANGE;
+    const pellets = weapon === 'shotgun' ? shotgunDirections(direction) : [direction];
 
-    let bestId: ClientId | null = null;
-    let bestT = Infinity;
-    let bestHeadshot = false;
-    let bestPos: Vec | null = null;
+    // Shotgun pellets can land on different players. Sum each victim's pellets
+    // into one authoritative damage packet; every pellet still broadcasts its
+    // own beam so the spread is visible to the room.
+    const hitsByVictim = new Map<
+      ClientId,
+      { victim: ClientRecord; damage: number; headshot: boolean }
+    >();
+    let anyHeadshot = false;
 
-    for (const id of room.members) {
-      if (id === shooter.id) continue;
-      const victim = clients.get(id);
+    for (const pellet of pellets) {
+      // The server owns the walls. For a spread, don't trust the client's
+      // centre-ray cap for every pellet.
+      let wallCap =
+        weapon === 'shotgun'
+          ? Math.min(KILL_MAX_RANGE, stats.range)
+          : Math.min(aimCap, stats.range);
+      for (const box of boxes) {
+        const hit = rayBox(origin, pellet, box);
+        if (hit !== null) wallCap = Math.min(wallCap, hit);
+      }
+
+      let bestId: ClientId | null = null;
+      let bestT = Infinity;
+      let bestHeadshot = false;
+      let bestPos: Vec | null = null;
+
+      for (const id of room.members) {
+        if (id === shooter.id) continue;
+        const victim = clients.get(id);
+        if (!victim) continue;
+        // Team modes: no friendly fire — teammates can't be hit.
+        if ((room.mode === 'tdm' || room.mode === 'ctf') && victim.team != null && victim.team === shooter.team) continue;
+        if (victim.invulnUntilMs > now) continue;
+        if (victim.respawnAt > now) continue; // hidden during their killcam → untargetable
+        if (victim.disconnectedAt > 0) continue; // dropped player can't be fragged mid-grace
+        const pp = rewind(victim, rt);
+        const min: Vec = { x: pp.x - PLAYER_RADIUS, y: pp.y, z: pp.z - PLAYER_RADIUS };
+        const max: Vec = { x: pp.x + PLAYER_RADIUS, y: pp.y + PLAYER_HEIGHT, z: pp.z + PLAYER_RADIUS };
+        const t = rayAabb(msg.ox, msg.oy, msg.oz, pellet.x, pellet.y, pellet.z, min, max);
+        if (t === null || t <= 0 || t >= wallCap || t >= bestT) continue;
+        bestT = t;
+        bestId = id;
+        bestPos = pp;
+        const hitY = msg.oy + pellet.y * t;
+        bestHeadshot = hitY >= pp.y + PLAYER_HEIGHT * HEADSHOT_FRAC;
+      }
+
+      // Broadcast the rail beam to the rest of the room (the shooter already drew
+      // their own) so other players SEE + HEAR the shot, hit or miss. The beam ends
+      // at the victim if hit, else at the wall (wallCap). Sent before the miss /
+      // aim-throttle returns below so a missed or throttled shot still shows.
+      const beamLen = bestId ? bestT : wallCap;
+      broadcastRoom(
+        room,
+        {
+          type: 'beam',
+          id: shooter.id,
+          ox: msg.ox,
+          oy: msg.oy,
+          oz: msg.oz,
+          ex: msg.ox + pellet.x * beamLen,
+          ey: msg.oy + pellet.y * beamLen,
+          ez: msg.oz + pellet.z * beamLen,
+        },
+        shooter.id,
+      );
+
+      if (!bestId || !bestPos) continue;
+      const victim = clients.get(bestId);
       if (!victim) continue;
-      // Team modes: no friendly fire — teammates can't be hit.
-      if ((room.mode === 'tdm' || room.mode === 'ctf') && victim.team != null && victim.team === shooter.team) continue;
-      if (victim.invulnUntilMs > now) continue;
-      if (victim.respawnAt > now) continue; // hidden during their killcam → untargetable
-      if (victim.disconnectedAt > 0) continue; // dropped player can't be fragged mid-grace
-      const pp = rewind(victim, rt);
-      const min: Vec = { x: pp.x - PLAYER_RADIUS, y: pp.y, z: pp.z - PLAYER_RADIUS };
-      const max: Vec = { x: pp.x + PLAYER_RADIUS, y: pp.y + PLAYER_HEIGHT, z: pp.z + PLAYER_RADIUS };
-      const t = rayAabb(msg.ox, msg.oy, msg.oz, dx, dy, dz, min, max);
-      if (t === null || t <= 0 || t >= wallCap || t >= bestT) continue;
-      bestT = t;
-      bestId = id;
-      bestPos = pp;
-      const hitY = msg.oy + dy * t;
-      bestHeadshot = hitY >= pp.y + PLAYER_HEIGHT * HEADSHOT_FRAC;
+      // Final range backstop against the REWOUND hit point (bestPos), not the
+      // victim's live pos — otherwise a fast-moving victim could dodge/eat a hit
+      // that was legitimately in range at the rewound render time.
+      if (dist(shooter.pos, bestPos) > KILL_MAX_RANGE + 5) continue;
+      const damage = bestHeadshot ? stats.headshotDamage : stats.damage;
+      const prior = hitsByVictim.get(bestId);
+      if (prior) {
+        prior.damage += damage;
+        prior.headshot = prior.headshot || bestHeadshot;
+      } else {
+        hitsByVictim.set(bestId, { victim, damage, headshot: bestHeadshot });
+      }
+      anyHeadshot = anyHeadshot || bestHeadshot;
     }
 
-    // Broadcast the rail beam to the rest of the room (the shooter already drew
-    // their own) so other players SEE + HEAR the shot, hit or miss. The beam ends
-    // at the victim if hit, else at the wall (wallCap). Sent before the miss /
-    // aim-throttle returns below so a missed or throttled shot still shows.
-    const beamLen = bestId ? bestT : wallCap;
-    broadcastRoom(
-      room,
-      {
-        type: 'beam',
-        id: shooter.id,
-        ox: msg.ox,
-        oy: msg.oy,
-        oz: msg.oz,
-        ex: msg.ox + dx * beamLen,
-        ey: msg.oy + dy * beamLen,
-        ez: msg.oz + dz * beamLen,
-      },
-      shooter.id,
-    );
-
-    if (!bestId || !bestPos) {
+    if (hitsByVictim.size === 0) {
       recordAim(shooter, false, false); // a miss
       return;
     }
-    const victim = clients.get(bestId);
-    if (!victim) return;
-    // Final range backstop against the REWOUND hit point (bestPos), not the
-    // victim's live pos — otherwise a fast-moving victim could dodge/eat a hit
-    // that was legitimately in range at the rewound render time.
-    if (dist(shooter.pos, bestPos) > KILL_MAX_RANGE + 5) {
-      recordAim(shooter, false, false);
-      return;
-    }
-    recordAim(shooter, true, bestHeadshot);
+    recordAim(shooter, true, anyHeadshot);
     // Throttle a flagged aimbot: the shot landed but we drop the frag (the stat
     // window keeps decaying, so a legit player who dips back under the threshold
     // un-flags within a window or two).
@@ -2261,103 +2291,116 @@ export function attachLinedWs(wss: WebSocketServer) {
 
     // Damage first: only a shot that takes the last HP is a frag. The victim
     // gets an authoritative `damage`, the shooter an instant `hit` marker.
-    const damage = bestHeadshot ? stats.headshotDamage : stats.damage;
-    victim.hp = Math.max(0, victim.hp - damage);
-    sendRaw(victim.socket, {
-      type: 'damage',
-      hp: victim.hp,
-      amount: damage,
-      by: shooter.id,
-      headshot: bestHeadshot,
-    });
-    sendRaw(shooter.socket, {
-      type: 'hit',
-      damage,
-      headshot: bestHeadshot,
-      killed: victim.hp <= 0,
-    });
-    if (victim.hp > 0) return; // chip damage: the fight continues
-
-    shooter.frags += 1;
-    victim.deaths += 1;
-    // Progression counters (a throttled aimbot shot above never gets here).
-    // A frag counts unless the victim is YOU — the same account, or a guest on
-    // your network (your own guest tab). A different account on your network
-    // counts, but its duel exemption from the repeat-victim decay is dropped.
-    // A shot spent on a non-counting victim leaves accuracy untouched (out of
-    // hits and shots).
-    if (!sameIdentity(victim, shooter)) {
-      shooter.mKills += 1;
-      shooter.mHits += 1;
-      const vKey = identityKey(victim); // decay per victim identity (account, else network)
-      const n = (shooter.mVictims.get(vKey) ?? 0) + 1;
-      shooter.mVictims.set(vKey, n);
-      shooter.mKillWeight +=
-        (room.mode === 'duel' && !sameNetwork(victim, shooter)) || n <= VICTIM_FULL_KILLS
-          ? 1
-          : 2 ** -Math.ceil((n - VICTIM_FULL_KILLS) / VICTIM_DECAY_EVERY);
-      if (bestHeadshot) shooter.mHeadshots += 1;
-      shooter.mStreak += 1;
-      if (shooter.mStreak > shooter.mBestStreak) shooter.mBestStreak = shooter.mStreak;
-      // Gun Game: every COUNTING frag climbs one tier; the final tier wins.
-      if (room.mode === 'gungame' && shooter.ggTier < GUN_GAME_TIERS) {
-        shooter.ggTier += 1;
-      }
-    } else {
-      shooter.mShots = Math.max(0, shooter.mShots - 1);
+    const killed: { victim: ClientRecord; headshot: boolean }[] = [];
+    for (const hit of hitsByVictim.values()) {
+      const victim = hit.victim;
+      victim.hp = Math.max(0, victim.hp - hit.damage);
+      sendRaw(victim.socket, {
+        type: 'damage',
+        hp: victim.hp,
+        amount: hit.damage,
+        by: shooter.id,
+        headshot: hit.headshot,
+      });
+      sendRaw(shooter.socket, {
+        type: 'hit',
+        damage: hit.damage,
+        headshot: hit.headshot,
+        killed: victim.hp <= 0,
+      });
+      if (victim.hp <= 0) killed.push({ victim, headshot: hit.headshot });
     }
-    victim.mStreak = 0;
-    const respawnPos = pickSpawn(room, victim, shooter.pos);
-    const firstBlood = !room.firstBloodAwarded;
-    room.firstBloodAwarded = true;
-    broadcastRoom(room, {
-      type: 'kill',
-      killerId: shooter.id,
-      killerName: shooter.name,
-      victimId: victim.id,
-      victimName: victim.name,
-      headshot: bestHeadshot,
-      firstBlood,
-      victimPos: { ...victim.pos },
-      respawnPos,
-      finisher: shooter.killEffect, // the killer's finisher → how the victim dies, for everyone
-      // The killer's playercard → victim's killcam. Re-resolve the title here so a
-      // live ranked title (#N) on the card reflects the killer's CURRENT standing,
-      // not whatever it was when they last equipped the card.
-      killerCard: shooter.card
-        ? { ...shooter.card, title: resolveTitleText(shooter.playerId, shooter.title) }
-        : shooter.card,
-      t: now,
-    });
-    // CTF: a dead carrier drops the flag where they fell.
-    if (room.ctf) {
-      const f = room.ctf.flags.find((x) => x.carrierId === victim.id);
-      if (f) {
-        f.state = 'dropped';
-        f.carrierId = null;
-        f.x = victim.pos.x;
-        f.y = victim.pos.y;
-        f.z = victim.pos.z;
-        broadcastModeState(room);
+    if (killed.length === 0) return; // chip damage: the fight continues
+
+    let shotCounted = false;
+    for (const { victim, headshot } of killed) {
+      shooter.frags += 1;
+      victim.deaths += 1;
+      // Progression counters (a throttled aimbot shot above never gets here).
+      // A frag counts unless the victim is YOU — the same account, or a guest on
+      // your network (your own guest tab). A different account on your network
+      // counts, but its duel exemption from the repeat-victim decay is dropped.
+      // A shot spent on a non-counting victim leaves accuracy untouched (out of
+      // hits and shots).
+      if (!sameIdentity(victim, shooter)) {
+        shooter.mKills += 1;
+        if (!shotCounted) {
+          shooter.mHits += 1;
+          shotCounted = true;
+        }
+        const vKey = identityKey(victim); // decay per victim identity (account, else network)
+        const n = (shooter.mVictims.get(vKey) ?? 0) + 1;
+        shooter.mVictims.set(vKey, n);
+        shooter.mKillWeight +=
+          (room.mode === 'duel' && !sameNetwork(victim, shooter)) || n <= VICTIM_FULL_KILLS
+            ? 1
+            : 2 ** -Math.ceil((n - VICTIM_FULL_KILLS) / VICTIM_DECAY_EVERY);
+        if (headshot) shooter.mHeadshots += 1;
+        shooter.mStreak += 1;
+        if (shooter.mStreak > shooter.mBestStreak) shooter.mBestStreak = shooter.mStreak;
+        // Gun Game: every COUNTING frag climbs one tier; the final tier wins.
+        if (room.mode === 'gungame' && shooter.ggTier < GUN_GAME_TIERS) {
+          shooter.ggTier += 1;
+        }
+      } else {
+        shooter.mShots = Math.max(0, shooter.mShots - 1);
+      }
+      victim.mStreak = 0;
+      const respawnPos = pickSpawn(room, victim, shooter.pos);
+      const firstBlood = !room.firstBloodAwarded;
+      room.firstBloodAwarded = true;
+      broadcastRoom(room, {
+        type: 'kill',
+        killerId: shooter.id,
+        killerName: shooter.name,
+        victimId: victim.id,
+        victimName: victim.name,
+        headshot,
+        firstBlood,
+        victimPos: { ...victim.pos },
+        respawnPos,
+        finisher: shooter.killEffect, // the killer's finisher → how the victim dies, for everyone
+        // The killer's playercard → victim's killcam. Re-resolve the title here so a
+        // live ranked title (#N) on the card reflects the killer's CURRENT standing,
+        // not whatever it was when they last equipped the card.
+        killerCard: shooter.card
+          ? { ...shooter.card, title: resolveTitleText(shooter.playerId, shooter.title) }
+          : shooter.card,
+        t: now,
+      });
+      // CTF: a dead carrier drops the flag where they fell.
+      if (room.ctf) {
+        const f = room.ctf.flags.find((x) => x.carrierId === victim.id);
+        if (f) {
+          f.state = 'dropped';
+          f.carrierId = null;
+          f.x = victim.pos.x;
+          f.y = victim.pos.y;
+          f.z = victim.pos.z;
+        }
+      }
+      victim.pos = { ...respawnPos };
+      victim.history.length = 0;
+      victim.posSamples.length = 0; // reappear cleanly at the spawn (no resample slide)
+      // Hide the victim (snapshot + targeting) for their killcam, so nobody can see
+      // or spawn-camp them while they're stuck watching it. They reappear at the
+      // (already away-from-killer) spawn when it ends — see RESPAWN_HIDE_MS.
+      victim.respawnAt = now + RESPAWN_HIDE_MS;
+      // Invuln spans the killcam + a full spawn grace after they reappear (see
+      // KILL_RESPAWN_INVULN_MS) so they're protected the whole time they can't act.
+      victim.invulnUntilMs = now + KILL_RESPAWN_INVULN_MS;
+      victim.hp = PLAYER_MAX_HP; // back to full at the respawn (hidden meanwhile)
+
+      // LMS: the dead stay dead until the next match (the round ends when one
+      // player is left). Hide them for good by parking respawnAt far in the future.
+      if (room.mode === 'lms') {
+        victim.alive = false;
+        victim.respawnAt = now + 365 * 24 * 3_600_000;
+        victim.invulnUntilMs = 0;
       }
     }
-    victim.pos = { ...respawnPos };
-    victim.history.length = 0;
-    victim.posSamples.length = 0; // reappear cleanly at the spawn (no resample slide)
-    // Hide the victim (snapshot + targeting) for their killcam, so nobody can see
-    // or spawn-camp them while they're stuck watching it. They reappear at the
-    // (already away-from-killer) spawn when it ends — see RESPAWN_HIDE_MS.
-    victim.respawnAt = now + RESPAWN_HIDE_MS;
-    // Invuln spans the killcam + a full spawn grace after they reappear (see
-    // KILL_RESPAWN_INVULN_MS) so they're protected the whole time they can't act.
-    victim.invulnUntilMs = now + KILL_RESPAWN_INVULN_MS;
-    victim.hp = PLAYER_MAX_HP; // back to full at the respawn (hidden meanwhile)
 
-    // LMS: the dead stay dead until the next match (the round ends when one
-    // player is left). Hide them for good by parking respawnAt far in the future.
-    if (room.mode === 'lms') victim.alive = false;
-
-    // Mode-aware resolution of the kill.
+    // Mode-aware resolution once per shot, after every victim is recorded.
     if (room.isRanked) {
       // Ranked Duel: a flat first-to-N race. No rounds, no vote — reaching the
       // limit ends the match (Elo update + result + dissolve).
@@ -2373,8 +2416,6 @@ export function attachLinedWs(wss: WebSocketServer) {
       // ends in the normal map vote instead of an Elo update + dissolve).
       if (shooter.frags >= DUEL_FRAG_LIMIT) startVote(room, shooter.id);
     } else if (room.mode === 'lms') {
-      victim.respawnAt = now + 365 * 24 * 3_600_000; // out for the rest of the round
-      victim.invulnUntilMs = 0;
       broadcastModeState(room);
       endLmsIfOver(room, shooter.id);
     } else if (room.mode === 'gungame') {

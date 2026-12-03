@@ -45,6 +45,7 @@ import {
   WEAPONS,
   WEAPON_ORDER,
   gunGameWeapon,
+  shotgunDirections,
   weaponById,
   type WeaponId,
   RAIL_COOLDOWN,
@@ -3189,13 +3190,20 @@ export class Game {
     // fast flick shots. firePressed is edge-triggered, so this is one shot per
     // click — not full-auto. Challenges keep the real cooldown. (See the
     // matching reset after the shot lands.)
+    const fireStats = WEAPONS[fireWeapon];
+    // The shotgun is a real spread: every pellet gets its own cast + beam. The
+    // centre pellet is the aim ray, so its wall distance caps the server shot.
+    const shotDirs =
+      fireWeapon === 'shotgun'
+        ? shotgunDirections(this.tmpForward).map((d) => new THREE.Vector3(d.x, d.y, d.z))
+        : [this.tmpForward];
     const trainingShot = this.trainingRange?.freeFire() ?? false;
     if (trainingShot) this.weapon.cooldown = 0;
     // Flick runs a fast rail; everything else (matches included) the real one.
     // Only between shots: a click the cooldown blocks must not rescale it.
     const fastRail = this.trainingRange?.shotCooldown() ?? null;
     if (this.weapon.cooldown <= 0)
-      this.weapon.cooldownTotal = (fireWeapon === 'rail' ? fastRail : null) ?? WEAPONS[fireWeapon].cooldown;
+      this.weapon.cooldownTotal = (fireWeapon === 'rail' ? fastRail : null) ?? fireStats.cooldown;
     const result = this.weapon.fire(
       muzzle,
       this.tmpForward,
@@ -3204,6 +3212,8 @@ export class Game {
       targets,
       this.tmpBeamOrigin,
       this.map,
+      shotDirs,
+      fireStats.range,
     );
     // Cooldown blocked the shot → no SFX, no side effects.
     if (!result) return;
@@ -3249,11 +3259,17 @@ export class Game {
     // hitmarker, confirm sounds, kill flash + shake. Live stats refresh to the HUD.
     if (this.trainingRange) {
       this.trainingRange.registerShot();
-      let hitTarget = false;
-      let headshot = false;
+      // A spread can put several pellets into one target; each target takes one
+      // combined hit, not one hit per pellet.
+      const targetHits = new Map<string, boolean>();
       for (const hit of result.hits) {
         if (hit.target.kind !== 'target') continue;
-        const kill = this.trainingRange.onHit(hit.target.id, hit.headshot, this.killEffectStyle);
+        targetHits.set(hit.target.id, (targetHits.get(hit.target.id) ?? false) || hit.headshot);
+      }
+      let hitTarget = false;
+      let headshot = false;
+      for (const [id, targetHeadshot] of targetHits) {
+        const kill = this.trainingRange.onHit(id, targetHeadshot, this.killEffectStyle);
         if (kill) {
           if (!hitTarget) headshot = kill.headshot;
           hitTarget = true;
@@ -3300,18 +3316,26 @@ export class Game {
       // rendered remotes match what the server will rewind to). If we're
       // extrapolating (underrun), the remotes are ahead of the server's truth,
       // so a local "hit" would likely ghost — wait for the server's kill.
-      const pred = this.net.extrapolating
-        ? { hit: false, headshot: false }
-        : this.predictRemoteHit(muzzle, this.tmpForward, maxDist);
-      if (pred.hit) {
+      let predHit = false;
+      let predHeadshot = false;
+      if (!this.net.extrapolating) {
+        for (const d of shotDirs) {
+          const pred = this.predictRemoteHit(muzzle, d, maxDist);
+          if (pred.hit) {
+            predHit = true;
+            predHeadshot = predHeadshot || pred.headshot;
+          }
+        }
+      }
+      if (predHit) {
         this.predictedHitMs = performance.now();
         this.hitMarker = {
           id: this.nextEventId++,
-          kind: pred.headshot ? 'headshot' : 'kill',
+          kind: predHeadshot ? 'headshot' : 'kill',
           remaining: HIT_MARKER_KILL_DURATION_SEC,
           total: HIT_MARKER_KILL_DURATION_SEC,
         };
-        this.audio.hitConfirm(pred.headshot, 0.5);
+        this.audio.hitConfirm(predHeadshot, 0.5);
         this.emitHud();
       }
     }
@@ -3320,31 +3344,53 @@ export class Game {
 
     // Local bot damage resolves immediately. (Remote-player damage is decided by
     // the server via the shot above and arrives through damage/hit/kill.)
-    let firstHitHeadshot = false;
-    let anyHit = false;
-    let anyKill = false;
-
+    // A shotgun pellet spread can hit one bot several times: sum the damage per
+    // target so a blast produces one hit flash and at most one kill.
+    const localHits = new Map<
+      string,
+      { bot: (typeof bots)[number]; damage: number; headshot: boolean; point: THREE.Vector3 }
+    >();
     for (const hit of result.hits) {
       if (hit.target.kind !== 'bot') continue;
-      anyHit = true;
-      if (!firstHitHeadshot && hit === result.hits[0]) {
-        firstHitHeadshot = hit.headshot;
-      }
-      this.effects.spawnHitFlash(this.scene, hit.point, 0xffd1d8);
-
       const bot = bots.find((b) => b.state.id === hit.target.id);
       if (!bot) continue;
-      const stats = WEAPONS[fireWeapon];
-      const dmg = hit.headshot ? stats.headshotDamage : stats.damage;
-      const hpLeft = Math.max(0, (this.botHp.get(bot.state.id) ?? PLAYER_MAX_HP) - dmg);
+      const dmg = hit.headshot ? fireStats.headshotDamage : fireStats.damage;
+      const prior = localHits.get(hit.target.id);
+      if (prior) {
+        prior.damage += dmg;
+        prior.headshot = prior.headshot || hit.headshot;
+      } else {
+        localHits.set(hit.target.id, {
+          bot,
+          damage: dmg,
+          headshot: hit.headshot,
+          point: hit.point,
+        });
+      }
+    }
+    if (localHits.size === 0) return;
+
+    let firstKillHeadshot = false;
+    let firstKillName = '';
+    let anyHitHeadshot = false;
+    let anyKill = false;
+
+    for (const hit of localHits.values()) {
+      const bot = hit.bot;
+      anyHitHeadshot = anyHitHeadshot || hit.headshot;
+      this.effects.spawnHitFlash(this.scene, hit.point, 0xffd1d8);
+      const hpLeft = Math.max(0, (this.botHp.get(bot.state.id) ?? PLAYER_MAX_HP) - hit.damage);
       this.botHp.set(bot.state.id, hpLeft);
       if (hpLeft > 0) {
         // Chip damage: hit flash + marker, no frag.
-        if (!firstHitHeadshot && hit === result.hits[0]) firstHitHeadshot = hit.headshot;
         this.audio.hitConfirm(hit.headshot, 0.45);
         continue;
       }
       anyKill = true;
+      if (!firstKillName) {
+        firstKillName = bot.state.name;
+        firstKillHeadshot = hit.headshot;
+      }
       const midAir = this.fireWasAirborne;
       const special = hit.headshot ? 'headshot' : midAir ? 'mid-air' : null;
       this.spawnKillEffect(
@@ -3359,7 +3405,7 @@ export class Game {
         victimId: bot.state.id,
         headshot: hit.headshot,
         killerName: this.playerName,
-        victimName: hit.target.name,
+        victimName: bot.state.name,
       });
       this.botDeathCounts.set(
         bot.state.id,
@@ -3372,7 +3418,7 @@ export class Game {
       this.pushKillfeed({
         killer: this.playerName,
         killerLocal: true,
-        victim: hit.target.name,
+        victim: bot.state.name,
         weapon: 'rail',
         special,
       });
@@ -3384,30 +3430,28 @@ export class Game {
       this.awardMedals(medals);
     }
 
-    if (anyHit) {
-      this.playerShotsHit += 1;
-      this.hitMarker = {
-        id: this.nextEventId++,
-        kind: firstHitHeadshot ? 'headshot' : anyKill ? 'kill' : 'hit',
-        remaining: HIT_MARKER_KILL_DURATION_SEC,
-        total: HIT_MARKER_KILL_DURATION_SEC,
-      };
-      if (!anyKill) {
-        this.emitHud();
-        return;
-      }
-      // Prominent kill confirmation on EVERY frag (offline path — the online
-      // path sets this in handleNetKill). result.hits[0] is the nearest victim.
-      this.killConfirm = {
-        id: this.nextEventId++,
-        victimName: result.hits[0].target.name,
-        headshot: firstHitHeadshot,
-        remaining: KILL_CONFIRM_DURATION_SEC,
-        total: KILL_CONFIRM_DURATION_SEC,
-      };
-      this.fireKillFeedback(firstHitHeadshot);
-      this.checkMatchEnd();
+    this.playerShotsHit += 1;
+    this.hitMarker = {
+      id: this.nextEventId++,
+      kind: anyHitHeadshot ? 'headshot' : anyKill ? 'kill' : 'hit',
+      remaining: HIT_MARKER_KILL_DURATION_SEC,
+      total: HIT_MARKER_KILL_DURATION_SEC,
+    };
+    if (!anyKill) {
+      this.emitHud();
+      return;
     }
+    // Prominent kill confirmation on EVERY frag (offline path — the online
+    // path sets this in handleNetKill).
+    this.killConfirm = {
+      id: this.nextEventId++,
+      victimName: firstKillName,
+      headshot: firstKillHeadshot,
+      remaining: KILL_CONFIRM_DURATION_SEC,
+      total: KILL_CONFIRM_DURATION_SEC,
+    };
+    this.fireKillFeedback(firstKillHeadshot);
+    this.checkMatchEnd();
   }
 
   // ── Bot combat: resolve a bot's fired shot against the world ──────────────

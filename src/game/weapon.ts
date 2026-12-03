@@ -141,6 +141,11 @@ export class Railgun {
     // The arena (surface hint): lets the beam skip its impact effect on the
     // invisible collision ceiling of open-top maps. Pass `boxes`' owner.
     surface?: ArenaMap,
+    // A spread weapon (shotgun) supplies one direction per pellet. Each pellet
+    // gets its own wall/target cast and beam; the centre pellet is `dir`, whose
+    // end caps the shot sent to the server.
+    directions?: THREE.Vector3[],
+    range = RAIL_RANGE,
   ): RailFireResult | null {
     if (this.cooldown > 0) return null;
     this.cooldown = this.cooldownTotal;
@@ -149,62 +154,70 @@ export class Railgun {
     localRail.shots++;
 
     const o: Vec3 = { x: origin.x, y: origin.y, z: origin.z };
-    const d: Vec3 = { x: dir.x, y: dir.y, z: dir.z };
-
-    // 1) Find the nearest wall — that's where the visible beam ends. Its face
-    //    normal (exact, from the AABB) orients the impact sparks + decal.
-    let wallT = RAIL_RANGE;
-    let wallIdx = -1;
-    let nx = 0, ny = 0, nz = 0;
-    for (let i = 0; i < boxes.length; i++) {
-      const hit = rayAabbNormal(o, d, boxes[i]);
-      if (hit !== null && hit.t > 0 && hit.t < wallT) {
-        wallT = hit.t;
-        wallIdx = i;
-        nx = hit.normal.x; ny = hit.normal.y; nz = hit.normal.z;
-      }
-    }
-
-    // 2) Every target whose entry point is closer than the nearest wall is
-    //    hit (collateral). Sort by distance so kill order matches travel.
+    const shotDirs = directions && directions.length > 0 ? directions : [dir];
     const hits: RailHit[] = [];
-    for (const target of targets) {
-      const t = rayAabb(o, d, target.bounds);
-      if (t === null || t <= 0 || t >= wallT) continue;
-      const hitY = origin.y + dir.y * t;
-      const point = origin.clone().addScaledVector(dir, t);
-      hits.push({
-        target,
-        t,
-        hitY,
-        headshot: hitY >= target.headshotY,
-        point,
-      });
-    }
-    hits.sort((a, b) => a.t - b.t);
-
-    const end = origin.clone().addScaledVector(dir, wallT);
-    // The player's OWN beam uses their equipped rail colors. The impact only
-    // plays on a real, drawn wall — not at max range, and not on the
-    // invisible ceiling that caps open-top arenas.
-    const drawnWall =
-      wallIdx >= 0 &&
-      (surface ? end.y <= mapVisualTop(surface, wallIdx) + 0.02 : true); // not sky / sky-brush wall
+    let centerEnd: THREE.Vector3 | null = null;
     const start = liveViewmodelMuzzle(tmpMuzzle) ? tmpMuzzle : (beamOrigin ?? origin);
-    this.spawnBeamAt(
-      start,
-      end,
-      scene,
-      this.beamCore,
-      this.beamHelix,
-      drawnWall ? tmpNormal.set(nx, ny, nz) : null,
-      dir,
-      drawnWall ? drawnFaceBox(surface, wallIdx, boxes[wallIdx]) : undefined,
-      true,
-      this.beamMode,
-    );
 
-    return { hits, end };
+    for (let s = 0; s < shotDirs.length; s++) {
+      const d3 = shotDirs[s];
+      const inv = 1 / Math.max(1e-6, Math.hypot(d3.x, d3.y, d3.z));
+      const d: Vec3 = { x: d3.x * inv, y: d3.y * inv, z: d3.z * inv };
+
+      // 1) Find the nearest wall — that's where this pellet's visible beam
+      //    ends. Its face normal (exact, from the AABB) orients the impact.
+      let wallT = range;
+      let wallIdx = -1;
+      let nx = 0, ny = 0, nz = 0;
+      for (let i = 0; i < boxes.length; i++) {
+        const hit = rayAabbNormal(o, d, boxes[i]);
+        if (hit !== null && hit.t > 0 && hit.t < wallT) {
+          wallT = hit.t;
+          wallIdx = i;
+          nx = hit.normal.x; ny = hit.normal.y; nz = hit.normal.z;
+        }
+      }
+
+      // 2) Every target whose entry point is closer than the nearest wall is
+      //    hit (collateral). Sort by distance so kill order matches travel.
+      for (const target of targets) {
+        const t = rayAabb(o, d, target.bounds);
+        if (t === null || t <= 0 || t >= wallT) continue;
+        const hitY = origin.y + d.y * t;
+        const point = origin.clone().addScaledVector(d3, t);
+        hits.push({
+          target,
+          t,
+          hitY,
+          headshot: hitY >= target.headshotY,
+          point,
+        });
+      }
+
+      const end = origin.clone().addScaledVector(d3, wallT);
+      if (s === 0) centerEnd = end;
+      // The player's OWN beam uses their equipped rail colors. The impact only
+      // plays on a real, drawn wall — not at max range, and not on the
+      // invisible ceiling that caps open-top arenas.
+      const drawnWall =
+        wallIdx >= 0 &&
+        (surface ? end.y <= mapVisualTop(surface, wallIdx) + 0.02 : true); // not sky / sky-brush wall
+      this.spawnBeamAt(
+        start,
+        end,
+        scene,
+        this.beamCore,
+        this.beamHelix,
+        drawnWall ? tmpNormal.set(nx, ny, nz) : null,
+        d3,
+        drawnWall ? drawnFaceBox(surface, wallIdx, boxes[wallIdx]) : undefined,
+        true,
+        this.beamMode,
+      );
+    }
+
+    hits.sort((a, b) => a.t - b.t);
+    return { hits, end: centerEnd ?? origin.clone() };
   }
 
   // Draw a standalone rail trail (no cooldown / hit logic). Used for bot shots

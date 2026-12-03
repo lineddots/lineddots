@@ -111,8 +111,53 @@ export const WEAPON_ORDER: readonly WeaponId[] = ['rail', 'rifle', 'shotgun'];
 export const WEAPONS: Record<WeaponId, WeaponStats> = {
   rail: { id: 'rail', name: 'Railgun', damage: 80, headshotDamage: 150, cooldown: RAIL_COOLDOWN, range: RAIL_RANGE },
   rifle: { id: 'rifle', name: 'Pulse Rifle', damage: 18, headshotDamage: 27, cooldown: 0.12, range: 120 },
-  shotgun: { id: 'shotgun', name: 'Shotgun', damage: 70, headshotDamage: 90, cooldown: 0.9, range: 40 },
+  // Per pellet: a full close-range blast is 7 × 15 = 105 body / 126 head.
+  shotgun: { id: 'shotgun', name: 'Shotgun', damage: 15, headshotDamage: 18, cooldown: 0.9, range: 40 },
 };
+
+// Shotgun spread. The pattern is deterministic and shared by the client (beam
+// visuals + bot prediction) and the server (authoritative damage), so every
+// pellet is resolved against the same cone. Offsets are in tangent-space units;
+// SHOTGUN_SPREAD is the outer radius at 1m.
+export const SHOTGUN_SPREAD = 0.045;
+const SHOTGUN_PATTERN: readonly (readonly [number, number])[] = [
+  [0, 0],
+  [1, 0],
+  [-1, 0],
+  [0.5, 0.866],
+  [-0.5, 0.866],
+  [0.5, -0.866],
+  [-0.5, -0.866],
+];
+
+export function shotgunDirections(dir: { x: number; y: number; z: number }): { x: number; y: number; z: number }[] {
+  const len = Math.hypot(dir.x, dir.y, dir.z);
+  if (!(len > 1e-6)) return [{ x: dir.x, y: dir.y, z: dir.z }];
+  const dx = dir.x / len;
+  const dy = dir.y / len;
+  const dz = dir.z / len;
+  // Build a stable basis. Use world X as the reference when aiming straight up
+  // or down so the cross product never collapses.
+  const ax = Math.abs(dy) > 0.99 ? 1 : 0;
+  const ay = Math.abs(dy) > 0.99 ? 0 : 1;
+  let rx = dy * 0 - dz * ay;
+  let ry = dz * ax - dx * 0;
+  let rz = dx * ay - dy * ax;
+  const rl = Math.hypot(rx, ry, rz);
+  rx /= rl;
+  ry /= rl;
+  rz /= rl;
+  const ux = ry * dz - rz * dy;
+  const uy = rz * dx - rx * dz;
+  const uz = rx * dy - ry * dx;
+  return SHOTGUN_PATTERN.map(([u, v]) => {
+    const x = dx + (rx * u + ux * v) * SHOTGUN_SPREAD;
+    const y = dy + (ry * u + uy * v) * SHOTGUN_SPREAD;
+    const z = dz + (rz * u + uz * v) * SHOTGUN_SPREAD;
+    const l = Math.hypot(x, y, z);
+    return { x: x / l, y: y / l, z: z / l };
+  });
+}
 export function weaponById(v: unknown): WeaponId {
   return v === 'rifle' || v === 'shotgun' ? v : 'rail';
 }
