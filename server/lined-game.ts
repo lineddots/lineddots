@@ -19,7 +19,6 @@
 import type { WebSocketServer, WebSocket, RawData } from 'ws';
 import {
   MATCH_FRAG_LIMIT,
-  RAIL_COOLDOWN,
   MAX_HORIZONTAL_SPEED,
   TICK_HZ,
   EYE_HEIGHT,
@@ -31,6 +30,10 @@ import {
   CTF_CAPTURES_TO_WIN,
   CTF_FLAG_RADIUS,
   GUN_GAME_TIERS,
+  PLAYER_MAX_HP,
+  WEAPONS,
+  weaponById,
+  gunGameWeapon,
   modeCapacity,
   rankedTierName,
   type GameMode,
@@ -320,6 +323,7 @@ type ClientRecord = {
   pitch: number;
   frags: number;
   deaths: number;
+  hp: number; // server-authoritative health; 0 → the shot kills (see handleShoot)
   invulnUntilMs: number;
   respawnAt: number; // >0 and in the future → hidden + untargetable (killcam window); 0 = live
   connectedAt: number;
@@ -481,6 +485,7 @@ type ClientMessage =
       dz: number;
       maxDist?: number;
       renderTime?: number;
+      weapon?: string;
     };
 
 // Server→client lobby social payloads (presence list + global chat). Identity
@@ -1447,6 +1452,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     record.pitch = 0;
     record.frags = 0;
     record.deaths = 0;
+    record.hp = PLAYER_MAX_HP;
     record.alive = true;
     record.ggTier = 0;
     resetMatchStats(record, Date.now());
@@ -2020,6 +2026,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       if (!c) continue;
       c.frags = 0;
       c.deaths = 0;
+      c.hp = PLAYER_MAX_HP;
       resetMatchStats(c, now);
       c.history.length = 0;
       c.pos = { ...pickSpawn(room, c, null) };
@@ -2116,10 +2123,14 @@ export function attachLinedWs(wss: WebSocketServer) {
     const now = Date.now();
     if (now < room.resumeAt) return; // post-vote breather
 
-    // Fire-rate gate (#2): RAIL_COOLDOWN is only client-enforced, so a modified
-    // client could stream shots. Drop anything faster than the cooldown (minus
-    // a small jitter tolerance) and stamp the accepted shot time.
-    if (now - shooter.lastShotMs < RAIL_COOLDOWN * 1000 - FIRE_RATE_TOLERANCE_MS) return;
+    // Resolve the weapon server-side. Gun Game overrides the client's choice:
+    // the tier owns the gun. Cooldown + damage come from the shared weapon table.
+    const weapon = room.mode === 'gungame' ? gunGameWeapon(shooter.ggTier) : weaponById(msg.weapon);
+    const stats = WEAPONS[weapon];
+    // Fire-rate gate (#2): the cooldown is only client-enforced, so a modified
+    // client could stream shots. Drop anything faster than the weapon's cooldown
+    // (minus a small jitter tolerance) and stamp the accepted shot time.
+    if (now - shooter.lastShotMs < stats.cooldown * 1000 - FIRE_RATE_TOLERANCE_MS) return;
 
     let { dx, dy, dz } = msg;
     const dl = Math.hypot(dx, dy, dz);
@@ -2145,6 +2156,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     let wallCap = Number.isFinite(msg.maxDist)
       ? Math.min(KILL_MAX_RANGE, Math.max(0, msg.maxDist as number))
       : KILL_MAX_RANGE;
+    wallCap = Math.min(wallCap, stats.range);
     const origin = { x: msg.ox, y: msg.oy, z: msg.oz };
     const direction = { x: dx, y: dy, z: dz };
     const originDelta = { x: msg.ox - ex, y: msg.oy - ey, z: msg.oz - ez };
@@ -2224,6 +2236,25 @@ export function attachLinedWs(wss: WebSocketServer) {
     // un-flags within a window or two).
     if (shooter.aimFlagged) return;
 
+    // Damage first: only a shot that takes the last HP is a frag. The victim
+    // gets an authoritative `damage`, the shooter an instant `hit` marker.
+    const damage = bestHeadshot ? stats.headshotDamage : stats.damage;
+    victim.hp = Math.max(0, victim.hp - damage);
+    sendRaw(victim.socket, {
+      type: 'damage',
+      hp: victim.hp,
+      amount: damage,
+      by: shooter.id,
+      headshot: bestHeadshot,
+    });
+    sendRaw(shooter.socket, {
+      type: 'hit',
+      damage,
+      headshot: bestHeadshot,
+      killed: victim.hp <= 0,
+    });
+    if (victim.hp > 0) return; // chip damage: the fight continues
+
     shooter.frags += 1;
     victim.deaths += 1;
     // Progression counters (a throttled aimbot shot above never gets here).
@@ -2297,6 +2328,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     // Invuln spans the killcam + a full spawn grace after they reappear (see
     // KILL_RESPAWN_INVULN_MS) so they're protected the whole time they can't act.
     victim.invulnUntilMs = now + KILL_RESPAWN_INVULN_MS;
+    victim.hp = PLAYER_MAX_HP; // back to full at the respawn (hidden meanwhile)
 
     // LMS: the dead stay dead until the next match (the round ends when one
     // player is left). Hide them for good by parking respawnAt far in the future.
@@ -2347,6 +2379,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     c.pos = { ...spawn };
     c.deaths += 1;
     c.mStreak = 0;
+    c.hp = PLAYER_MAX_HP;
     c.history.length = 0;
     c.invulnUntilMs = now + SPAWN_INVULN_MS;
     sendRaw(c.socket, { type: 'respawn', x: spawn.x, y: spawn.y, z: spawn.z, reason: 'void' });
@@ -2378,6 +2411,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       pitch: 0,
       frags: 0,
       deaths: 0,
+      hp: PLAYER_MAX_HP,
       invulnUntilMs: 0,
       respawnAt: 0,
       connectedAt: now,

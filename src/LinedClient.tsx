@@ -43,7 +43,7 @@ import { LoadingScreen, type LoadStep } from './ui/LoadingScreen';
 import { useLevelshot } from './ui/levelshot';
 import { NameBadges } from './ui/badges';
 import { HUD_EXIT_LEAD_MS, HUD_EXIT_MS } from './ui/hud-const';
-import { FightCall, HudXpTicker, Killfeed, QuakeScoreboard, ScoreBoxes, type HudMatchInfo } from './ui/hud-quake';
+import { FightCall, HudXpTicker, Killfeed, QuakeScoreboard, ScoreBoxes, Vitals, type HudMatchInfo } from './ui/hud-quake';
 import { fragLimitFor, mapIdByName, mapNameById, modeLine, modeTitle, placementLine, type MatchFlavor } from './ui/match-info';
 import { mapById } from './game/map';
 import { setUiVolume } from './game/audio';
@@ -284,6 +284,9 @@ const LIGHT_DEVICE =
 
 const INITIAL_HUD: HudState = {
   frags: 0,
+  health: 100,
+  maxHealth: 100,
+  weapon: 'rail',
   railCooldown: 0,
   railCooldownTotal: RAIL_COOLDOWN,
   dashCooldown: 0,
@@ -1732,6 +1735,7 @@ const HudLayout = memo(function HudLayout({
       <HudToasts />
       <HudMiniLeaderboard />
       <HudScoreBoxes fragLimit={info.fragLimit} />
+      {!dead && <HudVitals />}
       <HudNetDebug />
       <HudTraining restartKey={settings.keybinds.restart ? keyLabel(settings.keybinds.restart) : 'Restart (unbound — set in Settings)'} />
       <HudBanner />
@@ -1797,6 +1801,15 @@ function HudToasts() {
 
 function HudMiniLeaderboard() {
   return <MiniLeaderboard scores={useHudSlice((s) => s.scores)} />;
+}
+
+function HudVitals() {
+  const v = useHudSlice(
+    (s) => ({ health: s.health, maxHealth: s.maxHealth, weapon: s.weapon, hidden: s.spectator !== null }),
+    shallowEqual,
+  );
+  if (v.hidden) return null;
+  return <Vitals health={v.health} maxHealth={v.maxHealth} weapon={v.weapon} />;
 }
 
 function HudScoreBoxes({ fragLimit }: { fragLimit: number | null }) {
@@ -3621,7 +3634,7 @@ function Lobby({
                 <MenuWordmark />
               </div>
               <p className='menu-tagline menu-in' style={{ ['--d' as string]: 1 }}>
-                One railgun. One shot. One kill.
+                Railgun. Pulse rifle. Shotgun. One arena.
               </p>
 
               {touchOnly && (

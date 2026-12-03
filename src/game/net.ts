@@ -1,4 +1,4 @@
-import type { GameMode } from './constants';
+import type { GameMode, WeaponId } from './constants';
 import type { ProgressionResp } from '../app-types';
 import type { CardPayload, ModeState, NetDebugStats } from './types';
 import { decodeState, encodePos, encodePosTick, toView } from './netcodec';
@@ -228,6 +228,16 @@ type BeamMessage = {
   ox: number; oy: number; oz: number;
   ex: number; ey: number; ez: number;
 };
+// Health was damaged (sent to the victim): the authoritative remaining HP.
+type DamageMessage = {
+  type: 'damage';
+  hp: number;
+  amount: number;
+  by?: string;
+  headshot?: boolean;
+};
+// Your shot connected (sent to the shooter) — instant hit feedback.
+type HitMessage = { type: 'hit'; damage: number; headshot: boolean; killed: boolean };
 // The server's authoritative end-of-match reward for an online match (the same
 // shape as the offline POST /api/stats reply — ProgressionResp in app-types).
 type ProgressionMessage = { type: 'progression' } & ProgressionResp;
@@ -250,6 +260,8 @@ type ServerMessage =
   | RankedResultMessage
   | RespawnMessage
   | BeamMessage
+  | DamageMessage
+  | HitMessage
   | ChatBroadcastMessage
   | { type: 'join-failed'; reason: string }
   | { type: 'spectate-failed'; reason: string }
@@ -308,6 +320,8 @@ export type NetEvents = {
     ox: number; oy: number; oz: number;
     ex: number; ey: number; ez: number;
   }) => void; // another player's rail beam → render + sound it
+  onDamage?: (d: { hp: number; amount: number; by?: string; headshot?: boolean }) => void;
+  onHit?: (h: { damage: number; headshot: boolean; killed: boolean }) => void;
 };
 
 const RECONNECT_DELAY_MS = 1500;
@@ -651,7 +665,7 @@ export class NetClient {
   // Server-authoritative, lag-compensated shot. We send the ray + the wall
   // distance cap (so the server needn't own the geometry) + the server-clock
   // render time we were displaying others at, so the server rewinds to match.
-  sendShot(origin: Vec3, dir: Vec3, maxDist: number) {
+  sendShot(origin: Vec3, dir: Vec3, maxDist: number, weapon: WeaponId = 'rail') {
     if (this.spectate) return; // observers can't fire
     this.send({
       type: 'shoot',
@@ -662,6 +676,7 @@ export class NetClient {
       dy: dir.y,
       dz: dir.z,
       maxDist,
+      weapon,
       // The EXACT delay we're currently rendering remotes at, so the server
       // rewinds targets to precisely what was on our screen (favor-the-shooter).
       renderTime: this.estimatedServerNow() - this.interpDelayMs,
@@ -1282,6 +1297,14 @@ export class NetClient {
         ox: msg.ox, oy: msg.oy, oz: msg.oz,
         ex: msg.ex, ey: msg.ey, ez: msg.ez,
       });
+      return;
+    }
+    if (msg.type === 'damage') {
+      this.events.onDamage?.({ hp: msg.hp, amount: msg.amount, by: msg.by, headshot: msg.headshot });
+      return;
+    }
+    if (msg.type === 'hit') {
+      this.events.onHit?.({ damage: msg.damage, headshot: msg.headshot, killed: msg.killed });
       return;
     }
   }

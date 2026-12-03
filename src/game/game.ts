@@ -41,6 +41,11 @@ import {
   PLAYER_HEIGHT,
   PLAYER_RADIUS,
   KILL_FLASH_DURATION_SEC,
+  PLAYER_MAX_HP,
+  WEAPONS,
+  WEAPON_ORDER,
+  gunGameWeapon,
+  type WeaponId,
   RAIL_COOLDOWN,
   RAIL_HELIX_COLOR,
   RAIL_RANGE,
@@ -376,6 +381,17 @@ export class Game {
   private training = false; // endless practice — never hit the frag limit
   private trainingRange: TrainingRange | null = null; // target-practice range (training mode)
   private localRespawnInvuln = 0; // seconds of post-respawn grace vs bots
+  private localHp = PLAYER_MAX_HP; // authoritative online (server `damage`), local vs bots
+  private localWeapon: WeaponId = 'rail';
+  private botHp = new Map<string, number>(); // offline bot health, reset on respawn
+  private weaponKeyHandler = (e: KeyboardEvent) => {
+    const idx = e.code === 'Digit1' ? 0 : e.code === 'Digit2' ? 1 : e.code === 'Digit3' ? 2 : -1;
+    if (idx < 0 || this.chatOpen || !this.locked) return;
+    const next = WEAPON_ORDER[idx];
+    if (!next || next === this.localWeapon) return;
+    this.localWeapon = next;
+    this.emitHud();
+  };
   private localWarmupUntil = 0; // perf.now() ms; offline pre-match no-fire window
   // Offline only: true once beginLocalWarmup has run (bots spawned, the match has
   // truly opened). Before this — during the async bot-model load at start() —
@@ -630,6 +646,7 @@ export class Game {
     // Parent the viewmodel to the camera so it tracks the view. The camera is
     // added to the scene so its child (the gun) is part of the render.
     this.scene.add(this.camera);
+    window.addEventListener('keydown', this.weaponKeyHandler);
     this.buildViewmodel();
 
     // WebGL context loss (GPU reset, driver hiccup, backgrounded low-VRAM tab):
@@ -1855,6 +1872,7 @@ export class Game {
       for (const b of this.bots.bots) {
         this.botDeathCounts.set(b.state.id, 0);
         this.botFrags.set(b.state.id, 0);
+        this.botHp.set(b.state.id, PLAYER_MAX_HP);
       }
       this.applyEnemyStyle();
     }
@@ -1990,6 +2008,7 @@ export class Game {
     this.input.detach();
     window.removeEventListener('resize', this.resizeHandler);
     window.removeEventListener('keydown', this.tauntKeyHandler);
+    window.removeEventListener('keydown', this.weaponKeyHandler);
     this.tauntBody?.dispose(this.scene);
     this.tauntBody = null;
     this.clearEnemyOutlines();
@@ -2056,6 +2075,7 @@ export class Game {
       for (const b of this.bots.bots) {
         this.botDeathCounts.set(b.state.id, 0);
         this.botFrags.set(b.state.id, 0);
+        this.botHp.set(b.state.id, PLAYER_MAX_HP);
       }
       this.applyEnemyStyle();
       this.applyBotTeams(); // re-apply TDM teams after a (re)build
@@ -2126,6 +2146,22 @@ export class Game {
           onProgression: (p) => this.onNetEvent({ type: 'progression', progression: p }),
           onChat: (m) => this.handleNetChat(m),
           onBeam: (b) => this.handleNetBeam(b),
+          onDamage: (d) => {
+            this.localHp = Math.max(0, Math.min(PLAYER_MAX_HP, d.hp));
+            if (!this.reducedEffects) this.damageFlash = Math.max(this.damageFlash, Math.min(1, d.amount / 40));
+            this.emitHud();
+          },
+          onHit: (h) => {
+            if (h.killed) return; // the authoritative kill broadcast owns the kill feedback
+            this.hitMarker = {
+              id: this.nextEventId++,
+              kind: h.headshot ? 'headshot' : 'hit',
+              remaining: HIT_MARKER_KILL_DURATION_SEC,
+              total: HIT_MARKER_KILL_DURATION_SEC,
+            };
+            this.audio.hitConfirm(h.headshot, 0.5);
+            this.emitHud();
+          },
           onTaunt: (id, look) => this.handleNetTaunt(id, look),
         },
       });
@@ -2162,6 +2198,7 @@ export class Game {
     this.player.vel = { x: 0, y: 0, z: 0 };
     this.player.onGround = false;
     this.killcam = null;
+    this.localHp = PLAYER_MAX_HP;
     this.matchSubmitted = false;
     this.wonLastMatch = false;
     // Recolor any already-present remotes for the new mode (team colors in TDM).
@@ -2208,6 +2245,8 @@ export class Game {
     this.player.pos = { x: pos.x, y: pos.y, z: pos.z };
     this.player.vel = { x: 0, y: 0, z: 0 };
     this.player.onGround = false;
+    this.localHp = PLAYER_MAX_HP;
+    this.emitHud();
   }
 
   // Another player's rail beam (server-broadcast on every shot): draw the trail
@@ -2960,6 +2999,7 @@ export class Game {
         for (const b of this.bots.bots) {
           const was = this.botAlive.get(b.state.id);
           if (b.state.alive && was === false) {
+            this.botHp.set(b.state.id, PLAYER_MAX_HP);
             const style = SPAWN_EFFECTS[hashStr(b.state.id) % SPAWN_EFFECTS.length].style;
             this.effects.spawnInBurst(
               this.scene,
@@ -2982,7 +3022,9 @@ export class Game {
     this.weaponWasReady = ready;
 
     // A cancelled taunt (jump) hands aim and fire back at once, while the camera glides home.
-    if (input.firePressed && !dead && !this.inCountdown && (this.trainingRange?.canFire() ?? true) && !(this.taunt && !this.taunt.cancelled)) this.handleFire();
+    // The Pulse Rifle is automatic: hold fire and the weapon's cooldown paces it.
+    const autoFire = this.effectiveWeapon() === 'rifle' && input.fireHeld && this.weapon.cooldown <= 0;
+    if ((input.firePressed || autoFire) && !dead && !this.inCountdown && (this.trainingRange?.canFire() ?? true) && !(this.taunt && !this.taunt.cancelled)) this.handleFire();
 
     // Position broadcast at the sim-tick rate, with idle dedup. Sending fresher
     // samples (vs the old 32Hz) reduces the snapshot-aliasing jitter remote
@@ -3082,7 +3124,17 @@ export class Game {
     this.trainingTeleport(this.trainingRange.restart());
   }
 
+  // The gun actually fired: Gun Game forces the ladder weapon, otherwise the
+  // player's chosen slot.
+  private effectiveWeapon(): WeaponId {
+    if (this.netMode === 'gungame' && this.net?.clientId) {
+      return gunGameWeapon(this.net.modeState?.gungame?.tiers[this.net.clientId] ?? 0);
+    }
+    return this.localWeapon;
+  }
+
   private handleFire() {
+    const fireWeapon = this.effectiveWeapon();
     this.tmpEuler.set(this.player.pitch, this.player.yaw, 0, 'YXZ');
     this.tmpForward.set(0, 0, -1).applyEuler(this.tmpEuler);
     this.tmpRight.set(1, 0, 0).applyEuler(this.tmpEuler);
@@ -3132,7 +3184,8 @@ export class Game {
     // Flick runs a fast rail; everything else (matches included) the real one.
     // Only between shots: a click the cooldown blocks must not rescale it.
     const fastRail = this.trainingRange?.shotCooldown() ?? null;
-    if (this.weapon.cooldown <= 0) this.weapon.cooldownTotal = fastRail ?? RAIL_COOLDOWN;
+    if (this.weapon.cooldown <= 0)
+      this.weapon.cooldownTotal = (fireWeapon === 'rail' ? fastRail : null) ?? WEAPONS[fireWeapon].cooldown;
     const result = this.weapon.fire(
       muzzle,
       this.tmpForward,
@@ -3224,6 +3277,7 @@ export class Game {
         { x: muzzle.x, y: muzzle.y, z: muzzle.z },
         { x: this.tmpForward.x, y: this.tmpForward.y, z: this.tmpForward.z },
         maxDist,
+        fireWeapon,
       );
       // Predicted hit feedback. We render remotes at the same delayed positions
       // the server rewinds to, so a local raycast against them (with the server's
@@ -3254,10 +3308,11 @@ export class Game {
 
     if (result.hits.length === 0) return; // missed every bot
 
-    // Local bot kills resolve immediately. (Remote-player kills are decided by
-    // the server via the shot above and arrive through handleNetKill.)
+    // Local bot damage resolves immediately. (Remote-player damage is decided by
+    // the server via the shot above and arrives through damage/hit/kill.)
     let firstHitHeadshot = false;
     let anyHit = false;
+    let anyKill = false;
 
     for (const hit of result.hits) {
       if (hit.target.kind !== 'bot') continue;
@@ -3269,6 +3324,17 @@ export class Game {
 
       const bot = bots.find((b) => b.state.id === hit.target.id);
       if (!bot) continue;
+      const stats = WEAPONS[fireWeapon];
+      const dmg = hit.headshot ? stats.headshotDamage : stats.damage;
+      const hpLeft = Math.max(0, (this.botHp.get(bot.state.id) ?? PLAYER_MAX_HP) - dmg);
+      this.botHp.set(bot.state.id, hpLeft);
+      if (hpLeft > 0) {
+        // Chip damage: hit flash + marker, no frag.
+        if (!firstHitHeadshot && hit === result.hits[0]) firstHitHeadshot = hit.headshot;
+        this.audio.hitConfirm(hit.headshot, 0.45);
+        continue;
+      }
+      anyKill = true;
       const midAir = this.fireWasAirborne;
       const special = hit.headshot ? 'headshot' : midAir ? 'mid-air' : null;
       this.spawnKillEffect(
@@ -3312,10 +3378,14 @@ export class Game {
       this.playerShotsHit += 1;
       this.hitMarker = {
         id: this.nextEventId++,
-        kind: firstHitHeadshot ? 'headshot' : 'kill',
+        kind: firstHitHeadshot ? 'headshot' : anyKill ? 'kill' : 'hit',
         remaining: HIT_MARKER_KILL_DURATION_SEC,
         total: HIT_MARKER_KILL_DURATION_SEC,
       };
+      if (!anyKill) {
+        this.emitHud();
+        return;
+      }
       // Prominent kill confirmation on EVERY frag (offline path — the online
       // path sets this in handleNetKill). result.hits[0] is the nearest victim.
       this.killConfirm = {
@@ -3408,6 +3478,19 @@ export class Game {
     // Landed on someone (lined = every hit is a kill) → count for accuracy.
     this.botShotsHit.set(intent.botId, (this.botShotsHit.get(intent.botId) ?? 0) + 1);
     this.effects.spawnHitFlash(this.scene, end, 0xffd1d8);
+    // Hit for damage, not instant death. A rail body shot leaves 20 HP.
+    const botDmg = WEAPONS.rail.damage;
+    if (victimKind === 'player') {
+      this.localHp = Math.max(0, this.localHp - botDmg);
+      if (!this.reducedEffects) this.damageFlash = 1;
+      this.audio.hitConfirm(false, 0.35);
+      this.emitHud();
+      if (this.localHp > 0) return; // survived — no frag, no killfeed
+    } else {
+      const left = Math.max(0, (this.botHp.get(victimId) ?? PLAYER_MAX_HP) - botDmg);
+      this.botHp.set(victimId, left);
+      if (left > 0) return;
+    }
     this.recorder.logKill({
       killerId: intent.botId,
       victimId: victimKind === 'player' ? 'you' : victimId,
@@ -3478,6 +3561,7 @@ export class Game {
     this.medals.onDeath();
     this.viewmodelMotion.cancelInspect(true);
     this.playerDeaths += 1;
+    this.localHp = PLAYER_MAX_HP; // respawn (the killcam hides the refresh)
     // Invuln spans the killcam plus a short grace once you respawn.
     this.localRespawnInvuln = KILLCAM_DURATION_SEC + LOCAL_RESPAWN_INVULN_SEC;
     this.killcam = {
@@ -3926,6 +4010,10 @@ export class Game {
     const myId = this.net?.clientId ?? null;
     const iAmKiller = ev.killerId === myId;
     const iAmVictim = ev.victimId === myId;
+    if (iAmVictim) {
+      this.localHp = 0;
+      this.emitHud();
+    }
 
     // Visual effects at the victim's last-known position.
     const burstAt = new THREE.Vector3(
@@ -4138,9 +4226,11 @@ export class Game {
       this.killcam.remaining -= dt;
       if (this.killcam.remaining <= 0) {
         this.killcam = null;
+        this.localHp = PLAYER_MAX_HP; // fresh spawn, full health
         this.showcasePlate(null);
         this.playLocalSpawnEffect(); // you materialize at your new spawn
         this.maybeAnnounceSpawn(); // occasional deploy/encouragement line
+        this.emitHud();
       }
     }
     // Play-of-the-Match countdown mirrors the replay clock (single source of
@@ -4337,6 +4427,9 @@ export class Game {
 
     this.onHud({
       frags: this.playerFrags,
+      health: this.localHp,
+      maxHealth: PLAYER_MAX_HP,
+      weapon: this.effectiveWeapon(),
       railCooldown: this.weapon.cooldown,
       railCooldownTotal: this.weapon.cooldownTotal,
       dashCooldown: this.player.dashCooldown,

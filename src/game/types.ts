@@ -19,6 +19,7 @@ export type InputState = {
   boostPressed: boolean;
   fire: boolean;
   firePressed: boolean;
+  fireHeld: boolean;
   zoom: boolean; // held → narrow FOV
   scoreboard: boolean;
   chatPressed: boolean; // edge: the chat key was just pressed (open the composer)
@@ -261,6 +262,9 @@ export type NetDebugStats = {
 
 export type HudState = {
   frags: number;
+  health: number;
+  maxHealth: number;
+  weapon: 'rail' | 'rifle' | 'shotgun';
   railCooldown: number;
   railCooldownTotal: number; // seconds a shot locks the rail for (shorter in Flick)
   dashCooldown: number;

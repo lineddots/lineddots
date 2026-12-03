@@ -38,6 +38,7 @@ export class InputManager {
     boostPressed: false,
     fire: false,
     firePressed: false,
+    fireHeld: false,
     zoom: false,
     scoreboard: false,
     chatPressed: false,
@@ -168,6 +169,7 @@ export class InputManager {
     s.dashPressed = !this.prevDash && this.state.dash;
     s.boostPressed = !this.prevBoost && this.state.boost;
     s.firePressed = !this.prevFire && this.state.fire;
+    s.fireHeld = this.state.fire; // held trigger — automatic weapons
     s.chatPressed = this.chatQueued; // one-shot: the chat key was tapped this frame
     this.chatQueued = false;
     this.prevJump = this.state.jump;

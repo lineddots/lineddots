@@ -1,5 +1,5 @@
 import { memo, useState } from 'react';
-import { TEAM_NAMES, type GameMode } from '../game/constants';
+import { TEAM_NAMES, WEAPONS, WEAPON_ORDER, type GameMode, type WeaponId } from '../game/constants';
 import { OFFLINE_XP_SCALE, XP_PER_HEADSHOT, XP_PER_KILL, XP_PER_STREAK } from '../game/progression';
 import type { KillConfirm, ModeState, PlayerScore } from '../game/types';
 import { useHudSlice } from '../hud-store';
@@ -96,6 +96,58 @@ export const ScoreBoxes = memo(function ScoreBoxes({
         </div>
       )}
     </div>
+  );
+});
+
+/* ── Health + current weapon ────────────────────────────────────────────── */
+
+// Quake-style vitals: your remaining HP bottom-left, the active weapon and the
+// 1/2/3 slot list bottom-right. Presentational — the store wrapper in
+// LinedClient selects primitives, so this only re-renders when HP or the
+// weapon actually changes.
+export const Vitals = memo(function Vitals({
+  health,
+  maxHealth,
+  weapon,
+}: {
+  health: number;
+  maxHealth: number;
+  weapon: WeaponId;
+}) {
+  const hp = Math.max(0, Math.min(maxHealth, Math.round(health)));
+  const pct = maxHealth > 0 ? (hp / maxHealth) * 100 : 0;
+  const tone = pct > 60 ? '#7cf3a0' : pct > 30 ? '#ffd36e' : '#ff7a7a';
+  return (
+    <>
+      <div className='pointer-events-none absolute bottom-5 left-5 flex flex-col gap-1.5'>
+        <div className='hud-panel flex items-end gap-2 px-3 py-2'>
+          <span className='font-display text-[32px] leading-none tabular-nums' style={{ color: tone }}>
+            {hp}
+          </span>
+          <span className='pb-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-white/45'>
+            Health
+          </span>
+        </div>
+        <div className='h-[5px] w-[168px] overflow-hidden rounded-sm bg-white/10'>
+          <div
+            className='h-full rounded-sm transition-[width] duration-150'
+            style={{ width: `${pct}%`, background: tone }}
+          />
+        </div>
+      </div>
+      <div className='pointer-events-none absolute bottom-5 right-5 hud-panel px-3 py-2 text-right'>
+        <div className='font-display text-[14px] uppercase tracking-[0.08em] text-white/85'>
+          {WEAPONS[weapon].name}
+        </div>
+        <div className='mt-1 flex justify-end gap-2 text-[10px] uppercase tracking-[0.12em]'>
+          {WEAPON_ORDER.map((id, i) => (
+            <span key={id} className={id === weapon ? 'text-cyan-200' : 'text-white/35'}>
+              {i + 1} {WEAPONS[id].name.replace('Pulse ', '')}
+            </span>
+          ))}
+        </div>
+      </div>
+    </>
   );
 });
 

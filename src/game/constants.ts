@@ -78,6 +78,8 @@ export const BOOST_AIRCTRL_TIME = 0.4;
 export const BOOST_COOLDOWN = 0.3;
 
 export const RAIL_COOLDOWN = 1.2;
+
+
 // Longer than a stock hitscan flash so the beam lingers and "reveals
 // positions" Quake/ratz-style — the trail is the primary shot indicator.
 export const RAIL_BEAM_DURATION = 0.9;
@@ -90,6 +92,37 @@ export const RAIL_HELIX_RADIUS = 0.17; // spiral offset from the axis
 export const RAIL_HELIX_TURN_LEN = 0.7; // metres of beam per full spiral turn
 export const RAIL_CORE_COLOR = 0xd6f4ff; // near-white cyan core
 export const RAIL_HELIX_COLOR = 0x37a6ff; // blue spiral
+
+// ── Weapons & health ────────────────────────────────────────────────────────
+// Every weapon is hitscan. Damage is applied server-authoritatively online and
+// locally vs bots; a player dies at 0 HP (no regen). The railgun is no longer a
+// guaranteed kill — a body shot leaves a target at 20, a headshot kills.
+export const PLAYER_MAX_HP = 100;
+export type WeaponId = 'rail' | 'rifle' | 'shotgun';
+export type WeaponStats = {
+  id: WeaponId;
+  name: string;
+  damage: number;
+  headshotDamage: number;
+  cooldown: number;
+  range: number;
+};
+export const WEAPON_ORDER: readonly WeaponId[] = ['rail', 'rifle', 'shotgun'];
+export const WEAPONS: Record<WeaponId, WeaponStats> = {
+  rail: { id: 'rail', name: 'Railgun', damage: 80, headshotDamage: 150, cooldown: RAIL_COOLDOWN, range: RAIL_RANGE },
+  rifle: { id: 'rifle', name: 'Pulse Rifle', damage: 18, headshotDamage: 27, cooldown: 0.12, range: 120 },
+  shotgun: { id: 'shotgun', name: 'Shotgun', damage: 70, headshotDamage: 90, cooldown: 0.9, range: 40 },
+};
+export function weaponById(v: unknown): WeaponId {
+  return v === 'rifle' || v === 'shotgun' ? v : 'rail';
+}
+// Gun Game ladder: the weapon each tier uses (0 = start). Reaching
+// GUN_GAME_TIERS wins; tiers climb rifle → shotgun → rail.
+export function gunGameWeapon(tier: number): WeaponId {
+  if (tier >= 8) return 'rail';
+  if (tier >= 4) return 'shotgun';
+  return 'rifle';
+}
 
 export const MOUSE_SENS = 0.0022;
 export const PITCH_LIMIT = Math.PI / 2 - 0.01;
