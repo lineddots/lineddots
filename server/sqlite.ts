@@ -1,10 +1,15 @@
-// The shared SQLite connection (one file, WAL). db.ts and the economy modules
-// (economy.ts / market.ts / trades.ts) all import it from here so there is a
-// single handle and no import cycle between them.
+// The shared store connection. When DATABASE_URL is set the server uses
+// PostgreSQL through a synchronous bridge (server/pg-bridge.ts); otherwise it
+// keeps the single SQLite file (WAL) that local development and the standalone
+// Docker image use.
+//
+// db.ts and the economy modules (economy.ts / market.ts / trades.ts) all import
+// this module so there is a single handle and no import cycle between them.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
+import { createPgDatabase } from './pg-bridge';
 
 const dataDir = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
@@ -15,12 +20,24 @@ export const databasePath = process.env.DATABASE_PATH
   ? path.resolve(process.env.DATABASE_PATH)
   : path.join(dataDir, 'lined.sqlite');
 
-export const sqlite = new Database(databasePath);
-sqlite.pragma('journal_mode = WAL');
-sqlite.pragma('busy_timeout = 5000');
-// WAL + NORMAL: fsync only at checkpoint instead of on every commit. Still crash-
-// safe (only an OS/power loss in the small WAL window can lose the last few
-// transactions — acceptable for game stats), and it removes a synchronous fsync
-// from the shared event loop on every write. Match-end stat writes and logins no
-// longer risk stalling the 64Hz game tick on a slow (e.g. network-backed) disk.
-sqlite.pragma('synchronous = NORMAL');
+export const usingPostgres = !!process.env.DATABASE_URL;
+
+function open(): Database.Database {
+  if (usingPostgres) {
+    console.log('[db] using PostgreSQL from DATABASE_URL');
+    return createPgDatabase(process.env.DATABASE_URL!) as unknown as Database.Database;
+  }
+  const sqlite = new Database(databasePath);
+  sqlite.pragma('journal_mode = WAL');
+  sqlite.pragma('busy_timeout = 5000');
+  // WAL + NORMAL: fsync only at checkpoint instead of on every commit. Still
+  // crash-safe (only an OS/power loss in the small WAL window can lose the last
+  // few transactions — acceptable for game stats), and it removes a synchronous
+  // fsync from the shared event loop on every write. Match-end stat writes and
+  // logins no longer risk stalling the 64Hz game tick on a slow (e.g.
+  // network-backed) disk.
+  sqlite.pragma('synchronous = NORMAL');
+  return sqlite;
+}
+
+export const sqlite = open();
