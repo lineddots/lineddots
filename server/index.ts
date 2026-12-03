@@ -189,7 +189,7 @@ if (hasBuild) {
   // Client routes (src/main.tsx). The dev labs and admin stay reachable but
   // out of the index; anything else is a real 404 rather than a soft-404 shell.
   const INDEXED_ROUTES = new Set(['/', '/play']);
-  const NOINDEX_ROUTES = new Set(['/admin', '/podiumlab', '/lockerlab', '/rewardslab', '/gunlab', '/fxlab', '/customgunlab']);
+  const NOINDEX_ROUTES = new Set(['/admin', '/editor', '/podiumlab', '/lockerlab', '/rewardslab', '/gunlab', '/fxlab', '/customgunlab']);
   // app.get also answers HEAD (Express sends the headers without the body).
   app.get(/.*/, (req, res, next) => {
     if (req.path.startsWith('/api')) return next();

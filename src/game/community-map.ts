@@ -25,6 +25,10 @@
 import type { ArenaMap, MapBox } from './arena-map-data';
 
 export const COMMUNITY_MAP_VERSION = 1;
+// sessionStorage bridge from the map editor's Playtest button to LinedClient.
+// The editor and `/play` are separate routes, so the source is handed over
+// before the SPA reload and registered as a session map on the play side.
+export const COMMUNITY_MAP_PLAYTEST_KEY = 'lined-community-playtest-v1';
 export const COMMUNITY_MAP_MAX_BOXES = 600;
 export const COMMUNITY_MAP_MAX_SPAWNS = 32;
 export const COMMUNITY_MAP_MIN_SPAWNS = 2;

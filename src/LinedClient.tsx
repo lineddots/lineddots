@@ -46,6 +46,8 @@ import { HUD_EXIT_LEAD_MS, HUD_EXIT_MS } from './ui/hud-const';
 import { FightCall, HudXpTicker, Killfeed, QuakeScoreboard, ScoreBoxes, Vitals, type HudMatchInfo } from './ui/hud-quake';
 import { fragLimitFor, mapIdByName, mapNameById, modeLine, modeTitle, placementLine, type MatchFlavor } from './ui/match-info';
 import { mapById } from './game/map';
+import { COMMUNITY_MAP_PLAYTEST_KEY, parseCommunityMapSource } from './game/community-map';
+import { registerSessionMap } from './game/arena-map-data';
 import { setUiVolume } from './game/audio';
 import {
   LobbyClient,
@@ -359,6 +361,24 @@ export default function LinedClient() {
   // done, so a first-time invitee still sees the controls primer before locking.
   const pendingJoinRef = useRef<MatchConfig | null>(null);
 
+  // Bumped per match so a late offline-stats reply can't land on a newer one.
+  const exitToken = useRef(0);
+  const startMatch = useCallback((cfg: MatchConfig) => {
+    trackStep(
+      'match_start',
+      cfg.mode === 'multiplayer' ? 'online'
+        : cfg.mode === 'spectator' ? 'spectate'
+          : cfg.challenge ? 'challenge'
+            : cfg.training ? 'training' : 'solo',
+    );
+    exitToken.current++;
+    setLastResult(null);
+    setLastProgression(null);
+    setConfig(cfg);
+    setPlayId((n) => n + 1);
+    setView('playing');
+  }, []);
+
   // Menu-side 3D (Locker / Career Road previews, thumbnails, the menu hero)
   // honours Reduce effects + Low spec too — the Game only sets these while a
   // match is mounted.
@@ -382,8 +402,30 @@ export default function LinedClient() {
       typeof window !== 'undefined' && !window.localStorage.getItem('lined-onboarded');
     if (firstRun) setShowOnboarding(true);
 
-    // ?join=<room> on the URL joins that room; the server supplies its map.
+    // The map editor hands a validated source over in sessionStorage, then
+    // reloads /play. Register it for this session and drop straight into a
+    // local FFA so authors can walk their arena immediately.
+    let editorPlaytest = false;
     if (typeof window !== 'undefined') {
+      try {
+        const pending = window.sessionStorage.getItem(COMMUNITY_MAP_PLAYTEST_KEY);
+        if (pending) {
+          window.sessionStorage.removeItem(COMMUNITY_MAP_PLAYTEST_KEY);
+          const parsed = parseCommunityMapSource(JSON.parse(pending));
+          if (parsed.ok) {
+            const id = `community-${Date.now().toString(36)}`;
+            registerSessionMap(id, parsed.map, parsed.theme);
+            startMatch({ mode: 'local', mapId: id, botCount: 5, difficulty: 'medium', gameMode: 'ffa' });
+            editorPlaytest = true;
+          }
+        }
+      } catch {
+        // invalid/blocked storage → fall through to the normal menu
+      }
+    }
+
+    // ?join=<room> on the URL joins that room; the server supplies its map.
+    if (!editorPlaytest && typeof window !== 'undefined') {
       const code = new URLSearchParams(window.location.search).get('join');
       if (code && /^[A-Z0-9]{3,10}$/i.test(code)) {
         const url = new URL(window.location.href);
@@ -427,24 +469,6 @@ export default function LinedClient() {
     const name = auth.account?.username ?? 'Guest';
     setSettings((s) => (s.playerName === name ? s : { ...s, playerName: name }));
   }, [auth.ready, auth.account]);
-
-  // Bumped per match so a late offline-stats reply can't land on a newer one.
-  const exitToken = useRef(0);
-  const startMatch = useCallback((cfg: MatchConfig) => {
-    trackStep(
-      'match_start',
-      cfg.mode === 'multiplayer' ? 'online'
-        : cfg.mode === 'spectator' ? 'spectate'
-          : cfg.challenge ? 'challenge'
-            : cfg.training ? 'training' : 'solo',
-    );
-    exitToken.current++;
-    setLastResult(null);
-    setLastProgression(null);
-    setConfig(cfg);
-    setPlayId((n) => n + 1);
-    setView('playing');
-  }, []);
 
   // Leave to the lobby. GameView already submitted stats; we only carry the
   // result through for the lobby's "last match" banner (no re-submit here).
@@ -3731,6 +3755,7 @@ function Lobby({
                   Challenges
                 </MenuLink>
                 <MenuLink onClick={() => setLeaderboardOpen(true)}>Leaderboard</MenuLink>
+                <MenuLink onClick={() => window.location.assign('/editor')}>Map editor</MenuLink>
                 <MenuLink onClick={() => openSettingsAt('controls')}>Settings</MenuLink>
               </div>
 

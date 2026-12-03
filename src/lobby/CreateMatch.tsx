@@ -358,6 +358,9 @@ export function CreateMatchModal({
               >
                 Play this map
               </UtilButton>
+              <UtilButton tone='cyan' sound='none' onClick={() => window.location.assign('/editor')}>
+                Open editor
+              </UtilButton>
             </div>
           </div>
         )}

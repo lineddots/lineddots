@@ -15,6 +15,7 @@ const GunLab = lazy(() => import('./game/gun/GunLab'));
 const FxLab = lazy(() => import('./game/fx/FxLab'));
 const CustomGunLab = lazy(() => import('./game/gun/custom/CustomGunLab'));
 const AdminDashboard = lazy(() => import('./AdminDashboard'));
+const MapEditor = lazy(() => import('./MapEditor'));
 
 // Full-screen fallback while a route chunk downloads. Same deck ground as the
 // pages either side of it (no flash), the crosshair mark from the favicon /
@@ -102,6 +103,14 @@ createRoot(document.getElementById('root')!).render(
         element={
           <Suspense fallback={<Loading />}>
             <CustomGunLab />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/editor"
+        element={
+          <Suspense fallback={<Loading />}>
+            <MapEditor />
           </Suspense>
         }
       />
