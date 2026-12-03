@@ -82,6 +82,8 @@ export type PlayerScore = {
   // Account moderation flags (online only): staff badge + verified blue check.
   admin?: boolean;
   verified?: boolean;
+  // True for a socket with no account (server-authoritative online only).
+  guest?: boolean;
 };
 
 // Duel HUD: round number + each side's round wins.

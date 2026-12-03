@@ -94,9 +94,9 @@ export function SettingsModal({
   const ch = settings.crosshair;
   const setCh = (patch: Partial<CrosshairConfig>) => onChange({ ...settings, crosshair: { ...ch, ...patch } });
   const set = (patch: Partial<Settings>) => onChange({ ...settings, ...patch });
-  // Your name is your identity (account username, or "Guest" — set by the auth
-  // effect in the parent), and is server-authoritative, so the field is shown
-  // read-only. Guests can't pick a name; in matches they appear as "Guest N".
+  // Your name is your identity (account username, or "Guest" in the menu — set
+  // by the auth effect in the parent), and is server-authoritative, so the field
+  // is read-only. Guests get a random handle when they join a match.
   const isGuestName = !settings.playerName || settings.playerName === 'Guest';
   const D = DEFAULT_SETTINGS;
   const [tab, setTab] = useState<SettingsTab>(initialTab);
@@ -566,7 +566,7 @@ export function SettingsModal({
             readOnly
             hint={
               isGuestName
-                ? 'Guests appear as Guest 1, 2, 3… in matches. Log in or create an account to set a name.'
+                ? 'Guests get a random handle in each match (like SKSK199239). Log in or create an account to set a name.'
                 : 'Your account username, shown to other players. Set when you register.'
             }
             onChange={() => {}}

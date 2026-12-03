@@ -415,9 +415,9 @@ export default function LinedClient() {
     setUiVolume(settings.uiSounds ? settings.volume : 0, settings.sfxVolume);
   }, [settings.volume, settings.sfxVolume, settings.uiSounds]);
 
-  // Your in-game name is your identity: the account username when logged in,
-  // or "Guest" otherwise. This is the source of truth (overrides any old local
-  // name) so guests always read "Guest" and accounts always read their handle.
+  // Your menu identity: the account username when logged in, or "Guest"
+  // otherwise. In a match the server assigns a random guest handle, which
+  // overrides this label on the scoreboard.
   useEffect(() => {
     if (auth.ready) trackStep('menu');
   }, [auth.ready]);

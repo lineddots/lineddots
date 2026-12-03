@@ -39,6 +39,7 @@ import {
   rankedTierName,
   type GameMode,
 } from '../src/game/constants';
+import { uniqueHandle } from '../src/game/handles';
 import {
   ARENA_NET,
   arenaNet,
@@ -502,7 +503,7 @@ type PresenceBroadcast = {
 type ChatBroadcast = {
   type: 'chat';
   id: number;
-  name: string; // account username, or "Guest N" for anonymous senders
+  name: string; // account username, or a random guest handle for anonymous senders
   text: string; // sanitized + length-capped
   ts: number;
   admin: boolean;
@@ -971,22 +972,17 @@ export function attachLinedWs(wss: WebSocketServer) {
     return room;
   };
 
-  // Give a guest a per-room display name "Guest N". N is the smallest positive
-  // integer not already taken by another guest in the room (held/disconnected
-  // members still count, so a reconnecting peer can't collide), so a lobby reads
-  // Guest 1 / Guest 2 / Guest 3 …. Logged-in players keep their account username.
-  const assignGuestName = (room: Room, record: ClientRecord) => {
-    const used = new Set<number>();
+  // Give a guest a random per-room display handle (e.g. SKSK199239). Held and
+  // disconnected members still count, so a reconnect can't collide; account
+  // names are included too, so a guest never shadows a logged-in player.
+  const assignGuestHandle = (room: Room, record: ClientRecord) => {
+    const used = new Set<string>();
     for (const memberId of room.members) {
       if (memberId === record.id) continue;
       const c = clients.get(memberId);
-      if (!c || c.playerId) continue; // only other guests claim a number
-      const m = /^Guest (\d+)$/.exec(c.name);
-      if (m) used.add(Number(m[1]));
+      if (c) used.add(c.name);
     }
-    let n = 1;
-    while (used.has(n)) n += 1;
-    record.name = `Guest ${n}`;
+    record.name = uniqueHandle(used);
   };
 
   // ── Teams (TDM / CTF) ─────────────────────────────────────────────────
@@ -1449,10 +1445,10 @@ export function attachLinedWs(wss: WebSocketServer) {
     record.roomId = room.id;
     record.team = assignTeam(room); // null outside TDM
     room.members.add(record.id);
-    // Guests get a per-room "Guest N" label; logged-in players keep their
-    // account username (set on connect). Assigned before the joined/peer-joined
+    // Guests get a random per-room handle; logged-in players keep their account
+    // username (set on connect). Assigned before the joined/peer-joined
     // broadcasts below so everyone sees the final name immediately.
-    if (!record.playerId) assignGuestName(room, record);
+    if (!record.playerId) assignGuestHandle(room, record);
     room.emptySince = 0;
     room.wasEverOccupied = true;
     if (!room.hostId) room.hostId = record.id;
@@ -1527,7 +1523,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     record.team = old.team;
     record.alive = old.alive;
     record.ggTier = old.ggTier;
-    record.name = old.name; // keep the held slot's name (account username / "Guest N")
+    record.name = old.name; // keep the held slot's name (account username / guest handle)
     record.pos = { ...old.pos };
     record.yaw = old.yaw;
     record.pitch = old.pitch;
@@ -1801,6 +1797,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     crosshair: c.crosshair,
     admin: c.admin,
     verified: c.verified,
+    guest: !c.playerId,
   });
 
   const roomMeta = (room: Room) => {
@@ -2459,8 +2456,8 @@ export function attachLinedWs(wss: WebSocketServer) {
     const playerId = accountIdFromCookieHeader(req?.headers?.cookie);
     // The display name is SERVER-AUTHORITATIVE — never taken from the client.
     // A logged-in player gets their account username (moderated at registration,
-    // see server/profanity.ts); a guest starts as "Guest" and is renumbered to a
-    // per-room "Guest N" on join (assignGuestName). This is the only name other
+    // see server/profanity.ts); a guest starts as "Guest" and gets a random
+    // per-room handle on join (assignGuestHandle). This is the only name other
     // players ever see, so a modified client can't inject a slur via `name`.
     const account = playerId ? findUserById(playerId) : undefined;
     // A banned account cannot open the game socket at all. The cookie is the
@@ -2600,7 +2597,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       switch (msg.type) {
         case 'hello':
           // Names are server-authoritative (set on connect from the account, or
-          // assigned as "Guest N" on join), so the client's name is ignored.
+          // assigned a random handle on join), so the client's name is ignored.
           break;
 
         case 'list':
@@ -2628,7 +2625,7 @@ export function attachLinedWs(wss: WebSocketServer) {
           if (!text) break;
           // Global lobby chat is accounts-only — anonymous broadcast is the abuse
           // vector. Match chat (playing OR spectating) allows everyone (guests
-          // show as their room/"Guest N" name).
+          // show as their random room handle).
           if (!inRoom && !isSpectator && !record.playerId) {
             sendRaw(socket, { type: 'chat-rejected', reason: 'account' });
             break;
@@ -2649,7 +2646,7 @@ export function attachLinedWs(wss: WebSocketServer) {
           const out: ChatBroadcast = {
             type: 'chat',
             id: (chatSeq += 1),
-            name: record.name, // server-authoritative (account username or "Guest N")
+            name: record.name, // server-authoritative (account username or random guest handle)
             text,
             ts,
             admin: record.admin,

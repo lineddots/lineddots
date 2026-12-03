@@ -1,6 +1,6 @@
 // Username moderation for account registration. This is the ONLY place a human
 // picks a name: in-game display names are server-assigned (the account username,
-// or "Guest N" for guests — see server/lined-game.ts), so guarding the
+// or a random guest handle — see server/lined-game.ts), so guarding the
 // register endpoint keeps slurs and profanity off the scoreboard, killfeed, and
 // leaderboard everywhere they could be seen.
 //
@@ -80,8 +80,8 @@ export function containsProfanity(name: string): boolean {
   return false;
 }
 
-// Names reserved so a registered account can't impersonate staff or a guest slot
-// (guests render as "Guest N"). Checked case-insensitively on the raw username.
+// Names reserved so a registered account can't impersonate staff or a guest
+// handle. Checked case-insensitively on the raw username.
 const RESERVED = new Set([
   'admin', 'administrator', 'moderator', 'mod', 'staff', 'server', 'system',
   'owner', 'root', 'null', 'undefined', 'console', 'everyone', 'bot',

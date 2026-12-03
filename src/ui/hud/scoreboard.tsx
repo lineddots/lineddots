@@ -25,10 +25,6 @@ function rankOf(scores: readonly PlayerScore[], s: PlayerScore): number {
   return scores.filter((o) => o.frags > s.frags).length + 1;
 }
 
-function isGuestName(name: string): boolean {
-  return /^guest[\s_-]?\d*$/i.test(name.trim());
-}
-
 // A custom equipped name colour wins; otherwise team colour; otherwise neutral.
 function nameColorOf(s: PlayerScore, teamColor?: string): string | undefined {
   if (s.nameColor && s.nameColor !== DEFAULT_NAME_COLOR) return nameColorById(s.nameColor).color;
@@ -120,7 +116,7 @@ function SbRow({
 }) {
   const color = nameColorOf(s, teamColor);
   const bot = !online && !s.isLocal;
-  const guest = online && isGuestName(s.name);
+  const guest = online && s.guest === true;
   return (
     <div className={`hud-sb-grid hud-sb-row${s.isLocal ? ' hud-sb-self' : ''}${showPing ? ' hud-sb-has-ping' : ''}`}>
       {/* Frag progress behind the row: how close this player is to the limit. */}

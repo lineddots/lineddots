@@ -4399,11 +4399,12 @@ export class Game {
         scores[0].deaths = this.playerDeaths;
       }
       // Online, the name is server-authoritative (your account username, or the
-      // "Guest N" the server assigned in this room) — show that, not the local
+      // random guest handle the server assigned in this room) — show that, not the local
       // label, so your scoreboard row matches what everyone else sees.
       if (this.net.localName) scores[0].name = this.net.localName;
       scores[0].admin = this.net.localAdmin;
       scores[0].verified = this.net.localVerified;
+      scores[0].guest = this.net.localGuest;
       // Server-resolved title flair (so a dynamic ranked title shows our live #N).
       scores[0].title = this.net.localTitleText || titleById(this.localTitle).text;
       // Local player's accuracy is tracked client-side from confirmed kills.
@@ -4432,6 +4433,7 @@ export class Game {
           headshots: r.headshots,
           admin: r.admin,
           verified: r.verified,
+          guest: r.guest,
         });
       }
     }

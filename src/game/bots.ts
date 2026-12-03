@@ -9,6 +9,7 @@ import {
 } from './constants';
 import type { ArenaMap } from './map';
 import { BotBrain, type BotTarget } from './bot-brain';
+import { uniqueHandle } from './handles';
 import { navFor, pickSpawnPoint } from './bot-nav';
 import { CharacterAnimator, type CharacterAnimInput } from './character-anim';
 import { Character, skinColorFor } from './character/character';
@@ -38,8 +39,6 @@ import type { BotState, EntityId, Vec3 } from './types';
 // headless. This module is the bot's body: model, animation, cosmetics.
 export type { BotTarget } from './bot-brain';
 export { pickFreeSpot, pickSpawnPoint } from './bot-nav';
-
-const BOT_NAMES = ['Vex', 'Razor', 'Strafe', 'Pyro', 'Vandal', 'Frost', 'Pulse', 'Echo'];
 
 // A bot's decision to fire this tick — resolved by Game against the world.
 export type BotFireIntent = { botId: string; botName: string; origin: Vec3; dir: Vec3; team: number | null };
@@ -560,10 +559,12 @@ export class BotManager {
     // Build (or fetch) the map's nav graph now, during the countdown, rather
     // than on the first live tick.
     navFor(map);
-    const names = pickN(BOT_NAMES, count);
+    const used = new Set<string>();
     for (let i = 0; i < count; i++) {
+      const name = uniqueHandle(used);
+      used.add(name);
       const spawn = pickSpawnPoint(map, [playerSpawn, ...this.bots.map((b) => b.state.pos)]);
-      const bot = new Bot(`bot-${i}`, names[i] ?? `Bot${i}`, spawn, scene, model, difficulty);
+      const bot = new Bot(`bot-${i}`, name, spawn, scene, model, difficulty);
       bot.initFacing(map);
       this.bots.push(bot);
     }
@@ -594,11 +595,3 @@ export class BotManager {
   }
 }
 
-function pickN<T>(arr: T[], n: number): T[] {
-  const copy = arr.slice();
-  const out: T[] = [];
-  for (let i = 0; i < n && copy.length > 0; i++) {
-    out.push(copy.splice(Math.floor(Math.random() * copy.length), 1)[0]);
-  }
-  return out;
-}

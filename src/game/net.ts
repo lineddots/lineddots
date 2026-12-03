@@ -48,6 +48,7 @@ export type RosterEntry = {
   nameColor: string; // equipped nameplate-colour cosmetic id
   admin: boolean;
   verified: boolean;
+  guest: boolean;
   frags: number;
   deaths: number;
   ping: number;
@@ -108,6 +109,7 @@ type PlayerMeta = {
   looks?: Loadout; // v3: server-resolved Looks per slot
   admin: boolean;
   verified: boolean;
+  guest: boolean;
 };
 
 type WelcomeMessage = { type: 'welcome'; clientId: string; serverTime: number; resumeToken?: string };
@@ -450,8 +452,9 @@ export class NetClient {
   localFrags = 0;
   localDeaths = 0;
   localInvulnMs = 0;
-  localName = ''; // your SERVER-ASSIGNED name (account username, or "Guest N"); from snapshots
+  localName = ''; // your SERVER-ASSIGNED name (account username, or a random guest handle)
   localAdmin = false; // your staff badge (server-authoritative; from snapshots)
+  localGuest = false; // no account behind this socket (server-authoritative)
   localVerified = false; // your verified blue check (server-authoritative; from snapshots)
   localTeam: number | null = null; // your team index in TDM; null otherwise
   mode: GameMode = 'ffa';
@@ -1117,6 +1120,7 @@ export class NetClient {
           if (p.name) this.localName = p.name; // server's authoritative name for us
           this.localAdmin = !!p.admin;
           this.localVerified = !!p.verified;
+          this.localGuest = !!p.guest;
           this.localTeam = p.team ?? null;
           this.localTitleText = p.titleText ?? ''; // live #N/tier for our own scoreboard row
         }
@@ -1362,6 +1366,7 @@ export class NetClient {
         nameColor: m.nameColor,
         admin: m.admin,
         verified: m.verified,
+        guest: m.guest,
         frags: s?.frags ?? 0,
         deaths: s?.deaths ?? 0,
         ping: s?.ping ?? 0,
