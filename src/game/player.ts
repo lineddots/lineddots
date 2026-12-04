@@ -22,6 +22,14 @@ import {
   MAX_HORIZONTAL_SPEED,
   PLAYER_HEIGHT,
   PLAYER_RADIUS,
+  SLIDE_BOOST,
+  SLIDE_COOLDOWN,
+  SLIDE_DURATION,
+  SLIDE_END_SPEED,
+  SLIDE_FRICTION,
+  SLIDE_MAX_SPEED,
+  SLIDE_MIN_SPEED,
+  SLIDE_SPEED,
   STOP_SPEED,
   WALK_SPEED,
   WALL_JUMP_GRACE,
@@ -38,6 +46,9 @@ export class Player {
   airJumpsLeft = AIR_JUMPS;
   dashCooldown = 0;
   dashTimer = 0;
+  // Ground slide: slideTimer > 0 for as long as the slide is running.
+  slideTimer = 0;
+  slideCooldown = 0;
   // Ratz-style boost jump (RMB). `boostInRange` drives the HUD range ring;
   // `didBoost` is a one-shot flag the game reads to fire SFX/FX, then clears.
   boostCooldown = 0;
@@ -53,6 +64,7 @@ export class Player {
     wallJumped: false,
     boosted: false,
     dashed: false,
+    slid: false, // a slide started this step
     dashX: 0, // dash direction (unit, horizontal) when `dashed`
     dashZ: 0,
     landed: false, // touched down this step
@@ -66,6 +78,8 @@ export class Player {
     this.airJumpsLeft = AIR_JUMPS;
     this.dashTimer = 0;
     this.dashCooldown = 0;
+    this.slideTimer = 0;
+    this.slideCooldown = 0;
     this.boostCooldown = 0;
     this.boostAirCtrlTimer = 0;
     this.wallNormal = null;
@@ -75,6 +89,7 @@ export class Player {
   // Post-boost window of extra air-control (the Soldier "rocket then carve").
   private boostAirCtrlTimer = 0;
   private dashDir: Vec3 = { x: 0, y: 0, z: 0 };
+  private slideDir: Vec3 = { x: 0, y: 0, z: 0 };
   private wallNormal: Vec3 | null = null;
   private wallTimer = 0;
 
@@ -88,13 +103,14 @@ export class Player {
     // yaw for movement direction below.
 
     const ev = this.events;
-    ev.jumped = ev.airJumped = ev.wallJumped = ev.boosted = ev.dashed = ev.landed = false;
+    ev.jumped = ev.airJumped = ev.wallJumped = ev.boosted = ev.dashed = ev.slid = ev.landed = false;
 
     // Countdown freeze: you can look around, but you can't move/jump/boost yet.
     if (frozen) {
       this.vel.x = 0;
       this.vel.y = 0;
       this.vel.z = 0;
+      this.slideTimer = 0;
       return;
     }
 
@@ -132,10 +148,42 @@ export class Player {
     // keeps your horizontal speed instead of friction-decaying it first.
     const willBhop = input.jumpPressed && this.onGround;
 
+    // Ground slide: crouch while running. Tops the current heading up to
+    // SLIDE_SPEED (or keeps it, if you were already faster) and then bleeds it
+    // slowly — a committed line, not a second dash. Jumping out keeps the speed.
+    if (
+      input.crouchPressed &&
+      this.onGround &&
+      this.dashTimer <= 0 &&
+      this.slideTimer <= 0 &&
+      this.slideCooldown <= 0
+    ) {
+      const speed = Math.hypot(this.vel.x, this.vel.z);
+      if (speed >= SLIDE_MIN_SPEED) {
+        const dx = this.vel.x / speed;
+        const dz = this.vel.z / speed;
+        const launch = Math.min(SLIDE_MAX_SPEED, Math.max(SLIDE_SPEED, speed * SLIDE_BOOST));
+        this.vel.x = dx * launch;
+        this.vel.z = dz * launch;
+        this.slideDir = { x: dx, y: 0, z: dz };
+        this.slideTimer = SLIDE_DURATION;
+        this.slideCooldown = SLIDE_COOLDOWN;
+        ev.slid = true;
+      }
+    }
+
     if (this.dashTimer > 0) {
       this.vel.x = this.dashDir.x * DASH_SPEED;
       this.vel.z = this.dashDir.z * DASH_SPEED;
       this.vel.y = 0;
+    } else if (this.slideTimer > 0) {
+      // Sliding: the heading is locked at launch and only the (weak) slide
+      // friction touches it. Gravity still applies, so sliding off a ledge falls.
+      const speed = Math.hypot(this.vel.x, this.vel.z);
+      const next = Math.max(0, speed - speed * SLIDE_FRICTION * dt);
+      this.vel.x = this.slideDir.x * next;
+      this.vel.z = this.slideDir.z * next;
+      this.vel.y -= GRAVITY * dt;
     } else {
       if (this.onGround && !willBhop) {
         const speed = Math.hypot(this.vel.x, this.vel.z);
@@ -263,6 +311,7 @@ export class Player {
 
     if (this.dashTimer > 0) this.dashTimer = Math.max(0, this.dashTimer - dt);
     if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+    if (this.slideCooldown > 0) this.slideCooldown = Math.max(0, this.slideCooldown - dt);
     if (this.boostCooldown > 0) this.boostCooldown = Math.max(0, this.boostCooldown - dt);
     if (this.boostAirCtrlTimer > 0) this.boostAirCtrlTimer = Math.max(0, this.boostAirCtrlTimer - dt);
     if (this.wallTimer > 0) {
@@ -286,6 +335,20 @@ export class Player {
       this.airJumpsLeft = AIR_JUMPS;
       ev.landed = true;
       ev.impactSpeed = Math.max(0, -preMoveVy);
+    }
+
+    // Slide end: timer out, key released, off the ground (a slide-hop), or
+    // slowed to a crawl by friction or a wall.
+    if (this.slideTimer > 0) {
+      this.slideTimer = Math.max(0, this.slideTimer - dt);
+      if (
+        this.slideTimer === 0 ||
+        !input.crouch ||
+        !this.onGround ||
+        Math.hypot(this.vel.x, this.vel.z) < SLIDE_END_SPEED
+      ) {
+        this.slideTimer = 0;
+      }
     }
 
     if (!this.onGround && (result.blocked.x || result.blocked.z) && result.wallNormal) {

@@ -15,6 +15,8 @@ export type InputState = {
   jumpPressed: boolean;
   dash: boolean;
   dashPressed: boolean;
+  crouch: boolean; // held → slide (ground, while moving)
+  crouchPressed: boolean; // edge
   boost: boolean;
   boostPressed: boolean;
   fire: boolean;

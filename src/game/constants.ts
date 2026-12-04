@@ -48,6 +48,35 @@ export const AIR_JUMPS = 1;
 export const DASH_SPEED = 22;
 export const DASH_DURATION = 0.15;
 export const DASH_COOLDOWN = 2.5;
+
+// Ground slide (crouch key while running). A short, low-friction burst that
+// CARRIES momentum instead of adding free speed: it tops you up to SLIDE_SPEED
+// if you were slower, keeps you faster than that if you were already hauling,
+// and bleeds off gently — so a slide is a committed line, not a second dash.
+// The heading is locked at the start (no steering) and jumping out of one keeps
+// the speed; the slide-hop is the point of the mechanic. Ground only, and the
+// collision box does not change, so the server's move validation is untouched.
+//   SLIDE_MIN_SPEED 5    — you must already be moving this fast (m/s).
+//   SLIDE_SPEED    17    — a fresh slide from a run tops you up to this.
+//   SLIDE_MAX_SPEED 22   — hard ceiling (the dash is 22): a slide never
+//                          out-runs a dash, it out-LASTS it.
+//   SLIDE_DURATION 0.85  — s; releasing crouch ends it early. At this friction
+//                          it covers ~11 m — about a third more ground than
+//                          running for the same time — and still carries
+//                          ~9.5 m/s when it ends, which is what a slide-hop
+//                          keeps (the real payoff: low, fast, then airborne).
+//   SLIDE_FRICTION 0.7   — per-second decay (ground friction is 6).
+//   SLIDE_EYE_DIP  0.45  — camera drop in metres. Visual only.
+export const SLIDE_MIN_SPEED = 5;
+export const SLIDE_SPEED = 17;
+export const SLIDE_MAX_SPEED = 22;
+export const SLIDE_BOOST = 1.08;
+export const SLIDE_DURATION = 0.85;
+export const SLIDE_FRICTION = 0.7;
+export const SLIDE_END_SPEED = 4.5;
+export const SLIDE_COOLDOWN = 1.1;
+export const SLIDE_EYE_DIP = 0.45;
+
 export const WALL_JUMP_NORMAL = 8;
 export const WALL_JUMP_UP = 7;
 export const WALL_JUMP_GRACE = 0.18;
@@ -588,6 +617,7 @@ export type KeybindAction =
   | 'right'
   | 'jump'
   | 'dash'
+  | 'crouch'
   | 'zoom'
   | 'scoreboard'
   | 'chat'
@@ -603,6 +633,7 @@ export const KEYBIND_ACTIONS: ReadonlyArray<{ id: KeybindAction; label: string }
   { id: 'right', label: 'Strafe right' },
   { id: 'jump', label: 'Jump' },
   { id: 'dash', label: 'Dash' },
+  { id: 'crouch', label: 'Slide (hold)' },
   { id: 'zoom', label: 'Zoom (hold)' },
   { id: 'scoreboard', label: 'Scoreboard' },
   { id: 'chat', label: 'Chat' },
@@ -639,6 +670,7 @@ export const DEFAULT_KEYBINDS: Record<KeybindAction, string> = {
   right: 'KeyD',
   jump: 'Space',
   dash: 'ShiftLeft',
+  crouch: 'ControlLeft',
   zoom: 'KeyC',
   scoreboard: 'Tab',
   chat: 'KeyY',

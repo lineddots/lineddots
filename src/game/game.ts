@@ -41,6 +41,7 @@ import {
   PLAYER_HEIGHT,
   PLAYER_RADIUS,
   KILL_FLASH_DURATION_SEC,
+  SLIDE_EYE_DIP,
   PLAYER_MAX_HP,
   WEAPONS,
   DEFAULT_LOADOUT,
@@ -696,6 +697,9 @@ export class Game {
   // tuck / idle breathing — lives in viewmodelMotion (viewmodel-motion.ts) and
   // is applied in render() on top of the base position + user offset.
   private viewKick = 0;
+  // Eased camera drop while sliding (visual only — collision, aim and the
+  // server's view of where you are all stay untouched).
+  private slideDip = 0;
   private readonly viewmodelMotion = new ViewmodelMotion();
   private viewmodelMuzzle: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
 
@@ -3397,12 +3401,15 @@ export class Game {
       // Lateral component of the dash dir in view space (+ = right) → whoosh pan.
       this.audio.localMove('dash', e.dashX * Math.cos(p.yaw) - e.dashZ * Math.sin(p.yaw));
     }
+    // A slide reuses the dash whoosh (centred), and its footstep trail is muted
+    // below so the scrape reads instead of a run cadence over the top of it.
+    if (e.slid) this.audio.localMove('dash', 0);
     if (e.landed) {
       this.audio.localMove('land', e.impactSpeed);
       this.stepDist = FOOTSTEP_STRIDE * 0.5;
     }
     const hs = Math.hypot(p.vel.x, p.vel.z);
-    if (p.onGround && p.dashTimer <= 0 && hs > 1.5) {
+    if (p.onGround && p.dashTimer <= 0 && p.slideTimer <= 0 && hs > 1.5) {
       this.stepDist += hs * dt;
       if (this.stepDist >= FOOTSTEP_STRIDE) {
         this.stepDist -= FOOTSTEP_STRIDE;
@@ -3489,6 +3496,7 @@ export class Game {
         input = {
           ...input, forward: false, back: false, left: false, right: false, jump: false, jumpPressed: false,
           dash: false, dashPressed: false, boost: false, boostPressed: false, fire: false, firePressed: false, zoom: false,
+          crouch: false, crouchPressed: false,
         };
       }
     }
@@ -5522,7 +5530,11 @@ export class Game {
         cy = this.simPrevPos.y + (p.y - this.simPrevPos.y) * a;
         cz = this.simPrevPos.z + (p.z - this.simPrevPos.z) * a;
       }
-      this.camera.position.set(cx, cy + EYE_HEIGHT, cz);
+      // Slide: sink the eye toward the deck, eased both ways so the camera
+      // never snaps in or out of it.
+      const dipTarget = this.player.slideTimer > 0 ? SLIDE_EYE_DIP : 0;
+      this.slideDip += (dipTarget - this.slideDip) * (1 - Math.exp(-14 * this.frameDt));
+      this.camera.position.set(cx, cy + EYE_HEIGHT - this.slideDip, cz);
       // viewKick is a transient upward view-punch on fire — visual only, so it
       // never alters the authoritative aim (player.pitch).
       this.camera.rotation.set(this.player.pitch - this.viewKick, this.player.yaw, 0, 'YXZ');

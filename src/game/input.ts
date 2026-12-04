@@ -34,6 +34,8 @@ export class InputManager {
     jumpPressed: false,
     dash: false,
     dashPressed: false,
+    crouch: false,
+    crouchPressed: false,
     boost: false,
     boostPressed: false,
     fire: false,
@@ -51,6 +53,7 @@ export class InputManager {
   lookScale = 1;
   private prevJump = false;
   private prevDash = false;
+  private prevCrouch = false;
   private prevBoost = false;
   private prevFire = false;
   private accumYaw = 0;
@@ -173,6 +176,7 @@ export class InputManager {
     s.pitchDelta = 0;
     s.jumpPressed = !this.prevJump && this.state.jump;
     s.dashPressed = !this.prevDash && this.state.dash;
+    s.crouchPressed = !this.prevCrouch && this.state.crouch;
     s.boostPressed = !this.prevBoost && this.state.boost;
     s.firePressed = !this.prevFire && this.state.fire;
     s.fireHeld = this.state.fire; // held trigger — automatic weapons
@@ -180,6 +184,7 @@ export class InputManager {
     this.chatQueued = false;
     this.prevJump = this.state.jump;
     this.prevDash = this.state.dash;
+    this.prevCrouch = this.state.crouch;
     this.prevBoost = this.state.boost;
     this.prevFire = this.state.fire;
     return s;
@@ -275,6 +280,7 @@ export class InputManager {
       case 'right': this.state.right = down; break;
       case 'jump': this.state.jump = down; break;
       case 'dash': this.state.dash = down; break;
+      case 'crouch': this.state.crouch = down; break;
       case 'zoom': this.state.zoom = down; break;
       case 'use': this.state.use = down; break;
       case 'scoreboard': this.state.scoreboard = down; break;
@@ -346,6 +352,7 @@ export class InputManager {
     this.state.right = false;
     this.state.jump = false;
     this.state.dash = false;
+    this.state.crouch = false;
     this.state.boost = false;
     this.state.fire = false;
     this.state.zoom = false;
