@@ -22,9 +22,6 @@ export default defineConfig({
       // the Node server, not the SPA.
       '/u/': { target: `http://localhost:${SERVER_PORT}`, changeOrigin: true },
       '/ws': { target: `ws://localhost:${SERVER_PORT}`, ws: true },
-      // The landing page's ad slot document (its own CSP + ad snippet) is
-      // served by the Node server, not the SPA.
-      '/ad': { target: `http://localhost:${SERVER_PORT}`, changeOrigin: true },
     },
   },
   build: {

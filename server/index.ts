@@ -94,56 +94,6 @@ app.use((_req, res, next) => {
   next();
 });
 
-// Ad slot document for the landing page. The network's snippet is a parse-time
-// pair (a global `atOptions` object + a script that document.writes its own
-// iframe), so it cannot be dropped into the React tree: a document.write after
-// load would replace the app document. It runs in this separate document,
-// framed by the landing page — which also keeps the ad's intentionally broad
-// CSP (creatives come from hosts we don't control) off every real app page.
-const AD_CSP = [
-  "default-src * data: blob: 'unsafe-inline' 'unsafe-eval'",
-  "script-src * 'unsafe-inline' 'unsafe-eval'",
-  "style-src * 'unsafe-inline'",
-  "img-src * data: blob:",
-  "frame-src *",
-  "connect-src *",
-  "object-src 'none'",
-  "frame-ancestors 'self'",
-].join('; ');
-const AD_HTML = `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="robots" content="noindex" />
-    <title>Advertisement</title>
-    <style>
-      /* Deck ground, not white: a slow or refused ad must not flash a white block. */
-      html, body { margin: 0; padding: 0; background: #0a0a0a; overflow: hidden; }
-      body { display: flex; align-items: center; justify-content: center; width: 160px; height: 300px; }
-    </style>
-  </head>
-  <body>
-    <script>
-      atOptions = {
-        'key' : '6b29ada3915ccd4c2aaa9db24d957076',
-        'format' : 'iframe',
-        'height' : 300,
-        'width' : 160,
-        'params' : {}
-      };
-    </script>
-    <script data-cfasync="false" src="https://bauval.org/22/6b29ada3915ccd4c2aaa9db24d957076"></script>
-  </body>
-</html>`;
-app.get('/ad/front', (_req, res) => {
-  // Override the app-wide CSP/XFO: the snippet needs third-party scripts and
-  // frames, and the document must be frameable by this origin.
-  res.setHeader('Content-Security-Policy', AD_CSP);
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-  res.setHeader('Cache-Control', 'no-store');
-  res.type('html').send(AD_HTML);
-});
-
 app.use(cookieParser());
 app.use('/api', protectApi);
 app.use(express.json({ limit: '16kb', inflate: false }));

@@ -247,24 +247,6 @@ export default function Landing() {
                 ))}
               </ul>
             </section>
-
-            {/* Ad slot. The network snippet is served as its own document
-                (/ad/front) because it document.writes an iframe on parse and
-                carries its own, deliberately loose CSP — neither belongs in
-                the app document. 160x300 is the size the tag was issued for. */}
-            <section className="landing-panel clip-deck p-3">
-              <div className="mb-2 font-mono text-[9px] uppercase tracking-[0.24em] text-white/30">
-                Advertisement
-              </div>
-              <iframe
-                src="/ad/front"
-                title="Advertisement"
-                width={160}
-                height={300}
-                loading="lazy"
-                style={{ border: 0, width: 160, height: 300, display: 'block', margin: '0 auto' }}
-              />
-            </section>
           </aside>
         </main>
 
