@@ -11,6 +11,13 @@ const path = require('node:path');
 
 const { serve } = require('./static-server');
 
+// A hosted build (see electron-builder.hosted.yml) stamps the game's origin
+// into the packaged package.json; the shell then opens that site instead of
+// serving a bundled dist. --server-url / LINED_SERVER_URL still win.
+const pkg = require('./package.json');
+const BUILD_SERVER_URL =
+  pkg && pkg.lined && typeof pkg.lined.serverUrl === 'string' ? pkg.lined.serverUrl.trim() : '';
+
 const WINDOW = { width: 1280, height: 800, minWidth: 960, minHeight: 600 };
 
 let logPath = null;
@@ -52,7 +59,8 @@ function fail(message) {
 }
 
 async function createWindow() {
-  const serverUrl = process.env.LINED_SERVER_URL || flagValue('--server-url');
+  const serverUrl =
+    process.env.LINED_SERVER_URL || flagValue('--server-url') || BUILD_SERVER_URL || null;
   let server = null;
   let url = serverUrl;
 

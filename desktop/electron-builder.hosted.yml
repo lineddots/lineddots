@@ -1,0 +1,28 @@
+appId: win.lined.desktop
+productName: Lined
+copyright: Copyright © Lined
+
+directories:
+  output: release
+
+# Thin client: no dist/ bundle. The app opens the hosted game instead, so the
+# client is always the deployed one. main.js reads lined.serverUrl from the
+# packaged package.json (extraMetadata below).
+files:
+  - main.js
+  - static-server.js
+  - package.json
+
+extraMetadata:
+  lined:
+    serverUrl: https://lineddots.up.railway.app
+
+artifactName: lined-${version}-windows-${arch}.${ext}
+
+win:
+  target:
+    - target: zip
+      arch:
+        - x64
+  # No code signing certificate: the zip is downloaded and unblocked by hand.
+  verifyUpdateCodeSignature: false
