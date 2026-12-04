@@ -129,26 +129,24 @@ CDN in front of it; the WebSocket rides the same origin. See
 [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for the Railway + Cloudflare setup
 the live site runs on.
 
-### Desktop app (Windows `.exe`)
+### Native Windows app (`.exe`)
 
-`desktop/` is an Electron app that packages the client into its own window with
-its own Chromium, so it needs nothing installed on the machine. It serves the
-built client from a loopback port, which keeps the client's relative `/api` and
-`/ws/lined` URLs working as usual.
+`native/` is a native C++ client for Windows: **Win32 + Direct3D 11**, with no
+Electron, no Chromium and no HTML, CSS or JavaScript in the executable. It is a
+staged port — stage 1 ships the native shell (menu with a live arena preview,
+HUD, built-in bitmap font) and a solo sandbox over the real map geometry with
+ported movement and shooting. Multiplayer, match rules and the full UI are
+later stages.
 
-```bash
-npm run build
-cd desktop && npm install
-npm start                                    # run from the repo
-npx electron-builder --win --x64 --config electron-builder.yml   # zip for Windows
+```powershell
+cmake -S native -B native/build -A x64
+cmake --build native/build --config Release
+native\build\Release\Lined.exe
 ```
 
-[`.github/workflows/desktop.yml`](.github/workflows/desktop.yml) builds that zip
-on `windows-latest` and uploads it as the `lined-windows-x64` artifact. Without a
-game server the desktop app plays what the client can host on its own (solo vs
-bots, training, settings, locker); accounts, leaderboards and multiplayer need
-the Node server, so start one and launch with `--server-url http://localhost:5173`.
-See [`desktop/README.md`](desktop/README.md).
+[`.github/workflows/native.yml`](.github/workflows/native.yml) builds it on
+`windows-latest`, runs the portable core tests with `ctest` and uploads the
+`lined-native-windows-x64` artifact. See [`native/README.md`](native/README.md).
 
 ---
 
