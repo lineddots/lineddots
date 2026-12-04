@@ -272,14 +272,14 @@ export function AnalysisTab({
               sub={
                 a.detections.total
                   ? `${a.detections.total} dropped input(s) · ${a.detections.lines.length} listed (one per signal per 5s)`
-                  : 'No guard trips this server session'
+                  : 'No guard trips on record'
               }
               flush
             >
               {a.detections.lines.length === 0 ? (
                 <Empty title='No detections.'>
                   Fire rate, frag recharge, shot origin, move speed and the message/chat guards have not tripped on this
-                  account since the server started.
+                  account.
                 </Empty>
               ) : (
                 <div className='adm-scroll max-h-[320px]'>

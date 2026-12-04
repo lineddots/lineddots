@@ -57,6 +57,8 @@ type Anticheat = {
   capacity: number;
   quietMs: number;
   retainedForMs: number;
+  persisted: boolean;
+  keepMs: number;
 };
 
 const SIGNAL_CLS: Record<DetectionKind, string> = {
@@ -119,7 +121,12 @@ export function AnticheatTab({ onOpen }: { onOpen?: (player: string) => void }) 
   return (
     <div className='grid gap-3'>
       <div className='grid grid-cols-2 gap-3 xl:grid-cols-4'>
-        <StatTile label='Detections' value={fmt(snap.total)} sub='since the server started' accent={snap.total > 0} />
+        <StatTile
+          label='Detections'
+          value={fmt(snap.total)}
+          sub={snap.persisted ? 'stored across restarts' : 'in memory only'}
+          accent={snap.total > 0}
+        />
         <StatTile label='Players flagged' value={fmt(snap.playersSeen)} sub={snap.players.length > 50 ? 'top 50 below' : 'across all rooms'} />
         <StatTile
           label='Top signal'
@@ -131,7 +138,7 @@ export function AnticheatTab({ onOpen }: { onOpen?: (player: string) => void }) 
 
       <Plate
         title='Recent detections'
-        sub={`Newest first · one line per player + signal per ${Math.round(snap.quietMs / 1000)}s · in memory, resets on restart`}
+        sub={`Newest first · one line per player + signal per ${Math.round(snap.quietMs / 1000)}s · saved to the database for ${Math.round(snap.keepMs / 86_400_000)} days`}
         flush
         right={
           <>

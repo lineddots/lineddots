@@ -286,7 +286,7 @@ export function analysePlayer(keyRaw: string): PlayerAnalysis | null {
       id: 'detections',
       severity: 'info',
       label: 'Anti-cheat detections',
-      detail: 'No guard trips recorded on this server since it started (detections are in-memory).',
+      detail: 'No guard trips on record for this account.',
       weight: 0,
     });
   }
