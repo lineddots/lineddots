@@ -12,11 +12,17 @@
 #include "arena.h"
 #include "font.h"
 #include "game.h"
+#include "lightset.h"
 #include "math3d.h"
 #include "player.h"
 #include "raycast.h"
 
 namespace {
+
+using namespace lined;
+
+// Mirrors Renderer::kMaxLights without pulling the D3D renderer into the tests.
+constexpr int RendererLightCount = 24;
 
 int g_failures = 0;
 
@@ -33,23 +39,63 @@ void checkNear(float actual, float expected, float eps, const char* what) {
 }
 
 // A deterministic arena for physics tests: a 100x100 m floor at y = 0, open
-// sky, one wall at z = 8, and all vertical faces of the perimeter.
+// sky, one wall at z = 40, vertical faces around the perimeter, and a 0.5 m
+// step slab off to the side.
 struct FlatArena {
-  lined::Box boxes[6];
+  Theme theme{};
+  Box boxes[6]{};
+  short slotIdx[6]{};
+  float tints[18]{};
+  float tops[6]{};
   float spawns[3] = {0.0f, 0.05f, 0.0f};
-  lined::Arena arena;
+  Arena arena{};
 };
 
-FlatArena makeFlat() {
-  FlatArena f;
-  f.boxes[0] = {-50.0f, -1.0f, -50.0f, 50.0f, 0.0f, 50.0f, 0};   // floor
-  f.boxes[1] = {-50.0f, 0.0f, 40.0f, 50.0f, 4.0f, 41.0f, 0};     // wall ahead
-  f.boxes[2] = {-50.0f, 0.0f, -50.0f, 50.0f, 4.0f, -49.0f, 0};   // back wall
-  f.boxes[3] = {-50.0f, 0.0f, -50.0f, -49.0f, 4.0f, 50.0f, 0};   // left wall
-  f.boxes[4] = {49.0f, 0.0f, -50.0f, 50.0f, 4.0f, 50.0f, 0};     // right wall
-  f.boxes[5] = {6.0f, 0.0f, 4.0f, 10.0f, 0.5f, 6.0f, 0};         // step slab (off to the side)
-  f.arena = {"flat", "Flat", -50.0f, -1.0f, -50.0f, 50.0f, 20.0f, 50.0f,
-             0.0f, 0.05f, 0.0f, -7.0f, true, f.boxes, 6, f.spawns, 1};
+const FlatArena& flatArena() {
+  static const FlatArena f = [] {
+    FlatArena a;
+    a.boxes[0] = {-50.0f, -1.0f, -50.0f, 50.0f, 0.0f, 50.0f, 0};   // floor
+    a.boxes[1] = {-50.0f, 30.0f, -50.0f, 50.0f, 31.0f, 50.0f, 0};  // ceiling (not drawn)
+    a.boxes[2] = {-50.0f, 0.0f, 40.0f, 50.0f, 4.0f, 41.0f, 0};     // wall ahead
+    a.boxes[3] = {-50.0f, 0.0f, -50.0f, 50.0f, 4.0f, -49.0f, 0};   // back wall
+    a.boxes[4] = {-50.0f, 0.0f, -50.0f, -49.0f, 4.0f, 50.0f, 0};   // left wall
+    a.boxes[5] = {6.0f, 0.0f, 4.0f, 10.0f, 0.5f, 6.0f, 0};         // step slab (off to the side)
+
+    a.theme.exposure = 1.0f;
+    a.theme.sunY = 1.0f;
+    a.theme.sunIntensity = 1.0f;
+    a.theme.fogFar = 400.0f;
+    for (int i = 0; i < kSlotCount; ++i) a.theme.slots[i].tile = 4.0f;
+
+    for (int i = 0; i < 6; ++i) {
+      a.slotIdx[i] = static_cast<short>(i == 0 ? kSlotFloor : kSlotWall);
+      a.tops[i] = a.boxes[i].maxY;
+    }
+    for (int i = 0; i < 18; ++i) a.tints[i] = 1.0f;
+
+    a.arena.id = "flat";
+    a.arena.label = "Flat";
+    a.arena.minX = -50.0f;
+    a.arena.minY = -1.0f;
+    a.arena.minZ = -50.0f;
+    a.arena.maxX = 50.0f;
+    a.arena.maxY = 31.0f;
+    a.arena.maxZ = 50.0f;
+    a.arena.spawnX = 0.0f;
+    a.arena.spawnY = 0.05f;
+    a.arena.spawnZ = 0.0f;
+    a.arena.killY = -7.0f;
+    a.arena.openTop = true;
+    a.arena.boxes = a.boxes;
+    a.arena.boxCount = 6;
+    a.arena.spawns = a.spawns;
+    a.arena.spawnCount = 1;
+    a.arena.theme = &a.theme;
+    a.arena.boxSlot = a.slotIdx;
+    a.arena.boxTint = a.tints;
+    a.arena.boxDrawTop = a.tops;
+    return a;
+  }();
   return f;
 }
 
@@ -65,6 +111,75 @@ void testArenaData() {
           "first box is the floor slab");
   }
   check(lined::findArena("nope") == nullptr, "unknown arena is null");
+
+  // Every arena carries the theme exported from its look file.
+  for (int i = 0; i < lined::arenaCount(); ++i) {
+    const lined::Arena& a = lined::arenaAt(i);
+    check(a.theme != nullptr, "arena has a world theme");
+    if (!a.theme) continue;
+    check(a.theme->exposure > 0.0f, "theme has exposure");
+    check(a.boxSlot != nullptr && a.boxTint != nullptr && a.boxDrawTop != nullptr,
+          "arena has per-box look data");
+    check(a.theme->slots[lined::kSlotFloor].tile > 0.0f, "floor slot has a texture tile size");
+    // Every slot must have been sampled from a real recipe (nothing black).
+    for (int s = 0; s < lined::kSlotCount; ++s) {
+      const lined::SlotStyle& slot = a.theme->slots[s];
+      check(slot.baseR + slot.baseG + slot.baseB > 0.001f, "slot has a sampled albedo");
+      check(slot.tile > 0.0f, "slot has a texture tile size");
+    }
+  }
+
+  if (causeway) {
+    check(causeway->theme != nullptr, "causeway theme exported");
+    if (causeway->theme) {
+      check(causeway->theme->openSky, "causeway is open-sky");
+      check(causeway->theme->sky.mode == lined::kSkySpace, "causeway uses the space sky");
+      check(causeway->theme->sunIntensity > 0.0f, "causeway has a sun");
+      check(causeway->theme->fogFar > causeway->theme->fogNear, "causeway fog is a range");
+      check(causeway->theme->trimIntensity > 0.0f, "causeway has accent trim");
+      const lined::SlotStyle& deck = causeway->theme->slots[lined::kSlotPlatform];
+      const lined::SlotStyle& stone = causeway->theme->slots[lined::kSlotTower];
+      check(deck.baseR + deck.baseG + deck.baseB > stone.baseR + stone.baseG + stone.baseB,
+            "causeway decks are lighter than its monoliths");
+      check(causeway->lightCount > 300, "causeway exports its light rig");
+      check(causeway->inlayCount >= 4, "causeway exports its floor inlays");
+      check(causeway->propCount > 0, "causeway exports its skyline");
+    }
+    check(causeway->boxTint != nullptr && causeway->boxSlot != nullptr, "causeway per-box look data");
+  }
+}
+
+void testLights() {
+  using namespace lined;
+  const Arena* causeway = findArena("causeway");
+  if (!causeway) return;
+
+  LightSample samples[RendererLightCount];
+  const Vec3 nearCentre = {0.0f, 8.0f, 0.0f};
+  const int n = selectLights(*causeway, nearCentre, RendererLightCount, samples);
+  check(n > 0, "lights are selected near the hub");
+  check(n <= RendererLightCount, "selection respects the cap");
+
+  bool sorted = true;
+  for (int i = 1; i < n; ++i) {
+    const float a = length(samples[i - 1].pos - nearCentre);
+    const float b = length(samples[i].pos - nearCentre);
+    if (b < a - 1e-3f) sorted = false;
+  }
+  check(sorted, "lights come back nearest first");
+
+  bool positive = true;
+  for (int i = 0; i < n; ++i) positive = positive && samples[i].intensity > 0.0f && samples[i].range > 0.0f;
+  check(positive, "fixture-only bands are never uploaded as lights");
+
+  // Far outside the map nothing is selected.
+  LightSample far[RendererLightCount];
+  check(selectLights(*causeway, {0.0f, 900.0f, 0.0f}, RendererLightCount, far) == 0,
+        "no lights are selected far outside the arena");
+
+  // A tiny cap still yields the nearest ones.
+  LightSample one[1];
+  check(selectLights(*causeway, nearCentre, 1, one) == 1, "a cap of one still selects a light");
 }
 
 void testMath() {
@@ -101,7 +216,7 @@ void testRaycast() {
   using namespace lined;
 
   // Deterministic slab + wall behaviour.
-  const FlatArena flat = makeFlat();
+  const FlatArena& flat = flatArena();
   const RayHit down = castRay(flat.arena, {10, 3, 0}, {0, -1, 0}, 50.0f);
   check(down.hit, "downward ray hits the floor");
   checkNear(down.point.y, 0.0f, 1e-3f, "floor hit at y = 0");
@@ -143,7 +258,7 @@ void testRaycast() {
 void testPlayerMovement() {
   using namespace lined;
   const float dt = 1.0f / 64.0f;
-  const FlatArena flat = makeFlat();
+  const FlatArena& flat = flatArena();
 
   Player p;
   playerSpawn(p, flat.arena, 0);
@@ -294,6 +409,7 @@ void testFont() {
 
 int main() {
   testArenaData();
+  testLights();
   testMath();
   testRaycast();
   testPlayerMovement();

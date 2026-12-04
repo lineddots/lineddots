@@ -18,6 +18,7 @@ add_library(lined_core STATIC
   src/core/arena.cpp
   src/core/font.cpp
   src/core/game.cpp
+  src/core/lightset.cpp
   src/core/player.cpp
   src/core/raycast.cpp
   src/gen/arena_data.cpp
@@ -35,6 +36,7 @@ if(WIN32)
   add_executable(Lined WIN32
     src/platform/renderer.cpp
     src/platform/win32_main.cpp
+    src/platform/world.cpp
   )
   target_link_libraries(Lined PRIVATE lined_core d3d11 dxgi d3dcompiler user32)
   target_compile_definitions(Lined PRIVATE

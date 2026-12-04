@@ -1,23 +1,28 @@
-// Direct3D 11 renderer for the native client: one vertex-coloured pipeline,
-// used for both the 3D arena (perspective, depth tested) and the HUD/menu
-// (screen-space ortho, depth off, alpha blended). No external assets.
+// Direct3D 11 renderer for the native client.
+//
+// The world pass shades per-pixel in linear space the way the browser client
+// does: per-slot albedo with procedural plate seams, sun + hemisphere + fill,
+// the map's own coloured lights (nearest N per frame), distance fog, ACES tone
+// mapping and sRGB output. A second pass draws the theme's sky dome as a
+// direction-shaded fullscreen triangle (nebula + stars for space maps, gradient
+// + sun disc for dusk), and a third draws HUD/menu quads in screen space.
 #pragma once
 
 #include <windows.h>
 
 #include <d3d11.h>
 
+#include "arena_data.h"
+#include "lightset.h"
 #include "math3d.h"
+#include "vertex.h"
 
 namespace lined {
 
-struct Vertex {
-  float x, y, z;
-  float r, g, b, a;
-};
-
 class Renderer {
  public:
+  static constexpr int kMaxLights = 24;
+
   bool init(HWND hwnd, int width, int height);
   void shutdown();
 
@@ -25,23 +30,58 @@ class Renderer {
   int width() const { return width_; }
   int height() const { return height_; }
 
-  // Frame setup. Clears colour + depth to `clear`.
-  void beginFrame(float r, float g, float b, float a = 1.0f);
-  void setCamera(const Vec3& eye, const Vec3& forward, float fovYRad, float aspect);
+  void beginFrame(const Theme& theme, float alpha = 1.0f);
   void endFrame();
 
-  // World-space geometry (camera matrix).
-  void drawTriangles(const Vertex* verts, int count);
-  void drawLines(const Vertex* verts, int count);
+  void setCamera(const Vec3& eye, const Vec3& forward, float fovYRad, float aspect);
+  void setLights(const LightSample* lights, int count);
 
-  // Screen-space geometry in HUD pixels, (0,0) at the top-left.
+  void drawSky();
+  void drawTriangles(const Vertex* verts, int count);
   void drawOverlay(const Vertex* verts, int count);
 
  private:
+  struct FrameConstants {
+    float viewProj[16];
+    float camera[4];      // xyz eye, w exposure
+    float sunDir[4];      // xyz toward the sun, w intensity
+    float sunColor[4];
+    float hemiSky[4];     // rgb, w intensity
+    float hemiGround[4];
+    float fillDir[4];
+    float fillColor[4];
+    float fogColor[4];    // rgb, w near
+    float fogFar[4];      // x far
+    float ambient[4];
+    float skyTop[4];
+    float skyHorizon[4];
+    float skyMid[4];
+    float skyGround[4];
+    float skySun[4];      // rgb, w glow
+    float skyNebA[4];
+    float skyNebB[4];
+    float skyNebC[4];
+    float skyParams[4];   // mode, stars, sunSize, band
+    float skyRight[4];
+    float skyUp[4];
+    float skyForward[4];
+    float viewInfo[4];    // aspect, tanHalfFov, mode (0 world, 1 overlay), lights
+    float slotBase[6][4];
+    float slotSeam[6][4];
+    float slotLine[6][4];
+    float slotParams[6][4]; // tile, roughness, metalness
+    float lightPos[kMaxLights][4];
+    float lightColor[kMaxLights][4]; // rgb = colour × intensity, w = range
+    float lightDir[kMaxLights][4];   // xyz cone axis, w = cos(angle) (0 = none)
+  };
+
   bool createSwapChain(int width, int height);
   bool createDepth(int width, int height);
   bool createStates();
+  bool createShaders();
   bool ensureVertexCapacity(int vertices);
+  void buildConstants(FrameConstants& out, bool overlay) const;
+  void uploadConstants(const FrameConstants& constants);
 
   HWND hwnd_ = nullptr;
   int width_ = 0;
@@ -56,6 +96,8 @@ class Renderer {
 
   ID3D11VertexShader* vs_ = nullptr;
   ID3D11PixelShader* ps_ = nullptr;
+  ID3D11VertexShader* skyVs_ = nullptr;
+  ID3D11PixelShader* skyPs_ = nullptr;
   ID3D11InputLayout* layout_ = nullptr;
   ID3D11Buffer* constant_ = nullptr;
   ID3D11Buffer* vertices_ = nullptr;
@@ -63,11 +105,19 @@ class Renderer {
 
   ID3D11DepthStencilState* depthOn_ = nullptr;
   ID3D11DepthStencilState* depthOff_ = nullptr;
+  ID3D11DepthStencilState* depthSky_ = nullptr;
   ID3D11RasterizerState* raster_ = nullptr;
   ID3D11BlendState* blend_ = nullptr;
 
-  Mat4 mvp_;               // camera * projection, set per frame
-  Mat4 overlay_;           // screen ortho, set per frame
+  Theme theme_;
+  Vec3 eye_;
+  Vec3 forward_ = {0.0f, 0.0f, 1.0f};
+  Mat4 viewProj_;
+  Mat4 overlay_ = Mat4::identity();
+  float aspect_ = 1.0f;
+  float tanHalfFov_ = 0.7f;
+  LightSample lights_[kMaxLights];
+  int lightCount_ = 0;
 };
 
 } // namespace lined

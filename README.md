@@ -134,9 +134,10 @@ the live site runs on.
 `native/` is a native C++ client for Windows: **Win32 + Direct3D 11**, with no
 Electron, no Chromium and no HTML, CSS or JavaScript in the executable. It is a
 staged port — stage 1 ships the native shell (menu with a live arena preview,
-HUD, built-in bitmap font) and a solo sandbox over the real map geometry with
-ported movement and shooting. Multiplayer, match rules and the full UI are
-later stages.
+HUD) and a solo sandbox over the real map geometry with ported movement and
+shooting, rendered with the maps' own themes: sampled surface materials, sun and
+coloured lamp lighting, accent trim, floor paint, fog, tone mapping and each
+map's sky. Multiplayer, match rules and the full UI are later stages.
 
 ```powershell
 cmake -S native -B native/build -A x64
