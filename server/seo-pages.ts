@@ -40,6 +40,7 @@ export type Page = {
   description: string; // meta description (≤ 160 chars)
   heading: string;
   body: string; // trusted HTML (built here, user data escaped)
+  styles?: string; // page-specific CSS, appended after the shared sheet
 };
 
 const NAV: ReadonlyArray<readonly [string, string]> = [
@@ -100,7 +101,7 @@ export function render(p: Page): string {
 <meta property="og:description" content="${esc(p.description)}">
 <meta property="og:image" content="${ORIGIN}/social-cover.webp">
 <meta name="twitter:card" content="summary_large_image">
-<style>${STYLE}</style>
+<style>${STYLE}${p.styles ?? ''}</style>
 </head>
 <body>
 <header><a class="brand" href="/">LINED <span>ARENA SHOOTER</span></a><nav>${nav}</nav></header>
