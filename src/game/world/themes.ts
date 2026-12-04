@@ -2,6 +2,7 @@
 // helpers live in theme-kit.ts and are re-exported here for the renderer.
 import { BASTION_LOOK } from './looks/bastion';
 import { VOID } from './looks/causeway';
+import { CITADEL_LOOK } from './looks/citadel';
 import { NIGHTPORT } from './looks/containeryard';
 import { RUSTDUSK } from './looks/derrick';
 import { FOUNDRY_LOOK } from './looks/foundry';
@@ -22,6 +23,7 @@ const BY_MAP: Record<string, WorldTheme> = {
   derrick: RUSTDUSK,
   foundry: FOUNDRY_LOOK,
   bastion: BASTION_LOOK,
+  citadel: CITADEL_LOOK,
   training: LAB,
 };
 

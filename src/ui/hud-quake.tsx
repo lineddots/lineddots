@@ -1,7 +1,7 @@
 import { memo, useState } from 'react';
 import { TEAM_NAMES, WEAPONS, WEAPON_ORDER, type GameMode, type WeaponId } from '../game/constants';
 import { OFFLINE_XP_SCALE, XP_PER_HEADSHOT, XP_PER_KILL, XP_PER_STREAK } from '../game/progression';
-import type { KillConfirm, ModeState, PlayerScore } from '../game/types';
+import type { BombHud, KillConfirm, ModeState, PlayerScore } from '../game/types';
 import { useHudSlice } from '../hud-store';
 import { ordinal, standingOf } from './match-info';
 
@@ -147,6 +147,120 @@ export const Vitals = memo(function Vitals({
           ))}
         </div>
       </div>
+    </>
+  );
+});
+
+/* ── Bomb Defusal objective HUD ─────────────────────────────────────────── */
+
+// Round score, clock and spike status for the 5v5 bomb mode. Self-positioned
+// (top-centre under the frag boxes + a bottom-centre hold prompt) so it can be
+// mounted anywhere in the HUD root. Presentational only: the engine pushes a
+// BombHud on the normal ~20 Hz HUD channel and every number here is read from
+// it — no timers of our own run in React.
+const BOMB_ATTACK = '#ffb35a';
+const BOMB_DEFEND = '#7cd4ff';
+
+function bombClock(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function BombSide({
+  name,
+  wins,
+  toWin,
+  you,
+  tone,
+}: {
+  name: string;
+  wins: number;
+  toWin: number;
+  you: boolean;
+  tone: string;
+}) {
+  const pips = Math.max(1, toWin);
+  return (
+    <div className={`hud-bomb-side${you ? ' is-you' : ''}`} style={{ '--bomb-tone': tone } as React.CSSProperties}>
+      <div className='hud-bomb-side-head'>
+        <span className='hud-bomb-side-name'>{name}</span>
+        {you && <span className='hud-bomb-you'>You</span>}
+      </div>
+      <span className='hud-bomb-score'>{wins}</span>
+      <span className='hud-bomb-pips' aria-label={`${wins} of ${pips} rounds won`}>
+        {Array.from({ length: pips }, (_, i) => (
+          <i key={i} className={`hud-bomb-pip${i < wins ? ' is-on' : ''}`} />
+        ))}
+      </span>
+    </div>
+  );
+}
+
+export const BombObjective = memo(function BombObjective({ bomb }: { bomb: BombHud }) {
+  const siteName = bomb.site ? bomb.site.replace(/^site\s*/i, '').toUpperCase() : null;
+  const low = bomb.timer <= 10 && (bomb.phase === 'live' || bomb.phase === 'planted');
+  let status: string;
+  let tone: 'spike' | 'warn' | 'neutral' | 'calm' = 'neutral';
+  if (bomb.phase === 'roundOver') {
+    status = 'Round over';
+    tone = 'calm';
+  } else if (bomb.phase === 'freeze') {
+    status = `Round ${bomb.round} — get ready`;
+    tone = 'calm';
+  } else if (bomb.planted) {
+    status = `Spike planted${siteName ? ` · site ${siteName}` : ''}`;
+    tone = 'spike';
+  } else if (bomb.spikeDropped) {
+    status = 'Spike dropped';
+    tone = 'warn';
+  } else if (bomb.youCarry) {
+    status = 'You have the spike';
+    tone = 'warn';
+  } else if (bomb.attacker) {
+    status = siteName ? `Plant at site ${siteName}` : 'Spike secured · plant at A or B';
+  } else {
+    status = 'Defend the sites';
+  }
+  const action = bomb.prompt ?? (bomb.attacker ? 'plant' : 'defuse');
+  const showPrompt = bomb.prompt !== null || bomb.progress > 0 || bomb.youDead;
+  const progress = Math.max(0, Math.min(1, bomb.progress));
+  return (
+    <>
+      <div className='hud-bomb-wrap'>
+        <div className='hud-bomb-top hud-panel' role='group' aria-label={`Bomb defusal round ${bomb.round}`}>
+          <BombSide name='Attack' wins={bomb.score[0]} toWin={bomb.toWin} you={bomb.attacker} tone={BOMB_ATTACK} />
+          <div className='hud-bomb-centre'>
+            <span className={`hud-bomb-clock${low ? ' is-low' : ''}${bomb.planted ? ' is-fuse' : ''}`}>
+              {bombClock(bomb.timer)}
+            </span>
+            <span className='hud-bomb-round'>Round {bomb.round}</span>
+          </div>
+          <BombSide name='Defend' wins={bomb.score[1]} toWin={bomb.toWin} you={!bomb.attacker} tone={BOMB_DEFEND} />
+        </div>
+        <div className={`hud-bomb-status is-${tone}`}>
+          <span className='hud-bomb-dot' aria-hidden='true' />
+          <span>{status}</span>
+        </div>
+        {bomb.message && <div className='hud-bomb-msg'>{bomb.message}</div>}
+      </div>
+      {showPrompt && (
+        <div className='hud-bomb-prompt hud-panel' data-action={action}>
+          {bomb.youDead ? (
+            <div className='hud-bomb-dead'>Eliminated — round in progress</div>
+          ) : (
+            <>
+              <div className='hud-bomb-prompt-row'>
+                <span className='hud-bomb-key'>E</span>
+                <span>{action === 'defuse' ? 'Hold to defuse' : 'Hold to plant'}</span>
+                <span className='hud-bomb-pct'>{Math.round(progress * 100)}%</span>
+              </div>
+              <div className='hud-bomb-bar'>
+                <i key={`${action}-${bomb.progress > 0 ? 1 : 0}`} style={{ width: `${progress * 100}%` }} />
+              </div>
+            </>
+          )}
+        </div>
+      )}
     </>
   );
 });

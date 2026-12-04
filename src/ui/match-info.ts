@@ -28,7 +28,7 @@ export function fragLimitFor(f: MatchFlavor): number | null {
   if (f.training) return null;
   if (f.mode === 'tdm') return TDM_FRAG_LIMIT;
   if (f.mode === 'ctf') return CTF_CAPTURES_TO_WIN;
-  if (f.mode === 'lms' || f.mode === 'gungame') return null; // objective/round based
+  if (f.mode === 'lms' || f.mode === 'gungame' || f.mode === 'bomb') return null; // objective/round based
   if (f.mode === 'duel') return f.ranked ? RANKED_DUEL_FRAG_LIMIT : DUEL_FRAG_LIMIT;
   return f.challenge ? WEEKLY_CHALLENGE_FRAG_LIMIT : MATCH_FRAG_LIMIT;
 }
@@ -40,6 +40,7 @@ export function modeTitle(f: MatchFlavor): string {
   if (f.mode === 'ctf') return 'Capture the flag';
   if (f.mode === 'lms') return 'Last man standing';
   if (f.mode === 'gungame') return 'Gun game';
+  if (f.mode === 'bomb') return 'Bomb defusal';
   if (f.mode === 'duel') return f.ranked ? 'Ranked duel' : 'Duel';
   return 'Free-for-all';
 }
@@ -48,6 +49,7 @@ export function modeTitle(f: MatchFlavor): string {
 export function modeLine(f: MatchFlavor): string {
   if (f.mode === 'lms') return 'Last man standing · no respawns · last alive wins';
   if (f.mode === 'gungame') return `Gun game · a tier per frag · first to tier ${GUN_GAME_TIERS}`;
+  if (f.mode === 'bomb') return 'Bomb defusal · 5v5 · plant the spike or defuse it · first to 4 rounds';
   const limit = fragLimitFor(f);
   if (limit == null) return `${modeTitle(f)} · free practice`;
   if (f.mode === 'ctf') return `${modeTitle(f)} · first to ${limit} captures`;

@@ -36,15 +36,21 @@ export function arenaNet(id: string): ArenaNetData {
 // Maps offered in public Quick-Match auto-rooms and end-of-match votes, split by
 // mode. The FFA/TDM maps are ~96×72 m with 3–4 play tiers for up to 8 players;
 // containeryard and derrick are ~68×58 m symmetric 1v1 arenas, too tight for a
-// full FFA lobby. The single-player training range is excluded.
+// full FFA lobby. Citadel is the 128×96 m bomb-defusal arena: its two spike
+// sites and long rotations are built for 5v5 rounds, so it appears ONLY in
+// BOMB_MAP_POOL — never in FFA, Duel, TDM or the online pool. The single-player
+// training range is excluded too.
 export const FFA_MAP_POOL = ['causeway', 'reactor', 'lounge', 'nuketown', 'foundry'] as const; // large — FFA + TDM
 export const DUEL_MAP_POOL = ['containeryard', 'derrick', 'bastion'] as const; // symmetric — 1v1
+export const BOMB_MAP_POOL = ['citadel'] as const; // bomb defusal only — never FFA/Duel/TDM
 // Every online map (mode-agnostic uses: known-arena checks, etc.).
 export const ONLINE_MAP_POOL = [...FFA_MAP_POOL, ...DUEL_MAP_POOL] as const;
 
-// The map pool for a given mode. Duel → the 1v1 arenas; everything else →
-// the large arenas (CTF needs the wide flanks; LMS/Gun Game are free-for-alls).
+// The map pool for a given mode. Bomb → Citadel; Duel → the 1v1 arenas;
+// everything else → the large arenas (CTF needs the wide flanks; LMS/Gun Game
+// are free-for-alls).
 export function mapPoolForMode(mode: string): readonly string[] {
+  if (mode === 'bomb') return BOMB_MAP_POOL;
   return mode === 'duel' ? DUEL_MAP_POOL : FFA_MAP_POOL;
 }
 

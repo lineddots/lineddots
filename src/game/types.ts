@@ -21,6 +21,7 @@ export type InputState = {
   firePressed: boolean;
   fireHeld: boolean;
   zoom: boolean; // held → narrow FOV
+  use: boolean; // held → plant / defuse the spike (bomb mode)
   scoreboard: boolean;
   chatPressed: boolean; // edge: the chat key was just pressed (open the composer)
   yawDelta: number;
@@ -171,6 +172,26 @@ export type CardPayload = {
 
 // Authoritative rules state for the special online modes (CTF / LMS / Gun Game),
 // pushed on its own 1 Hz channel. Null outside those modes.
+// Bomb Defusal's local rules state (offline, 5v5 vs bots). Null outside the
+// mode. `score` is [attackers, defenders] round wins.
+export type BombPhase = 'freeze' | 'live' | 'planted' | 'roundOver';
+export type BombHud = {
+  phase: BombPhase;
+  round: number; // 1-based
+  score: [number, number]; // [attackers, defenders]
+  toWin: number;
+  timer: number; // seconds: round clock, or the spike fuse once planted
+  planted: boolean;
+  site: string | null; // planted site, else the site you are standing in
+  youCarry: boolean;
+  spikeDropped: boolean;
+  prompt: 'plant' | 'defuse' | null; // hold-to-use available right now
+  progress: number; // 0..1 of the current hold (plant or defuse)
+  message: string | null;
+  youDead: boolean;
+  attacker: boolean; // your side
+};
+
 export type ModeState = {
   mode: string;
   ctf?: {
@@ -309,6 +330,8 @@ export type HudState = {
   teamScores: [number, number] | null;
   // CTF/LMS/Gun Game rules state (flags, alive list, tiers) from the server.
   modeState: ModeState | null;
+  // Bomb Defusal round/objective state (offline 5v5); null outside the mode.
+  bomb: BombHud | null;
   // LMS: you are out for the rest of the round (no respawn until the next match).
   eliminated: boolean;
   // Gun Game: your tier (1-based once you have a frag) for the HUD ladder line.

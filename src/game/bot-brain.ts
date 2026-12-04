@@ -154,7 +154,7 @@ type Memory = {
 // Every enemy's true motion, for velocity estimates and death detection.
 type Track = { last: Vec3; vel: Vec3; frame: number };
 
-type GoalKind = 'patrol' | 'hunt' | 'spawn' | 'local';
+type GoalKind = 'patrol' | 'hunt' | 'spawn' | 'local' | 'objective';
 type Goal = { kind: GoalKind; node: number; look: Vec3 | null; hold: number; id?: string };
 
 type Traverse = { kind: LinkKind; to: number; t: number; airJumped: boolean };
@@ -236,6 +236,10 @@ export class BotBrain {
 
   // Navigation.
   private goal: Goal | null = null;
+  // Objective mode (bomb defusal): a persistent point to take and hold. The
+  // director re-issues it every tick; combat still wins when a target is seen.
+  private objective: Vec3 | null = null;
+  private objectiveLook: Vec3 | null = null;
   private path: number[] = [];
   private pathIdx = 0;
   private steerIdx = 0;
@@ -313,6 +317,27 @@ export class BotBrain {
   // Countdown freeze: stand still, keep nothing moving.
   freeze() {
     this.vel = { x: 0, y: 0, z: 0 };
+  }
+
+  // Objective goal (bomb mode): go to `pos` and hold it, pre-aiming `look`.
+  // Combat takes priority in step(); this replaces the patrol fallback. A
+  // moved objective (> 2.5 m) drops the current plan so the brain re-paths.
+  setObjective(pos: Vec3 | null, look: Vec3 | null = null) {
+    if (!pos) {
+      this.objective = null;
+      this.objectiveLook = null;
+      if (this.goal?.kind === 'objective') this.goal = null;
+      return;
+    }
+    const moved = !this.objective || Math.hypot(pos.x - this.objective.x, pos.z - this.objective.z) > 2.5;
+    this.objective = { x: pos.x, y: pos.y, z: pos.z };
+    this.objectiveLook = look ? { x: look.x, y: look.y, z: look.z } : null;
+    // A round plan outranks a patrol or a stale hunt: drop that route so the
+    // next decide tick takes the objective. Combat keeps its own movement.
+    if (this.goal && !this.engagedId && (this.goal.kind !== 'objective' || moved)) {
+      this.goal = null;
+      this.path = [];
+    }
   }
 
   // Gunfire from `origin` to `end` by `shooterId`: heard within hearing range;
@@ -935,6 +960,21 @@ export class BotBrain {
       if (near >= 0) this.setGoal({ kind: 'local', node: near, look: null, hold: 0 }, [near]);
       return;
     }
+    // 0) Objective (bomb defusal): take the site / spike / defuse point. This
+    // sits ahead of hunting stale memories so defenders rotate to the planted
+    // spike instead of chasing a lost fight across the map.
+    if (this.objective) {
+      const node = nearestNode(nav, this.objective, 3);
+      if (node >= 0) {
+        const look = this.objectiveLook;
+        if (this.planTo(nav, here, node, {
+          kind: 'objective',
+          node,
+          look: look ? { x: look.x, y: look.y, z: look.z } : null,
+          hold: 12,
+        })) return;
+      }
+    }
     // 1) Hunt the freshest unchecked memory.
     let best: [string, Memory] | null = null;
     for (const e of this.mem) {
@@ -1020,7 +1060,12 @@ export class BotBrain {
       if (m) m.checked = true;
     }
     this.holdT = g.hold;
-    if (g.kind === 'spawn' && g.look) {
+    if (g.kind === 'objective') {
+      // Hold the objective with the director's pre-aim; when the hold lapses
+      // the next chooseGoal re-plans the same point.
+      this.lookPoint = g.look ?? this.objectiveLook;
+      this.glanceT = Math.max(this.glanceT, 2);
+    } else if (g.kind === 'spawn' && g.look) {
       this.lookPoint = g.look;
       this.glanceT = g.hold;
     } else if (g.hold > 0.3) {
@@ -1253,8 +1298,12 @@ export class BotBrain {
         }
       }
     }
-    // Knocked far off the route (fell, got boosted): re-plan.
-    if (dist > 9 || (kind === LINK_WALK && Math.abs(rise) > 2.5)) {
+    // Knocked far off the route (fell, got boosted): re-plan. Measure to the
+    // actual next path node, not the string-pulled steer target: in a large
+    // open room that target can sit >9 m ahead on a perfectly good route.
+    const routeNode = nodes[this.path[this.pathIdx]];
+    const routeDist = Math.hypot(routeNode.x - this.pos.x, routeNode.z - this.pos.z);
+    if (routeDist > 9 || (kind === LINK_WALK && Math.abs(rise) > 2.5)) {
       if (this.onGround && !this.trav) {
         this.goal = null;
         this.path = [];

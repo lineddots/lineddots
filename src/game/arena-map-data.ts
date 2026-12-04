@@ -5,6 +5,7 @@
 import type { AABB, Vec3 } from './types';
 import type { MapBox } from './maps/kit';
 import { CAUSEWAY } from './maps/causeway';
+import { CITADEL } from './maps/citadel';
 import { CONTAINERYARD } from './maps/containeryard';
 import { BASTION } from './maps/bastion';
 import { DERRICK } from './maps/derrick';
@@ -34,7 +35,7 @@ export type ArenaMap = {
   accent?: number;
 };
 
-export { BASTION, CAUSEWAY, CONTAINERYARD, DERRICK, FOUNDRY, LOUNGE, NUKETOWN, REACTOR, TRAINING };
+export { BASTION, CAUSEWAY, CITADEL, CONTAINERYARD, DERRICK, FOUNDRY, LOUNGE, NUKETOWN, REACTOR, TRAINING };
 
 // Selectable map registry — the competitive pool plus the single-player
 // practice range. The large maps carry FFA/TDM; the duel maps carry 1v1.
@@ -49,6 +50,8 @@ export const MAPS: ReadonlyArray<{ id: string; label: string; map: ArenaMap }> =
   { id: 'containeryard', label: 'Container Yard (1v1)', map: CONTAINERYARD },
   { id: 'derrick', label: 'Derrick (1v1)', map: DERRICK },
   { id: 'bastion', label: 'Bastion (1v1)', map: BASTION },
+  // bomb defusal (5v5) — this arena is bomb-only, see arena-data.ts pools
+  { id: 'citadel', label: 'Citadel (Bomb)', map: CITADEL },
   // practice
   { id: 'training', label: 'Training Range', map: TRAINING },
 ];

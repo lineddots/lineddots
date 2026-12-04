@@ -43,7 +43,7 @@ import { LoadingScreen, type LoadStep } from './ui/LoadingScreen';
 import { useLevelshot } from './ui/levelshot';
 import { NameBadges } from './ui/badges';
 import { HUD_EXIT_LEAD_MS, HUD_EXIT_MS } from './ui/hud-const';
-import { FightCall, HudXpTicker, Killfeed, QuakeScoreboard, ScoreBoxes, Vitals, type HudMatchInfo } from './ui/hud-quake';
+import { BombObjective, FightCall, HudXpTicker, Killfeed, QuakeScoreboard, ScoreBoxes, Vitals, type HudMatchInfo } from './ui/hud-quake';
 import { fragLimitFor, mapIdByName, mapNameById, modeLine, modeTitle, placementLine, type MatchFlavor } from './ui/match-info';
 import { mapById } from './game/map';
 import { COMMUNITY_MAP_PLAYTEST_KEY, parseCommunityMapSource } from './game/community-map';
@@ -132,7 +132,8 @@ export type MatchConfig =
       botCount: number;
       difficulty: BotDifficulty;
       training?: boolean; // endless practice — no frag-limit match end
-      gameMode?: GameMode; // ffa (default) / duel / tdm for Solo vs Bots
+      gameMode?: GameMode; // ffa (default) / duel / tdm / bomb for Solo vs Bots
+      bombSide?: 'attack' | 'defend'; // Bomb Defusal: the side you play
       challenge?: boolean; // weekly-challenge run (8p FFA speedrun vs easy bots → weekly board, not career)
     }
   // pendingMap: the map is a placeholder until the server confirms the join
@@ -271,9 +272,13 @@ function applyMatchConfig(game: Game, config: MatchConfig) {
     game.setMultiplayer({ enabled: false, url: '' });
     game.setTraining(config.training ?? false);
     game.setBotDifficulty(config.difficulty);
-    game.setBotCount(config.botCount);
+    // Bomb Defusal is a fixed 5v5 (you + 9 bots); the side must be chosen
+    // before the rosters are split.
+    const bomb = config.gameMode === 'bomb';
+    if (bomb) game.setBombSide(config.bombSide === 'defend' ? 1 : 0);
+    game.setBotCount(bomb ? 9 : config.botCount);
     game.setBotsEnabled(true);
-    game.setBotMode(config.gameMode ?? 'ffa'); // after the bots exist (sets teams in TDM)
+    game.setBotMode(config.gameMode ?? 'ffa'); // after the bots exist (sets teams in TDM/bomb)
     // Weekly challenge: a fixed-map FFA speedrun whose whole run is recorded for a
     // rewatchable replay (and a dedicated frag cap). Marks the run on the engine.
     if (config.challenge) game.setChallenge(config.mapId);
@@ -328,6 +333,7 @@ const INITIAL_HUD: HudState = {
   localTeam: null,
   teamScores: null,
   modeState: null,
+  bomb: null,
   eliminated: false,
   localGgTier: 0,
   training: null,
@@ -1758,7 +1764,7 @@ const HudLayout = memo(function HudLayout({
   info: HudMatchInfo;
   xpTicker: boolean;
 }) {
-  const dead = useHudSlice((s) => s.killcam !== null);
+  const dead = useHudSlice((s) => s.killcam !== null || (s.bomb?.youDead ?? false));
   return (
     <>
       {!dead && <HudBoostRing />}
@@ -1771,6 +1777,7 @@ const HudLayout = memo(function HudLayout({
       <HudToasts />
       <HudMiniLeaderboard />
       <HudScoreBoxes fragLimit={info.fragLimit} />
+      <HudBombObjective />
       {!dead && <HudVitals />}
       <HudNetDebug />
       <HudTraining restartKey={settings.keybinds.restart ? keyLabel(settings.keybinds.restart) : 'Restart (unbound — set in Settings)'} />
@@ -1836,7 +1843,11 @@ function HudToasts() {
 }
 
 function HudMiniLeaderboard() {
-  return <MiniLeaderboard scores={useHudSlice((s) => s.scores)} />;
+  // Bomb rounds carry their own top-centre score strip; the compact frag list
+  // would sit under it (and frags are not the objective anyway).
+  const { scores, bomb } = useHudSlice((s) => ({ scores: s.scores, bomb: s.bomb !== null }), shallowEqual);
+  if (bomb) return null;
+  return <MiniLeaderboard scores={scores} />;
 }
 
 function HudVitals() {
@@ -1857,7 +1868,7 @@ function HudScoreBoxes({ fragLimit }: { fragLimit: number | null }) {
       localTeam: s.localTeam,
       modeState: s.modeState,
       localGgTier: s.localGgTier,
-      hidden: s.training !== null || s.spectator !== null,
+      hidden: s.training !== null || s.spectator !== null || s.bomb !== null,
     }),
     shallowEqual,
   );
@@ -1873,6 +1884,13 @@ function HudScoreBoxes({ fragLimit }: { fragLimit: number | null }) {
       fragLimit={fragLimit}
     />
   );
+}
+
+// Bomb Defusal round strip + plant/defuse prompt. Self-positioned, so it needs
+// no slot in the HUD layout.
+function HudBombObjective() {
+  const bomb = useHudSlice((s) => s.bomb);
+  return bomb ? <BombObjective bomb={bomb} /> : null;
 }
 
 function HudNetDebug() {
