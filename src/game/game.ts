@@ -43,10 +43,18 @@ import {
   KILL_FLASH_DURATION_SEC,
   PLAYER_MAX_HP,
   WEAPONS,
-  WEAPON_ORDER,
+  DEFAULT_LOADOUT,
+  FRAG_FUSE_S,
+  FRAG_MAX_DAMAGE,
+  FRAG_MIN_DAMAGE,
+  FRAG_RADIUS,
+  FRAG_RECHARGE_S,
   gunGameWeapon,
+  loadoutSlotWeapon,
+  normalizeLoadout,
   shotgunDirections,
-  weaponById,
+  type GunLoadout,
+  type LoadoutSlot,
   type WeaponId,
   RAIL_COOLDOWN,
   RAIL_HELIX_COLOR,
@@ -182,6 +190,8 @@ import {
   type PostFxOptions,
 } from './renderer';
 import { buildRailgun, setRailgunReducedEffects, type RailgunModel } from './weapon-model';
+import { buildItemViewmodel, type ItemViewmodel } from './item-model';
+import { grenadePath, grenadeVelocity, GRENADE_RADIUS, type GrenadeVec } from './grenade';
 import { POS_FLAG_HOLD } from './netcodec';
 import { liveViewmodelMuzzle, localRail } from './fx/rail-state';
 import { ViewmodelMotion } from './viewmodel-motion';
@@ -414,15 +424,33 @@ export class Game {
   private trainingRange: TrainingRange | null = null; // target-practice range (training mode)
   private localRespawnInvuln = 0; // seconds of post-respawn grace vs bots
   private localHp = PLAYER_MAX_HP; // authoritative online (server `damage`), local vs bots
-  private localWeapon: WeaponId = 'rail';
+  // ── Loadout (1 primary gun · 2 secondary gun · 3 blade · 4 frag) ──────────
+  private localLoadout: GunLoadout = DEFAULT_LOADOUT;
+  private activeSlot: LoadoutSlot = 'primary';
+  private fragCharges = 1;
+  private fragRechargeAt = 0; // performance.now() ms when the next frag is ready
+  private grenades: {
+    mesh: THREE.Mesh;
+    path: GrenadeVec[];
+    startMs: number;
+    fuseMs: number;
+  }[] = [];
+  private grenadeGeo: THREE.SphereGeometry | null = null;
+  private grenadeId = 0;
+  private grenadeMat: THREE.MeshStandardMaterial | null = null;
+  private itemViewmodel: ItemViewmodel | null = null;
+  private meleeSwing = 0; // 1 → 0 after a swing (drives the blade arc)
+  private throwPose = 0; // 1 → 0 after a throw (drives the frag thrust)
   private botHp = new Map<string, number>(); // offline bot health, reset on respawn
   private weaponKeyHandler = (e: KeyboardEvent) => {
-    const idx = e.code === 'Digit1' ? 0 : e.code === 'Digit2' ? 1 : e.code === 'Digit3' ? 2 : -1;
-    if (idx < 0 || this.chatOpen || !this.locked) return;
-    const next = WEAPON_ORDER[idx];
-    if (!next || next === this.localWeapon) return;
-    this.localWeapon = next;
-    this.emitHud();
+    const slot: LoadoutSlot | null =
+      e.code === 'Digit1' ? 'primary'
+      : e.code === 'Digit2' ? 'secondary'
+      : e.code === 'Digit3' ? 'melee'
+      : e.code === 'Digit4' ? 'utility'
+      : null;
+    if (!slot || this.chatOpen || !this.locked) return;
+    this.setActiveSlot(slot);
   };
   private localWarmupUntil = 0; // perf.now() ms; offline pre-match no-fire window
   // Offline only: true once beginLocalWarmup has run (bots spawned, the match has
@@ -706,6 +734,8 @@ export class Game {
     this.scene.add(this.camera);
     window.addEventListener('keydown', this.weaponKeyHandler);
     this.buildViewmodel();
+    this.itemViewmodel = buildItemViewmodel();
+    this.postFx.viewmodel.camera.add(this.itemViewmodel.group);
 
     // WebGL context loss (GPU reset, driver hiccup, backgrounded low-VRAM tab):
     // preventDefault keeps the context recoverable; we pause GL rendering and
@@ -2556,6 +2586,17 @@ export class Game {
     this.viewmodelRail?.dispose();
     for (const spare of this.vmSpares.values()) spare.dispose();
     this.vmSpares.clear();
+    if (this.itemViewmodel) {
+      this.postFx.viewmodel.camera.remove(this.itemViewmodel.group);
+      this.itemViewmodel.dispose();
+      this.itemViewmodel = null;
+    }
+    for (const g of this.grenades) this.scene.remove(g.mesh);
+    this.grenades.length = 0;
+    this.grenadeGeo?.dispose();
+    this.grenadeGeo = null;
+    this.grenadeMat?.dispose();
+    this.grenadeMat = null;
     // Drop the viewmodel muzzle link (fx/rail-state.ts) so the module-level
     // ref can't keep this disposed Game's scene alive in the menu.
     localRail.muzzle = null;
@@ -2666,6 +2707,7 @@ export class Game {
           onProgression: (p) => this.onNetEvent({ type: 'progression', progression: p }),
           onChat: (m) => this.handleNetChat(m),
           onBeam: (b) => this.handleNetBeam(b),
+          onGrenade: (g) => this.handleNetGrenade(g),
           onDamage: (d) => {
             this.localHp = Math.max(0, Math.min(PLAYER_MAX_HP, d.hp));
             if (!this.reducedEffects) this.damageFlash = Math.max(this.damageFlash, Math.min(1, d.amount / 40));
@@ -3672,26 +3714,234 @@ export class Game {
     this.trainingTeleport(this.trainingRange.restart());
   }
 
-  // Starting gun for a normal match (the menu's loadout picker). Gun Game still
-  // overrides this with its tier weapon; 1 / 2 / 3 remains a live swap.
-  setStartingWeapon(id: unknown) {
-    const next = weaponById(id);
-    if (next === this.localWeapon) return;
-    this.localWeapon = next;
+  // The two gun slots the menu picked. Gun Game still overrides the guns with
+  // its tier weapon; 1 / 2 / 3 / 4 stay live swaps.
+  setLoadout(loadout: GunLoadout) {
+    const next = normalizeLoadout(loadout.primary, loadout.secondary);
+    if (next.primary === this.localLoadout.primary && next.secondary === this.localLoadout.secondary) return;
+    this.localLoadout = next;
     this.emitHud();
   }
 
-  // The gun actually fired: Gun Game forces the ladder weapon, otherwise the
-  // player's chosen slot.
+  // Legacy single-gun entry point (old callers): it sets the primary.
+  setStartingWeapon(id: unknown) {
+    this.setLoadout({ ...this.localLoadout, primary: normalizeLoadout(id, this.localLoadout.secondary).primary });
+  }
+
+  setActiveSlot(slot: LoadoutSlot) {
+    if (slot === this.activeSlot) return;
+    this.activeSlot = slot;
+    this.emitHud();
+  }
+
+  // The weapon actually fired: Gun Game forces the ladder gun for the two gun
+  // slots; the blade is the blade whatever the mode.
   private effectiveWeapon(): WeaponId {
+    if (this.activeSlot === 'melee') return 'blade';
     if (this.netMode === 'gungame' && this.net?.clientId) {
       return gunGameWeapon(this.net.modeState?.gungame?.tiers[this.net.clientId] ?? 0);
     }
-    return this.localWeapon;
+    if (this.activeSlot === 'utility') return this.localLoadout.primary; // display only
+    return loadoutSlotWeapon(this.localLoadout, this.activeSlot);
+  }
+
+  // ── Frag (utility slot) ────────────────────────────────────────────────
+  // The throw is validated by the server exactly like a shot; both ends then
+  // run game/grenade.ts from the same inputs, so the blast lands in the same
+  // place for everyone. Local bots are damaged here; remote players are the
+  // server's job.
+  private throwFrag() {
+    if (this.spectator || this.killcam || this.matchOver || this.replay || !this.locked) return;
+    if (this.fragCharges <= 0) return;
+    this.tmpEuler.set(this.player.pitch, this.player.yaw, 0, 'YXZ');
+    this.tmpForward.set(0, 0, -1).applyEuler(this.tmpEuler);
+    const origin = new THREE.Vector3(
+      this.player.pos.x + this.tmpForward.x * 0.35,
+      this.player.pos.y + EYE_HEIGHT + this.tmpForward.y * 0.35,
+      this.player.pos.z + this.tmpForward.z * 0.35,
+    );
+    this.grenadeId += 1;
+    const dir = { x: this.tmpForward.x, y: this.tmpForward.y, z: this.tmpForward.z };
+    const path = grenadePath(origin, grenadeVelocity(dir), FRAG_FUSE_S, this.map.boxes);
+    this.spawnGrenade(path, performance.now(), FRAG_FUSE_S * 1000);
+    this.fragCharges = 0;
+    this.fragRechargeAt = performance.now() + FRAG_RECHARGE_S * 1000;
+    this.throwPose = 1;
+    this.audio.play('fire', 0.45);
+    this.net?.sendThrow(origin, dir);
+    this.emitHud();
+  }
+
+  private spawnGrenade(path: GrenadeVec[], startMs: number, fuseMs: number) {
+    if (!this.grenadeGeo) {
+      this.grenadeGeo = new THREE.SphereGeometry(GRENADE_RADIUS, 10, 8);
+      this.grenadeMat = new THREE.MeshStandardMaterial({
+        color: 0x2b3a2f,
+        roughness: 0.5,
+        metalness: 0.4,
+        emissive: 0xffb347,
+        emissiveIntensity: 0.4,
+      });
+    }
+    const mesh = new THREE.Mesh(this.grenadeGeo, this.grenadeMat as THREE.Material);
+    mesh.position.set(path[0].x, path[0].y, path[0].z);
+    this.scene.add(mesh);
+    this.grenades.push({ mesh, path, startMs, fuseMs: Math.max(80, fuseMs) });
+  }
+
+  private updateGrenades(nowMs: number) {
+    // Frag recharge: one charge, refilled on a timer after each throw.
+    if (this.fragCharges <= 0 && nowMs >= this.fragRechargeAt) {
+      this.fragCharges = 1;
+      this.emitHud();
+    }
+    for (let i = this.grenades.length - 1; i >= 0; i--) {
+      const g = this.grenades[i];
+      const t = Math.min(1, (nowMs - g.startMs) / g.fuseMs);
+      const idx = Math.min(g.path.length - 1, Math.round(t * (g.path.length - 1)));
+      const p = g.path[idx];
+      g.mesh.position.set(p.x, p.y, p.z);
+      if (t < 1) continue;
+      this.scene.remove(g.mesh);
+      this.grenades.splice(i, 1);
+      this.explodeGrenade(p);
+    }
+  }
+
+  private explodeGrenade(pos: GrenadeVec) {
+    const at = new THREE.Vector3(pos.x, pos.y, pos.z);
+    this.spawnKillEffect(at, false, this.killEffectStyle);
+    this.audio.play('kill', 0.45);
+    this.addShake(SHAKE_KILL * 0.7);
+    this.blastBots(pos);
+  }
+
+  // Closest point on a bot's box to the blast, with a wall check: cover eats
+  // the blast rather than letting it splash through geometry.
+  private blastBots(pos: GrenadeVec) {
+    const bots = this.bots?.bots ?? [];
+    let anyKill = false;
+    for (const bot of bots) {
+      if (!bot.state.alive) continue;
+      if (this.localTeam != null && bot.getTeam() === this.localTeam) continue;
+      const b = bot.bounds();
+      const cx = Math.max(b.min.x, Math.min(b.max.x, pos.x));
+      const cy = Math.max(b.min.y, Math.min(b.max.y, pos.y));
+      const cz = Math.max(b.min.z, Math.min(b.max.z, pos.z));
+      const dist = Math.hypot(cx - pos.x, cy - pos.y, cz - pos.z);
+      if (dist > FRAG_RADIUS) continue;
+      const dx = cx - pos.x;
+      const dy = cy - pos.y;
+      const dz = cz - pos.z;
+      const len = Math.hypot(dx, dy, dz);
+      let blocked = false;
+      if (len > 0.05) {
+        const d = { x: dx / len, y: dy / len, z: dz / len };
+        for (const wall of this.map.boxes) {
+          const t = rayAabb(pos, d, wall);
+          if (t !== null && t > 0.05 && t < len - 0.05) {
+            blocked = true;
+            break;
+          }
+        }
+      }
+      if (blocked) continue;
+      const falloff = 1 - dist / FRAG_RADIUS;
+      const damage = FRAG_MIN_DAMAGE + (FRAG_MAX_DAMAGE - FRAG_MIN_DAMAGE) * falloff;
+      this.effects.spawnHitFlash(this.scene, new THREE.Vector3(cx, cy, cz), 0xffc27a);
+      const hpLeft = Math.max(0, (this.botHp.get(bot.state.id) ?? PLAYER_MAX_HP) - damage);
+      this.botHp.set(bot.state.id, hpLeft);
+      if (hpLeft > 0) continue;
+      anyKill = true;
+      this.spawnKillEffect(
+        new THREE.Vector3(bot.state.pos.x, bot.centerY(), bot.state.pos.z),
+        false,
+        this.killEffectStyle,
+      );
+      bot.kill(this.killEffectStyle);
+      if (this.botMode === 'bomb' && this.bombCarrier === bot.state.id) this.dropBomb();
+      this.streaks.delete(bot.state.id);
+      this.recorder.logKill({
+        killerId: 'you',
+        victimId: bot.state.id,
+        headshot: false,
+        killerName: this.playerName,
+        victimName: bot.state.name,
+      });
+      this.botDeathCounts.set(bot.state.id, (this.botDeathCounts.get(bot.state.id) ?? 0) + 1);
+      this.playerFrags += 1;
+      this.audio.killConfirm(false, 0.7);
+      this.pushKillfeed({ killer: this.playerName, killerLocal: true, victim: bot.state.name, weapon: 'rail', special: null });
+      const medals = this.medals.onKill(this.elapsed, {
+        midAir: !this.player.onGround,
+        headshot: false,
+        firstBlood: this.claimFirstBlood(),
+      });
+      this.awardMedals(medals);
+    }
+    if (!anyKill) return;
+    this.hitMarker = {
+      id: this.nextEventId++,
+      kind: 'kill',
+      remaining: HIT_MARKER_KILL_DURATION_SEC,
+      total: HIT_MARKER_KILL_DURATION_SEC,
+    };
+    this.killConfirm = {
+      id: this.nextEventId++,
+      victimName: '',
+      headshot: false,
+      remaining: KILL_CONFIRM_DURATION_SEC,
+      total: KILL_CONFIRM_DURATION_SEC,
+    };
+    this.fireKillFeedback(false);
+    this.checkMatchEnd();
+    this.emitHud();
+  }
+
+  private handleNetGrenade(g: {
+    ox: number; oy: number; oz: number;
+    vx: number; vy: number; vz: number;
+    fuseMs: number;
+  }) {
+    if (this.replay || this.disposed) return;
+    const fuseS = Math.max(0.05, g.fuseMs / 1000);
+    const path = grenadePath({ x: g.ox, y: g.oy, z: g.oz }, { x: g.vx, y: g.vy, z: g.vz }, fuseS, this.map.boxes);
+    this.spawnGrenade(path, performance.now(), g.fuseMs);
+  }
+
+  // ── Item viewmodel (blade / frag in hand) ──────────────────────────────
+  // The gun viewmodel hides on slots 3-4; these props take its place and get
+  // the swing / throw pose. Cosmetic only — aim is always the player's yaw and
+  // pitch, never this group.
+  private updateItemViewmodel(dt: number) {
+    const iv = this.itemViewmodel;
+    if (!iv) return;
+    const inFirstPerson =
+      !this.hideViewmodel && !this.killcam && !this.taunt &&
+      (this.locked || !!this.replay || (this.spectator && !!this.spectatedId));
+    const melee = this.activeSlot === 'melee';
+    const utility = this.activeSlot === 'utility';
+    iv.group.visible = inFirstPerson && (melee || utility);
+    iv.blade.visible = melee;
+    iv.frag.visible = utility;
+    if (!iv.group.visible) return;
+    iv.group.position.set(this.viewmodelOffset.x, this.viewmodelOffset.y, this.viewmodelOffset.z);
+    this.meleeSwing *= Math.exp(-9 * dt);
+    this.throwPose *= Math.exp(-7 * dt);
+    const arc = Math.sin((1 - this.meleeSwing) * Math.PI) * this.meleeSwing;
+    iv.blade.rotation.set(0.06 - arc * 1.2, -0.22 + arc * 0.9, -0.1 - arc * 0.5);
+    iv.frag.position.set(0.17, -0.17 + this.throwPose * 0.03, -0.45 - this.throwPose * 0.24);
+    iv.frag.rotation.set(-0.2 - this.throwPose * 0.9, 0.5, 0.1);
   }
 
   private handleFire() {
+    // Slot 4 is the frag: pulling the trigger throws it instead of firing.
+    if (this.activeSlot === 'utility') {
+      this.throwFrag();
+      return;
+    }
     const fireWeapon = this.effectiveWeapon();
+    const isMelee = fireWeapon === 'blade';
     this.tmpEuler.set(this.player.pitch, this.player.yaw, 0, 'YXZ');
     this.tmpForward.set(0, 0, -1).applyEuler(this.tmpEuler);
     this.tmpRight.set(1, 0, 0).applyEuler(this.tmpEuler);
@@ -3760,6 +4010,7 @@ export class Game {
       this.map,
       shotDirs,
       fireStats.range,
+      !isMelee, // the blade never draws a rail trail
     );
     // Cooldown blocked the shot → no SFX, no side effects.
     if (!result) return;
@@ -3775,12 +4026,14 @@ export class Game {
     if (trainingShot) this.weapon.cooldown = 0;
     this.fireWasAirborne = !this.player.onGround;
     this.playerShotsFired += 1;
-    // Record the visible beam so the Play-of-the-Match replay can re-draw it.
-    this.recorder.logShot({
-      origin: { x: this.tmpBeamOrigin.x, y: this.tmpBeamOrigin.y, z: this.tmpBeamOrigin.z },
-      end: { x: result.end.x, y: result.end.y, z: result.end.z },
-      killerId: 'you',
-    });
+    if (!isMelee) {
+      // Record the visible beam so the Play-of-the-Match replay can re-draw it.
+      this.recorder.logShot({
+        origin: { x: this.tmpBeamOrigin.x, y: this.tmpBeamOrigin.y, z: this.tmpBeamOrigin.z },
+        end: { x: result.end.x, y: result.end.y, z: result.end.z },
+        killerId: 'you',
+      });
+    }
     this.lastShotMs = performance.now();
     // Offline bots hear the shot (and flinch from one that passes close).
     this.bots?.hearShot(
@@ -3789,16 +4042,25 @@ export class Game {
       'player',
       this.localTeam,
     );
-    this.audio.play('fire', 0.55);
-    if (!trainingShot) this.audio.chargeStart(this.weapon.cooldown); // coils recharge hum
-    this.addShake(SHAKE_FIRE);
-    // Weapon feedback: two-stage gun kick + muzzle bloom (viewmodelMotion), punch
-    // the view up, flash the muzzle, and spike the gun's energy glow (all decay
-    // back over the next few frames).
-    this.viewmodelMotion.onFire();
-    this.viewKick = this.reducedEffects ? 0 : 0.03; // camera pitch-punch — gated for reduced motion
-    if (this.viewmodelGlow) this.viewmodelGlow.emissiveIntensity = 4.5;
-    this.effects.spawnMuzzleFlash(this.scene, this.tmpBeamOrigin, this.weapon.beamColors.core, this.tmpForward, true);
+    if (isMelee) {
+      // A swing: the blade arcs across the view and the hit confirms land on
+      // the same code path as a shot (bots now, the server for remotes).
+      this.meleeSwing = 1;
+      this.audio.play('fire', 0.3);
+      this.addShake(SHAKE_FIRE * 0.35);
+      this.viewKick = this.reducedEffects ? 0 : 0.012;
+    } else {
+      this.audio.play('fire', 0.55);
+      if (!trainingShot) this.audio.chargeStart(this.weapon.cooldown); // coils recharge hum
+      this.addShake(SHAKE_FIRE);
+      // Weapon feedback: two-stage gun kick + muzzle bloom (viewmodelMotion), punch
+      // the view up, flash the muzzle, and spike the gun's energy glow (all decay
+      // back over the next few frames).
+      this.viewmodelMotion.onFire();
+      this.viewKick = this.reducedEffects ? 0 : 0.03; // camera pitch-punch — gated for reduced motion
+      if (this.viewmodelGlow) this.viewmodelGlow.emissiveIntensity = 4.5;
+      this.effects.spawnMuzzleFlash(this.scene, this.tmpBeamOrigin, this.weapon.beamColors.core, this.tmpForward, true);
+    }
 
     // Training range: count the shot, pop any targets the rail passed through,
     // and break the streak on a clean miss. A kill gets a frag's feedback —
@@ -5075,6 +5337,13 @@ export class Game {
       health: this.localHp,
       maxHealth: PLAYER_MAX_HP,
       weapon: this.effectiveWeapon(),
+      slot: this.activeSlot,
+      loadout: this.localLoadout,
+      fragCharges: this.fragCharges,
+      fragRecharge:
+        this.fragCharges > 0
+          ? 1
+          : Math.max(0, Math.min(1, 1 - (this.fragRechargeAt - performance.now()) / (FRAG_RECHARGE_S * 1000))),
       railCooldown: this.weapon.cooldown,
       railCooldownTotal: this.weapon.cooldownTotal,
       dashCooldown: this.player.dashCooldown,
@@ -5316,8 +5585,11 @@ export class Game {
       // up; the third-person killcam hides it. A freshly built gun waits for its
       // shaders (vmWarming) instead of stalling a frame.
       const rp = this.replay;
+      // Slots 3-4 show the blade / frag prop instead of the gun.
+      const gunSlot = this.activeSlot === 'primary' || this.activeSlot === 'secondary';
       this.viewmodel.visible =
-        !this.hideViewmodel && !this.vmWarming && (this.locked || specPov || !!rp) && (!this.killcam || !!rp) && !this.taunt;
+        !this.hideViewmodel && !this.vmWarming && (this.locked || specPov || !!rp) && (!this.killcam || !!rp) && !this.taunt &&
+        (gunSlot || specPov || !!rp);
       if (rp && this.viewmodelRail) {
         // Replay: the star's killstreak drives the gun's sheen as it climbs…
         const n = rp.starStreak;
@@ -5367,6 +5639,8 @@ export class Game {
       // player.pitch/yaw, never the camera, so aim is untouched.
       if (localPov && !this.taunt && pose.camPitch !== 0) this.camera.rotation.x += pose.camPitch;
     }
+    this.updateGrenades(performance.now());
+    this.updateItemViewmodel(fdt);
     // Track the HRTF audio listener to the (now finalized) camera so spatial
     // sounds — other players' rail fire etc. — pan to where they actually are.
     this.camera.getWorldDirection(this.tmpForward);

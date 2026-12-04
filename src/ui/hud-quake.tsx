@@ -1,5 +1,12 @@
 import { memo, useState } from 'react';
-import { TEAM_NAMES, WEAPONS, WEAPON_ORDER, type GameMode, type WeaponId } from '../game/constants';
+import {
+  TEAM_NAMES,
+  WEAPONS,
+  type GameMode,
+  type GunLoadout,
+  type LoadoutSlot,
+  type WeaponId,
+} from '../game/constants';
 import { OFFLINE_XP_SCALE, XP_PER_HEADSHOT, XP_PER_KILL, XP_PER_STREAK } from '../game/progression';
 import type { BombHud, KillConfirm, ModeState, PlayerScore } from '../game/types';
 import { useHudSlice } from '../hud-store';
@@ -109,14 +116,29 @@ export const Vitals = memo(function Vitals({
   health,
   maxHealth,
   weapon,
+  slot,
+  loadout,
+  fragCharges,
 }: {
   health: number;
   maxHealth: number;
   weapon: WeaponId;
+  slot: LoadoutSlot;
+  loadout: GunLoadout;
+  fragCharges: number;
 }) {
   const hp = Math.max(0, Math.min(maxHealth, Math.round(health)));
   const pct = maxHealth > 0 ? (hp / maxHealth) * 100 : 0;
   const tone = pct > 60 ? '#7cf3a0' : pct > 30 ? '#ffd36e' : '#ff7a7a';
+  // The active slot's readout: guns and blade come from the weapon table; the
+  // frag shows its charges instead of a name repeat.
+  const held = slot === 'utility' ? 'Frag' : WEAPONS[weapon].name;
+  const slots: { id: LoadoutSlot; key: number; label: string }[] = [
+    { id: 'primary', key: 1, label: WEAPONS[loadout.primary].name.replace('Pulse ', '') },
+    { id: 'secondary', key: 2, label: WEAPONS[loadout.secondary].name.replace('Pulse ', '') },
+    { id: 'melee', key: 3, label: 'Blade' },
+    { id: 'utility', key: 4, label: fragCharges > 0 ? `Frag \u00d7${fragCharges}` : 'Frag' },
+  ];
   return (
     <>
       <div className='pointer-events-none absolute bottom-5 left-5 flex flex-col gap-1.5'>
@@ -135,16 +157,24 @@ export const Vitals = memo(function Vitals({
           />
         </div>
       </div>
-      <div className='pointer-events-none absolute bottom-5 right-5 hud-panel px-3 py-2 text-right'>
+      {/* Sits above the rail/dash/air pips in the bottom-right corner. */}
+      <div className='pointer-events-none absolute bottom-[88px] right-6 hud-panel px-3 py-2 text-right'>
         <div className='font-display text-[14px] uppercase tracking-[0.08em] text-white/85'>
-          {WEAPONS[weapon].name}
+          {held}
         </div>
-        <div className='mt-1 flex justify-end gap-2 text-[10px] uppercase tracking-[0.12em]'>
-          {WEAPON_ORDER.map((id, i) => (
-            <span key={id} className={id === weapon ? 'text-cyan-200' : 'text-white/35'}>
-              {i + 1} {WEAPONS[id].name.replace('Pulse ', '')}
-            </span>
-          ))}
+        <div className='mt-1 grid grid-cols-2 justify-items-end gap-x-2 gap-y-0.5 text-[10px] uppercase tracking-[0.12em]'>
+          {slots.map((s) => {
+            const active = s.id === slot;
+            const empty = s.id === 'utility' && fragCharges <= 0;
+            return (
+              <span
+                key={s.id}
+                className={active ? 'text-cyan-200' : empty ? 'text-white/20' : 'text-white/35'}
+              >
+                {s.key} {s.label}
+              </span>
+            );
+          })}
         </div>
       </div>
     </>

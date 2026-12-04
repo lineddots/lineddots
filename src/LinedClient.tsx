@@ -80,6 +80,7 @@ import {
   M_YAW_DEG,
   MAX_SENSITIVITY,
   MIN_SENSITIVITY,
+  normalizeLoadout,
   RAIL_COOLDOWN,
   TOAST_FADE_SEC,
   WEEKLY_CHALLENGE_MAP,
@@ -170,8 +171,11 @@ function loadSettings(): Settings {
     const merged: Settings = {
       ...DEFAULT_SETTINGS,
       ...parsed,
-      weapon:
-        parsed.weapon === 'rifle' || parsed.weapon === 'shotgun' ? parsed.weapon : 'rail',
+      // Migrate the old single "starting gun" into the primary slot.
+      loadout: normalizeLoadout(
+        parsed.loadout?.primary ?? (parsed as { weapon?: unknown }).weapon,
+        parsed.loadout?.secondary,
+      ),
       // Nested objects need an explicit merge so newly-added fields survive.
       crosshair: { ...DEFAULT_CROSSHAIR, ...(parsed.crosshair ?? {}) },
       keybinds: mergeKeybinds(parsed.keybinds),
@@ -297,6 +301,10 @@ const INITIAL_HUD: HudState = {
   health: 100,
   maxHealth: 100,
   weapon: 'rail',
+  slot: 'primary',
+  loadout: { primary: 'rail', secondary: 'rifle' },
+  fragCharges: 1,
+  fragRecharge: 1,
   railCooldown: 0,
   railCooldownTotal: RAIL_COOLDOWN,
   dashCooldown: 0,
@@ -721,7 +729,7 @@ function GameView({
       }
     });
     applySettingsToGame(game, settings);
-    game.setStartingWeapon(settings.weapon);
+    game.setLoadout(settings.loadout);
     applyMatchConfig(game, config);
     // Loading-screen signals, all real: the arena mesh + audio graph are built
     // synchronously above; "lighting" = the first frame (and its shader
@@ -1852,11 +1860,28 @@ function HudMiniLeaderboard() {
 
 function HudVitals() {
   const v = useHudSlice(
-    (s) => ({ health: s.health, maxHealth: s.maxHealth, weapon: s.weapon, hidden: s.spectator !== null }),
+    (s) => ({
+      health: s.health,
+      maxHealth: s.maxHealth,
+      weapon: s.weapon,
+      slot: s.slot,
+      loadout: s.loadout,
+      fragCharges: s.fragCharges,
+      hidden: s.spectator !== null,
+    }),
     shallowEqual,
   );
   if (v.hidden) return null;
-  return <Vitals health={v.health} maxHealth={v.maxHealth} weapon={v.weapon} />;
+  return (
+    <Vitals
+      health={v.health}
+      maxHealth={v.maxHealth}
+      weapon={v.weapon}
+      slot={v.slot}
+      loadout={v.loadout}
+      fragCharges={v.fragCharges}
+    />
+  );
 }
 
 function HudScoreBoxes({ fragLimit }: { fragLimit: number | null }) {
@@ -3705,8 +3730,8 @@ function Lobby({
 
               <div className='menu-in mt-6' style={{ ['--d' as string]: 2 }}>
                 <WeaponPicker
-                  value={settings.weapon}
-                  onChange={(weapon) => onChangeSettings({ ...settings, weapon })}
+                  value={settings.loadout}
+                  onChange={(loadout) => onChangeSettings({ ...settings, loadout })}
                 />
               </div>
 

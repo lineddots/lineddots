@@ -98,7 +98,16 @@ export const RAIL_HELIX_COLOR = 0x37a6ff; // blue spiral
 // locally vs bots; a player dies at 0 HP (no regen). The railgun is no longer a
 // guaranteed kill — a body shot leaves a target at 20, a headshot kills.
 export const PLAYER_MAX_HP = 100;
-export type WeaponId = 'rail' | 'rifle' | 'shotgun';
+// The loadout has four slots: two guns (primary/secondary), a melee blade and a
+// thrown frag. Guns + blade are hitscan (same Railgun code path, different
+// table stats); the frag is a projectile resolved by the shared sim in
+// game/grenade.ts. `WeaponId` is anything the shot message can name.
+export type GunId = 'rail' | 'rifle' | 'shotgun';
+export type WeaponId = GunId | 'blade';
+export type ItemId = 'blade' | 'frag';
+export type LoadoutSlot = 'primary' | 'secondary' | 'melee' | 'utility';
+// (Named GunLoadout: the economy already owns `Loadout` for equipped cosmetics.)
+export type GunLoadout = { primary: GunId; secondary: GunId };
 export type WeaponStats = {
   id: WeaponId;
   name: string;
@@ -107,13 +116,56 @@ export type WeaponStats = {
   cooldown: number;
   range: number;
 };
-export const WEAPON_ORDER: readonly WeaponId[] = ['rail', 'rifle', 'shotgun'];
+export const LOADOUT_SLOTS: readonly LoadoutSlot[] = ['primary', 'secondary', 'melee', 'utility'];
+export const SLOT_LABEL: Record<LoadoutSlot, string> = {
+  primary: 'Primary',
+  secondary: 'Secondary',
+  melee: 'Melee',
+  utility: 'Utility',
+};
+export const GUN_ORDER: readonly GunId[] = ['rail', 'rifle', 'shotgun'];
+// Legacy alias: the gun-game ladder and older callers read WEAPON_ORDER.
+export const WEAPON_ORDER: readonly GunId[] = GUN_ORDER;
+export const DEFAULT_LOADOUT: GunLoadout = { primary: 'rail', secondary: 'rifle' };
 export const WEAPONS: Record<WeaponId, WeaponStats> = {
   rail: { id: 'rail', name: 'Railgun', damage: 80, headshotDamage: 150, cooldown: RAIL_COOLDOWN, range: RAIL_RANGE },
   rifle: { id: 'rifle', name: 'Pulse Rifle', damage: 18, headshotDamage: 27, cooldown: 0.12, range: 120 },
   // Per pellet: a full close-range blast is 7 × 15 = 105 body / 126 head.
   shotgun: { id: 'shotgun', name: 'Shotgun', damage: 15, headshotDamage: 18, cooldown: 0.9, range: 40 },
+  // Melee: a short, hard-hitting swing. Range is eye-to-hitbox (2.6 m), so you
+  // have to close the distance; a hit is a hit (no headshot bonus).
+  blade: { id: 'blade', name: 'Blade', damage: 55, headshotDamage: 55, cooldown: 0.65, range: 2.6 },
 };
+
+// ── Frag (utility) ──────────────────────────────────────────────────────────
+// A thrown frag: fixed throw speed, a fuse, and a radial blast. The arc is a
+// deterministic function of (origin, direction) shared by the client and the
+// server (game/grenade.ts), so no blast position ever comes from the client.
+export const FRAG_FUSE_S = 2.1;
+export const FRAG_THROW_SPEED = 21; // m/s along the aim ray
+export const FRAG_RADIUS = 4.5; // m
+export const FRAG_MAX_DAMAGE = 90; // at the centre
+export const FRAG_MIN_DAMAGE = 25; // at the rim
+export const FRAG_RECHARGE_S = 14; // seconds to get another frag
+
+export function gunById(v: unknown): GunId {
+  return v === 'rifle' || v === 'shotgun' ? v : 'rail';
+}
+
+// A loadout never holds the same gun twice: asking for a duplicate moves the
+// other slot to the first different gun, so a picker can never paint itself
+// into a corner.
+export function normalizeLoadout(primary: unknown, secondary: unknown): GunLoadout {
+  const p = gunById(primary);
+  let s = gunById(secondary);
+  if (s === p) s = GUN_ORDER.find((g) => g !== p) ?? p;
+  return { primary: p, secondary: s };
+}
+
+export function loadoutSlotWeapon(loadout: GunLoadout, slot: LoadoutSlot): WeaponId {
+  if (slot === 'melee') return 'blade';
+  return slot === 'secondary' ? loadout.secondary : loadout.primary;
+}
 
 // Shotgun spread. The pattern is deterministic and shared by the client (beam
 // visuals + bot prediction) and the server (authoritative damage), so every
@@ -159,7 +211,8 @@ export function shotgunDirections(dir: { x: number; y: number; z: number }): { x
   });
 }
 export function weaponById(v: unknown): WeaponId {
-  return v === 'rifle' || v === 'shotgun' ? v : 'rail';
+  if (v === 'blade' || v === 'rifle' || v === 'shotgun') return v;
+  return 'rail';
 }
 // Gun Game ladder: the weapon each tier uses (0 = start). Reaching
 // GUN_GAME_TIERS wins; tiers climb rifle → shotgun → rail.

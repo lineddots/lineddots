@@ -12,7 +12,8 @@ import {
   DEFAULT_VIEWMODEL_OFFSET,
   DEFAULT_VOLUME,
   DEFAULT_ZOOM_FOV,
-  weaponById,
+  DEFAULT_LOADOUT,
+  normalizeLoadout,
 } from '../game/constants';
 import { DEFAULT_ANNOUNCER_PACK } from '../game/audio';
 import {
@@ -76,7 +77,7 @@ export const DEFAULT_SETTINGS: Settings = {
   multiplayer: false,
   serverUrl: '',
   playerName: '',
-  weapon: 'rail',
+  loadout: DEFAULT_LOADOUT,
   mapId: 'causeway',
   difficulty: DEFAULT_BOT_DIFFICULTY,
   crosshair: DEFAULT_CROSSHAIR,
@@ -195,7 +196,11 @@ export function decodeSettings(code: string): Settings | null {
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
-      weapon: weaponById(parsed.weapon),
+      // Older share codes carry a single starting gun; it becomes the primary.
+      loadout: normalizeLoadout(
+        parsed.loadout?.primary ?? (parsed as { weapon?: unknown }).weapon,
+        parsed.loadout?.secondary,
+      ),
       enemyOutline: !!(parsed.enemyOutline ?? DEFAULT_SETTINGS.enemyOutline),
       enemyOutlineColor: sanitizeHex(parsed.enemyOutlineColor, DEFAULT_SETTINGS.enemyOutlineColor),
       enemyOutlineWidth: clampOutlineWidth(parsed.enemyOutlineWidth ?? DEFAULT_SETTINGS.enemyOutlineWidth),

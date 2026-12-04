@@ -33,6 +33,11 @@ import {
   PLAYER_MAX_HP,
   WEAPONS,
   weaponById,
+  FRAG_FUSE_S,
+  FRAG_MAX_DAMAGE,
+  FRAG_MIN_DAMAGE,
+  FRAG_RADIUS,
+  FRAG_RECHARGE_S,
   gunGameWeapon,
   shotgunDirections,
   modeCapacity,
@@ -40,6 +45,7 @@ import {
   type GameMode,
 } from '../src/game/constants';
 import { uniqueHandle } from '../src/game/handles';
+import { grenadeBlast, grenadeVelocity } from '../src/game/grenade';
 import {
   ARENA_NET,
   arenaNet,
@@ -336,6 +342,7 @@ type ClientRecord = {
   disconnectedAt: number; // ms timestamp the socket dropped (0 = connected); resume grace
   lastRecoverMs: number; // last void-recovery time (debounces stale OOB positions)
   lastShotMs: number; // server-side fire-rate gate
+  lastThrowMs: number; // frag throw gate (one frag per recharge)
   lastPosMs: number; // for the pos-update speed clamp
   lastPosRxMono: number; // monotonic ms of the last RECEIVED pos (accepted or not)
   posCreditMs: number; // movement time the speed clamp allows (see POS_SILENT_CREDIT_MS)
@@ -488,6 +495,15 @@ type ClientMessage =
       maxDist?: number;
       renderTime?: number;
       weapon?: string;
+    }
+  | {
+      type: 'throw';
+      ox: number;
+      oy: number;
+      oz: number;
+      dx: number;
+      dy: number;
+      dz: number;
     };
 
 // Server→client lobby social payloads (presence list + global chat). Identity
@@ -2133,182 +2149,18 @@ export function attachLinedWs(wss: WebSocketServer) {
     broadcastRoomList(); // room left the joinable/active set
   };
 
-  // ── Shooting ──────────────────────────────────────────────────────────
-  const handleShoot = (
+  // ── Kill scoring ──────────────────────────────────────────────────────
+  // Shared by shots, blade swings and frag blasts: a victim at 0 HP is a frag,
+  // with progression counters, the kill broadcast, respawn/CTF/LMS handling and
+  // the mode resolution that can end the match. `countsAccuracy` is false for
+  // melee and frags, which never touch the accuracy counters.
+  const scoreKills = (
     shooter: ClientRecord,
-    msg: Extract<ClientMessage, { type: 'shoot' }>,
+    room: Room,
+    killed: { victim: ClientRecord; headshot: boolean }[],
+    now: number,
+    countsAccuracy: boolean,
   ) => {
-    if (!shooter.roomId || shooter.respawnAt > Date.now()) return;
-    const room = rooms.get(shooter.roomId);
-    if (!room || room.state !== 'active') return;
-    const now = Date.now();
-    if (now < room.resumeAt) return; // post-vote breather
-
-    // Resolve the weapon server-side. Gun Game overrides the client's choice:
-    // the tier owns the gun. Cooldown + damage come from the shared weapon table.
-    const weapon = room.mode === 'gungame' ? gunGameWeapon(shooter.ggTier) : weaponById(msg.weapon);
-    const stats = WEAPONS[weapon];
-    // Fire-rate gate (#2): the cooldown is only client-enforced, so a modified
-    // client could stream shots. Drop anything faster than the weapon's cooldown
-    // (minus a small jitter tolerance) and stamp the accepted shot time.
-    if (now - shooter.lastShotMs < stats.cooldown * 1000 - FIRE_RATE_TOLERANCE_MS) return;
-
-    let { dx, dy, dz } = msg;
-    const dl = Math.hypot(dx, dy, dz);
-    if (!Number.isFinite(dl) || dl < 1e-6) return;
-    dx /= dl;
-    dy /= dl;
-    dz /= dl;
-    if (![msg.ox, msg.oy, msg.oz].every(Number.isFinite)) return;
-
-    // Bound the uploaded eye position to the shooter, then check both the
-    // eye displacement and the shot against the shared collision geometry.
-    // Lag compensation rewinds targets, while walls remain static.
-    const ex = shooter.pos.x;
-    const ey = shooter.pos.y + EYE_HEIGHT;
-    const ez = shooter.pos.z;
-    if (Math.hypot(msg.ox - ex, msg.oy - ey, msg.oz - ez) > SHOT_ORIGIN_MAX_DIST) return;
-    shooter.lastShotMs = now;
-    shooter.mShots += 1; // an accepted shot (progression accuracy)
-    shooter.lastActiveMs = now; // firing counts as activity (AFK timer)
-    // Firing ends your own spawn invuln — you can't shoot from behind protection.
-    if (shooter.invulnUntilMs > now) shooter.invulnUntilMs = 0;
-
-    const origin = { x: msg.ox, y: msg.oy, z: msg.oz };
-    const direction = { x: dx, y: dy, z: dz };
-    const originDelta = { x: msg.ox - ex, y: msg.oy - ey, z: msg.oz - ez };
-    const boxes = mapById(room.mapId).boxes;
-    for (const box of boxes) {
-      // The client eye may lead a received position, but cannot cross a wall.
-      const between = rayBox({ x: ex, y: ey, z: ez }, originDelta, box);
-      if (between !== null && between <= 1) return;
-    }
-    const rt = Number.isFinite(msg.renderTime)
-      ? Math.max(now - MAX_REWIND_MS, Math.min(now, msg.renderTime as number))
-      : now - MAX_REWIND_MS;
-    const aimCap = Number.isFinite(msg.maxDist)
-      ? Math.min(KILL_MAX_RANGE, Math.max(0, msg.maxDist as number))
-      : KILL_MAX_RANGE;
-    const pellets = weapon === 'shotgun' ? shotgunDirections(direction) : [direction];
-
-    // Shotgun pellets can land on different players. Sum each victim's pellets
-    // into one authoritative damage packet; every pellet still broadcasts its
-    // own beam so the spread is visible to the room.
-    const hitsByVictim = new Map<
-      ClientId,
-      { victim: ClientRecord; damage: number; headshot: boolean }
-    >();
-    let anyHeadshot = false;
-
-    for (const pellet of pellets) {
-      // The server owns the walls. For a spread, don't trust the client's
-      // centre-ray cap for every pellet.
-      let wallCap =
-        weapon === 'shotgun'
-          ? Math.min(KILL_MAX_RANGE, stats.range)
-          : Math.min(aimCap, stats.range);
-      for (const box of boxes) {
-        const hit = rayBox(origin, pellet, box);
-        if (hit !== null) wallCap = Math.min(wallCap, hit);
-      }
-
-      let bestId: ClientId | null = null;
-      let bestT = Infinity;
-      let bestHeadshot = false;
-      let bestPos: Vec | null = null;
-
-      for (const id of room.members) {
-        if (id === shooter.id) continue;
-        const victim = clients.get(id);
-        if (!victim) continue;
-        // Team modes: no friendly fire — teammates can't be hit.
-        if ((room.mode === 'tdm' || room.mode === 'ctf') && victim.team != null && victim.team === shooter.team) continue;
-        if (victim.invulnUntilMs > now) continue;
-        if (victim.respawnAt > now) continue; // hidden during their killcam → untargetable
-        if (victim.disconnectedAt > 0) continue; // dropped player can't be fragged mid-grace
-        const pp = rewind(victim, rt);
-        const min: Vec = { x: pp.x - PLAYER_RADIUS, y: pp.y, z: pp.z - PLAYER_RADIUS };
-        const max: Vec = { x: pp.x + PLAYER_RADIUS, y: pp.y + PLAYER_HEIGHT, z: pp.z + PLAYER_RADIUS };
-        const t = rayAabb(msg.ox, msg.oy, msg.oz, pellet.x, pellet.y, pellet.z, min, max);
-        if (t === null || t <= 0 || t >= wallCap || t >= bestT) continue;
-        bestT = t;
-        bestId = id;
-        bestPos = pp;
-        const hitY = msg.oy + pellet.y * t;
-        bestHeadshot = hitY >= pp.y + PLAYER_HEIGHT * HEADSHOT_FRAC;
-      }
-
-      // Broadcast the rail beam to the rest of the room (the shooter already drew
-      // their own) so other players SEE + HEAR the shot, hit or miss. The beam ends
-      // at the victim if hit, else at the wall (wallCap). Sent before the miss /
-      // aim-throttle returns below so a missed or throttled shot still shows.
-      const beamLen = bestId ? bestT : wallCap;
-      broadcastRoom(
-        room,
-        {
-          type: 'beam',
-          id: shooter.id,
-          ox: msg.ox,
-          oy: msg.oy,
-          oz: msg.oz,
-          ex: msg.ox + pellet.x * beamLen,
-          ey: msg.oy + pellet.y * beamLen,
-          ez: msg.oz + pellet.z * beamLen,
-        },
-        shooter.id,
-      );
-
-      if (!bestId || !bestPos) continue;
-      const victim = clients.get(bestId);
-      if (!victim) continue;
-      // Final range backstop against the REWOUND hit point (bestPos), not the
-      // victim's live pos — otherwise a fast-moving victim could dodge/eat a hit
-      // that was legitimately in range at the rewound render time.
-      if (dist(shooter.pos, bestPos) > KILL_MAX_RANGE + 5) continue;
-      const damage = bestHeadshot ? stats.headshotDamage : stats.damage;
-      const prior = hitsByVictim.get(bestId);
-      if (prior) {
-        prior.damage += damage;
-        prior.headshot = prior.headshot || bestHeadshot;
-      } else {
-        hitsByVictim.set(bestId, { victim, damage, headshot: bestHeadshot });
-      }
-      anyHeadshot = anyHeadshot || bestHeadshot;
-    }
-
-    if (hitsByVictim.size === 0) {
-      recordAim(shooter, false, false); // a miss
-      return;
-    }
-    recordAim(shooter, true, anyHeadshot);
-    // Throttle a flagged aimbot: the shot landed but we drop the frag (the stat
-    // window keeps decaying, so a legit player who dips back under the threshold
-    // un-flags within a window or two).
-    if (shooter.aimFlagged) return;
-
-    // Damage first: only a shot that takes the last HP is a frag. The victim
-    // gets an authoritative `damage`, the shooter an instant `hit` marker.
-    const killed: { victim: ClientRecord; headshot: boolean }[] = [];
-    for (const hit of hitsByVictim.values()) {
-      const victim = hit.victim;
-      victim.hp = Math.max(0, victim.hp - hit.damage);
-      sendRaw(victim.socket, {
-        type: 'damage',
-        hp: victim.hp,
-        amount: hit.damage,
-        by: shooter.id,
-        headshot: hit.headshot,
-      });
-      sendRaw(shooter.socket, {
-        type: 'hit',
-        damage: hit.damage,
-        headshot: hit.headshot,
-        killed: victim.hp <= 0,
-      });
-      if (victim.hp <= 0) killed.push({ victim, headshot: hit.headshot });
-    }
-    if (killed.length === 0) return; // chip damage: the fight continues
-
     let shotCounted = false;
     for (const { victim, headshot } of killed) {
       shooter.frags += 1;
@@ -2321,7 +2173,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       // hits and shots).
       if (!sameIdentity(victim, shooter)) {
         shooter.mKills += 1;
-        if (!shotCounted) {
+        if (countsAccuracy && !shotCounted) {
           shooter.mHits += 1;
           shotCounted = true;
         }
@@ -2339,7 +2191,7 @@ export function attachLinedWs(wss: WebSocketServer) {
         if (room.mode === 'gungame' && shooter.ggTier < GUN_GAME_TIERS) {
           shooter.ggTier += 1;
         }
-      } else {
+      } else if (countsAccuracy) {
         shooter.mShots = Math.max(0, shooter.mShots - 1);
       }
       victim.mStreak = 0;
@@ -2427,6 +2279,309 @@ export function attachLinedWs(wss: WebSocketServer) {
     }
   };
 
+  // ── Shooting ──────────────────────────────────────────────────────────
+  const handleShoot = (
+    shooter: ClientRecord,
+    msg: Extract<ClientMessage, { type: 'shoot' }>,
+  ) => {
+    if (!shooter.roomId || shooter.respawnAt > Date.now()) return;
+    const room = rooms.get(shooter.roomId);
+    if (!room || room.state !== 'active') return;
+    const now = Date.now();
+    if (now < room.resumeAt) return; // post-vote breather
+
+    // Resolve the weapon server-side. Gun Game overrides the client's choice:
+    // the tier owns the gun. Cooldown + damage come from the shared weapon table.
+    const requested = weaponById(msg.weapon);
+    // Gun Game assigns its own ladder gun, but the blade is still the blade.
+    const weapon = room.mode === 'gungame' && requested !== 'blade' ? gunGameWeapon(shooter.ggTier) : requested;
+    const stats = WEAPONS[weapon];
+    // Fire-rate gate (#2): the cooldown is only client-enforced, so a modified
+    // client could stream shots. Drop anything faster than the weapon's cooldown
+    // (minus a small jitter tolerance) and stamp the accepted shot time.
+    if (now - shooter.lastShotMs < stats.cooldown * 1000 - FIRE_RATE_TOLERANCE_MS) return;
+
+    let { dx, dy, dz } = msg;
+    const dl = Math.hypot(dx, dy, dz);
+    if (!Number.isFinite(dl) || dl < 1e-6) return;
+    dx /= dl;
+    dy /= dl;
+    dz /= dl;
+    if (![msg.ox, msg.oy, msg.oz].every(Number.isFinite)) return;
+
+    // Bound the uploaded eye position to the shooter, then check both the
+    // eye displacement and the shot against the shared collision geometry.
+    // Lag compensation rewinds targets, while walls remain static.
+    const ex = shooter.pos.x;
+    const ey = shooter.pos.y + EYE_HEIGHT;
+    const ez = shooter.pos.z;
+    if (Math.hypot(msg.ox - ex, msg.oy - ey, msg.oz - ez) > SHOT_ORIGIN_MAX_DIST) return;
+    shooter.lastShotMs = now;
+    if (weapon !== 'blade') shooter.mShots += 1; // accepted shot (progression accuracy; swings don't count)
+    shooter.lastActiveMs = now; // firing counts as activity (AFK timer)
+    // Firing ends your own spawn invuln — you can't shoot from behind protection.
+    if (shooter.invulnUntilMs > now) shooter.invulnUntilMs = 0;
+
+    const origin = { x: msg.ox, y: msg.oy, z: msg.oz };
+    const direction = { x: dx, y: dy, z: dz };
+    const originDelta = { x: msg.ox - ex, y: msg.oy - ey, z: msg.oz - ez };
+    const boxes = mapById(room.mapId).boxes;
+    for (const box of boxes) {
+      // The client eye may lead a received position, but cannot cross a wall.
+      const between = rayBox({ x: ex, y: ey, z: ez }, originDelta, box);
+      if (between !== null && between <= 1) return;
+    }
+    const rt = Number.isFinite(msg.renderTime)
+      ? Math.max(now - MAX_REWIND_MS, Math.min(now, msg.renderTime as number))
+      : now - MAX_REWIND_MS;
+    const aimCap = Number.isFinite(msg.maxDist)
+      ? Math.min(KILL_MAX_RANGE, Math.max(0, msg.maxDist as number))
+      : KILL_MAX_RANGE;
+    const pellets = weapon === 'shotgun' ? shotgunDirections(direction) : [direction];
+
+    // Shotgun pellets can land on different players. Sum each victim's pellets
+    // into one authoritative damage packet; every pellet still broadcasts its
+    // own beam so the spread is visible to the room.
+    const hitsByVictim = new Map<
+      ClientId,
+      { victim: ClientRecord; damage: number; headshot: boolean }
+    >();
+    let anyHeadshot = false;
+
+    for (const pellet of pellets) {
+      // The server owns the walls. For a spread, don't trust the client's
+      // centre-ray cap for every pellet.
+      let wallCap =
+        weapon === 'shotgun'
+          ? Math.min(KILL_MAX_RANGE, stats.range)
+          : Math.min(aimCap, stats.range);
+      for (const box of boxes) {
+        const hit = rayBox(origin, pellet, box);
+        if (hit !== null) wallCap = Math.min(wallCap, hit);
+      }
+
+      let bestId: ClientId | null = null;
+      let bestT = Infinity;
+      let bestHeadshot = false;
+      let bestPos: Vec | null = null;
+
+      for (const id of room.members) {
+        if (id === shooter.id) continue;
+        const victim = clients.get(id);
+        if (!victim) continue;
+        // Team modes: no friendly fire — teammates can't be hit.
+        if ((room.mode === 'tdm' || room.mode === 'ctf') && victim.team != null && victim.team === shooter.team) continue;
+        if (victim.invulnUntilMs > now) continue;
+        if (victim.respawnAt > now) continue; // hidden during their killcam → untargetable
+        if (victim.disconnectedAt > 0) continue; // dropped player can't be fragged mid-grace
+        const pp = rewind(victim, rt);
+        const min: Vec = { x: pp.x - PLAYER_RADIUS, y: pp.y, z: pp.z - PLAYER_RADIUS };
+        const max: Vec = { x: pp.x + PLAYER_RADIUS, y: pp.y + PLAYER_HEIGHT, z: pp.z + PLAYER_RADIUS };
+        const t = rayAabb(msg.ox, msg.oy, msg.oz, pellet.x, pellet.y, pellet.z, min, max);
+        if (t === null || t <= 0 || t >= wallCap || t >= bestT) continue;
+        bestT = t;
+        bestId = id;
+        bestPos = pp;
+        const hitY = msg.oy + pellet.y * t;
+        bestHeadshot = hitY >= pp.y + PLAYER_HEIGHT * HEADSHOT_FRAC;
+      }
+
+      // Broadcast the rail beam to the rest of the room (the shooter already drew
+      // their own) so other players SEE + HEAR the shot, hit or miss. The beam ends
+      // at the victim if hit, else at the wall (wallCap). Sent before the miss /
+      // aim-throttle returns below so a missed or throttled shot still shows.
+      if (weapon !== 'blade') {
+        const beamLen = bestId ? bestT : wallCap;
+        broadcastRoom(
+          room,
+          {
+            type: 'beam',
+            id: shooter.id,
+            ox: msg.ox,
+            oy: msg.oy,
+            oz: msg.oz,
+            ex: msg.ox + pellet.x * beamLen,
+            ey: msg.oy + pellet.y * beamLen,
+            ez: msg.oz + pellet.z * beamLen,
+          },
+          shooter.id,
+        );
+      }
+
+      if (!bestId || !bestPos) continue;
+      const victim = clients.get(bestId);
+      if (!victim) continue;
+      // Final range backstop against the REWOUND hit point (bestPos), not the
+      // victim's live pos — otherwise a fast-moving victim could dodge/eat a hit
+      // that was legitimately in range at the rewound render time.
+      if (dist(shooter.pos, bestPos) > KILL_MAX_RANGE + 5) continue;
+      const damage = bestHeadshot ? stats.headshotDamage : stats.damage;
+      const prior = hitsByVictim.get(bestId);
+      if (prior) {
+        prior.damage += damage;
+        prior.headshot = prior.headshot || bestHeadshot;
+      } else {
+        hitsByVictim.set(bestId, { victim, damage, headshot: bestHeadshot });
+      }
+      anyHeadshot = anyHeadshot || bestHeadshot;
+    }
+
+    if (hitsByVictim.size === 0) {
+      recordAim(shooter, false, false); // a miss
+      return;
+    }
+    recordAim(shooter, true, anyHeadshot);
+    // Throttle a flagged aimbot: the shot landed but we drop the frag (the stat
+    // window keeps decaying, so a legit player who dips back under the threshold
+    // un-flags within a window or two).
+    if (shooter.aimFlagged) return;
+
+    // Damage first: only a shot that takes the last HP is a frag. The victim
+    // gets an authoritative `damage`, the shooter an instant `hit` marker.
+    const killed: { victim: ClientRecord; headshot: boolean }[] = [];
+    for (const hit of hitsByVictim.values()) {
+      const victim = hit.victim;
+      victim.hp = Math.max(0, victim.hp - hit.damage);
+      sendRaw(victim.socket, {
+        type: 'damage',
+        hp: victim.hp,
+        amount: hit.damage,
+        by: shooter.id,
+        headshot: hit.headshot,
+      });
+      sendRaw(shooter.socket, {
+        type: 'hit',
+        damage: hit.damage,
+        headshot: hit.headshot,
+        killed: victim.hp <= 0,
+      });
+      if (victim.hp <= 0) killed.push({ victim, headshot: hit.headshot });
+    }
+    if (killed.length === 0) return; // chip damage: the fight continues
+
+    scoreKills(shooter, room, killed, now, weapon !== 'blade');
+  };
+
+  // ── Frags ──────────────────────────────────────────────────────────────
+  // A throw is validated like a shot (eye position, aim, no walls in between),
+  // then the server runs the SAME deterministic arc the client shows. Damage is
+  // applied when the fuse ends; the client never names a blast position.
+  const handleThrow = (
+    shooter: ClientRecord,
+    msg: Extract<ClientMessage, { type: 'throw' }>,
+  ) => {
+    if (!shooter.roomId || shooter.respawnAt > Date.now()) return;
+    const room = rooms.get(shooter.roomId);
+    if (!room || room.state !== 'active') return;
+    const now = Date.now();
+    if (now < room.resumeAt) return;
+    if (now - shooter.lastThrowMs < FRAG_RECHARGE_S * 1000 - FIRE_RATE_TOLERANCE_MS) return;
+
+    let { dx, dy, dz } = msg;
+    const dl = Math.hypot(dx, dy, dz);
+    if (!Number.isFinite(dl) || dl < 1e-6) return;
+    dx /= dl;
+    dy /= dl;
+    dz /= dl;
+    if (![msg.ox, msg.oy, msg.oz].every(Number.isFinite)) return;
+
+    const ex = shooter.pos.x;
+    const ey = shooter.pos.y + EYE_HEIGHT;
+    const ez = shooter.pos.z;
+    if (Math.hypot(msg.ox - ex, msg.oy - ey, msg.oz - ez) > SHOT_ORIGIN_MAX_DIST) return;
+    const origin = { x: msg.ox, y: msg.oy, z: msg.oz };
+    const originDelta = { x: msg.ox - ex, y: msg.oy - ey, z: msg.oz - ez };
+    const boxes = mapById(room.mapId).boxes;
+    for (const box of boxes) {
+      const between = rayBox({ x: ex, y: ey, z: ez }, originDelta, box);
+      if (between !== null && between <= 1) return;
+    }
+
+    shooter.lastThrowMs = now;
+    shooter.lastActiveMs = now;
+    // Throwing ends your own spawn protection, same as firing.
+    if (shooter.invulnUntilMs > now) shooter.invulnUntilMs = 0;
+
+    const velocity = grenadeVelocity({ x: dx, y: dy, z: dz });
+    const blast = grenadeBlast(origin, velocity, FRAG_FUSE_S, boxes);
+    broadcastRoom(
+      room,
+      {
+        type: 'grenade',
+        id: shooter.id,
+        ox: origin.x,
+        oy: origin.y,
+        oz: origin.z,
+        vx: velocity.x,
+        vy: velocity.y,
+        vz: velocity.z,
+        fuseMs: FRAG_FUSE_S * 1000,
+      },
+      shooter.id,
+    );
+
+    setTimeout(() => {
+      const liveRoom = rooms.get(room.id);
+      if (!liveRoom || liveRoom.state !== 'active') return;
+      const blastAt = Date.now();
+      const killed: { victim: ClientRecord; headshot: boolean }[] = [];
+      for (const id of liveRoom.members) {
+        if (id === shooter.id) continue; // no self-damage from your own frag
+        const victim = clients.get(id);
+        if (!victim) continue;
+        if ((liveRoom.mode === 'tdm' || liveRoom.mode === 'ctf') && victim.team != null && victim.team === shooter.team) continue;
+        if (victim.invulnUntilMs > blastAt || victim.respawnAt > blastAt) continue;
+        if (victim.disconnectedAt > 0) continue;
+
+        const minX = victim.pos.x - PLAYER_RADIUS;
+        const maxX = victim.pos.x + PLAYER_RADIUS;
+        const minZ = victim.pos.z - PLAYER_RADIUS;
+        const maxZ = victim.pos.z + PLAYER_RADIUS;
+        const cx = Math.max(minX, Math.min(maxX, blast.x));
+        const cy = Math.max(victim.pos.y, Math.min(victim.pos.y + PLAYER_HEIGHT, blast.y));
+        const cz = Math.max(minZ, Math.min(maxZ, blast.z));
+        const ox = cx - blast.x;
+        const oy = cy - blast.y;
+        const oz = cz - blast.z;
+        const d = Math.hypot(ox, oy, oz);
+        if (d > FRAG_RADIUS) continue;
+
+        // Cover eats the blast: a wall between the frag and the body blocks it.
+        let blocked = false;
+        if (d > 0.05) {
+          const ray = { x: ox / d, y: oy / d, z: oz / d };
+          for (const box of boxes) {
+            const t = rayBox(blast, ray, box);
+            if (t !== null && t > 0.05 && t < d - 0.05) {
+              blocked = true;
+              break;
+            }
+          }
+        }
+        if (blocked) continue;
+
+        const falloff = 1 - d / FRAG_RADIUS;
+        const damage = Math.round(FRAG_MIN_DAMAGE + (FRAG_MAX_DAMAGE - FRAG_MIN_DAMAGE) * falloff);
+        victim.hp = Math.max(0, victim.hp - damage);
+        sendRaw(victim.socket, {
+          type: 'damage',
+          hp: victim.hp,
+          amount: damage,
+          by: shooter.id,
+          headshot: false,
+        });
+        sendRaw(shooter.socket, {
+          type: 'hit',
+          damage,
+          headshot: false,
+          killed: victim.hp <= 0,
+        });
+        if (victim.hp <= 0) killed.push({ victim, headshot: false });
+      }
+      if (killed.length > 0) scoreKills(shooter, liveRoom, killed, blastAt, false);
+    }, FRAG_FUSE_S * 1000);
+  };
+
   // Out-of-bounds recovery: if a live player has fallen out of the world, snap
   // them to a spawn (counts as a death) and tell only them to reposition.
   const recoverIfOob = (c: ClientRecord, room: Room, now: number) => {
@@ -2490,6 +2645,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       disconnectedAt: 0,
       lastRecoverMs: 0,
       lastShotMs: 0,
+      lastThrowMs: 0,
       lastPosMs: 0,
       lastPosRxMono: 0,
       posCreditMs: 0,
@@ -2592,7 +2748,7 @@ export function attachLinedWs(wss: WebSocketServer) {
           return;
         }
       }
-      if (!['pos', 'ping', 'shoot'].includes(msg.type) && !controlHits.allow(record.id, ts)) return;
+      if (!['pos', 'ping', 'shoot', 'throw'].includes(msg.type) && !controlHits.allow(record.id, ts)) return;
       record.lastSeen = ts;
       switch (msg.type) {
         case 'hello':
@@ -3113,6 +3269,10 @@ export function attachLinedWs(wss: WebSocketServer) {
 
         case 'shoot':
           handleShoot(record, msg);
+          break;
+
+        case 'throw':
+          handleThrow(record, msg);
           break;
 
         default:

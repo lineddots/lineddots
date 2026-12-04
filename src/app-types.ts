@@ -2,7 +2,7 @@
 // LinedClient.tsx so the Locker, results and menu modules can import them
 // without a runtime import cycle.
 import type { AnnouncerPackId } from './game/audio';
-import type { BotDifficulty, KeybindAction, WeaponId } from './game/constants';
+import type { BotDifficulty, GunLoadout, KeybindAction } from './game/constants';
 import type { KillEffectStyle } from './game/cosmetics';
 import type { RewardExtras, RoadStep } from './game/progression';
 import type { ItemInstanceWire, ItemSlot, Loadout } from './game/items/types';
@@ -64,7 +64,9 @@ export type Settings = {
   multiplayer: boolean;
   serverUrl: string;
   playerName: string;
-  weapon: WeaponId; // starting gun in normal modes (Gun Game assigns its own)
+  // The two gun slots. The melee blade and the frag are fixed loadout items
+  // (slots 3 and 4). Gun Game still assigns its own ladder weapon.
+  loadout: GunLoadout;
   mapId: string; // remembered Create-Match map
   difficulty: BotDifficulty; // remembered Create-Match / quick-match bot difficulty
   crosshair: CrosshairConfig;

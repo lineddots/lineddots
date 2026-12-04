@@ -1,4 +1,4 @@
-import type { GameMode } from './constants';
+import type { GameMode, GunLoadout, LoadoutSlot, WeaponId } from './constants';
 
 export type Vec3 = { x: number; y: number; z: number };
 
@@ -287,7 +287,11 @@ export type HudState = {
   frags: number;
   health: number;
   maxHealth: number;
-  weapon: 'rail' | 'rifle' | 'shotgun';
+  weapon: WeaponId; // the active slot's hitscan (blade included)
+  slot: LoadoutSlot; // which of the four loadout slots is out
+  loadout: GunLoadout; // the two gun slots (for the 1-4 readout)
+  fragCharges: number; // frags left this life (0 or 1)
+  fragRecharge: number; // 0..1 toward the next frag
   railCooldown: number;
   railCooldownTotal: number; // seconds a shot locks the rail for (shorter in Flick)
   dashCooldown: number;

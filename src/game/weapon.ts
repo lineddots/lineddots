@@ -146,6 +146,9 @@ export class Railgun {
     // end caps the shot sent to the server.
     directions?: THREE.Vector3[],
     range = RAIL_RANGE,
+    // Melee swings reuse this whole hitscan/authority path but must not draw a
+    // rail trail, muzzle bloom or wall scorch.
+    beam = true,
   ): RailFireResult | null {
     if (this.cooldown > 0) return null;
     this.cooldown = this.cooldownTotal;
@@ -199,6 +202,7 @@ export class Railgun {
       // The player's OWN beam uses their equipped rail colors. The impact only
       // plays on a real, drawn wall — not at max range, and not on the
       // invisible ceiling that caps open-top arenas.
+      if (!beam) continue;
       const drawnWall =
         wallIdx >= 0 &&
         (surface ? end.y <= mapVisualTop(surface, wallIdx) + 0.02 : true); // not sky / sky-brush wall

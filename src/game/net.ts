@@ -230,6 +230,15 @@ type BeamMessage = {
   ox: number; oy: number; oz: number;
   ex: number; ey: number; ez: number;
 };
+// Another player threw a frag (server-validated origin + direction). Every
+// client runs the same deterministic arc; the server owns the blast damage.
+type GrenadeMessage = {
+  type: 'grenade';
+  id: string;
+  ox: number; oy: number; oz: number;
+  vx: number; vy: number; vz: number;
+  fuseMs: number; // milliseconds from now until it blows
+};
 // Health was damaged (sent to the victim): the authoritative remaining HP.
 type DamageMessage = {
   type: 'damage';
@@ -262,6 +271,7 @@ type ServerMessage =
   | RankedResultMessage
   | RespawnMessage
   | BeamMessage
+  | GrenadeMessage
   | DamageMessage
   | HitMessage
   | ChatBroadcastMessage
@@ -323,6 +333,12 @@ export type NetEvents = {
     ox: number; oy: number; oz: number;
     ex: number; ey: number; ez: number;
   }) => void; // another player's rail beam → render + sound it
+  onGrenade?: (g: {
+    id: string;
+    ox: number; oy: number; oz: number;
+    vx: number; vy: number; vz: number;
+    fuseMs: number;
+  }) => void; // another player's frag → replay the shared arc + blast
   onDamage?: (d: { hp: number; amount: number; by?: string; headshot?: boolean }) => void;
   onHit?: (h: { damage: number; headshot: boolean; killed: boolean }) => void;
 };
@@ -687,6 +703,21 @@ export class NetClient {
       // The EXACT delay we're currently rendering remotes at, so the server
       // rewinds targets to precisely what was on our screen (favor-the-shooter).
       renderTime: this.estimatedServerNow() - this.interpDelayMs,
+    });
+  }
+
+  // Throw a frag. The server validates the origin/direction exactly like a
+  // shot, then owns the arc and the blast damage; this only asks for it.
+  sendThrow(origin: Vec3, dir: Vec3) {
+    if (this.spectate) return;
+    this.send({
+      type: 'throw',
+      ox: origin.x,
+      oy: origin.y,
+      oz: origin.z,
+      dx: dir.x,
+      dy: dir.y,
+      dz: dir.z,
     });
   }
 
@@ -1311,6 +1342,15 @@ export class NetClient {
         id: msg.id,
         ox: msg.ox, oy: msg.oy, oz: msg.oz,
         ex: msg.ex, ey: msg.ey, ez: msg.ez,
+      });
+      return;
+    }
+    if (msg.type === 'grenade') {
+      this.events.onGrenade?.({
+        id: msg.id,
+        ox: msg.ox, oy: msg.oy, oz: msg.oz,
+        vx: msg.vx, vy: msg.vy, vz: msg.vz,
+        fuseMs: Math.max(0, msg.fuseMs),
       });
       return;
     }
