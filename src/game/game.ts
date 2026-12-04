@@ -325,6 +325,13 @@ type TauntState = {
 const LOS_RECHECK_MS = 100;
 const LOS_SAMPLE_HEIGHTS = [0.5, 1.1, 1.7] as const;
 
+// Nearby-combatant fade (visual only): a body inside the outer radius fades
+// toward MIN opacity at the inner radius, so a combatant standing on the camera
+// can't wall off the view. Fully opaque again past the outer radius.
+const NEAR_FADE_INNER_M = 0.55;
+const NEAR_FADE_OUTER_M = 2.3;
+const NEAR_FADE_MIN_ALPHA = 0.12;
+
 export class Game {
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
@@ -3133,6 +3140,32 @@ export class Game {
     }
   }
 
+  // A combatant within arm's reach fills the screen with armour. Fade their
+  // body mesh as they close on the camera, easing back to opaque as they step
+  // away (Character.setProximityFade is dt-eased). Visual only: hitboxes, aim
+  // and the scripts read the state, never the material.
+  private updateNearbyFade() {
+    const eye = this.camera.position;
+    const fade = (body: Character | null, feet: { x: number; y: number; z: number }) => {
+      if (!body) return;
+      let target = 1;
+      if (!this.replay) {
+        const dx = feet.x - eye.x;
+        const dz = feet.z - eye.z;
+        // Vertical gap to the body's [feet, head] span (bodies on a ledge above
+        // or below shouldn't fade just because their XZ is close).
+        const top = feet.y + BOT_HEIGHT;
+        const dy = eye.y < feet.y ? feet.y - eye.y : eye.y > top ? eye.y - top : 0;
+        const d = Math.hypot(dx, dy, dz);
+        const u = Math.min(1, Math.max(0, (d - NEAR_FADE_INNER_M) / (NEAR_FADE_OUTER_M - NEAR_FADE_INNER_M)));
+        target = NEAR_FADE_MIN_ALPHA + (1 - NEAR_FADE_MIN_ALPHA) * u * u * (3 - 2 * u);
+      }
+      body.setProximityFade(target, this.frameDt);
+    };
+    for (const rp of this.remotePlayers.values()) fade(rp.body, rp.group.position);
+    if (this.bots) for (const b of this.bots.bots) fade(b.body, b.state.pos);
+  }
+
   private syncRemotePlayers(dt: number) {
     if (!this.net) return;
     // Refresh the interpolated view of remote players (render-delayed so we
@@ -5346,6 +5379,7 @@ export class Game {
     // vignette follows reduced-effects each frame; the sun's shadow box is
     // re-centred under the (now finalized) camera inside render().
     this.postFx.muteVignette(this.reducedEffects);
+    this.updateNearbyFade();
     if (this.replay) this.hideLiveBodiesForReplay();
     this.syncEnemyOutlines();
     this.gateEnemyPlates();

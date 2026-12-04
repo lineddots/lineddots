@@ -50,6 +50,10 @@ export function characterOfSocket(socket: THREE.Object3D): Character | undefined
 
 const WHITE = new THREE.Color(1, 1, 1);
 
+// Proximity fade response (1/s): how fast the body reaches a new opacity. Fast
+// enough to clear a combatant who steps onto the camera, slow enough not to pop.
+const PROXIMITY_FADE_RESPONSE = 8;
+
 // Remember the viewer (finishers aim their debris away from them). Module
 // scope: one shared function for every combatant.
 function recordViewer(_r: THREE.WebGLRenderer, _s: THREE.Scene, cam: THREE.Camera): void {
@@ -199,6 +203,29 @@ export class Character {
   get lookMode(): LookMode {
     return this.mode;
   }
+
+  // Proximity fade: ease the body toward `target` opacity (0..1). A combatant
+  // standing on the camera fills the screen with armour; Game fades them out so
+  // they don't wall off the view, and back in as they step away. Eased on real
+  // dt (frame-rate independent). Purely visual — the hitbox is untouched.
+  setProximityFade(target: number, dt: number): void {
+    const t = Math.max(0, Math.min(1, target));
+    let a = this.fadeAlpha + (t - this.fadeAlpha) * (1 - Math.exp(-PROXIMITY_FADE_RESPONSE * dt));
+    if (Math.abs(a - t) < 0.005) a = t;
+    if (a === this.fadeAlpha) return;
+    this.fadeAlpha = a;
+    const mat = this.material;
+    const translucent = a < 0.995;
+    if (mat.transparent !== translucent) {
+      mat.transparent = translucent;
+      // A translucent body must not write depth: it would punch a hole in the
+      // scene behind it and sort against its own plates.
+      mat.depthWrite = !translucent;
+    }
+    mat.opacity = a;
+  }
+
+  private fadeAlpha = 1;
 
   // Gib heat: glowing seams/silhouette in `color` (energy discharge on death).
   setGlow(v: number, color?: THREE.Color): void {
