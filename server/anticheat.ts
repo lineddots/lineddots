@@ -170,6 +170,30 @@ export function recordDetection(input: DetectionInput): void {
   if (ring.length > CAPACITY) ring.shift();
 }
 
+export type PlayerDetections = {
+  total: number;
+  counts: Partial<Record<DetectionKind, number>>;
+  firstTs: number | null;
+  lastTs: number | null;
+  lines: Detection[]; // newest first
+};
+
+// One account's detections, for the admin player-analysis view. Guests have no
+// account id, so their trips are not attributable here (they key on the name).
+export function detectionsForPlayer(accountId: string, limitRaw = 25): PlayerDetections {
+  if (!accountId) return { total: 0, counts: {}, firstTs: null, lastTs: null, lines: [] };
+  const limit = Math.max(1, Math.min(CAPACITY, Math.floor(limitRaw)));
+  const tally = players.get(accountId);
+  const lines = ring.filter((d) => d.accountId === accountId).slice(-limit).reverse();
+  return {
+    total: tally?.total ?? 0,
+    counts: tally ? { ...tally.counts } : {},
+    firstTs: tally?.firstTs ?? null,
+    lastTs: tally?.lastTs ?? null,
+    lines,
+  };
+}
+
 export function anticheatSnapshot(limitRaw = CAPACITY): AnticheatSnapshot {
   const now = Date.now();
   const limit = Math.max(1, Math.min(CAPACITY, Math.floor(limitRaw)));

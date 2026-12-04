@@ -53,6 +53,7 @@ import {
 } from './admin-metrics';
 import { kickAccount } from './lined-game';
 import { anticheatSnapshot } from './anticheat';
+import { analysePlayer } from './player-analysis';
 
 export const adminRouter = Router();
 
@@ -461,6 +462,24 @@ adminRouter.get('/audit', (req, res) => {
 adminRouter.get('/metrics/anticheat', (req, res) => {
   const rawLimit = typeof req.query.limit === 'string' ? parseInt(req.query.limit, 10) : NaN;
   res.json({ anticheat: anticheatSnapshot(Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : undefined) });
+});
+
+// Player analysis: one account's cheat-suspicion profile (aim, K/D, headshot
+// share, recent form, ranked Elo, anti-cheat detections) with weighted findings
+// and a 0-100 score. Read-only heuristics for staff review — see
+// server/player-analysis.ts. Under /metrics/ so the read-only token can pull it.
+adminRouter.get('/metrics/player-analysis', (req, res) => {
+  const key = typeof req.query.player === 'string' ? req.query.player : '';
+  if (!key.trim()) {
+    res.status(400).json({ error: 'player_required' });
+    return;
+  }
+  const analysis = analysePlayer(key.slice(0, 64));
+  if (!analysis) {
+    res.status(404).json({ error: 'not_found' });
+    return;
+  }
+  res.json({ analysis });
 });
 
 // ── Metrics dashboard (read-only aggregates) ─────────────────────────────────
