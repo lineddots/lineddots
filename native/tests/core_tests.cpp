@@ -199,6 +199,41 @@ void testMath() {
   const Vec3 onFar = transformPoint(proj, {0, 0, 300.0f});
   checkNear(onFar.z, 300.0f, 1e-2f, "far plane maps to depth z = w");
 
+  // The renderer's world pass uses one combined matrix and a row-vector
+  // convention, so it must be view * proj (apply view, then projection). With
+  // the matrices the other way round the world projects to garbage and is
+  // clipped, which is exactly the bug this guards against.
+  const Mat4 view2 = viewLh({0, 0, 0}, {0, 0, 1});
+  const Mat4 proj2 = perspectiveLh(radians(70.0f), 1.6f, 0.05f, 600.0f);
+  auto project = [](const Mat4& m, Vec3 p) {
+    const float x = p.x * m.at(0, 0) + p.y * m.at(1, 0) + p.z * m.at(2, 0) + m.at(3, 0);
+    const float y = p.x * m.at(0, 1) + p.y * m.at(1, 1) + p.z * m.at(2, 1) + m.at(3, 1);
+    const float z = p.x * m.at(0, 2) + p.y * m.at(1, 2) + p.z * m.at(2, 2) + m.at(3, 2);
+    const float w = p.x * m.at(0, 3) + p.y * m.at(1, 3) + p.z * m.at(2, 3) + m.at(3, 3);
+    return Vec3{x / w, y / w, z / w};
+  };
+  const Vec3 ndcAhead = project(view2 * proj2, {0, 0, 5});
+  checkNear(ndcAhead.x, 0.0f, 1e-4f, "combined matrix: straight ahead is centred");
+  checkNear(ndcAhead.y, 0.0f, 1e-4f, "combined matrix: straight ahead is centred in y");
+  check(ndcAhead.z > 0.9f && ndcAhead.z < 1.0f, "combined matrix: 5 m ahead is inside the depth range");
+  const Vec3 ndcRight = project(view2 * proj2, {4, 0, 5});
+  check(ndcRight.x > 0.6f, "combined matrix: a point to the right lands on +x");
+  const Vec3 ndcBehind = project(view2 * proj2, {0, 0, -5});
+  check(ndcBehind.z < 0.0f || ndcBehind.z > 1.0f, "combined matrix: a point behind the camera is clipped");
+
+  // The same maths the renderer uses for its camera, on real map geometry: the
+  // floor a few metres in front of a Causeway spawn must land on screen. This
+  // is what catches a world pass that draws nothing at all.
+  if (const Arena* causeway = findArena("causeway")) {
+    const Vec3 eye = {causeway->spawns[0], causeway->spawns[1] + kEyeHeight, causeway->spawns[2]};
+    const Mat4 cam = viewLh(eye, {0, 0, 1});
+    const Mat4 worldProj = perspectiveLh(radians(70.0f), 16.0f / 9.0f, 0.06f, 600.0f);
+    const Vec3 floorAhead = project(cam * worldProj, {eye.x, 0.0f, eye.z + 5.0f});
+    check(std::fabs(floorAhead.x) < 0.05f, "spawn view: floor straight ahead is centred");
+    check(floorAhead.y < 0.2f, "spawn view: floor ahead is below the horizon");
+    check(floorAhead.z > 0.0f && floorAhead.z < 1.0f, "spawn view: floor ahead is inside the depth range");
+  }
+
   const Mat4 ortho = orthoLh(800.0f, 600.0f);
   const Vec3 tl = transformPoint(ortho, {0, 0, 0});
   checkNear(tl.x, -1.0f, 1e-5f, "ortho left");

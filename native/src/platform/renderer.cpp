@@ -534,7 +534,8 @@ void Renderer::setCamera(const Vec3& eye, const Vec3& forward, float fovYRad, fl
   const Vec3 up = {0.0f, 1.0f, 0.0f};
   const Mat4 view = viewLh(eye, forward_, up);
   const Mat4 proj = perspectiveLh(fovYRad, aspect_, 0.06f, 600.0f);
-  viewProj_ = proj * view;
+  // Row-vector convention (p * view * proj), so the view is multiplied first.
+  viewProj_ = view * proj;
   overlay_ = orthoLh(static_cast<float>(width_), static_cast<float>(height_));
 }
 
