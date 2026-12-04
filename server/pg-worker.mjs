@@ -60,6 +60,18 @@ async function connect() {
 function encode(value) {
   return JSON.stringify(value, (_key, v) => {
     if (Buffer.isBuffer(v)) return { __buffer: v.toString('base64') };
+    // JSON.stringify calls Buffer.toJSON() BEFORE the replacer, so a bytea
+    // column arrives here as { type: 'Buffer', data: [...] } instead of a
+    // Buffer. Without this branch binary reads (weekly-challenge replays) were
+    // shipped over the bridge as a number array and then served as JSON.
+    if (
+      v &&
+      typeof v === 'object' &&
+      v.type === 'Buffer' &&
+      Array.isArray(v.data)
+    ) {
+      return { __buffer: Buffer.from(v.data).toString('base64') };
+    }
     if (typeof v === 'bigint') return Number(v);
     if (v instanceof Date) return v.getTime();
     return v;

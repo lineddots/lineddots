@@ -148,6 +148,12 @@ challengeRouter.get('/challenge/weekly/replay', (req: Request, res) => {
     res.status(404).json({ error: 'not_found' });
     return;
   }
+  // The blob is stored gzipped; never label a non-gzip body as gzip (the client
+  // would fail to inflate it and report the run as unloadable).
+  if (!Buffer.isBuffer(rec.gz) || rec.gz.length < 10 || rec.gz[0] !== 0x1f || rec.gz[1] !== 0x8b) {
+    res.status(500).json({ error: 'replay_unavailable' });
+    return;
+  }
   res.setHeader('Content-Type', 'application/octet-stream');
   res.setHeader('Vary', 'Accept-Encoding');
   // The blob only changes when the player sets a new board-defining run; a short
