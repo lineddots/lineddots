@@ -9,6 +9,8 @@ Roadmap: `docs/ROADMAP.md`.
 - `npm run typecheck && npm run lint` — must pass before any commit. `npm run build` for a
   production bundle check.
 - No test suite. Verification is typecheck + lint + build + a visual check.
+- Commit and push every finished change straight to `master` (no PR branch) once the
+  touched files pass typecheck + eslint and the build succeeds.
 
 ## Visual test scenes
 - `/play` → Solo vs bots (offline; no server needed) for in-match visuals and HUD.

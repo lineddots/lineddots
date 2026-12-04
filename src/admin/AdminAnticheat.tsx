@@ -1,0 +1,263 @@
+// Anti-cheat tab: the server's guard detections (server/anticheat.ts via
+// GET /api/admin/anticheat). Read-only — the guards already dropped the input;
+// this is the record of what tripped, who, and in which game. Polls while open
+// because the feed is live.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { getJSON } from './api';
+import { ago, fmt } from './format';
+import { MODE_LABEL } from './palette';
+import { Empty, ErrorState, Loading, Plate, StatTile } from './ui';
+
+type DetectionKind = 'fire-rate' | 'frag-rate' | 'shot-origin' | 'move-speed' | 'msg-flood' | 'chat-rate';
+
+const KIND_LABEL: Record<DetectionKind, string> = {
+  'fire-rate': 'Fire rate',
+  'frag-rate': 'Frag rate',
+  'shot-origin': 'Shot origin',
+  'move-speed': 'Move speed',
+  'msg-flood': 'Message flood',
+  'chat-rate': 'Chat rate',
+};
+const KINDS = Object.keys(KIND_LABEL) as DetectionKind[];
+
+type Detection = {
+  id: number;
+  ts: number;
+  kind: DetectionKind;
+  accountId: string | null;
+  name: string;
+  roomId: string | null;
+  roomName: string | null;
+  mapId: string | null;
+  mode: string | null;
+  detail: string;
+};
+
+type PlayerTally = {
+  key: string;
+  accountId: string | null;
+  name: string;
+  total: number;
+  counts: Partial<Record<DetectionKind, number>>;
+  firstTs: number;
+  lastTs: number;
+  lastKind: DetectionKind;
+  roomName: string | null;
+  mapId: string | null;
+  mode: string | null;
+};
+
+type Anticheat = {
+  now: number;
+  total: number;
+  playersSeen: number;
+  kindTotals: Record<DetectionKind, number>;
+  detections: Detection[];
+  players: PlayerTally[];
+  capacity: number;
+  quietMs: number;
+  retainedForMs: number;
+};
+
+const SIGNAL_CLS: Record<DetectionKind, string> = {
+  'fire-rate': 'text-[var(--adm-warn,#d9a441)]',
+  'frag-rate': 'text-[var(--adm-warn,#d9a441)]',
+  'shot-origin': 'text-[var(--adm-warn,#d9a441)]',
+  'move-speed': 'text-[var(--adm-bad,#e5645c)]',
+  'msg-flood': 'text-[var(--adm-bad,#e5645c)]',
+  'chat-rate': 'text-[var(--adm-ink-3)]',
+};
+
+export function AnticheatTab({ onOpen }: { onOpen?: (player: string) => void }) {
+  const [snap, setSnap] = useState<Anticheat | null>(null);
+  const [error, setError] = useState('');
+  const [kind, setKind] = useState<'all' | DetectionKind>('all');
+  // The feed is live, so poll while the tab is open. The current tick lives in
+  // a ref so the header's Refresh button shares one code path and one interval.
+  const tickRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    let alive = true;
+    const tick = () => {
+      void getJSON<{ anticheat: Anticheat }>('/api/admin/metrics/anticheat').then((r) => {
+        if (!alive) return;
+        if (!r.ok) return setError(r.message);
+        setError('');
+        setSnap(r.data.anticheat);
+      });
+    };
+    tickRef.current = tick;
+    tick();
+    const id = setInterval(tick, 8000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, []);
+
+  const topKind = useMemo(() => {
+    if (!snap) return null;
+    const ranked = KINDS.map((k) => ({ kind: k, n: snap.kindTotals[k] ?? 0 })).sort((a, b) => b.n - a.n);
+    return ranked[0] && ranked[0].n > 0 ? ranked[0] : null;
+  }, [snap]);
+
+  const shown = useMemo(
+    () => (snap ? snap.detections.filter((d) => kind === 'all' || d.kind === kind) : []),
+    [snap, kind],
+  );
+
+  if (error && !snap) return <ErrorState message={error} onRetry={() => tickRef.current()} />;
+  if (!snap) {
+    return (
+      <div className='px-4 pb-4'>
+        <Loading rows={5} label='Loading detections' />
+      </div>
+    );
+  }
+
+  const last = snap.detections[0];
+  return (
+    <div className='grid gap-3'>
+      <div className='grid grid-cols-2 gap-3 xl:grid-cols-4'>
+        <StatTile label='Detections' value={fmt(snap.total)} sub='since the server started' accent={snap.total > 0} />
+        <StatTile label='Players flagged' value={fmt(snap.playersSeen)} sub={snap.players.length > 50 ? 'top 50 below' : 'across all rooms'} />
+        <StatTile
+          label='Top signal'
+          value={topKind ? KIND_LABEL[topKind.kind] : '—'}
+          sub={topKind ? `${fmt(topKind.n)} dropped · ${Math.round((topKind.n / Math.max(1, snap.total)) * 100)}%` : 'nothing caught yet'}
+        />
+        <StatTile label='Last detection' value={last ? ago(last.ts, snap.now) : '—'} sub={last ? `${last.name} · ${KIND_LABEL[last.kind]}` : 'quiet'} />
+      </div>
+
+      <Plate
+        title='Recent detections'
+        sub={`Newest first · one line per player + signal per ${Math.round(snap.quietMs / 1000)}s · in memory, resets on restart`}
+        flush
+        right={
+          <>
+            <div className='flex flex-wrap gap-1' role='group' aria-label='Filter by signal'>
+              <button type='button' className='adm-chip' aria-pressed={kind === 'all'} onClick={() => setKind('all')}>
+                All <span className='n'>{fmt(snap.total)}</span>
+              </button>
+              {KINDS.filter((k) => (snap.kindTotals[k] ?? 0) > 0).map((k) => (
+                <button key={k} type='button' className='adm-chip' aria-pressed={kind === k} onClick={() => setKind(k)}>
+                  {KIND_LABEL[k]} <span className='n'>{fmt(snap.kindTotals[k] ?? 0)}</span>
+                </button>
+              ))}
+            </div>
+            <button type='button' className='adm-btn sm' onClick={() => tickRef.current()}>
+              Refresh
+            </button>
+          </>
+        }
+      >
+        {threadNote(error)}
+        {shown.length === 0 ? (
+          <Empty title={snap.total ? 'No detections of that signal yet.' : 'Nothing caught yet.'}>
+            {snap.total ? null : 'The guards drop bad input without a word in the arena — anything they catch lands here.'}
+          </Empty>
+        ) : (
+          <div className='adm-scroll max-h-[calc(100vh-420px)]'>
+            <table className='adm-table'>
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Player</th>
+                  <th>Signal</th>
+                  <th>Game</th>
+                  <th>Detail</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((d) => (
+                  <tr key={d.id}>
+                    <td className='whitespace-nowrap' title={new Date(d.ts).toLocaleString()}>
+                      {ago(d.ts, snap.now)}
+                    </td>
+                    <td className='strong'>
+                      {d.accountId && onOpen ? (
+                        <button
+                          type='button'
+                          className='text-left underline decoration-[var(--adm-line)] decoration-dotted underline-offset-2 hover:text-[var(--adm-ink)]'
+                          onClick={() => onOpen(d.name)}
+                        >
+                          {d.name}
+                        </button>
+                      ) : (
+                        d.name
+                      )}
+                      {!d.accountId && <span className='ml-1.5 text-[11px] text-[var(--adm-ink-3)]'>guest</span>}
+                    </td>
+                    <td className={`whitespace-nowrap font-medium ${SIGNAL_CLS[d.kind]}`}>{KIND_LABEL[d.kind]}</td>
+                    <td className='whitespace-nowrap'>
+                      {d.mode ? MODE_LABEL[d.mode] ?? d.mode : '—'}
+                      {d.mapId && <span className='ml-1.5 text-[11px] text-[var(--adm-ink-3)]'>{d.mapId}</span>}
+                    </td>
+                    <td className='text-[var(--adm-ink-2)]'>{d.detail}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Plate>
+
+      {snap.players.length > 0 && (
+        <Plate title='Flagged players' sub='Every guard trip, tallied — a repeat offender stays on top even after their lines age out' flush>
+          <div className='adm-scroll max-h-[360px]'>
+            <table className='adm-table'>
+              <thead>
+                <tr>
+                  <th>Player</th>
+                  <th>Signals</th>
+                  <th className='num'>Total</th>
+                  <th>Last</th>
+                </tr>
+              </thead>
+              <tbody>
+                {snap.players.map((p) => (
+                  <tr key={p.key}>
+                    <td className='strong'>
+                      {p.accountId && onOpen ? (
+                        <button
+                          type='button'
+                          className='text-left underline decoration-[var(--adm-line)] decoration-dotted underline-offset-2 hover:text-[var(--adm-ink)]'
+                          onClick={() => onOpen(p.name)}
+                        >
+                          {p.name}
+                        </button>
+                      ) : (
+                        p.name
+                      )}
+                      {!p.accountId && <span className='ml-1.5 text-[11px] text-[var(--adm-ink-3)]'>guest</span>}
+                    </td>
+                    <td>
+                      <div className='flex flex-wrap gap-1'>
+                        {KINDS.filter((k) => (p.counts[k] ?? 0) > 0).map((k) => (
+                          <span key={k} className={`adm-chip ${SIGNAL_CLS[k]}`}>
+                            {KIND_LABEL[k]} <span className='n'>{p.counts[k]}</span>
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className='num text-[var(--adm-ink)]'>{fmt(p.total)}</td>
+                    <td className='whitespace-nowrap' title={new Date(p.lastTs).toLocaleString()}>
+                      {ago(p.lastTs, snap.now)}
+                      <span className='ml-1.5 text-[11px] text-[var(--adm-ink-3)]'>{KIND_LABEL[p.lastKind]}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Plate>
+      )}
+    </div>
+  );
+}
+
+// A stale refresh shouldn't blank the table that's already on screen.
+function threadNote(message: string) {
+  if (!message) return null;
+  return <div className='px-4 pb-3 text-[12px] text-[var(--adm-warn,#d9a441)]'>Last refresh failed: {message}</div>;
+}

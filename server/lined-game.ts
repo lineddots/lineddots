@@ -17,6 +17,8 @@
 // Spawns / out-of-bounds use the THREE-free `arena-data` table.
 
 import type { WebSocketServer, WebSocket, RawData } from 'ws';
+import { recordDetection } from './anticheat';
+import type { DetectionKind } from './anticheat';
 import {
   MATCH_FRAG_LIMIT,
   MAX_HORIZONTAL_SPEED,
@@ -758,6 +760,23 @@ export function attachLinedWs(wss: WebSocketServer) {
     socket.send(data);
   };
   const rooms = new Map<RoomId, Room>();
+
+  // Report a tripped guard to the anti-cheat feed (admin console → Anti-cheat).
+  // Every guard site still drops the offending input exactly as before; this
+  // only records who tripped which signal, and in which room/map, for review.
+  const flagCheat = (record: ClientRecord, kind: DetectionKind, detail: string): void => {
+    const room = record.roomId ? rooms.get(record.roomId) : undefined;
+    recordDetection({
+      kind,
+      accountId: record.playerId || null,
+      name: record.name,
+      roomId: record.roomId,
+      roomName: room?.name ?? null,
+      mapId: room?.mapId ?? null,
+      mode: room?.mode ?? null,
+      detail,
+    });
+  };
   const listers = new Set<ClientId>();
   kickAccountSockets = (playerId, reason) => {
     for (const c of clients.values()) {
@@ -2299,7 +2318,16 @@ export function attachLinedWs(wss: WebSocketServer) {
     // Fire-rate gate (#2): the cooldown is only client-enforced, so a modified
     // client could stream shots. Drop anything faster than the weapon's cooldown
     // (minus a small jitter tolerance) and stamp the accepted shot time.
-    if (now - shooter.lastShotMs < stats.cooldown * 1000 - FIRE_RATE_TOLERANCE_MS) return;
+    const cooldownMs = stats.cooldown * 1000;
+    const sinceShotMs = now - shooter.lastShotMs;
+    if (sinceShotMs < cooldownMs - FIRE_RATE_TOLERANCE_MS) {
+      flagCheat(
+        shooter,
+        'fire-rate',
+        `${weapon} ${Math.max(0, Math.round(sinceShotMs))}ms after the last shot (cooldown ${Math.round(cooldownMs)}ms)`,
+      );
+      return;
+    }
 
     let { dx, dy, dz } = msg;
     const dl = Math.hypot(dx, dy, dz);
@@ -2315,7 +2343,11 @@ export function attachLinedWs(wss: WebSocketServer) {
     const ex = shooter.pos.x;
     const ey = shooter.pos.y + EYE_HEIGHT;
     const ez = shooter.pos.z;
-    if (Math.hypot(msg.ox - ex, msg.oy - ey, msg.oz - ez) > SHOT_ORIGIN_MAX_DIST) return;
+    const eyeOff = Math.hypot(msg.ox - ex, msg.oy - ey, msg.oz - ez);
+    if (eyeOff > SHOT_ORIGIN_MAX_DIST) {
+      flagCheat(shooter, 'shot-origin', `shot ${weapon} from ${eyeOff.toFixed(1)}m off the server eye (cap ${SHOT_ORIGIN_MAX_DIST}m)`);
+      return;
+    }
     shooter.lastShotMs = now;
     if (weapon !== 'blade') shooter.mShots += 1; // accepted shot (progression accuracy; swings don't count)
     shooter.lastActiveMs = now; // firing counts as activity (AFK timer)
@@ -2475,7 +2507,12 @@ export function attachLinedWs(wss: WebSocketServer) {
     if (!room || room.state !== 'active') return;
     const now = Date.now();
     if (now < room.resumeAt) return;
-    if (now - shooter.lastThrowMs < FRAG_RECHARGE_S * 1000 - FIRE_RATE_TOLERANCE_MS) return;
+    const rechargeMs = FRAG_RECHARGE_S * 1000;
+    const sinceThrowMs = now - shooter.lastThrowMs;
+    if (sinceThrowMs < rechargeMs - FIRE_RATE_TOLERANCE_MS) {
+      flagCheat(shooter, 'frag-rate', `frag ${Math.max(0, Math.round(sinceThrowMs))}ms after the last throw (recharge ${Math.round(rechargeMs)}ms)`);
+      return;
+    }
 
     let { dx, dy, dz } = msg;
     const dl = Math.hypot(dx, dy, dz);
@@ -2488,7 +2525,11 @@ export function attachLinedWs(wss: WebSocketServer) {
     const ex = shooter.pos.x;
     const ey = shooter.pos.y + EYE_HEIGHT;
     const ez = shooter.pos.z;
-    if (Math.hypot(msg.ox - ex, msg.oy - ey, msg.oz - ez) > SHOT_ORIGIN_MAX_DIST) return;
+    const throwEyeOff = Math.hypot(msg.ox - ex, msg.oy - ey, msg.oz - ez);
+    if (throwEyeOff > SHOT_ORIGIN_MAX_DIST) {
+      flagCheat(shooter, 'shot-origin', `frag thrown from ${throwEyeOff.toFixed(1)}m off the server eye (cap ${SHOT_ORIGIN_MAX_DIST}m)`);
+      return;
+    }
     const origin = { x: msg.ox, y: msg.oy, z: msg.oz };
     const originDelta = { x: msg.ox - ex, y: msg.oy - ey, z: msg.oz - ez };
     const boxes = mapById(room.mapId).boxes;
@@ -2725,6 +2766,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       }
       record.msgCount += 1;
       if (record.msgCount > MSG_RATE_LIMIT) {
+        flagCheat(record, 'msg-flood', `${record.msgCount} messages in ${MSG_RATE_WINDOW_MS}ms (cap ${MSG_RATE_LIMIT}) — socket closed`);
         try {
           socket.close();
         } catch {
@@ -2792,6 +2834,11 @@ export function attachLinedWs(wss: WebSocketServer) {
           }
           record.chatCount += 1;
           if (record.chatCount > CHAT_RATE_LIMIT) {
+            flagCheat(
+              record,
+              'chat-rate',
+              `${record.chatCount} chat lines in ${Math.round((ts - record.chatWindowStart) / 1000)}s (cap ${CHAT_RATE_LIMIT})`,
+            );
             sendRaw(socket, { type: 'chat-rejected', reason: 'rate' });
             break;
           }
@@ -3208,7 +3255,14 @@ export function attachLinedWs(wss: WebSocketServer) {
               const dtSec = Math.max(clampMs, 1) / 1000;
               // Clamp BOTH axes — vertical was previously untrusted, letting a
               // client fly/noclip straight up (moving its hitbox + snapshot).
-              if (horiz / dtSec > MAX_MOVE_SPEED || vert / dtSec > MAX_VERTICAL_SPEED) {
+              const hSpeed = horiz / dtSec;
+              const vSpeed = vert / dtSec;
+              if (hSpeed > MAX_MOVE_SPEED || vSpeed > MAX_VERTICAL_SPEED) {
+                flagCheat(
+                  record,
+                  'move-speed',
+                  `${hSpeed.toFixed(0)} m/s across, ${vSpeed.toFixed(0)} m/s vertical over ${Math.round(dtSec * 1000)}ms (caps ${MAX_MOVE_SPEED}/${MAX_VERTICAL_SPEED})`,
+                );
                 break; // drop, keep last good pos (credit keeps accruing)
               }
             }

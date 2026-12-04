@@ -9,6 +9,7 @@ import { useAuth } from './auth';
 import { AdminItemsTab } from './economy/AdminItems';
 import { AdminGrantTab } from './economy/AdminGrant';
 import { AdminStaffTab } from './admin/AdminStaff';
+import { AnticheatTab } from './admin/AdminAnticheat';
 import { AdminBansTab } from './admin/AdminBans';
 import { AdminCodesTab } from './admin/AdminCodes';
 import { AdminGiftsTab } from './admin/AdminGifts';
@@ -25,6 +26,7 @@ type Tab =
   | 'retention'
   | 'matches'
   | 'players'
+  | 'anticheat'
   | 'items'
   | 'grant'
   | 'staff'
@@ -42,6 +44,7 @@ const GROUPS: { label: string; tabs: { id: Tab; label: string }[] }[] = [
       { id: 'retention', label: 'Retention' },
       { id: 'matches', label: 'Matches' },
       { id: 'players', label: 'Players' },
+      { id: 'anticheat', label: 'Anti-cheat' },
     ],
   },
   {
@@ -192,6 +195,7 @@ export default function AdminDashboard() {
         {tab === 'retention' && <RetentionTab />}
         {tab === 'matches' && <MatchesTab />}
         {tab === 'players' && <PlayersTab onOpen={(t, p) => go(t, p)} />}
+        {tab === 'anticheat' && <AnticheatTab onOpen={(p) => go('players', p)} />}
         {tab === 'items' && <AdminItemsTab key={player ?? ''} initialPlayer={player} onGrant={(p) => go('grant', p)} />}
         {tab === 'grant' && <AdminGrantTab key={player ?? ''} initialPlayer={player} onInventory={(p) => go('items', p)} />}
         {tab === 'staff' && <AdminStaffTab key={player ?? ''} initialPlayer={player} />}

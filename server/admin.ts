@@ -52,6 +52,7 @@ import {
   startConcurrencySampler,
 } from './admin-metrics';
 import { kickAccount } from './lined-game';
+import { anticheatSnapshot } from './anticheat';
 
 export const adminRouter = Router();
 
@@ -452,6 +453,14 @@ adminRouter.get('/audit', (req, res) => {
   const event =
     typeof req.query.event === 'string' && req.query.event ? req.query.event : undefined;
   res.json({ events: getAuditLog(Number.isFinite(rawLimit) ? rawLimit : 100, event) });
+});
+
+// Live anti-cheat feed: what the game server's guards dropped (fire rate, shot
+// origin, move speed, frag recharge, message + chat rate), newest first, plus
+// per-player tallies. In-memory and reset on restart — see server/anticheat.ts.
+adminRouter.get('/metrics/anticheat', (req, res) => {
+  const rawLimit = typeof req.query.limit === 'string' ? parseInt(req.query.limit, 10) : NaN;
+  res.json({ anticheat: anticheatSnapshot(Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : undefined) });
 });
 
 // ── Metrics dashboard (read-only aggregates) ─────────────────────────────────
