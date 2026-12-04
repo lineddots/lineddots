@@ -16,11 +16,15 @@ endif()
 # Builds and is tested on any platform (CI runs it on Windows).
 add_library(lined_core STATIC
   src/core/arena.cpp
+  src/core/bot.cpp
+  src/core/botnav.cpp
   src/core/font.cpp
   src/core/game.cpp
+  src/core/grenade.cpp
   src/core/lightset.cpp
   src/core/player.cpp
   src/core/raycast.cpp
+  src/core/weapons.cpp
   src/gen/arena_data.cpp
 )
 target_include_directories(lined_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/core")
@@ -28,8 +32,16 @@ target_include_directories(lined_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/co
 add_executable(lined_core_tests tests/core_tests.cpp)
 target_link_libraries(lined_core_tests PRIVATE lined_core)
 
+add_executable(lined_weapons_tests tests/weapons_tests.cpp)
+target_link_libraries(lined_weapons_tests PRIVATE lined_core)
+
+add_executable(lined_bot_tests tests/bot_tests.cpp)
+target_link_libraries(lined_bot_tests PRIVATE lined_core)
+
 enable_testing()
 add_test(NAME core COMMAND lined_core_tests)
+add_test(NAME weapons COMMAND lined_weapons_tests)
+add_test(NAME bots COMMAND lined_bot_tests)
 
 # Windows client: Win32 window + Direct3D 11 renderer. No HTML, CSS or JS.
 if(WIN32)

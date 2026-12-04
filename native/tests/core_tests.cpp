@@ -571,23 +571,88 @@ void testShooting() {
   check(g.screen == Screen::Menu, "starts in the menu");
   check(g.arena != nullptr, "menu previews an arena");
   g.menuConfirm();
-  check(g.playing(), "confirm starts the sandbox");
+  check(g.playing(), "confirm starts the match");
+  check(g.alive, "the match starts with the player alive");
+  check(g.botCount > 0 && g.scoreboardSize() == 1 + g.botCount, "bots join the match");
+  check(g.health == 100, "players start on full health");
+  for (int i = 0; i < g.botCount; ++i) {
+    check(g.botAlive[i], "bots spawn alive");
+    check(g.botHealth[i] == 100, "bots start on full health");
+  }
+
+  const int shotsBefore = g.shots;
+  g.shoot();
+  check(g.shots == shotsBefore + 1, "shooting counts a shot");
+  check(g.cooldown > 0.0f, "firing starts the weapon cooldown");
+
+  bool live = false;
+  for (const Game::Tracer& t : g.tracers) live = live || t.live > 0.0f;
+  check(live, "shot leaves a tracer");
 
   g.shoot();
-  check(g.shots == 1, "shooting counts a shot");
-  check(g.hits == 1, "a shot into the arena hits geometry");
-  bool live = false;
-  for (const Tracer& t : g.tracers) live = live || t.live > 0.0f;
-  check(live, "shot leaves a tracer");
+  check(g.shots == shotsBefore + 1, "the railgun locks out until it recharges");
+
   g.update(1.0f, InputState{});
   bool expired = true;
-  for (const Tracer& t : g.tracers) expired = expired && t.live == 0.0f;
+  for (const Game::Tracer& t : g.tracers) expired = expired && t.live == 0.0f;
   check(expired, "tracers expire");
+
+  // Weapon slots (1 = rail, 2 = rifle, 3 = shotgun, 4 = blade).
+  g.selectWeapon(3);
+  check(g.weapon == WeaponId::Shotgun, "slot 3 equips the shotgun");
+  check(std::strcmp(g.weaponLabel(), "Shotgun") == 0, "the HUD names the equipped gun");
+  g.selectWeapon(4);
+  check(g.weapon == WeaponId::Blade, "slot 4 equips the blade");
 
   g.backToMenu();
   check(g.screen == Screen::Menu, "escape returns to the menu");
   g.shoot();
-  check(g.shots == 1, "shooting in the menu is ignored");
+  check(g.shots == shotsBefore + 1, "shooting in the menu is ignored");
+}
+
+void testMatchLoop() {
+  using namespace lined;
+  Game g;
+  g.begin();
+  g.menuConfirm();
+  check(g.botCount >= 4, "a full match has bots by default");
+
+  const Vec3 firstBot = botEye(g.bots[0]);
+  const float startTime = g.matchTime;
+  for (int i = 0; i < 64 * 15; ++i) g.update(kTickDt, InputState{});
+
+  check(g.matchTime > startTime + 14.0f, "the match clock advances");
+  check(g.health >= 0 && g.health <= 100, "health stays inside its range");
+  check(g.frags >= 0 && g.deaths >= 0, "scores never go negative");
+  for (int i = 0; i < g.botCount; ++i) {
+    check(g.botHealth[i] >= 0 && g.botHealth[i] <= 100, "bot health stays inside its range");
+  }
+  check(length(botEye(g.bots[0]) - firstBot) > 1.0f, "bots move on their own");
+  check(g.scoreboardSize() == 1 + g.botCount, "the scoreboard has a row per player");
+
+  // Fragging a bot scores, feeds the kill feed and schedules its respawn.
+  g.botCount = 1;
+  g.botHealth[0] = 1;
+  g.bots[0].difficulty = g.difficulty;
+  // Aim at the bot and pull the trigger until the rail connects with it.
+  const int fragsBefore = g.frags;
+  for (int attempt = 0; attempt < 240 && g.frags == fragsBefore; ++attempt) {
+    if (g.botAlive[0]) {
+      const Vec3 eye = playerEye(g.player);
+      const Vec3 target = botEye(g.bots[0]);
+      const Vec3 d = target - eye;
+      g.yaw = std::atan2(d.x, d.z);
+      g.pitch = std::atan2(d.y, std::hypot(d.x, d.z));
+      g.cooldown = 0.0f;
+      g.shoot();
+    }
+    g.update(kTickDt, InputState{});
+  }
+  check(g.frags > fragsBefore, "shooting a bot scores a frag");
+  check(g.feed.count > 0, "a frag appears in the kill feed");
+  bool respawnPending = false;
+  for (int i = 0; i < g.botCount; ++i) respawnPending = respawnPending || (!g.botAlive[i] || g.botRespawn[i] >= 0.0f);
+  check(respawnPending, "the fragged bot is queued for a respawn");
 }
 
 void testMenu() {
@@ -627,6 +692,7 @@ int main() {
   testPlayerMovement();
   testFixedStep();
   testShooting();
+  testMatchLoop();
   testMenu();
   testFont();
   if (g_failures == 0) {

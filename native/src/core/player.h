@@ -76,6 +76,10 @@ struct InputState {
   bool crouchPressed = false;
   bool dashPressed = false;
   bool boostPressed = false;
+  // Match-level buttons (read by Game, ignored by playerStep).
+  bool fire = false;      // trigger held
+  bool fragPressed = false;
+  int weaponSlot = 0;     // 1..4 on a number key, 0 = none
 };
 
 // Result of one body move (mirrors CollisionResult in src/game/collision.ts).

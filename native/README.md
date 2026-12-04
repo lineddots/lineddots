@@ -9,8 +9,24 @@ It is a ground-up port, delivered in stages so each stage is playable.
 
 ## Status
 
-**Stage 1 — playable sandbox, themed like the site (this directory).**
+**Offline free-for-all vs bots, themed like the site (this directory).**
 
+- A complete offline match: you against up to seven bots, first to 25 frags, the
+  site's weapon set (railgun, pulse rifle, shotgun, blade and a thrown frag with
+  radial damage), 100 HP with no regen, 1.5 s respawns at the spawn point
+  furthest from living enemies, and a spawn shield for you.
+- Bots are a port of `src/game/bot-brain.ts` on a nav graph ported from
+  `src/game/bot-nav.ts`: they build a 2 m standing lattice over the map, link it
+  with walk/jump/double-jump/boost/drop moves, A* between power positions, and
+  perceive the world through a view cone with line of sight, gunfire they hear
+  and memory of where you were. Their aim chases a lagging perceived target with
+  noise and flick error, so easier bots genuinely miss.
+- One authority for hits: bots report where they shoot and the match resolves
+  every shot — yours or theirs — through the same hitscan code, so damage,
+  headshots (above 72% of body height), kills and the frag limit agree.
+- HUD in the site's style: health, equipped weapon with its recharge, frag
+  tally, kill feed with headshots, a Tab scoreboard, a damage vignette, hit
+  markers, a respawn countdown and a match-over screen.
 - The real arena collision geometry **and each map's world theme** exported from
   the browser client (`src/game/maps/*`, `src/game/world/looks/*`) into
   `src/gen/arena_data.cpp`: material slots sampled from the procedural texture
@@ -31,8 +47,9 @@ It is a ground-up port, delivered in stages so each stage is playable.
   fixed 64 Hz driven by a frame-time accumulator, so it behaves the same at any
   frame rate.
 - Controls: WASD move · Space jump (again in the air for the double jump) ·
-  Shift dash · Ctrl slide (hold) · right mouse boost jump off the aimed surface ·
-  left mouse fire · Esc menu.
+  Shift dash · Ctrl slide (hold) · left mouse fire · right mouse boost jump off
+  the aimed surface · 1 rail / 2 rifle / 3 shotgun / 4 blade · mouse wheel cycles
+  guns · G frag · Tab scoreboard · Esc menu.
 - Arena picker with an orbiting 3D preview, mouse look, railgun ray casts
   against map geometry with tracer beams and hit markers, and a HUD styled with
   the site's palette (accent cyan, dark panels). Text uses the built-in 5×7
@@ -51,6 +68,8 @@ offline: a solo sandbox over the real maps.
 | `src/gen/arena_data.cpp` | Generated from `src/game/arena-map-data.ts` by `tools/export-arena.ts`. Committed — building the app needs no Node. |
 | `src/platform/` | Windows-only: `renderer.cpp` (D3D11 device, swap chain, world/sky/overlay shaders), `world.cpp` (theme → mesh), `win32_main.cpp` (window, input, frame loop, HUD/menu). |
 | `tools/preview.cpp` | Offline CPU renderer that shades the same mesh with the same maths, so the look can be checked without Windows. |
+| `src/core/bot*.{h,cpp}` | Bot nav graph and brain (`bot-nav.ts`, `bot-brain.ts`). |
+| `src/core/weapons.{h,cpp}`, `grenade.{h,cpp}` | Gun table, hitscan, shotgun pattern, frag. |
 | `tests/core_tests.cpp` | Portable tests for everything above the platform layer. |
 | `tools/export-arena.ts` | Map exporter. Run after changing maps in `src/game/`. |
 

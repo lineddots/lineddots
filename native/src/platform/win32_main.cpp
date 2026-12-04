@@ -31,7 +31,9 @@ bool g_quit = false;
 bool g_keys[256] = {};
 float g_mouseDx = 0.0f;
 float g_mouseDy = 0.0f;
-bool g_shootQueued = false;
+bool g_fireHeld = false;
+int g_weaponSlot = 0;
+bool g_fragPressed = false;
 bool g_jumpPressed = false;
 bool g_crouchPressed = false;
 bool g_dashPressed = false;
@@ -44,6 +46,7 @@ double g_fpsTimer = 0.0;
 WorldMesh g_mesh;
 std::vector<Vertex> g_overlay;
 std::vector<Vertex> g_tracerMesh;
+std::vector<Vertex> g_botMesh;
 LightSample g_lights[Renderer::kMaxLights];
 
 LARGE_INTEGER g_freq;
@@ -92,6 +95,72 @@ void addPanel(std::vector<Vertex>& out, float x, float y, float w, float h) {
 
 // -------------------------------------------------------------------- hud ---
 
+// ── bot / frag geometry ────────────────────────────────────────────────────
+// Bots have no model assets: they are drawn as shaded two-box figures in their
+// own colour, on the same unlit path as the emissive fixtures, so they read
+// clearly against the themed map. Per-face shading is baked into the colours.
+
+void pushShadedTri(std::vector<Vertex>& out, Vec3 a, Vec3 b, Vec3 c, Vec3 col, float shade) {
+  const Vertex verts[3] = {
+      {a.x, a.y, a.z, 0, 0, 0, col.x * shade, col.y * shade, col.z * shade, 1.0f, 0, 0, -1},
+      {b.x, b.y, b.z, 0, 0, 0, col.x * shade, col.y * shade, col.z * shade, 1.0f, 0, 0, -1},
+      {c.x, c.y, c.z, 0, 0, 0, col.x * shade, col.y * shade, col.z * shade, 1.0f, 0, 0, -1},
+  };
+  out.insert(out.end(), verts, verts + 3);
+}
+
+void pushShadedQuad(std::vector<Vertex>& out, Vec3 a, Vec3 b, Vec3 c, Vec3 d, Vec3 col, float shade) {
+  pushShadedTri(out, a, b, c, col, shade);
+  pushShadedTri(out, a, c, d, col, shade);
+}
+
+void pushSolidBox(std::vector<Vertex>& out, float x0, float y0, float z0, float x1, float y1, float z1,
+                  Vec3 col) {
+  pushShadedQuad(out, {x0, y1, z1}, {x1, y1, z1}, {x1, y1, z0}, {x0, y1, z0}, col, 1.05f); // top
+  pushShadedQuad(out, {x0, y0, z0}, {x1, y0, z0}, {x1, y0, z1}, {x0, y0, z1}, col, 0.42f); // bottom
+  pushShadedQuad(out, {x1, y0, z1}, {x1, y1, z1}, {x1, y1, z0}, {x1, y0, z0}, col, 0.90f); // +x
+  pushShadedQuad(out, {x0, y0, z0}, {x0, y1, z0}, {x0, y1, z1}, {x0, y0, z1}, col, 0.72f); // -x
+  pushShadedQuad(out, {x0, y0, z1}, {x0, y1, z1}, {x1, y1, z1}, {x1, y0, z1}, col, 0.84f); // +z
+  pushShadedQuad(out, {x1, y0, z0}, {x1, y1, z0}, {x0, y1, z0}, {x0, y0, z0}, col, 0.66f); // -z
+}
+
+const Vec3 kBotColors[kMaxBots] = {
+    {1.00f, 0.42f, 0.30f}, {1.00f, 0.66f, 0.24f}, {0.96f, 0.34f, 0.58f},
+    {0.80f, 0.51f, 1.00f}, {1.00f, 0.84f, 0.32f}, {0.95f, 0.42f, 0.36f},
+    {0.86f, 0.56f, 0.30f},
+};
+
+void buildBotMesh(std::vector<Vertex>& out) {
+  out.clear();
+  for (int i = 0; i < g_game.botCount; ++i) {
+    if (!g_game.botAlive[i] || !g_game.bots[i].brain) continue;
+    const Vec3 eye = botEye(g_game.bots[i]);
+    const float feetY = eye.y - kBotHeight * kBotEyeFrac;
+    const Vec3 c = kBotColors[i % kMaxBots];
+    const float r = 0.30f;
+    // Torso.
+    pushSolidBox(out, eye.x - r, feetY + 0.02f, eye.z - r, eye.x + r, feetY + 1.46f, eye.z + r, c);
+    // Head, a touch brighter so silhouettes read at distance.
+    const Vec3 head = {c.x * 1.25f, c.y * 1.25f, c.z * 1.25f};
+    pushSolidBox(out, eye.x - 0.20f, feetY + 1.48f, eye.z - 0.20f, eye.x + 0.20f, feetY + 1.80f,
+                 eye.z + 0.20f, head);
+    // A short barrel pointing where the bot looks.
+    const float yaw = botYaw(g_game.bots[i]);
+    const Vec3 look = {std::sin(yaw), 0.0f, std::cos(yaw)};
+    const Vec3 muzzle = {eye.x + look.x * 0.55f, eye.y - 0.25f, eye.z + look.z * 0.55f};
+    pushSolidBox(out, muzzle.x - 0.06f, muzzle.y - 0.06f, muzzle.z - 0.06f, muzzle.x + 0.06f,
+                 muzzle.y + 0.06f, muzzle.z + 0.06f, head);
+  }
+  if (g_game.grenadeLive) {
+    const Vec3 p = g_game.grenade.pos;
+    const float pulse = 0.6f + 0.4f * std::fabs(std::sin(g_game.matchTime * 14.0f));
+    const Vec3 c = {1.0f * pulse, 0.55f * pulse, 0.25f * pulse};
+    pushSolidBox(out, p.x - 0.12f, p.y - 0.12f, p.z - 0.12f, p.x + 0.12f, p.y + 0.12f, p.z + 0.12f, c);
+  }
+}
+
+// ── hud ────────────────────────────────────────────────────────────────────
+
 void drawHud(int width, int height) {
   g_overlay.clear();
   const float w = static_cast<float>(width);
@@ -99,45 +168,153 @@ void drawHud(int width, int height) {
   const float cx = w * 0.5f, cy = h * 0.5f;
   char line[192];
 
-  // Crosshair: four thin accent ticks, no dot (the site's rail crosshair).
+  const float danger[3] = {0.98f, 0.36f, 0.36f};
+  const float warn[3] = {0.98f, 0.78f, 0.32f};
+
+  // Damage flash: red edge vignette (four strips, no shader needed).
+  if (g_game.damageFlash > 0.01f) {
+    const float a = std::fmin(0.55f, g_game.damageFlash * 0.55f);
+    const float red[4] = {0.85f, 0.10f, 0.10f, a};
+    const float band = h * 0.16f;
+    pushQuad(g_overlay, 0.0f, 0.0f, w, band, red);
+    pushQuad(g_overlay, 0.0f, h - band, w, band, red);
+    pushQuad(g_overlay, 0.0f, 0.0f, w * 0.07f, h, red);
+    pushQuad(g_overlay, w - w * 0.07f, 0.0f, w * 0.07f, h, red);
+  }
+
+  // Crosshair: four accent ticks; the inner marks flare on a hit.
   const float gap = 5.0f, len = 9.0f, t = 2.0f;
   const float cross[4] = {kAccent[0], kAccent[1], kAccent[2], 0.92f};
   pushQuad(g_overlay, cx - gap - len, cy - t * 0.5f, len, t, cross);
   pushQuad(g_overlay, cx + gap, cy - t * 0.5f, len, t, cross);
   pushQuad(g_overlay, cx - t * 0.5f, cy - gap - len, t, len, cross);
   pushQuad(g_overlay, cx - t * 0.5f, cy + gap, t, len, cross);
+  if (g_game.hitMarker > 0.0f) {
+    const float k = std::fmin(1.0f, g_game.hitMarker * 4.0f);
+    const float mark[4] = {1.0f, 0.95f, 0.9f, k};
+    const float d = 7.0f, l = 7.0f, th = 2.0f;
+    pushQuad(g_overlay, cx - d - l, cy - d - l, l, th, mark);
+    pushQuad(g_overlay, cx - d - l, cy - d - l, th, l, mark);
+    pushQuad(g_overlay, cx + d, cy - d - l, l, th, mark);
+    pushQuad(g_overlay, cx + d + l - th, cy - d - l, th, l, mark);
+    pushQuad(g_overlay, cx - d - l, cy + d, l, th, mark);
+    pushQuad(g_overlay, cx - d - l, cy + d + l - th, th, l, mark);
+    pushQuad(g_overlay, cx + d, cy + d, l, th, mark);
+    pushQuad(g_overlay, cx + d + l - th, cy + d + l - th, th, l, mark);
+  }
 
-  // Top-left: map + perf.
+  // Top-left: arena, score, bots alive, perf.
   const Arena& arena = g_game.currentArena();
-  addPanel(g_overlay, 20.0f, 20.0f, 300.0f, 74.0f);
-  pushQuad(g_overlay, 20.0f, 20.0f, 3.0f, 74.0f, cross);
+  addPanel(g_overlay, 20.0f, 20.0f, 330.0f, 96.0f);
+  pushQuad(g_overlay, 20.0f, 20.0f, 3.0f, 96.0f, cross);
   addText(g_overlay, arena.label, 34.0f, 30.0f, 3.0f, kText);
-  std::snprintf(line, sizeof(line), "%d FPS", g_fps);
-  addText(g_overlay, line, 34.0f, 56.0f, 2.0f, kDim);
-  std::snprintf(line, sizeof(line), "%s", g_game.player.sliding() ? "SLIDING" : (g_game.player.onGround ? "GROUNDED" : "AIRBORNE"));
-  addText(g_overlay, line, 34.0f, 74.0f, 2.0f, kAccent);
+  std::snprintf(line, sizeof(line), "%d / %d FRAGS", g_game.frags, Game::kFragLimitInt);
+  addText(g_overlay, line, 34.0f, 56.0f, 2.0f, kAccent);
+  std::snprintf(line, sizeof(line), "%d BOTS ALIVE   %d FPS", g_game.livingBots(), g_fps);
+  addText(g_overlay, line, 34.0f, 74.0f, 2.0f, kDim);
+  std::snprintf(line, sizeof(line), "%s", g_game.player.sliding() ? "SLIDING"
+                                     : g_game.player.onGround ? "GROUNDED" : "AIRBORNE");
+  addText(g_overlay, line, 34.0f, 92.0f, 2.0f, kAccent);
 
-  // Top-right: sandbox tag.
-  const char* mode = "SANDBOX";
-  const float tagW = textWidth(mode, 2.0f) + 26.0f;
-  addPanel(g_overlay, w - 20.0f - tagW, 20.0f, tagW, 30.0f);
-  addText(g_overlay, mode, w - 20.0f - tagW + 13.0f, 28.0f, 2.0f, kAccent);
+  // Top-right: kill feed.
+  float feedY = 24.0f;
+  for (int i = 0; i < g_game.feed.count; ++i) {
+    const KillFeed::Entry& e = g_game.feed.entries[i];
+    const float fade = std::fmin(1.0f, std::fmax(0.0f, 1.0f - (e.age - 4.2f) / 1.3f));
+    std::snprintf(line, sizeof(line), "%s  %s  %s", e.killer, e.headshot ? "HS" : "->", e.victim);
+    const float pw = textWidth(line, 2.0f) + 22.0f;
+    const float panel[4] = {kPanel[0], kPanel[1], kPanel[2], kPanel[3] * fade};
+    pushQuad(g_overlay, w - 20.0f - pw, feedY, pw, 26.0f, panel);
+    const bool yours = std::strcmp(e.killer, "YOU") == 0;
+    const float tone[3] = {yours ? kAccent[0] : kText[0], yours ? kAccent[1] : kText[1],
+                           yours ? kAccent[2] : kText[2]};
+    addText(g_overlay, line, w - 20.0f - pw + 11.0f, feedY + 7.0f, 2.0f, tone, fade);
+    feedY += 30.0f;
+  }
 
-  // Bottom-left: speed readout.
-  const float speed = std::hypot(g_game.player.vel.x, g_game.player.vel.z);
-  std::snprintf(line, sizeof(line), "%.1f", speed);
-  addText(g_overlay, line, 24.0f, h - 84.0f, 6.0f, kText);
-  const float numW = textWidth(line, 6.0f);
-  addText(g_overlay, "M/S", 24.0f + numW + 8.0f, h - 62.0f, 2.0f, kDim);
+  // Scoreboard (hold Tab).
+  if (g_keys[VK_TAB]) {
+    const int n = g_game.scoreboardSize();
+    const float rowH = 30.0f;
+    const float panelW = 520.0f;
+    const float panelH = rowH * static_cast<float>(n) + 74.0f;
+    const float px = cx - panelW * 0.5f;
+    const float py = cy - panelH * 0.5f;
+    const float solid[4] = {0.012f, 0.018f, 0.030f, 0.90f};
+    pushQuad(g_overlay, px, py, panelW, panelH, solid);
+    pushQuad(g_overlay, px, py, 3.0f, panelH, cross);
+    addText(g_overlay, "FREE FOR ALL", px + 20.0f, py + 16.0f, 3.0f, kText);
+    addText(g_overlay, "FRAGS", px + panelW - 140.0f, py + 18.0f, 2.0f, kDim);
+    addText(g_overlay, "DEATHS", px + panelW - 70.0f, py + 18.0f, 2.0f, kDim);
+    for (int i = 0; i < n; ++i) {
+      const float y = py + 54.0f + static_cast<float>(i) * rowH;
+      const bool local = g_game.scoreLocal(i);
+      const bool dead = !g_game.scoreAlive(i);
+      if (local) {
+        const float bar[4] = {kAccent[0], kAccent[1], kAccent[2], 0.12f};
+        pushQuad(g_overlay, px + 10.0f, y - 5.0f, panelW - 20.0f, rowH - 4.0f, bar);
+      }
+      const float tone[3] = {dead ? kDim[0] : (local ? kAccent[0] : kText[0]),
+                             dead ? kDim[1] : (local ? kAccent[1] : kText[1]),
+                             dead ? kDim[2] : (local ? kAccent[2] : kText[2])};
+      addText(g_overlay, g_game.scoreName(i), px + 24.0f, y, 2.0f, tone);
+      std::snprintf(line, sizeof(line), "%d", g_game.scoreFrags(i));
+      addText(g_overlay, line, px + panelW - 140.0f, y, 2.0f, kText);
+      std::snprintf(line, sizeof(line), "%d", g_game.scoreDeaths(i));
+      addText(g_overlay, line, px + panelW - 70.0f, y, 2.0f, kDim);
+      if (dead) addText(g_overlay, "DEAD", px + panelW - 200.0f, y, 2.0f, danger);
+    }
+  }
 
-  // Bottom-right: shot tally.
-  std::snprintf(line, sizeof(line), "%d / %d", g_game.hits, g_game.shots);
-  addText(g_overlay, line, w - 24.0f - textWidth(line, 3.0f), h - 66.0f, 3.0f, kText);
-  addText(g_overlay, "HITS / SHOTS", w - 24.0f - textWidth("HITS / SHOTS", 2.0f), h - 40.0f, 2.0f,
-          kDim);
+  // Bottom-left: health.
+  std::snprintf(line, sizeof(line), "%d", g_game.health);
+  const float healthTone[3] = {g_game.health > 50 ? kText[0] : danger[0],
+                               g_game.health > 50 ? kText[1] : danger[1],
+                               g_game.health > 50 ? kText[2] : danger[2]};
+  addText(g_overlay, line, 24.0f, h - 96.0f, 8.0f, healthTone);
+  const float hpW = textWidth(line, 8.0f);
+  addText(g_overlay, "HP", 24.0f + hpW + 10.0f, h - 66.0f, 2.0f, kDim);
+  if (g_game.invuln > 0.0f) addText(g_overlay, "SPAWN SHIELD", 24.0f, h - 124.0f, 2.0f, kAccent);
 
-  addTextCentered(g_overlay, "WASD MOVE   SPACE JUMP   SHIFT DASH   CTRL SLIDE   LMB FIRE", cx,
-                  h - 26.0f, 2.0f, kDim, 0.9f);
+  // Bottom-centre: weapon, charge and frag.
+  const char* weapon = g_game.weaponLabel();
+  const float charge = g_game.weaponCharge();
+  addTextCentered(g_overlay, weapon, cx, h - 96.0f, 3.0f, kText);
+  const float barW = 190.0f, barH = 4.0f;
+  const float barBack[4] = {0.12f, 0.15f, 0.19f, 0.9f};
+  const float barFill[4] = {kAccent[0], kAccent[1], kAccent[2], 0.9f};
+  pushQuad(g_overlay, cx - barW * 0.5f, h - 78.0f, barW, barH, barBack);
+  pushQuad(g_overlay, cx - barW * 0.5f, h - 78.0f, barW * charge, barH, barFill);
+  addTextCentered(g_overlay, g_game.fragReady ? "FRAG READY" : "FRAG RECHARGING", cx, h - 68.0f, 2.0f,
+                  g_game.fragReady ? kAccent : kDim);
+
+  // Bottom-right: speed.
+  std::snprintf(line, sizeof(line), "%.1f", std::hypot(g_game.player.vel.x, g_game.player.vel.z));
+  addText(g_overlay, line, w - 24.0f - textWidth(line, 3.0f), h - 70.0f, 3.0f, kText);
+  addText(g_overlay, "M/S", w - 24.0f - textWidth("M/S", 2.0f), h - 48.0f, 2.0f, kDim);
+
+  addTextCentered(g_overlay, "1-4 WEAPON   G FRAG   TAB SCORES   ESC MENU", cx, h - 26.0f, 2.0f,
+                  kDim, 0.9f);
+
+  // Death / match-over overlays.
+  if (!g_game.alive && !g_game.matchOver) {
+    const float veil[4] = {0.02f, 0.01f, 0.01f, 0.55f};
+    pushQuad(g_overlay, 0.0f, 0.0f, w, h, veil);
+    addTextCentered(g_overlay, "YOU WERE FRAGGED", cx, cy - 40.0f, 5.0f, danger);
+    std::snprintf(line, sizeof(line), "RESPAWNING IN %.1f", std::fmax(0.0f, g_game.respawnTimer));
+    addTextCentered(g_overlay, line, cx, cy + 24.0f, 3.0f, kText);
+  }
+  if (g_game.matchOver) {
+    const float veil[4] = {0.01f, 0.015f, 0.03f, 0.72f};
+    pushQuad(g_overlay, 0.0f, 0.0f, w, h, veil);
+    const bool won = g_game.winner == 0;
+    addTextCentered(g_overlay, "MATCH OVER", cx, cy - 120.0f, 6.0f, kText);
+    std::snprintf(line, sizeof(line), "%s WINS", g_game.scoreName(g_game.winner));
+    addTextCentered(g_overlay, line, cx, cy - 40.0f, 4.0f, won ? kAccent : warn);
+    std::snprintf(line, sizeof(line), "%d - %d", g_game.frags, Game::kFragLimitInt);
+    addTextCentered(g_overlay, line, cx, cy + 20.0f, 3.0f, kDim);
+    addTextCentered(g_overlay, "SPACE TO PLAY AGAIN   ESC FOR THE MENU", cx, cy + 90.0f, 2.0f, kDim);
+  }
 
   g_renderer.drawOverlay(g_overlay.data(), static_cast<int>(g_overlay.size()));
 }
@@ -148,21 +325,21 @@ void drawMenu(int width, int height, double time) {
   const float h = static_cast<float>(height);
   const float cx = w * 0.5f;
 
-  const float veil[4] = {0.012f, 0.016f, 0.028f, 0.72f};
+  const float veil[4] = {0.012f, 0.016f, 0.028f, 0.74f};
   pushQuad(g_overlay, 0.0f, 0.0f, w, h, veil);
 
-  addTextCentered(g_overlay, "LINED", cx, 58.0f, 16.0f, kText);
-  const float titleW = textWidth("LINED", 16.0f);
+  addTextCentered(g_overlay, "LINED", cx, 48.0f, 14.0f, kText);
+  const float titleW = textWidth("LINED", 14.0f);
   const float glow[4] = {kAccent[0], kAccent[1], kAccent[2], 0.95f};
-  pushQuad(g_overlay, cx - titleW * 0.5f, 186.0f, titleW, 3.0f, glow);
-  addTextCentered(g_overlay, "NATIVE CLIENT", cx, 202.0f, 3.0f, kAccent);
-  addTextCentered(g_overlay, "STAGE 1 - MOVEMENT + SHOOTING SANDBOX", cx, 230.0f, 2.0f, kDim);
+  pushQuad(g_overlay, cx - titleW * 0.5f, 168.0f, titleW, 3.0f, glow);
+  addTextCentered(g_overlay, "NATIVE CLIENT", cx, 182.0f, 3.0f, kAccent);
+  addTextCentered(g_overlay, "FREE-FOR-ALL  VS  BOTS", cx, 208.0f, 2.0f, kDim);
 
   const int count = arenaCount();
-  const float rowH = 38.0f;
-  const float listTop = 278.0f;
-  const float listW = 620.0f;
-  const float listH = rowH * static_cast<float>(count) + 24.0f;
+  const float rowH = 32.0f;
+  const float listTop = 250.0f;
+  const float listW = 640.0f;
+  const float listH = rowH * static_cast<float>(count) + 20.0f;
   addPanel(g_overlay, cx - listW * 0.5f, listTop - 12.0f, listW, listH);
 
   for (int i = 0; i < count; ++i) {
@@ -172,27 +349,36 @@ void drawMenu(int width, int height, double time) {
 
     if (selected) {
       const float bar[4] = {kAccent[0], kAccent[1], kAccent[2], 0.16f};
-      pushQuad(g_overlay, cx - listW * 0.5f + 8.0f, y - 7.0f, listW - 16.0f, rowH - 6.0f, bar);
-      pushQuad(g_overlay, cx - listW * 0.5f + 8.0f, y - 7.0f, 3.0f, rowH - 6.0f, glow);
+      pushQuad(g_overlay, cx - listW * 0.5f + 8.0f, y - 6.0f, listW - 16.0f, rowH - 6.0f, bar);
+      pushQuad(g_overlay, cx - listW * 0.5f + 8.0f, y - 6.0f, 3.0f, rowH - 6.0f, glow);
     }
 
     addText(g_overlay, a.label, cx - listW * 0.5f + 30.0f, y, 3.0f, selected ? kText : kDim);
     if (a.theme) {
       char meta[160];
-      const float spanX = a.maxX - a.minX;
-      const float spanZ = a.maxZ - a.minZ;
-      std::snprintf(meta, sizeof(meta), "%.0f X %.0f M   %d LIGHTS   %d SPAWNS", spanX, spanZ,
-                    a.lightCount, a.spawnCount);
+      std::snprintf(meta, sizeof(meta), "%.0f X %.0f M   %d LIGHTS   %d SPAWNS", a.maxX - a.minX,
+                    a.maxZ - a.minZ, a.lightCount, a.spawnCount);
       const float faint[3] = {0.32f, 0.36f, 0.42f};
-      addText(g_overlay, meta, cx + listW * 0.5f - 30.0f - textWidth(meta, 2.0f), y + 6.0f, 2.0f,
+      addText(g_overlay, meta, cx + listW * 0.5f - 30.0f - textWidth(meta, 2.0f), y + 5.0f, 2.0f,
               selected ? kDim : faint);
     }
   }
 
+  // Match settings.
+  const float optTop = listTop + listH + 16.0f;
+  const float optW = 640.0f;
+  addPanel(g_overlay, cx - optW * 0.5f, optTop, optW, 78.0f);
+  char line[128];
+  std::snprintf(line, sizeof(line), "<  BOTS: %d  >", g_game.botCount);
+  addText(g_overlay, line, cx - optW * 0.5f + 30.0f, optTop + 16.0f, 3.0f, kText);
+  std::snprintf(line, sizeof(line), "DIFFICULTY: %s  [D]", g_game.difficultyLabel());
+  addText(g_overlay, line, cx - optW * 0.5f + 30.0f, optTop + 48.0f, 3.0f, kAccent);
+
   const float pulse = 0.6f + 0.4f * static_cast<float>(std::sin(time * 2.0));
   const float prompt[3] = {kAccent[0] * pulse, kAccent[1] * pulse, kAccent[2] * pulse};
-  addTextCentered(g_overlay, "PRESS ENTER TO DEPLOY", cx, h - 84.0f, 3.0f, prompt);
-  addTextCentered(g_overlay, "UP / DOWN SELECT     ESC QUIT", cx, h - 46.0f, 2.0f, kDim);
+  addTextCentered(g_overlay, "PRESS ENTER TO DEPLOY", cx, optTop + 112.0f, 3.0f, prompt);
+  addTextCentered(g_overlay, "UP / DOWN MAP    LEFT / RIGHT BOTS    D DIFFICULTY    ESC QUIT", cx,
+                  h - 40.0f, 2.0f, kDim);
 
   g_renderer.drawOverlay(g_overlay.data(), static_cast<int>(g_overlay.size()));
 }
@@ -252,7 +438,7 @@ void pushWorldQuad(std::vector<Vertex>& out, Vec3 a, Vec3 b, Vec3 c, Vec3 d, Vec
 // cools to amber on a hit, fading out with the tracer.
 void drawTracers(const Vec3& eye) {
   g_tracerMesh.clear();
-  for (const Tracer& t : g_game.tracers) {
+  for (const Game::Tracer& t : g_game.tracers) {
     if (t.live <= 0.0f) continue;
     const float fade = t.live / Game::kTracerLife;
     Vec3 d = t.b - t.a;
@@ -263,7 +449,9 @@ void drawTracers(const Vec3& eye) {
     Vec3 side = cross(d, eye - mid);
     if (lengthSq(side) < 1e-6f) continue;
     side = normalize(side) * (0.018f + 0.01f * fade);
-    const Vec3 head = t.hit ? Vec3{1.0f, 0.72f, 0.32f} : Vec3{0.62f, 0.9f, 1.0f};
+    // Your beams are cyan; enemy rails are warm so they read as incoming fire.
+    const Vec3 head = t.enemy ? Vec3{1.0f, 0.42f, 0.26f}
+                              : (t.hit ? Vec3{1.0f, 0.72f, 0.32f} : Vec3{0.62f, 0.9f, 1.0f});
     const Vec3 col = head * (0.5f + 1.1f * fade);
     pushWorldQuad(g_tracerMesh, t.a + side, t.a - side, t.b - side, t.b + side, col);
   }
@@ -306,7 +494,13 @@ void renderFrame(double time) {
   g_renderer.drawSky();
   g_renderer.drawTriangles(g_mesh.lit.data(), static_cast<int>(g_mesh.lit.size()));
   g_renderer.drawTriangles(g_mesh.emissive.data(), static_cast<int>(g_mesh.emissive.size()));
-  if (g_game.playing()) drawTracers(eye);
+  if (g_game.playing()) {
+    buildBotMesh(g_botMesh);
+    if (!g_botMesh.empty()) {
+      g_renderer.drawTriangles(g_botMesh.data(), static_cast<int>(g_botMesh.size()));
+    }
+    drawTracers(eye);
+  }
 
   if (g_game.playing()) {
     drawHud(w, h);
@@ -347,10 +541,17 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
       } else if (!g_game.playing()) {
         if (key == VK_UP) g_game.menuMove(-1);
         if (key == VK_DOWN) g_game.menuMove(1);
+        if (key == VK_LEFT) g_game.menuBots(-1);
+        if (key == VK_RIGHT) g_game.menuBots(1);
+        if (key == 'D') g_game.menuDifficulty(1);
         if (key == VK_RETURN) {
           g_game.menuConfirm();
           setCapture(true);
         }
+      } else if (g_game.playing() && !wasDown) {
+        // Weapon slots, frag throw (the web client's loadout keys).
+        if (key >= '1' && key <= '4') g_weaponSlot = key - '0';
+        if (key == 'G') g_fragPressed = true;
       }
       return 0;
     }
@@ -360,7 +561,13 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
       return 0;
     }
     case WM_LBUTTONDOWN:
-      if (g_game.playing()) g_shootQueued = true;
+      if (g_game.playing()) g_fireHeld = true;
+      return 0;
+    case WM_LBUTTONUP:
+      g_fireHeld = false;
+      return 0;
+    case WM_MOUSEWHEEL:
+      if (g_game.playing()) g_game.cycleWeapon(GET_WHEEL_DELTA_WPARAM(wparam) > 0 ? 1 : -1);
       return 0;
     case WM_RBUTTONDOWN:
       // Boost jump (the web client's right mouse): shove off the aimed surface.
@@ -387,6 +594,9 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
       setCapture(false);
       std::memset(g_keys, 0, sizeof(g_keys));
       g_jumpPressed = g_crouchPressed = g_dashPressed = g_boostPressed = false;
+      g_fireHeld = false;
+      g_weaponSlot = 0;
+      g_fragPressed = false;
       return 0;
     case WM_CLOSE:
       g_quit = true;
@@ -490,12 +700,12 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
     input.crouchPressed = g_crouchPressed;
     input.dashPressed = g_dashPressed;
     input.boostPressed = g_boostPressed;
+    input.fire = g_fireHeld;
+    input.fragPressed = g_fragPressed;
+    input.weaponSlot = g_weaponSlot;
     g_jumpPressed = g_crouchPressed = g_dashPressed = g_boostPressed = false;
-
-    if (g_shootQueued) {
-      g_game.shoot();
-      g_shootQueued = false;
-    }
+    g_fragPressed = false;
+    g_weaponSlot = 0;
 
     g_game.update(static_cast<float>(dt), input);
     renderFrame(time);
