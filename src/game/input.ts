@@ -40,6 +40,7 @@ export class InputManager {
     firePressed: false,
     fireHeld: false,
     zoom: false,
+    use: false,
     scoreboard: false,
     chatPressed: false,
     yawDelta: 0,
@@ -147,6 +148,11 @@ export class InputManager {
 
   get scoreboardHeld(): boolean {
     return this.state.scoreboard;
+  }
+
+  // Bomb-mode plant/defuse key, held (not an edge).
+  get useHeld(): boolean {
+    return this.state.use;
   }
 
   // Drain the accumulated look delta. Called once per RENDERED frame (not the
@@ -270,6 +276,7 @@ export class InputManager {
       case 'jump': this.state.jump = down; break;
       case 'dash': this.state.dash = down; break;
       case 'zoom': this.state.zoom = down; break;
+      case 'use': this.state.use = down; break;
       case 'scoreboard': this.state.scoreboard = down; break;
     }
   }

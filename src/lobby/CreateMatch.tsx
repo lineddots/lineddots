@@ -182,7 +182,7 @@ export function CreateOnlineModal({
         </DeckButton>
       }
     >
-      <ModePicker value={mode} onChange={onChangeMode} />
+      <ModePicker value={mode} onChange={onChangeMode} modes={GAME_MODES.filter((m) => !m.soloOnly)} />
       <MapPicker label='Arena' maps={onlineMaps} value={mapId} onChange={setMapId} />
       <PlayersSlider
         label={isDuel ? 'Players' : 'Max players'}
@@ -225,9 +225,12 @@ export function CreateMatchModal({
   onStart: (config: MatchConfig) => void;
 }) {
   const [players, setPlayers] = useState(MAX_PLAYERS);
-  const [mapId, setMapId] = useState(settings.mapId);
+  // Citadel is bomb-only: never carry a stale selection into another mode.
+  const [mapId, setMapId] = useState(settings.mapId === 'citadel' ? 'causeway' : settings.mapId);
   const [difficulty, setDifficulty] = useState<BotDifficulty>(settings.difficulty);
   const [gameMode, setGameMode] = useState<GameMode>('ffa');
+  const [bombSide, setBombSide] = useState<'attack' | 'defend'>('attack');
+  const isBomb = gameMode === 'bomb';
   // Community map paste-in (Solo vs Bots). Validated + registered for the
   // session, then played through the normal local match path.
   const [communityOpen, setCommunityOpen] = useState(false);
@@ -235,17 +238,24 @@ export function CreateMatchModal({
   const [communityError, setCommunityError] = useState('');
   const [communityName, setCommunityName] = useState('');
 
-  // Duel is always 1v1 (1 bot); FFA/TDM use the slider.
-  const effPlayers = gameMode === 'duel' ? 2 : players;
+  // Duel is always 1v1 (1 bot), Bomb Defusal is a fixed 5v5 (9 bots); FFA/TDM
+  // use the slider.
+  const effPlayers = isBomb ? 10 : gameMode === 'duel' ? 2 : players;
+  // Citadel is bomb-only; every other arena is available to every other mode.
+  const soloMaps = isBomb
+    ? MAPS.filter((m) => m.id === 'citadel')
+    : MAPS.filter((m) => m.id !== 'citadel');
 
   const start = () => {
-    onChangeSettings({ ...settings, mapId, difficulty });
+    const map = isBomb ? 'citadel' : mapId === 'citadel' ? 'causeway' : mapId;
+    onChangeSettings({ ...settings, mapId: map, difficulty });
     onStart({
       mode: 'local',
-      mapId,
-      botCount: Math.max(1, effPlayers - 1),
+      mapId: map,
+      botCount: isBomb ? 9 : Math.max(1, effPlayers - 1),
       difficulty,
       gameMode,
+      ...(isBomb ? { bombSide } : {}),
     });
   };
 
@@ -264,24 +274,48 @@ export function CreateMatchModal({
     >
       <ModePicker
         value={gameMode}
-        onChange={setGameMode}
-        labels={{ ffa: 'FFA', tdm: 'TDM', duel: 'Duel' }}
+        onChange={(m) => {
+          setGameMode(m);
+          if (m === 'bomb') setMapId('citadel');
+          else if (mapId === 'citadel') setMapId('causeway');
+        }}
+        labels={{ ffa: 'FFA', tdm: 'TDM', duel: 'Duel', bomb: 'Bomb' }}
         modes={GAME_MODES.filter((m) => !m.onlineOnly)}
       />
-      <MapPicker label='Arena' maps={MAPS} value={mapId} onChange={setMapId} />
+      {isBomb && (
+        <div className='flex flex-col gap-2'>
+          <div className='lb-field-label'>
+            <span>Your side</span>
+          </div>
+          <div className='grid grid-cols-2 gap-2' role='group' aria-label='Your side'>
+            <SegButton active={bombSide === 'attack'} onClick={() => setBombSide('attack')}>
+              Attack — plant
+            </SegButton>
+            <SegButton active={bombSide === 'defend'} onClick={() => setBombSide('defend')}>
+              Defend — defuse
+            </SegButton>
+          </div>
+          <div className='lb-note'>
+            Citadel · first to 4 rounds. Attackers plant the spike; defenders stop them or defuse.
+          </div>
+        </div>
+      )}
+      <MapPicker label='Arena' maps={soloMaps} value={isBomb ? 'citadel' : mapId} onChange={setMapId} />
       <PlayersSlider
         label='Players'
         value={effPlayers}
-        disabled={gameMode === 'duel'}
+        disabled={gameMode === 'duel' || isBomb}
         display={
-          gameMode === 'duel'
-            ? '2 (1 bot · 1v1)'
-            : `${effPlayers} (${effPlayers - 1} ${effPlayers - 1 === 1 ? 'bot' : 'bots'}${gameMode === 'tdm' ? ' · 2 teams' : ''})`
+          isBomb
+            ? '5v5 — you + 9 bots'
+            : gameMode === 'duel'
+              ? '2 (1 bot · 1v1)'
+              : `${effPlayers} (${effPlayers - 1} ${effPlayers - 1 === 1 ? 'bot' : 'bots'}${gameMode === 'tdm' ? ' · 2 teams' : ''})`
         }
         onChange={setPlayers}
       />
       <DifficultyPicker value={difficulty} onChange={setDifficulty} />
-      <div className='flex flex-col gap-2'>
+      {!isBomb && <div className='flex flex-col gap-2'>
         <div className='lb-field-label'>
           <span>Community map</span>
           <UtilButton tone='cyan' sound='none' onClick={() => setCommunityOpen((v) => !v)}>
@@ -364,7 +398,7 @@ export function CreateMatchModal({
             </div>
           </div>
         )}
-      </div>
+      </div>}
     </ModalShell>
   );
 }

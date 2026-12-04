@@ -271,7 +271,7 @@ export const LOCAL_WARMUP_SEC = 3; // offline pre-match countdown (no fragging y
 // ── Game modes ─────────────────────────────────────────────────────────────
 // Shared client+server. FFA is the original mode; duel + tdm build on the same
 // room/snapshot machinery (see server/lined-game.ts).
-export type GameMode = 'ffa' | 'duel' | 'tdm' | 'ctf' | 'lms' | 'gungame';
+export type GameMode = 'ffa' | 'duel' | 'tdm' | 'ctf' | 'lms' | 'gungame' | 'bomb';
 export const DEFAULT_GAME_MODE: GameMode = 'ffa';
 // `onlineOnly` modes need the authoritative game server (they use rules and
 // world state the offline bot game does not implement), so Solo vs Bots hides
@@ -281,6 +281,9 @@ export const GAME_MODES: ReadonlyArray<{
   label: string;
   blurb: string;
   onlineOnly?: boolean;
+  // soloOnly modes play against bots and need the local world state (bomb
+  // sites, spike logic), so the online create/quick-match UI leaves them out.
+  soloOnly?: boolean;
 }> = [
   { id: 'ffa', label: 'Free-for-all', blurb: 'Everyone for themselves — first to the frag limit.' },
   { id: 'duel', label: 'Duel (1v1)', blurb: 'One on one — first to the frag limit.' },
@@ -288,6 +291,7 @@ export const GAME_MODES: ReadonlyArray<{
   { id: 'ctf', label: 'Capture the Flag', blurb: 'Steal the enemy flag and run it home — first to 3 captures.', onlineOnly: true },
   { id: 'lms', label: 'Last Man Standing', blurb: 'No respawns. Win the round by being the last player alive.', onlineOnly: true },
   { id: 'gungame', label: 'Gun Game', blurb: 'Every frag climbs a gun tier — first to the top tier wins.', onlineOnly: true },
+  { id: 'bomb', label: 'Bomb Defusal', blurb: '5v5 spike rounds — plant, defend or defuse. First to 4 rounds.', soloOnly: true },
 ];
 
 // ── CTF / Last Man Standing / Gun Game ──────────────────────────────────────
@@ -376,7 +380,9 @@ export const TDM_FRIEND_COLOR = '#43d17a';
 
 // Total slot capacity for a room of the given mode.
 export function modeCapacity(mode: GameMode): number {
-  return mode === 'duel' ? 2 : MAX_PLAYERS;
+  if (mode === 'duel') return 2;
+  if (mode === 'bomb') return 10; // 5v5
+  return MAX_PLAYERS;
 }
 
 // Screen shake (camera positional jitter, metres). Decays per render frame.
@@ -534,6 +540,7 @@ export type KeybindAction =
   | 'chat'
   | 'taunt'
   | 'inspect'
+  | 'use'
   | 'restart';
 
 export const KEYBIND_ACTIONS: ReadonlyArray<{ id: KeybindAction; label: string }> = [
@@ -548,6 +555,7 @@ export const KEYBIND_ACTIONS: ReadonlyArray<{ id: KeybindAction; label: string }
   { id: 'chat', label: 'Chat' },
   { id: 'taunt', label: 'Taunt (equipped emote)' },
   { id: 'inspect', label: 'Inspect weapon' },
+  { id: 'use', label: 'Plant / defuse (bomb mode)' },
   { id: 'restart', label: 'Restart challenge (training range)' },
 ];
 
@@ -583,5 +591,6 @@ export const DEFAULT_KEYBINDS: Record<KeybindAction, string> = {
   chat: 'KeyY',
   taunt: 'KeyG',
   inspect: 'KeyF',
+  use: 'KeyE',
   restart: 'KeyR',
 };

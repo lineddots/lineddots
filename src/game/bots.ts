@@ -168,6 +168,9 @@ export class Bot {
   }
   private team: number | null = null; // TDM team (0/1); null in FFA/Duel — drives targeting + nameplate color
   private nameColor = '#ffd1d8'; // current nameplate color (team-tinted in TDM)
+  // Bomb defusal: no auto-respawn between rounds; the match director revives
+  // everyone at the start of the next round instead.
+  private autoRespawn = true;
 
   constructor(
     id: EntityId,
@@ -229,6 +232,11 @@ export class Bot {
     }
 
     if (!this.state.alive) {
+      // Round-based modes hold the dead until the director respawns them.
+      if (!this.autoRespawn) {
+        if (this.group.visible && this.anim?.deathDone()) this.group.visible = false;
+        return null;
+      }
       // Corpse phase: the gibs fly where the body burst, then the body hides
       // for the rest of the respawn delay (the delay itself is unchanged — it
       // keeps ticking through the corpse phase).
@@ -304,6 +312,34 @@ export class Bot {
   }
   getTeam(): number | null {
     return this.team;
+  }
+
+  // Bomb-mode planner → the brain's navigation objective.
+  setObjective(pos: Vec3 | null, look: Vec3 | null = null) {
+    this.brain.setObjective(pos, look);
+  }
+
+  // True while this bot is actively fighting (its plant/defuse is paused).
+  isEngaged(): boolean {
+    return this.brain.engagedId !== null;
+  }
+
+  // Round-based modes turn auto-respawn off and revive via respawnAt().
+  setAutoRespawn(on: boolean) {
+    this.autoRespawn = on;
+    if (!on) this.state.respawnTimer = 0;
+  }
+
+  // Put a dead bot back on its feet at a chosen spawn (bomb round start).
+  respawnAt(spot: Vec3, map: ArenaMap) {
+    this.brain.respawn(spot, map);
+    this.state.pos = { ...this.brain.pos };
+    this.state.alive = true;
+    this.state.respawnTimer = 0;
+    this.group.position.set(spot.x, spot.y, spot.z);
+    this.group.visible = true;
+    this.anim?.respawn(this.group.position);
+    this.nameSprite.visible = !this.plateSuppressed;
   }
 
   // The bot fired: its 3rd-person gun's claw flashes (in `railColor`) and the

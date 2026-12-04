@@ -1155,3 +1155,294 @@
     animation: none;
   }
 }
+
+/* ── Bomb Defusal (5v5 spike) ───────────────────────────────────────────── */
+/* Top-centre round strip (the frag score boxes are hidden in bomb, so it takes
+   the top line itself) and a bottom-centre hold prompt. Colours: amber
+   attackers/spike, cyan defenders. */
+.hud-bomb-wrap {
+  position: absolute;
+  top: 0.75rem;
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  max-width: calc(100vw - 24px);
+  transform: translateX(-50%);
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  font-family: var(--font-mono);
+}
+.hud-bomb-top {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 4px 6px 5px;
+  border-radius: 7px;
+}
+.hud-bomb-side {
+  display: flex;
+  min-width: 84px;
+  flex-direction: column;
+  align-items: center;
+  padding: 2px 9px 3px;
+  border-top: 2px solid var(--bomb-tone, #ffb35a);
+}
+.hud-bomb-side.is-you {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), transparent 70%);
+}
+.hud-bomb-side-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.hud-bomb-side-name {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--bomb-tone, #ffb35a);
+  opacity: 0.85;
+}
+.hud-bomb-you {
+  padding: 0 3px;
+  border-radius: 2px;
+  background: var(--bomb-tone, #ffb35a);
+  color: #0a0d13;
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1.35;
+}
+.hud-bomb-score {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--bomb-tone, #ffb35a);
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+}
+.hud-bomb-pips {
+  display: flex;
+  gap: 2px;
+  margin-top: 3px;
+}
+.hud-bomb-pip {
+  display: block;
+  width: 9px;
+  height: 3px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.hud-bomb-pip.is-on {
+  background: var(--bomb-tone, #ffb35a);
+  box-shadow: 0 0 6px var(--bomb-tone, #ffb35a);
+}
+.hud-bomb-centre {
+  display: flex;
+  min-width: 64px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
+  border-left: 1px solid rgba(255, 255, 255, 0.07);
+}
+.hud-bomb-clock {
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: #f3f7ff;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+}
+.hud-bomb-clock.is-fuse {
+  color: #ffb35a;
+}
+.hud-bomb-clock.is-low {
+  color: #ff7a7a;
+  animation: hud-bomb-pulse 0.9s ease-in-out infinite;
+}
+.hud-bomb-round {
+  margin-top: 2px;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.45);
+}
+.hud-bomb-status {
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 999px;
+  background: rgba(6, 9, 14, 0.66);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.7);
+}
+.hud-bomb-dot {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.35);
+}
+.hud-bomb-status.is-spike {
+  color: #ffd9a0;
+}
+.hud-bomb-status.is-spike .hud-bomb-dot {
+  background: #ffb35a;
+  box-shadow: 0 0 8px #ffb35a;
+  animation: hud-bomb-pulse 1.1s ease-in-out infinite;
+}
+.hud-bomb-status.is-warn {
+  color: #ffc07a;
+}
+.hud-bomb-status.is-warn .hud-bomb-dot {
+  background: #ffb35a;
+}
+.hud-bomb-status.is-calm {
+  color: rgba(255, 255, 255, 0.5);
+}
+.hud-bomb-msg {
+  max-width: 100%;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-align: center;
+  color: #ffd9a0;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+.hud-bomb-prompt {
+  position: absolute;
+  bottom: 6.9rem;
+  left: 50%;
+  z-index: 5;
+  width: min(340px, calc(100vw - 28px));
+  transform: translateX(-50%);
+  padding: 8px 12px 10px;
+  pointer-events: none;
+  font-family: var(--font-mono);
+}
+.hud-bomb-prompt-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.88);
+}
+.hud-bomb-key {
+  display: grid;
+  width: 19px;
+  height: 19px;
+  flex: none;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 10px;
+  font-weight: 800;
+  color: #fff;
+}
+.hud-bomb-pct {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.5);
+}
+.hud-bomb-bar {
+  height: 4px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.hud-bomb-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #ffb35a;
+  transition: width 90ms linear;
+}
+.hud-bomb-prompt[data-action='defuse'] .hud-bomb-bar > i {
+  background: #7cd4ff;
+}
+.hud-bomb-prompt[data-action='defuse'] .hud-bomb-key {
+  border-color: rgba(124, 212, 255, 0.45);
+  color: #bfe9ff;
+}
+.hud-bomb-dead {
+  padding: 2px 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  text-align: center;
+  color: #ff9a9a;
+}
+@keyframes hud-bomb-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.32;
+  }
+}
+.hud-reduced .hud-bomb-clock.is-low,
+.hud-reduced .hud-bomb-status.is-spike .hud-bomb-dot {
+  animation: none;
+}
+@media (max-width: 620px) {
+  .hud-bomb-wrap {
+    top: 0.5rem;
+    gap: 3px;
+  }
+  .hud-bomb-side {
+    min-width: 62px;
+    padding: 2px 6px 3px;
+  }
+  .hud-bomb-score {
+    font-size: 1.2rem;
+  }
+  .hud-bomb-pip {
+    width: 6px;
+  }
+  .hud-bomb-centre {
+    min-width: 52px;
+    padding: 0 6px;
+  }
+  .hud-bomb-clock {
+    font-size: 1.1rem;
+  }
+  .hud-bomb-status {
+    font-size: 8px;
+    letter-spacing: 0.13em;
+    white-space: normal;
+  }
+  .hud-bomb-prompt {
+    bottom: 6.2rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-bomb-clock.is-low,
+  .hud-bomb-status.is-spike .hud-bomb-dot {
+    animation: none;
+  }
+}

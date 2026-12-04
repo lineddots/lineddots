@@ -6,6 +6,7 @@ import {
   loadBotModel,
   pickFreeSpot,
   pickSpawnPoint,
+  type Bot,
   type BotFireIntent,
   type BotModel,
   type BotTarget,
@@ -32,7 +33,6 @@ import {
   LOCAL_WARMUP_SEC,
   MATCH_FRAG_LIMIT,
   MAX_KILLFEED_ENTRIES,
-  MAX_PLAYERS,
   MAX_TOASTS,
   NUM_BOTS,
   WEEKLY_CHALLENGE_FRAG_LIMIT,
@@ -76,6 +76,26 @@ import { InputManager } from './input';
 import { buildMapMesh, DEFAULT_MAP, MAPS, mapById, rayAabb, setMapBuildQuality, type ArenaMap } from './map';
 import { BANNER_MEDALS, MEDAL_LABELS, MedalTracker, medalSting } from './medals';
 import { sessionMapTheme } from './arena-map-data';
+import { BombDirector, type BombCombatant } from './bot-bomb';
+import {
+  BOMB_DEFUSE_RADIUS,
+  BOMB_DEFUSE_TIME,
+  BOMB_FREEZE_TIME,
+  BOMB_PICKUP_RADIUS,
+  BOMB_PLANT_TIME,
+  BOMB_ROUNDS_TO_WIN,
+  BOMB_ROUND_END_TIME,
+  BOMB_ROUND_TIME,
+  BOMB_SPIKE_TIME,
+  BOMB_STILL_SPEED,
+  BOMB_TEAM_ATTACK,
+  BOMB_TEAM_DEFEND,
+  BOMB_TEAM_SIZE,
+  bombMapFor,
+  siteAt,
+  type BombMapData,
+  type BombSite,
+} from './bomb';
 import { FOOTSTEP_STRIDE, MotionTracker } from './sfx/motion-tracker';
 import { floorBelow, setCharacterFxQuality, setGibFloorProbe } from './character/gibs';
 import { CharacterOutline, OutlineStyle } from './character/outline';
@@ -168,6 +188,8 @@ import { ViewmodelMotion } from './viewmodel-motion';
 import type {
   AABB,
   BannerState,
+  BombHud,
+  BombPhase,
   CardPayload,
   ChatLine,
   HitMarker,
@@ -177,6 +199,7 @@ import type {
   KillcamState,
   KillfeedEntry,
   MapVoteState,
+  Vec3,
   Medal,
   PlayerScore,
   PomState,
@@ -498,6 +521,32 @@ export class Game {
   private netMode: GameMode = 'ffa';
   private ranked = false; // current online match is a ranked Duel (first-to-N)
   private localTeam: number | null = null;
+
+  // ── Bomb Defusal (offline 5v5) ─────────────────────────────────────────
+  // The mode is a small round state machine layered on the bot match: teams
+  // are fixed (0 attacks, 1 defends), one side carries a spike, and rounds
+  // end on elimination, detonation, defuse or the round clock.
+  private bombSide: 0 | 1 = BOMB_TEAM_ATTACK; // the side YOU play
+  private bombDirector: BombDirector | null = null;
+  private bombPhase: BombPhase = 'freeze';
+  private bombRound = 0;
+  private bombWins: [number, number] = [0, 0];
+  private bombTimer = 0;
+  private bombFreezeUntil = 0; // perf.now ms
+  private bombRoundOverAt = 0; // perf.now ms
+  private bombSiteIdx = -1;
+  private bombCarrier: string | null = null; // 'player' or a bot id
+  private bombSpikeState: 'carried' | 'dropped' | 'planted' = 'carried';
+  private bombSpikePos: Vec3 = { x: 0, y: 0, z: 0 };
+  private bombLocalDead = false; // dead until the next round (no respawn)
+  private bombPlantProgress = 0;
+  private bombDefuseProgress = 0;
+  private bombMessage: string | null = null;
+  private bombTargetSite = 0;
+  // World markers: two site rings + the spike body.
+  private bombProps: THREE.Group | null = null;
+  private bombSpikeMesh: THREE.Mesh | null = null;
+  private bombRingMats: THREE.MeshStandardMaterial[] = [];
 
   private killfeed: KillfeedEntry[] = [];
   private toasts: ToastEntry[] = [];
@@ -996,7 +1045,9 @@ export class Game {
   }
 
   setBotCount(n: number) {
-    const next = Math.max(0, Math.min(MAX_PLAYERS - 1, Math.floor(n)));
+    // Bomb fields two five-player teams (the human + nine bots). Every other
+    // Solo line-up is bounded by its own UI at the shared 8-slot room.
+    const next = Math.max(0, Math.min(BOMB_TEAM_SIZE * 2 - 1, Math.floor(n)));
     if (next === this.botCount) return;
     this.botCount = next;
     this.rebuildBots();
@@ -1008,12 +1059,27 @@ export class Game {
     this.rebuildBots();
   }
 
-  // Offline game mode for Solo vs Bots (ffa/duel/tdm). Drives the win condition,
-  // the HUD, and — in TDM — bot team assignment + friendly fire + team colors.
+  // Offline game mode for Solo vs Bots (ffa/duel/tdm/bomb). Drives the win
+  // condition, the HUD, and — in TDM/bomb — bot team assignment + friendly
+  // fire + team colors.
   setBotMode(mode: GameMode) {
+    if (this.botMode === mode && (mode !== 'bomb' || this.bombDirector)) {
+      this.applyBotTeams();
+      this.emitHud();
+      return;
+    }
     this.botMode = mode;
+    this.bombDirector = null;
+    this.bombLocalDead = false;
     this.applyBotTeams();
+    if (mode === 'bomb' && this.bots) this.beginBombMatch();
     this.emitHud();
+  }
+
+  // Which side the human plays in Bomb Defusal (0 attack / 1 defend). Must be
+  // set before the bots are built so applyBotTeams can split the rosters.
+  setBombSide(side: 0 | 1) {
+    this.bombSide = side === BOMB_TEAM_DEFEND ? BOMB_TEAM_DEFEND : BOMB_TEAM_ATTACK;
   }
 
   // Mark this offline run as the weekly challenge: a fixed-map FFA speedrun whose
@@ -1031,7 +1097,16 @@ export class Game {
   private applyBotTeams() {
     if (this.net) return;
     this.netMode = this.botMode;
-    if (this.botMode === 'tdm' && this.bots) {
+    if (this.botMode === 'bomb' && this.bots) {
+      // 5v5: the human + four allies on one side, five bots on the other.
+      this.localTeam = this.bombSide;
+      const list = this.bots.bots;
+      const allyBots = Math.max(0, BOMB_TEAM_SIZE - 1);
+      list.forEach((b, i) => {
+        const team = i < allyBots ? this.bombSide : 1 - this.bombSide;
+        b.setTeam(team, this.teamColorHex(team) ?? '#ffd1d8');
+      });
+    } else if (this.botMode === 'tdm' && this.bots) {
       this.localTeam = 0;
       const list = this.bots.bots;
       const total = list.length + 1; // bots + the human
@@ -1046,10 +1121,428 @@ export class Game {
     }
   }
 
+  // ── Bomb Defusal ──────────────────────────────────────────────────────────
+  // Round state machine, spike handling and the bot-director bridge. All of it
+  // only runs for an offline (Solo vs Bots) bomb match: online rooms never
+  // adopt this mode (the server does not implement its objective).
+
+  private beginBombMatch() {
+    if (!this.bots) return;
+    this.bombDirector = new BombDirector();
+    this.bombWins = [0, 0];
+    this.bombRound = 0;
+    this.bombLocalDead = false;
+    this.killcam = null;
+    // The match clock/replay starts at the first round (there is no warmup).
+    this.localWarmupArmed = true;
+    this.localWarmupUntil = 0;
+    for (const b of this.bots.bots) b.setAutoRespawn(false);
+    this.startBombRound();
+  }
+
+  private startBombRound() {
+    const data = bombMapFor(mapIdOf(this.map));
+    if (!data || !this.bots) return;
+    this.bombRound += 1;
+    this.bombPhase = 'freeze';
+    this.bombTimer = BOMB_ROUND_TIME;
+    this.bombFreezeUntil = performance.now() + BOMB_FREEZE_TIME * 1000;
+    this.bombSiteIdx = -1;
+    this.bombSpikeState = 'carried';
+    this.bombPlantProgress = 0;
+    this.bombDefuseProgress = 0;
+    this.bombMessage = null;
+    this.bombLocalDead = false;
+    this.killcam = null;
+    this.localHp = PLAYER_MAX_HP;
+    this.localRespawnInvuln = 1;
+    this.weapon.cooldown = 0;
+    this.weaponWasReady = true;
+
+    // The human spawns with their side; bots spawn on theirs and are revived
+    // (no auto-respawn inside a round).
+    const attackSpawns = data.attackSpawns.length ? data.attackSpawns : data.spawns;
+    const defendSpawns = data.defendSpawns.length ? data.defendSpawns : data.spawns;
+    const playerSpawns = this.localTeam === BOMB_TEAM_DEFEND ? defendSpawns : attackSpawns;
+    const spot = playerSpawns[(this.bombRound - 1) % playerSpawns.length] ?? playerSpawns[0];
+    this.player.pos = { ...spot };
+    // Face down the map: attackers look north, defenders south (their spawns
+    // sit in the door mouths, so straight ahead is a route rather than a wall).
+    this.player.yaw = this.localTeam === BOMB_TEAM_DEFEND ? Math.PI : 0;
+    this.player.pitch = 0;
+    this.player.vel = { x: 0, y: 0, z: 0 };
+    this.player.onGround = false;
+
+    const attackBots: Bot[] = [];
+    const defendBots: Bot[] = [];
+    for (const b of this.bots.bots) {
+      b.setAutoRespawn(false);
+      b.setObjective(null);
+      (b.getTeam() === BOMB_TEAM_DEFEND ? defendBots : attackBots).push(b);
+    }
+    attackBots.forEach((b, i) => this.respawnBombBot(b, attackSpawns[i % attackSpawns.length]));
+    defendBots.forEach((b, i) => this.respawnBombBot(b, defendSpawns[i % defendSpawns.length]));
+
+    // One attacker carries the spike. Round 1 on attack always gives it to the
+    // human (so the objective is legible), later rounds are a coin flip.
+    const carriers: string[] = [];
+    if (this.localTeam === BOMB_TEAM_ATTACK) carriers.push('player');
+    for (const b of attackBots) carriers.push(b.state.id);
+    let carrier = carriers[Math.floor(Math.random() * carriers.length)] ?? null;
+    if (this.localTeam === BOMB_TEAM_ATTACK && carriers.length > 1) {
+      if (this.bombRound === 1 || Math.random() < 0.4) carrier = 'player';
+    }
+    this.bombCarrier = carrier;
+    const carrierBot = carrier ? attackBots.find((b) => b.state.id === carrier) : undefined;
+    this.bombSpikePos = carrier === 'player' ? { ...this.player.pos } : { ...(carrierBot?.state.pos ?? this.player.pos) };
+    this.bombDirector?.resetRound();
+    this.bombTargetSite = this.bombDirector?.targetSite ?? 0;
+    this.banner = {
+      id: this.nextEventId++,
+      tier: 'special',
+      title: `Round ${this.bombRound}`,
+      subtitle: `${this.localTeam === BOMB_TEAM_DEFEND ? 'Defend' : 'Attack'} · first to ${BOMB_ROUNDS_TO_WIN}`,
+      remaining: BANNER_DURATION_SEC,
+      total: BANNER_DURATION_SEC,
+    };
+    this.updateBombMarkers();
+    this.emitHud();
+  }
+
+  private respawnBombBot(bot: Bot, spot: Vec3) {
+    bot.respawnAt(spot, this.map);
+    this.botHp.set(bot.state.id, PLAYER_MAX_HP);
+  }
+
+  private bombAlive(team: number): number {
+    let n = 0;
+    if (this.localTeam === team && !this.bombLocalDead) n += 1;
+    if (this.bots) for (const b of this.bots.bots) if (b.state.alive && b.getTeam() === team) n += 1;
+    return n;
+  }
+
+  private planarDist(a: Vec3, b: Vec3): number {
+    return Math.hypot(a.x - b.x, a.z - b.z);
+  }
+
+  // The carrier died (or left): the spike drops where they were.
+  private dropBomb() {
+    if (this.bombSpikeState !== 'carried') return;
+    if (this.bombCarrier === 'player') {
+      this.bombSpikePos = { ...this.player.pos };
+    } else if (this.bombCarrier) {
+      const bot = this.bots?.bots.find((b) => b.state.id === this.bombCarrier);
+      if (bot) this.bombSpikePos = { ...bot.state.pos };
+    }
+    this.bombCarrier = null;
+    this.bombSpikeState = 'dropped';
+    this.bombMessage = 'Spike dropped';
+    this.updateBombMarkers();
+  }
+
+  private plantBomb(data: BombMapData, site: BombSite, byId: string) {
+    if (this.bombPhase !== 'live') return;
+    this.bombPhase = 'planted';
+    this.bombSpikeState = 'planted';
+    this.bombCarrier = null;
+    this.bombSiteIdx = data.sites.findIndex((s) => s.id === site.id);
+    this.bombSpikePos = { ...site.plantAt };
+    this.bombTimer = BOMB_SPIKE_TIME;
+    this.bombPlantProgress = 0;
+    this.bombDefuseProgress = 0;
+    this.bombMessage = `Spike planted at ${site.id}`;
+    this.banner = {
+      id: this.nextEventId++,
+      tier: 'special',
+      title: 'SPIKE PLANTED',
+      subtitle: `Site ${site.id} · ${BOMB_SPIKE_TIME}s`,
+      remaining: BANNER_DURATION_SEC,
+      total: BANNER_DURATION_SEC,
+    };
+    this.audio.play(byId === 'player' ? 'reload-ready' : 'kill', 0.8);
+    this.updateBombMarkers();
+    this.emitHud();
+  }
+
+  private endBombRound(winner: 0 | 1, reason: string) {
+    if (this.bombPhase === 'roundOver' || this.matchOver) return;
+    this.bombWins[winner] += 1;
+    this.bombPhase = 'roundOver';
+    this.bombRoundOverAt = performance.now() + BOMB_ROUND_END_TIME * 1000;
+    this.bombPlantProgress = 0;
+    this.bombDefuseProgress = 0;
+    this.bombMessage = reason;
+    const mine = this.localTeam ?? BOMB_TEAM_ATTACK;
+    const won = mine === winner;
+    this.banner = {
+      id: this.nextEventId++,
+      tier: 'special',
+      title: won ? 'ROUND WON' : 'ROUND LOST',
+      subtitle: `${reason} · ${this.bombWins[0]}–${this.bombWins[1]}`,
+      remaining: BANNER_DURATION_SEC,
+      total: BANNER_DURATION_SEC,
+    };
+    this.audio.play(won ? 'victory' : 'defeat', 0.7);
+    this.updateBombMarkers();
+    this.emitHud();
+  }
+
+  // Per-tick bomb logic. Runs before the bots step so this tick's objectives
+  // are theirs to execute immediately.
+  private updateBomb(dt: number) {
+    if (this.botMode !== 'bomb' || !this.bots || this.matchOver) return;
+    const data = bombMapFor(mapIdOf(this.map));
+    if (!data) return;
+    const now = performance.now();
+
+    // Keep the spike attached to a living carrier; a dead one drops it.
+    if (this.bombSpikeState === 'carried' && this.bombCarrier) {
+      if (this.bombCarrier === 'player') {
+        if (this.bombLocalDead) this.dropBomb();
+        else this.bombSpikePos = { ...this.player.pos };
+      } else {
+        const carrier = this.bots.bots.find((b) => b.state.id === this.bombCarrier && b.state.alive);
+        if (carrier) this.bombSpikePos = { ...carrier.state.pos };
+        else this.dropBomb();
+      }
+    }
+
+    if (this.bombPhase === 'freeze') {
+      if (now >= this.bombFreezeUntil) {
+        this.bombPhase = 'live';
+        this.bombTimer = BOMB_ROUND_TIME;
+        this.audio.play('reload-ready', 0.5);
+        this.emitHud();
+      }
+      this.updateBombMarkers();
+      return;
+    }
+    if (this.bombPhase === 'roundOver') {
+      this.updateBombMarkers();
+      if (now >= this.bombRoundOverAt) {
+        const ai = this.localTeam ?? BOMB_TEAM_ATTACK;
+        const won = this.bombWins[ai] > this.bombWins[1 - ai];
+        if (Math.max(this.bombWins[0], this.bombWins[1]) >= BOMB_ROUNDS_TO_WIN) this.endMatch(won);
+        else this.startBombRound();
+      }
+      return;
+    }
+
+    this.bombTimer = Math.max(0, this.bombTimer - dt);
+    if (this.bombPhase === 'planted' && this.bombTimer <= 0) {
+      this.endBombRound(BOMB_TEAM_ATTACK, 'Spike detonated');
+      return;
+    }
+    if (this.bombPhase === 'live' && this.bombTimer <= 0) {
+      this.endBombRound(BOMB_TEAM_DEFEND, 'Time expired');
+      return;
+    }
+
+    // Elimination wins. Once planted, a wiped attacker side does NOT end the
+    // round — the defenders still have to defuse or run out the fuse.
+    if (this.bombAlive(BOMB_TEAM_DEFEND) === 0) {
+      this.endBombRound(BOMB_TEAM_ATTACK, 'Defenders eliminated');
+      return;
+    }
+    if (this.bombPhase === 'live' && this.bombAlive(BOMB_TEAM_ATTACK) === 0) {
+      this.endBombRound(BOMB_TEAM_DEFEND, 'Attackers eliminated');
+      return;
+    }
+
+    // Spike pickup: any attacker standing on a dropped spike takes it.
+    if (this.bombSpikeState === 'dropped' && !this.bombCarrier) {
+      if (this.localTeam === BOMB_TEAM_ATTACK && !this.bombLocalDead && this.planarDist(this.player.pos, this.bombSpikePos) <= BOMB_PICKUP_RADIUS) {
+        this.bombCarrier = 'player';
+        this.bombSpikeState = 'carried';
+        this.bombMessage = 'You have the spike';
+      } else {
+        for (const b of this.bots.bots) {
+          if (!b.state.alive || b.getTeam() !== BOMB_TEAM_ATTACK) continue;
+          if (this.planarDist(b.state.pos, this.bombSpikePos) > BOMB_PICKUP_RADIUS) continue;
+          this.bombCarrier = b.state.id;
+          this.bombSpikeState = 'carried';
+          this.bombMessage = 'Spike picked up';
+          break;
+        }
+      }
+    }
+
+    // Player hold actions. Moving (or releasing) resets the hold.
+    const speed = Math.hypot(this.player.vel.x, this.player.vel.z);
+    const still = speed <= BOMB_STILL_SPEED;
+    const use = this.input.useHeld;
+    if (this.bombPhase === 'live' && this.localTeam === BOMB_TEAM_ATTACK && !this.bombLocalDead && this.bombCarrier === 'player') {
+      const site = siteAt(data, this.player.pos);
+      if (site && use && still) {
+        this.bombPlantProgress = Math.min(1, this.bombPlantProgress + dt / BOMB_PLANT_TIME);
+        if (this.bombPlantProgress >= 1) {
+          this.plantBomb(data, site, 'player');
+          return;
+        }
+      } else {
+        this.bombPlantProgress = 0;
+      }
+    } else {
+      this.bombPlantProgress = 0;
+    }
+    if (this.bombPhase === 'planted' && this.localTeam === BOMB_TEAM_DEFEND && !this.bombLocalDead) {
+      if (this.planarDist(this.player.pos, this.bombSpikePos) <= BOMB_DEFUSE_RADIUS + 1.2 && use && still) {
+        this.bombDefuseProgress = Math.min(1, this.bombDefuseProgress + dt / BOMB_DEFUSE_TIME);
+        if (this.bombDefuseProgress >= 1) {
+          this.endBombRound(BOMB_TEAM_DEFEND, 'Spike defused');
+          return;
+        }
+      } else {
+        this.bombDefuseProgress = 0;
+      }
+    } else {
+      this.bombDefuseProgress = 0;
+    }
+
+    // Team plan: objectives + plant/defuse completions from the bot director.
+    const combatants: BombCombatant[] = [
+      { id: 'player', team: this.localTeam, pos: this.player.pos, alive: !this.bombLocalDead },
+    ];
+    for (const b of this.bots.bots) {
+      combatants.push({ id: b.state.id, team: b.getTeam(), pos: b.state.pos, alive: b.state.alive, engaged: b.state.alive && b.isEngaged() });
+    }
+    const res = this.bombDirector?.tick(dt, {
+      phase: this.bombPhase,
+      data,
+      carrierId: this.bombCarrier,
+      spikePlanted: this.bombPhase === 'planted',
+      plantedSite: this.bombSiteIdx,
+      spikePos: this.bombSpikePos,
+      combatants,
+      playerId: 'player',
+    });
+    if (!res) return;
+    this.bombTargetSite = res.targetSite;
+    for (const b of this.bots.bots) {
+      const plan = res.plans.get(b.state.id);
+      b.setObjective(plan?.objective ?? null, plan?.look ?? null);
+    }
+    for (const ev of res.events) {
+      if (ev.type === 'plant' && this.bombPhase === 'live') {
+        this.plantBomb(data, data.sites[ev.siteIdx], ev.botId);
+        return;
+      }
+      if (ev.type === 'defuse' && this.bombPhase === 'planted') {
+        this.endBombRound(BOMB_TEAM_DEFEND, 'Spike defused');
+        return;
+      }
+    }
+    this.updateBombMarkers();
+  }
+
+  private buildBombHud(): BombHud | null {
+    if (this.botMode !== 'bomb') return null;
+    const data = bombMapFor(mapIdOf(this.map));
+    const standing = data ? siteAt(data, this.player.pos) : null;
+    const planted = this.bombSpikeState === 'planted';
+    const nearSpike = this.planarDist(this.player.pos, this.bombSpikePos) <= BOMB_DEFUSE_RADIUS + 1.2;
+    let prompt: 'plant' | 'defuse' | null = null;
+    let progress = 0;
+    if (!this.bombLocalDead && this.bombPhase === 'live' && this.localTeam === BOMB_TEAM_ATTACK && this.bombCarrier === 'player' && standing) {
+      prompt = 'plant';
+      progress = this.bombPlantProgress;
+    } else if (!this.bombLocalDead && this.bombPhase === 'planted' && this.localTeam === BOMB_TEAM_DEFEND && nearSpike) {
+      prompt = 'defuse';
+      progress = this.bombDefuseProgress;
+    }
+    return {
+      phase: this.bombPhase,
+      round: Math.max(1, this.bombRound),
+      score: [this.bombWins[0], this.bombWins[1]],
+      toWin: BOMB_ROUNDS_TO_WIN,
+      timer: this.bombTimer,
+      planted,
+      site: planted ? data?.sites[this.bombSiteIdx]?.id ?? null : standing?.id ?? null,
+      youCarry: this.bombCarrier === 'player' && !this.bombLocalDead,
+      spikeDropped: this.bombSpikeState === 'dropped',
+      prompt,
+      progress,
+      message: this.bombMessage,
+      youDead: this.bombLocalDead,
+      attacker: (this.localTeam ?? BOMB_TEAM_ATTACK) === BOMB_TEAM_ATTACK,
+    };
+  }
+
+  // Two site rings + the spike body, rebuilt with the arena. The rings read the
+  // plant zones; the spike shows only when it is on the ground or planted.
+  private buildBombMarkers() {
+    if (this.bombProps) {
+      this.scene.remove(this.bombProps);
+      disposeGroup(this.bombProps);
+      this.bombProps = null;
+      this.bombSpikeMesh = null;
+      this.bombRingMats = [];
+    }
+    const data = bombMapFor(mapIdOf(this.map));
+    if (!data) return;
+    const group = new THREE.Group();
+    for (const site of data.sites) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xe0a24a,
+        emissive: 0xe0a24a,
+        emissiveIntensity: 0.7,
+        roughness: 0.45,
+        metalness: 0.1,
+        transparent: true,
+        opacity: 0.5,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(site.radius, 0.09, 8, 72), mat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(site.center.x, site.center.y + 0.06, site.center.z);
+      group.add(ring);
+      this.bombRingMats.push(mat);
+      // A thin floor disc makes the zone read from a distance without a map UI.
+      const disc = new THREE.Mesh(
+        new THREE.CylinderGeometry(site.radius, site.radius, 0.015, 48),
+        new THREE.MeshBasicMaterial({ color: 0xe0a24a, transparent: true, opacity: 0.07, depthWrite: false }),
+      );
+      disc.position.set(site.center.x, site.center.y + 0.03, site.center.z);
+      group.add(disc);
+    }
+    const spike = new THREE.Mesh(
+      new THREE.BoxGeometry(0.4, 0.28, 0.26),
+      new THREE.MeshStandardMaterial({ color: 0x2a2420, emissive: 0xffb35a, emissiveIntensity: 1.5, roughness: 0.4 }),
+    );
+    spike.position.set(0, -100, 0);
+    group.add(spike);
+    this.bombSpikeMesh = spike;
+    this.bombProps = group;
+    this.scene.add(group);
+    this.updateBombMarkers();
+  }
+
+  private updateBombMarkers() {
+    if (!this.bombProps) return;
+    const data = bombMapFor(mapIdOf(this.map));
+    if (!data) return;
+    const pulse = 0.6 + Math.sin(this.elapsed * 3) * 0.25;
+    this.bombRingMats.forEach((m, i) => {
+      const active = this.bombPhase === 'planted' && i === this.bombSiteIdx;
+      m.emissiveIntensity = active ? 1.4 + pulse : 0.55 + pulse * 0.25;
+      m.opacity = active ? 0.8 : 0.42;
+    });
+    if (this.bombSpikeMesh) {
+      const visible = this.bombSpikeState !== 'carried';
+      this.bombSpikeMesh.visible = visible;
+      if (visible) {
+        this.bombSpikeMesh.position.set(this.bombSpikePos.x, this.bombSpikePos.y + 0.16, this.bombSpikePos.z);
+        this.bombSpikeMesh.rotation.y += 0.02;
+        (this.bombSpikeMesh.material as THREE.MeshStandardMaterial).emissiveIntensity = this.bombPhase === 'planted' ? 1.2 + pulse * 1.6 : 1.2;
+      }
+    }
+  }
+
   private rebuildBots() {
     if (!this.bots) return; // not spawned yet — applyBotsState() will use the new values
     this.bots.dispose(this.scene);
     this.bots = null;
+    this.bombDirector = null;
     this.botDeathCounts.clear();
     this.botFrags.clear();
     this.botShotsFired.clear();
@@ -1842,6 +2335,7 @@ export class Game {
     applyMapShadowFlags(this.mapMesh, map);
     this.scene.add(this.mapMesh);
     this.buildFlagMarkers();
+    this.buildBombMarkers();
     this.applyWorldStyle(); // re-tint the freshly-built materials
     // Room reverb + floor surface + ambience bed (crossfades if running).
     this.audio.setMap(mapIdOf(map));
@@ -2033,6 +2527,13 @@ export class Game {
     this.effects.dispose(this.scene);
     this.trainingRange?.dispose(this.scene);
     this.trainingRange = null;
+    if (this.bombProps) {
+      this.scene.remove(this.bombProps);
+      disposeGroup(this.bombProps);
+      this.bombProps = null;
+      this.bombSpikeMesh = null;
+      this.bombRingMats = [];
+    }
     if (this.bots) this.bots.dispose(this.scene);
     for (const rp of this.remotePlayers.values()) rp.dispose(this.scene);
     this.remotePlayers.clear();
@@ -2080,11 +2581,15 @@ export class Game {
         this.botHp.set(b.state.id, PLAYER_MAX_HP);
       }
       this.applyEnemyStyle();
-      this.applyBotTeams(); // re-apply TDM teams after a (re)build
+      this.applyBotTeams(); // re-apply TDM/bomb teams after a (re)build
       // A real (non-training) offline match opens with a short warmup: a
       // countdown during which neither side can frag, plus first-spawn grace so
       // the cold open isn't a free kill for whoever the bots target first.
-      if (!this.training && !this.net) this.beginLocalWarmup();
+      // Bomb Defusal replaces it with its own round freeze + round state.
+      if (!this.training && !this.net) {
+        if (this.botMode === 'bomb') this.beginBombMatch();
+        else this.beginLocalWarmup();
+      }
     } else if (!this.wantBots && this.bots) {
       this.bots.dispose(this.scene);
       this.bots = null;
@@ -2107,7 +2612,12 @@ export class Game {
   // starts at "3" in view instead of having ticked down behind the loading
   // screen. Only while the warmup is still running (never re-freezes a live match).
   restartLocalWarmup() {
-    if (this.net || this.training || !this.localWarmupArmed) return;
+    if (this.net || this.training) return;
+    if (this.botMode === 'bomb') {
+      if (this.bombPhase === 'freeze') this.bombFreezeUntil = performance.now() + BOMB_FREEZE_TIME * 1000;
+      return;
+    }
+    if (!this.localWarmupArmed) return;
     if (this.localWarmupUntil - performance.now() <= 0) return;
     this.beginLocalWarmup();
   }
@@ -2115,6 +2625,7 @@ export class Game {
   // The 3-2-1 pre-match countdown — offline (localWarmupUntil) OR online
   // (server resumeAt). During it nobody can move OR fire; bots stay put too.
   private get inCountdown(): boolean {
+    if (this.botMode === 'bomb') return this.bombPhase === 'freeze' || this.bombPhase === 'roundOver';
     return this.warmupMsLeft() > 0;
   }
 
@@ -2438,7 +2949,8 @@ export class Game {
   // TDM team highlight: friendlies green, foes wear their team color. Returns
   // null in non-TDM modes so the caller falls back to the enemy-highlight color.
   private teamColorHex(team: number | null): string | null {
-    if (this.netMode !== 'tdm' || this.localTeam == null || team == null) {
+    const teamMode = this.netMode === 'tdm' || this.botMode === 'bomb';
+    if (!teamMode || this.localTeam == null || team == null) {
       return null;
     }
     return team === this.localTeam
@@ -2907,7 +3419,7 @@ export class Game {
     }
     this.wantZoom = input.zoom;
     if (input.chatPressed) this.openChat(); // open the composer (guards inside)
-    const dead = this.killcam !== null;
+    const dead = this.killcam !== null || (this.botMode === 'bomb' && this.bombLocalDead);
 
     // While dead, movement is frozen — the camera is owned by the killcam in
     // render(). (Look is drained every frame in applyLook(), so it can't pile up
@@ -2985,7 +3497,8 @@ export class Game {
       for (const b of this.bots.bots) {
         if (b.state.alive) enemies.push({ id: b.state.id, pos: b.state.pos, team: b.getTeam() });
       }
-      const intents = this.bots.step(dt, this.map, enemies, this.inCountdown);
+      if (this.botMode === 'bomb') this.updateBomb(dt);
+      const intents = this.bots.step(dt, this.map, enemies, this.inCountdown || this.bombPhase === 'roundOver');
       // Bots' footsteps / jumps / landings (3D), from their sim motion.
       for (const b of this.bots.bots) {
         const p = b.state.pos;
@@ -3399,6 +3912,7 @@ export class Game {
         this.killEffectStyle,
       );
       bot.kill(this.killEffectStyle);
+      if (this.botMode === 'bomb' && this.bombCarrier === bot.state.id) this.dropBomb();
       this.streaks.delete(bot.state.id);
       this.recorder.logKill({
         killerId: 'you',
@@ -3564,6 +4078,7 @@ export class Game {
           finisher,
         );
         victim.kill(finisher);
+        if (this.botMode === 'bomb' && this.bombCarrier === victimId) this.dropBomb();
         this.botDeathCounts.set(victimId, (this.botDeathCounts.get(victimId) ?? 0) + 1);
         this.audio.gibAt(victim.state.pos.x, victim.centerY(), victim.state.pos.z, 0.6);
       }
@@ -3600,6 +4115,39 @@ export class Game {
   private handleLocalDeath(killerName: string, killerId: string) {
     if (this.killcam) return;
     const deathPos = { ...this.player.pos };
+    // Bomb Defusal: no respawn inside a round. Stay down at the death spot (a
+    // free-look death cam after the killcam) until the next round revives you.
+    if (this.botMode === 'bomb' && !this.net) {
+      this.playerDeaths += 1;
+      this.medals.onDeath();
+      this.viewmodelMotion.cancelInspect(true);
+      this.localHp = 0;
+      this.bombLocalDead = true;
+      this.bombPlantProgress = 0;
+      this.bombDefuseProgress = 0;
+      if (this.bombCarrier === 'player') this.dropBomb();
+      this.localRespawnInvuln = 0;
+      this.audio.death(0.6);
+      this.addShake(SHAKE_DEATH);
+      if (!this.reducedEffects) this.damageFlash = 1;
+      this.killcam = {
+        killerId,
+        killerName,
+        deathPos,
+        remaining: KILLCAM_DURATION_SEC,
+        total: KILLCAM_DURATION_SEC,
+        killerKit: this.killerKitOf(killerId),
+      };
+      this.pushKillfeed({
+        killer: killerName,
+        killerLocal: false,
+        victim: this.playerName,
+        weapon: 'rail',
+        special: null,
+      });
+      this.emitHud();
+      return;
+    }
     // Respawn away from where we died AND from every live bot (not just one).
     const avoid = [this.player.pos];
     if (this.bots) for (const b of this.bots.bots) if (b.state.alive) avoid.push(b.state.pos);
@@ -3651,8 +4199,10 @@ export class Game {
 
   private checkMatchEnd() {
     // Multiplayer match-end is server-authoritative (it triggers the map vote),
-    // training is endless — only local/bot matches end client-side.
+    // training is endless — only local/bot matches end client-side. Bomb rounds
+    // own their own win condition (see updateBomb/endBombRound).
     if (this.matchOver || this.training || this.net) return;
+    if (this.botMode === 'bomb') return;
     // TDM: first TEAM to the team frag limit wins.
     if (this.botMode === 'tdm' && this.localTeam != null) {
       const [t0, t1] = this.teamFragTotals();
@@ -4280,11 +4830,17 @@ export class Game {
       this.killcam.remaining -= dt;
       if (this.killcam.remaining <= 0) {
         this.killcam = null;
-        this.localHp = PLAYER_MAX_HP; // fresh spawn, full health
-        this.showcasePlate(null);
-        this.playLocalSpawnEffect(); // you materialize at your new spawn
-        this.maybeAnnounceSpawn(); // occasional deploy/encouragement line
-        this.emitHud();
+        if (this.botMode === 'bomb' && this.bombLocalDead) {
+          // Bomb rounds hold the dead: no respawn, the HUD shows ELIMINATED.
+          this.showcasePlate(null);
+          this.emitHud();
+        } else {
+          this.localHp = PLAYER_MAX_HP; // fresh spawn, full health
+          this.showcasePlate(null);
+          this.playLocalSpawnEffect(); // you materialize at your new spawn
+          this.maybeAnnounceSpawn(); // occasional deploy/encouragement line
+          this.emitHud();
+        }
       }
     }
     // Play-of-the-Match countdown mirrors the replay clock (single source of
@@ -4526,6 +5082,7 @@ export class Game {
       localTeam: this.localTeam,
       teamScores,
       modeState: this.net?.modeState ?? null,
+      bomb: this.buildBombHud(),
       localGgTier:
         this.netMode === 'gungame' && this.net?.clientId
           ? this.net.modeState?.gungame?.tiers[this.net.clientId] ?? 0
