@@ -22,9 +22,17 @@ It is a ground-up port, delivered in stages so each stage is playable.
   floor paint, skyline silhouettes, distance fog, ACES tone mapping and sRGB
   output. Sky dome drawn as a direction-shaded pass (space nebula + stars,
   dusk gradient + sun disc, or a clean lab gradient).
-- Player movement ported from `src/game/constants.ts`: Q3 ground/air
-  acceleration, friction, jump under gravity, slide burst, per-axis AABB
-  collision with step-up, kill-Y respawn.
+- Movement ported 1:1 from the browser simulation (`src/game/player.ts`,
+  `src/game/collision.ts`, `src/game/constants.ts`): Q3 ground/air acceleration
+  with the air veer budget, CPM magnitude-preserving air control, the bunny-hop
+  friction skip, double jump, wall jump, ground dash, the ground slide, the
+  boost jump, and the same per-axis AABB resolution with **no step-up** (the
+  maps' stairs are jumped, exactly as on the site). The simulation runs at a
+  fixed 64 Hz driven by a frame-time accumulator, so it behaves the same at any
+  frame rate.
+- Controls: WASD move · Space jump (again in the air for the double jump) ·
+  Shift dash · Ctrl slide (hold) · right mouse boost jump off the aimed surface ·
+  left mouse fire · Esc menu.
 - Arena picker with an orbiting 3D preview, mouse look, railgun ray casts
   against map geometry with tracer beams and hit markers, and a HUD styled with
   the site's palette (accent cyan, dark panels). Text uses the built-in 5×7

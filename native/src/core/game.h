@@ -32,6 +32,10 @@ struct Game {
   float yaw = 0.0f;
   float pitch = 0.0f;
   float sensitivity = 0.0022f; // radians per mouse pixel
+  // The simulation runs at a fixed 64 Hz like the web client; `update` feeds
+  // frame time into this accumulator and steps whole ticks from it.
+  float tickAccumulator = 0.0f;
+  InputState pending; // one-shot presses waiting for the next tick
   Tracer tracers[kMaxTracers];
   int tracerCursor = 0;
   int shots = 0;
@@ -44,7 +48,9 @@ struct Game {
   void backToMenu();
   void look(float dxPixels, float dyPixels);
   void shoot();
-  void update(float dt, const MoveInput& input);
+  // Frame update: decays tracers by `dt`, then simulates whole 64 Hz ticks
+  // (at most 5 per frame, dropping the rest, like the browser client).
+  void update(float dt, const InputState& input);
 
   const Arena& currentArena() const; // the menu's preview arena while not playing
   bool playing() const { return screen == Screen::Playing; }

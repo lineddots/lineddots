@@ -33,12 +33,16 @@ void Game::menuConfirm() {
   screen = Screen::Playing;
   yaw = 0.0f;
   pitch = 0.0f;
+  tickAccumulator = 0.0f;
+  pending = InputState{};
   for (Tracer& t : tracers) t = Tracer{};
 }
 
 void Game::backToMenu() {
   screen = Screen::Menu;
   arena = &arenaAt(menuIndex);
+  tickAccumulator = 0.0f;
+  pending = InputState{};
 }
 
 void Game::look(float dxPixels, float dyPixels) {
@@ -71,12 +75,33 @@ const Arena& Game::currentArena() const {
   return arenaAt(menuIndex);
 }
 
-void Game::update(float dt, const MoveInput& input) {
+void Game::update(float dt, const InputState& input) {
   for (Tracer& t : tracers) {
     if (t.live > 0.0f) t.live = std::fmax(0.0f, t.live - dt);
   }
   if (screen != Screen::Playing || !arena) return;
-  playerStep(player, input, yaw, *arena, dt);
+
+  // Queue button presses until a tick actually runs, so a press on a frame
+  // that does not reach the next tick deadline is never lost.
+  pending.jumpPressed = pending.jumpPressed || input.jumpPressed;
+  pending.crouchPressed = pending.crouchPressed || input.crouchPressed;
+  pending.dashPressed = pending.dashPressed || input.dashPressed;
+  pending.boostPressed = pending.boostPressed || input.boostPressed;
+
+  tickAccumulator += dt;
+  int steps = 0;
+  while (tickAccumulator >= kTickDt && steps < 5) {
+    InputState tick = input;
+    tick.jumpPressed = pending.jumpPressed;
+    tick.crouchPressed = pending.crouchPressed;
+    tick.dashPressed = pending.dashPressed;
+    tick.boostPressed = pending.boostPressed;
+    playerStep(player, tick, yaw, pitch, *arena, kTickDt);
+    pending = InputState{};
+    tickAccumulator -= kTickDt;
+    ++steps;
+  }
+  if (steps == 5) tickAccumulator = 0.0f;
 }
 
 } // namespace lined

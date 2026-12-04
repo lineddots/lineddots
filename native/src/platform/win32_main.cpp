@@ -32,6 +32,10 @@ bool g_keys[256] = {};
 float g_mouseDx = 0.0f;
 float g_mouseDy = 0.0f;
 bool g_shootQueued = false;
+bool g_jumpPressed = false;
+bool g_crouchPressed = false;
+bool g_dashPressed = false;
+bool g_boostPressed = false;
 bool g_captured = false;
 int g_fps = 0;
 int g_frames = 0;
@@ -110,7 +114,7 @@ void drawHud(int width, int height) {
   addText(g_overlay, arena.label, 34.0f, 30.0f, 3.0f, kText);
   std::snprintf(line, sizeof(line), "%d FPS", g_fps);
   addText(g_overlay, line, 34.0f, 56.0f, 2.0f, kDim);
-  std::snprintf(line, sizeof(line), "%s", g_game.player.sliding ? "SLIDING" : (g_game.player.onGround ? "GROUNDED" : "AIRBORNE"));
+  std::snprintf(line, sizeof(line), "%s", g_game.player.sliding() ? "SLIDING" : (g_game.player.onGround ? "GROUNDED" : "AIRBORNE"));
   addText(g_overlay, line, 34.0f, 74.0f, 2.0f, kAccent);
 
   // Top-right: sandbox tag.
@@ -132,8 +136,8 @@ void drawHud(int width, int height) {
   addText(g_overlay, "HITS / SHOTS", w - 24.0f - textWidth("HITS / SHOTS", 2.0f), h - 40.0f, 2.0f,
           kDim);
 
-  addTextCentered(g_overlay, "WASD MOVE   SPACE JUMP   SHIFT SLIDE   LMB FIRE   ESC MENU", cx, h - 26.0f,
-                  2.0f, kDim, 0.9f);
+  addTextCentered(g_overlay, "WASD MOVE   SPACE JUMP   SHIFT DASH   CTRL SLIDE   LMB FIRE", cx,
+                  h - 26.0f, 2.0f, kDim, 0.9f);
 
   g_renderer.drawOverlay(g_overlay.data(), static_cast<int>(g_overlay.size()));
 }
@@ -324,7 +328,15 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
     }
     case WM_KEYDOWN: {
       const int key = static_cast<int>(wparam);
+      const bool wasDown = key >= 0 && key < 256 && g_keys[key];
       if (key >= 0 && key < 256) g_keys[key] = true;
+      // One-shot jumps/dashes/slides: only on the first press, not on the
+      // Windows key-repeat, so the edges mean the same thing as in the browser.
+      if (g_game.playing() && !wasDown) {
+        if (key == VK_SPACE) g_jumpPressed = true;
+        if (key == VK_CONTROL) g_crouchPressed = true;
+        if (key == VK_SHIFT) g_dashPressed = true;
+      }
       if (key == VK_ESCAPE) {
         if (g_game.playing()) {
           g_game.backToMenu();
@@ -350,6 +362,10 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
     case WM_LBUTTONDOWN:
       if (g_game.playing()) g_shootQueued = true;
       return 0;
+    case WM_RBUTTONDOWN:
+      // Boost jump (the web client's right mouse): shove off the aimed surface.
+      if (g_game.playing()) g_boostPressed = true;
+      return 0;
     case WM_MOUSEMOVE: {
       if (!g_captured) return 0;
       RECT rc = {};
@@ -370,6 +386,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
     case WM_KILLFOCUS:
       setCapture(false);
       std::memset(g_keys, 0, sizeof(g_keys));
+      g_jumpPressed = g_crouchPressed = g_dashPressed = g_boostPressed = false;
       return 0;
     case WM_CLOSE:
       g_quit = true;
@@ -462,13 +479,18 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
       g_mouseDy = 0.0f;
     }
 
-    MoveInput input;
+    InputState input;
     input.forward = g_keys['W'] != 0;
     input.back = g_keys['S'] != 0;
     input.left = g_keys['A'] != 0;
     input.right = g_keys['D'] != 0;
     input.jump = g_keys[VK_SPACE] != 0;
-    input.crouch = (g_keys[VK_SHIFT] != 0) || (g_keys[VK_CONTROL] != 0);
+    input.crouch = g_keys[VK_CONTROL] != 0;
+    input.jumpPressed = g_jumpPressed;
+    input.crouchPressed = g_crouchPressed;
+    input.dashPressed = g_dashPressed;
+    input.boostPressed = g_boostPressed;
+    g_jumpPressed = g_crouchPressed = g_dashPressed = g_boostPressed = false;
 
     if (g_shootQueued) {
       g_game.shoot();

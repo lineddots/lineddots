@@ -32,6 +32,8 @@ void check(bool ok, const char* what) {
   std::printf("FAIL: %s\n", what);
 }
 
+bool near(float a, float b, float eps = 1e-5f) { return std::fabs(a - b) <= eps; }
+
 void checkNear(float actual, float expected, float eps, const char* what) {
   if (std::fabs(actual - expected) <= eps) return;
   ++g_failures;
@@ -290,102 +292,276 @@ void testRaycast() {
   }
 }
 
+void testMovePlayer() {
+  using namespace lined;
+  const FlatArena& flat = flatArena();
+  const Vec3 size = {kPlayerRadius * 2.0f, kPlayerHeight, kPlayerRadius * 2.0f};
+
+  // Down onto the floor: ground contact and the feet resting on the surface.
+  const CollisionResult down = movePlayer({10, 0.5f, 0}, size, {0, -0.6f, 0}, flat.arena);
+  check(down.groundContact, "a downward move reports ground contact");
+  check(!down.blockedX && !down.blockedZ, "a straight drop blocks nothing horizontally");
+  checkNear(down.position.y, 1e-4f, 1e-6f, "feet stop on the floor top");
+
+  // Forward into the wall (z = 40): stop at face - radius - eps, report normal.
+  const CollisionResult wall = movePlayer({0, 0.05f, 39.0f}, size, {0, 0, 2.0f}, flat.arena);
+  check(wall.blockedZ, "moving into a wall blocks z");
+  check(wall.hasWallNormal && near(wall.wallNormal.z, -1.0f), "wall normal faces the mover");
+  checkNear(wall.position.z, 40.0f - kPlayerRadius - 1e-4f, 1e-5f, "body stops at the wall face");
+
+  // The step slab blocks a walking player: the web client has no step-up, so
+  // the maps' stairs are jumped, not walked.
+  const CollisionResult slab = movePlayer({8, 0.05f, 3.0f}, size, {0, 0, 2.0f}, flat.arena);
+  check(slab.blockedZ, "a 0.5 m slab blocks walking, like the web simulation");
+  checkNear(slab.position.z, 4.0f - kPlayerRadius - 1e-4f, 1e-5f, "blocked at the slab face");
+  // ...but a body already above the slab passes over it and lands on top.
+  const CollisionResult onSlab = movePlayer({8, 1.2f, 3.0f}, size, {0, -1.0f, 2.0f}, flat.arena);
+  check(onSlab.groundContact, "a body above the slab lands on it");
+  checkNear(onSlab.position.y, 0.5f + 1e-4f, 1e-5f, "lands on the slab top");
+}
+
 void testPlayerMovement() {
   using namespace lined;
-  const float dt = 1.0f / 64.0f;
+  const float dt = kTickDt;
   const FlatArena& flat = flatArena();
+  const InputState idle;
 
+  auto step = [&](Player& p, const InputState& in, float yaw = 0.0f, float pitch = 0.0f) {
+    playerStep(p, in, yaw, pitch, flat.arena, dt);
+  };
+  auto horiz = [](const Player& p) { return std::hypot(p.vel.x, p.vel.z); };
+
+  // ── Landing ──────────────────────────────────────────────────────────────
   Player p;
   playerSpawn(p, flat.arena, 0);
-  for (int i = 0; i < 64; ++i) playerStep(p, MoveInput{}, 0.0f, flat.arena, dt);
+  for (int i = 0; i < 64; ++i) step(p, idle);
   check(p.onGround, "player lands on the ground");
-  checkNear(p.pos.y, 0.0f, 0.01f, "feet rest on the floor");
+  checkNear(p.pos.y, 1e-4f, 0.01f, "feet rest on the floor");
   check(!playerBlocked(p, flat.arena), "spawn is not inside geometry");
-  check(std::fabs(p.vel.y) < 0.5f, "vertical velocity settles when grounded");
+  check(std::fabs(p.vel.y) < 0.01f, "vertical velocity settles when grounded");
 
-  // Running forward for a second reaches walking speed and covers ground.
+  // ── Running: walk speed, ~10 m a second ──────────────────────────────────
   const Vec3 start = p.pos;
-  MoveInput run;
+  InputState run;
   run.forward = true;
   float maxSpeed = 0.0f;
   for (int i = 0; i < 64; ++i) {
-    playerStep(p, run, 0.0f, flat.arena, dt);
-    maxSpeed = std::fmax(maxSpeed, std::hypot(p.vel.x, p.vel.z));
+    step(p, run);
+    maxSpeed = std::fmax(maxSpeed, horiz(p));
   }
   const float moved = std::hypot(p.pos.x - start.x, p.pos.z - start.z);
-  check(moved > 8.0f && moved < 11.0f, "one second of running covers ~10 m");
-  check(maxSpeed > 9.0f && maxSpeed <= 10.01f, "ground speed is walk speed");
+  check(moved > 8.5f && moved < 10.5f, "one second of running covers ~10 m");
+  check(maxSpeed > 9.5f && maxSpeed <= kWalkSpeed + 1e-3f, "ground speed caps at walk speed");
   check(!playerBlocked(p, flat.arena), "running never leaves the player inside a box");
 
-  // Jump: up, then back to the floor.
-  MoveInput jump;
+  // ── Ground friction: a grounded tick with no input bleeds speed ──────────
+  {
+    Player f;
+    playerSpawn(f, flat.arena, 0);
+    for (int i = 0; i < 32; ++i) step(f, run);
+    step(f, run); // keep one tick of speed, then stop steering
+    const float before = horiz(f);
+    step(f, idle);
+    check(before > 5.0f, "the runner still had speed");
+    check(horiz(f) < before - 0.5f, "ground friction slows a running player");
+  }
+
+  // ── Jump: 9 m/s gives a ~1.6 m apex (v²/2g), lands again ─────────────────
+  InputState jump;
   jump.jump = true;
-  playerStep(p, jump, 0.0f, flat.arena, dt);
-  check(p.vel.y > 8.0f, "jump gives upward velocity");
+  jump.jumpPressed = true;
+  step(p, jump);
+  check(p.vel.y > 8.9f, "jump sets 9 m/s exactly, not 9 minus a tick of gravity");
+  check(p.events.jumped, "ground jump reports its event");
   float apex = p.pos.y;
   for (int i = 0; i < 160; ++i) {
-    playerStep(p, MoveInput{}, 0.0f, flat.arena, dt);
+    step(p, idle);
     apex = std::fmax(apex, p.pos.y);
   }
-  check(apex > 1.2f && apex < 2.0f, "jump apex is about 1.6 m");
+  check(apex > 1.45f && apex < 1.8f, "jump apex is about 1.6 m");
   check(p.onGround && std::fabs(p.pos.y) < 0.02f, "jump lands back on the floor");
 
-  // Walking into the wall stops at the wall face (z = 40, radius 0.4).
-  Player w;
-  playerSpawn(w, flat.arena, 0);
-  w.pos = {0.0f, 0.05f, 34.0f};
-  for (int i = 0; i < 64; ++i) playerStep(w, MoveInput{}, 0.0f, flat.arena, dt);
-  MoveInput intoWall;
-  intoWall.forward = true;
-  for (int i = 0; i < 200; ++i) playerStep(w, intoWall, 0.0f, flat.arena, dt);
-  check(w.pos.z <= 40.0f - kPlayerRadius + 0.02f, "wall stops forward movement");
-  check(!playerBlocked(w, flat.arena), "wall contact leaves the player outside it");
-
-  // Slide: tops up a run, keeps most of its speed, dips the camera, ends on
-  // release with a cooldown.
-  Player s;
-  playerSpawn(s, flat.arena, 0);
-  for (int i = 0; i < 64; ++i) playerStep(s, MoveInput{}, 0.0f, flat.arena, dt);
-  MoveInput back;
-  back.back = true; // run away from the wall
-  for (int i = 0; i < 48; ++i) playerStep(s, back, 0.0f, flat.arena, dt);
-  MoveInput slide;
-  slide.back = true;
-  slide.crouch = true;
-  playerStep(s, slide, 0.0f, flat.arena, dt);
-  check(s.sliding, "crouch while running starts a slide");
-  check(std::hypot(s.vel.x, s.vel.z) > 15.0f, "slide tops the run up to ~17 m/s");
-  checkNear(s.eyeDip, kSlideEyeDip, 1e-5f, "camera dips during a slide");
-  for (int i = 0; i < 32; ++i) playerStep(s, slide, 0.0f, flat.arena, dt);
-  check(std::hypot(s.vel.x, s.vel.z) > 10.0f, "slide keeps most of its speed after half a second");
-  check(s.pos.y >= -0.01f && !playerBlocked(s, flat.arena), "slide stays on the floor");
-  MoveInput release;
-  release.back = true;
-  playerStep(s, release, 0.0f, flat.arena, dt);
-  check(!s.sliding, "releasing crouch ends the slide");
-  check(s.slideCooldown > 0.0f, "slide applies a cooldown");
-
-  // Falling out of the world respawns.
-  Player f;
-  playerSpawn(f, flat.arena, 0);
-  f.pos = {0.0f, -20.0f, 0.0f};
-  playerStep(f, MoveInput{}, 0.0f, flat.arena, dt);
-  check(f.pos.y > -7.0f, "falling below killY respawns the player");
-
-  // The step slab (0.5 m) is walkable without jumping.
-  Player st;
-  playerSpawn(st, flat.arena, 0);
-  st.pos = {8.0f, 0.05f, 2.0f};
-  for (int i = 0; i < 64; ++i) playerStep(st, MoveInput{}, 0.0f, flat.arena, dt);
-  MoveInput up;
-  up.forward = true;
-  float walkedTop = 0.0f;
-  for (int i = 0; i < 90; ++i) {
-    playerStep(st, up, 0.0f, flat.arena, dt);
-    walkedTop = std::fmax(walkedTop, st.pos.y);
+  // ── Bunny hop: jumping on the landing tick skips ground friction ─────────
+  {
+    Player b;
+    playerSpawn(b, flat.arena, 0);
+    for (int i = 0; i < 40; ++i) step(b, run);
+    const float before = horiz(b);
+    InputState hop = run;
+    hop.jump = true;
+    hop.jumpPressed = true;
+    step(b, hop);
+    check(b.events.jumped, "bhop tick jumps");
+    checkNear(horiz(b), before, 0.05f, "jumping on the tick skips friction (speed kept)");
   }
-  checkNear(walkedTop, 0.5f, 0.03f, "step-up walks onto a 0.5 m slab");
-  check(st.pos.y < 0.05f, "walking off the slab drops back to the floor");
+
+  // ── Double jump: one extra jump in the air ───────────────────────────────
+  {
+    Player d;
+    playerSpawn(d, flat.arena, 0);
+    for (int i = 0; i < 8; ++i) step(d, idle);
+    step(d, jump);
+    for (int i = 0; i < 8; ++i) step(d, idle);
+    check(!d.onGround && d.airJumpsLeft == kAirJumps, "one air jump is banked in the air");
+    step(d, jump);
+    check(d.events.airJumped, "second jump is the air jump");
+    check(d.vel.y > 8.9f, "air jump restores 9 m/s");
+    check(d.airJumpsLeft == 0, "the air jump is consumed");
+  }
+
+  // ── Air steering: the veer budget is 1.6 m/s along wishdir ───────────────
+  {
+    Player a;
+    playerSpawn(a, flat.arena, 0);
+    a.pos.y = 12.0f;
+    a.vel = {};
+    a.onGround = false;
+    InputState air;
+    air.forward = true;
+    for (int i = 0; i < 24; ++i) step(a, air);
+    checkNear(horiz(a), kAirWishspeedCap, 0.02f, "air accelerate caps at the wishspeed budget");
+  }
+
+  // ── Air control: carving turns the arc without ballooning its speed ─────
+  {
+    Player a;
+    playerSpawn(a, flat.arena, 0);
+    a.pos.y = 12.0f;
+    a.vel = {0.0f, 0.0f, 10.0f};
+    a.onGround = false;
+    InputState carve;
+    carve.forward = true;
+    carve.left = true;
+    for (int i = 0; i < 48; ++i) step(a, carve);
+    check(a.vel.x < -2.5f, "air control carves the velocity toward wishdir");
+    check(horiz(a) >= 9.9f && horiz(a) < 11.8f, "carving barely changes the arc's speed");
+  }
+
+  // ── Dash: 22 m/s for 0.15 s ──────────────────────────────────────────────
+  {
+    Player d;
+    playerSpawn(d, flat.arena, 0);
+    for (int i = 0; i < 8; ++i) step(d, idle);
+    InputState dash;
+    dash.dashPressed = true;
+    step(d, dash);
+    check(d.events.dashed, "dash starts on the press");
+    const Vec3 at = d.pos;
+    step(d, idle);
+    checkNear(horiz(d), kDashSpeed, 0.05f, "dash runs at 22 m/s");
+    for (int i = 0; i < 8; ++i) step(d, idle);
+    const float travelled = std::hypot(d.pos.x - at.x, d.pos.z - at.z);
+    check(travelled > 2.4f && travelled < 3.6f, "a dash covers ~3 m");
+    check(d.dashCooldown > 2.0f, "dash starts its 2.5 s cooldown");
+  }
+
+  // ── Boost jump: aim at the floor, get shoved up 20 m/s ───────────────────
+  {
+    Player b;
+    playerSpawn(b, flat.arena, 0);
+    for (int i = 0; i < 8; ++i) step(b, idle);
+    InputState boost;
+    boost.boostPressed = true;
+    playerStep(b, boost, 0.0f, -1.5f, flat.arena, dt); // look down at the floor
+    check(b.boostInRange, "a surface within range lights up the boost ring");
+    check(b.events.boosted, "boost fires when aiming at a nearby surface");
+    // Floor normal tilted 0.5 toward the look direction, as in the web client.
+    check(b.vel.y > 17.0f, "a floor boost launches upward at ~18 m/s");
+    check(!b.onGround, "boost leaves the ground");
+    checkNear(b.boostContact.y, 1e-4f, 0.02f, "boost contact sits on the aimed surface");
+  }
+
+  // ── Wall jump: airborne contact, then jump off the face ──────────────────
+  {
+    Player w;
+    playerSpawn(w, flat.arena, 0);
+    // Flying at the wall with jump speed and forward momentum.
+    w.pos = {0.0f, 0.05f, 37.0f};
+    w.vel = {0.0f, kJumpSpeed, 10.0f};
+    w.onGround = false;
+    int guard = 0;
+    while (!w.hasWallNormal && guard++ < 40) step(w, run);
+    check(w.hasWallNormal, "flying into a wall records its normal");
+    step(w, jump);
+    check(w.events.wallJumped, "jump against a wall is a wall jump");
+    check(w.vel.z < -7.5f, "wall jump pushes away from the wall");
+    checkNear(w.vel.y, kWallJumpUp, 0.01f, "wall jump sets the wall-jump rise");
+  }
+
+  // ── Slide: tops up a run, keeps most of its speed, dips the camera ────────
+  {
+    Player s;
+    playerSpawn(s, flat.arena, 0);
+    for (int i = 0; i < 8; ++i) step(s, idle);
+    InputState back;
+    back.back = true; // run away from the wall
+    for (int i = 0; i < 48; ++i) step(s, back);
+    InputState slide = back;
+    slide.crouch = true;
+    slide.crouchPressed = true;
+    step(s, slide);
+    check(s.sliding(), "crouch while running starts a slide");
+    check(s.events.slid, "slide reports its event");
+    // The launch tick also applies one tick of slide friction (as on the web).
+    check(horiz(s) > 16.5f && horiz(s) <= kSlideSpeed + 1e-3f, "slide tops the run up to ~17 m/s");
+    checkNear(s.eyeDip, kSlideEyeDip, 1e-5f, "camera dips during a slide");
+    for (int i = 0; i < 32; ++i) step(s, slide);
+    check(horiz(s) > 10.0f, "slide keeps most of its speed after half a second");
+    check(s.pos.y >= -0.01f && !playerBlocked(s, flat.arena), "slide stays on the floor");
+    step(s, back);
+    check(!s.sliding(), "releasing crouch ends the slide");
+    check(s.slideCooldown > 0.0f, "slide applies a cooldown");
+  }
+
+  // ── Falling out of the world respawns ────────────────────────────────────
+  {
+    Player f;
+    playerSpawn(f, flat.arena, 0);
+    f.pos = {0.0f, -20.0f, 0.0f};
+    step(f, idle);
+    check(f.pos.y > -7.0f, "falling below killY respawns the player");
+  }
+
+  // ── The 0.5 m slab blocks a walk (no step-up, like the web) ──────────────
+  {
+    Player st;
+    playerSpawn(st, flat.arena, 0);
+    st.pos = {8.0f, 0.05f, 1.5f};
+    for (int i = 0; i < 32; ++i) step(st, idle);
+    InputState up;
+    up.forward = true;
+    for (int i = 0; i < 64; ++i) step(st, up);
+    checkNear(st.pos.y, 1e-4f, 0.02f, "walking into the slab does not climb it");
+    checkNear(st.pos.z, 4.0f - kPlayerRadius - 1e-4f, 0.02f, "the slab face stops the walk");
+  }
+}
+
+void testFixedStep() {
+  using namespace lined;
+  Game a;
+  a.begin();
+  a.menuConfirm();
+  Game b;
+  b.begin();
+  b.menuConfirm();
+
+  InputState run;
+  run.forward = true;
+  a.update(kTickDt, run);                 // one tick in one frame
+  for (int i = 0; i < 4; ++i) b.update(kTickDt * 0.25f, run); // same tick, four frames
+  checkNear(a.player.pos.z, b.player.pos.z, 1e-6f, "the fixed step does not depend on frame pacing");
+  checkNear(a.player.pos.y, b.player.pos.y, 1e-6f, "vertical motion is frame-rate independent");
+
+  // A press on a frame shorter than a tick is held until the tick runs.
+  Game c;
+  c.begin();
+  c.menuConfirm();
+  InputState press;
+  press.jumpPressed = true;
+  c.update(0.001f, press);
+  check(c.player.vel.y < 1.0f, "no tick has run yet in a sub-tick frame");
+  c.update(kTickDt, InputState{});
+  check(c.player.vel.y > 8.9f, "a queued jump press fires on the next tick");
 }
 
 void testShooting() {
@@ -403,7 +579,7 @@ void testShooting() {
   bool live = false;
   for (const Tracer& t : g.tracers) live = live || t.live > 0.0f;
   check(live, "shot leaves a tracer");
-  g.update(1.0f, MoveInput{});
+  g.update(1.0f, InputState{});
   bool expired = true;
   for (const Tracer& t : g.tracers) expired = expired && t.live == 0.0f;
   check(expired, "tracers expire");
@@ -447,7 +623,9 @@ int main() {
   testLights();
   testMath();
   testRaycast();
+  testMovePlayer();
   testPlayerMovement();
+  testFixedStep();
   testShooting();
   testMenu();
   testFont();
