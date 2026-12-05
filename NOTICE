@@ -23,5 +23,15 @@ Announcer voices — "kuon" pack (public/sounds/lined/announcer/kuon/)
   licensed to distribute — the game falls back gracefully when they are absent.
 ────────────────────────────────────────────────────────────────────────────
 
+────────────────────────────────────────────────────────────────────────────
+UltimateAntiCheat (native/third_party/UltimateAntiCheat/)
+  Copyright (c) AlSch092 — https://github.com/AlSch092/UltimateAntiCheat
+  Licensed under the GNU Affero General Public License v3.0. This is the
+  detection/prevention engine behind the native client's "Lined Anticheat"
+  layer. It is unmodified vendored source; its LICENSE file and file headers
+  are part of the redistribution, as is the provenance note in
+  native/third_party/UltimateAntiCheat/VENDOR.md.
+────────────────────────────────────────────────────────────────────────────
+
 If you redistribute Lined (source or a running service), keep this
 NOTICE and the per-asset attribution files intact.

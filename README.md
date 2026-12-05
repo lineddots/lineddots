@@ -143,7 +143,7 @@ game modes, cosmetics, audio and the training range are later stages.
 ```powershell
 cmake -S native -B native/build -A x64
 cmake --build native/build --config Release
-native\build\Release\Lined.exe
+native\build\Release\LinedAnticheat.exe
 ```
 
 [`.github/workflows/native.yml`](.github/workflows/native.yml) builds it on
