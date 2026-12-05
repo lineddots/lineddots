@@ -315,7 +315,7 @@ const INITIAL_HUD: HudState = {
   maxHealth: 100,
   weapon: 'rail',
   slot: 'primary',
-  loadout: { primary: 'rail', secondary: 'rifle' },
+  loadout: { primary: 'rail', secondary: 'handgun' },
   fragCharges: 1,
   fragRecharge: 1,
   railCooldown: 0,
@@ -3784,7 +3784,7 @@ function Lobby({
                 <MenuWordmark />
               </div>
               <p className='menu-tagline menu-in' style={{ ['--d' as string]: 1 }}>
-                Railgun. Pulse rifle. Shotgun. One arena.
+                Railgun. Sniper. RPG. One arena.
               </p>
 
               <div className='menu-in mt-6' style={{ ['--d' as string]: 2 }}>

@@ -50,6 +50,10 @@ import {
   FRAG_MIN_DAMAGE,
   FRAG_RADIUS,
   FRAG_RECHARGE_S,
+  ROCKET_MAX_DAMAGE,
+  ROCKET_MIN_DAMAGE,
+  ROCKET_RADIUS,
+  ROCKET_SPEED,
   gunGameWeapon,
   loadoutSlotWeapon,
   normalizeLoadout,
@@ -451,6 +455,16 @@ export class Game {
   private grenadeGeo: THREE.SphereGeometry | null = null;
   private grenadeId = 0;
   private grenadeMat: THREE.MeshStandardMaterial | null = null;
+  // RPG rockets in flight: the line they fly and when they land.
+  private rockets: {
+    mesh: THREE.Mesh;
+    from: Vec3;
+    to: Vec3;
+    startMs: number;
+    travelMs: number;
+  }[] = [];
+  private rocketGeo: THREE.SphereGeometry | null = null;
+  private rocketMat: THREE.MeshBasicMaterial | null = null;
   private itemViewmodel: ItemViewmodel | null = null;
   private meleeSwing = 0; // 1 → 0 after a swing (drives the blade arc)
   private throwPose = 0; // 1 → 0 after a throw (drives the frag thrust)
@@ -2843,6 +2857,12 @@ export class Game {
     this.grenadeGeo = null;
     this.grenadeMat?.dispose();
     this.grenadeMat = null;
+    for (const r of this.rockets) this.scene.remove(r.mesh);
+    this.rockets.length = 0;
+    this.rocketGeo?.dispose();
+    this.rocketGeo = null;
+    this.rocketMat?.dispose();
+    this.rocketMat = null;
     // Drop the viewmodel muzzle link (fx/rail-state.ts) so the module-level
     // ref can't keep this disposed Game's scene alive in the menu.
     localRail.muzzle = null;
@@ -2954,6 +2974,7 @@ export class Game {
           onChat: (m) => this.handleNetChat(m),
           onBeam: (b) => this.handleNetBeam(b),
           onGrenade: (g) => this.handleNetGrenade(g),
+          onRocket: (r) => this.handleNetRocket(r),
           onDamage: (d) => {
             this.localHp = Math.max(0, Math.min(PLAYER_MAX_HP, d.hp));
             if (!this.reducedEffects) this.damageFlash = Math.max(this.damageFlash, Math.min(1, d.amount / 40));
@@ -3879,7 +3900,7 @@ export class Game {
     }
     // A cancelled taunt (jump) hands aim and fire back at once, while the camera glides home.
     // The Pulse Rifle is automatic: hold fire and the weapon's cooldown paces it.
-    const autoFire = this.effectiveWeapon() === 'rifle' && input.fireHeld && this.weapon.cooldown <= 0;
+    const autoFire = !!WEAPONS[this.effectiveWeapon()].auto && input.fireHeld && this.weapon.cooldown <= 0;
     if ((input.firePressed || autoFire) && !dead && !this.inCountdown && (this.trainingRange?.canFire() ?? true) && !(this.taunt && !this.taunt.cancelled)) this.handleFire();
 
     // Position broadcast at the sim-tick rate, with idle dedup. Sending fresher
@@ -4240,6 +4261,106 @@ export class Game {
     this.spawnGrenade(path, performance.now(), g.fuseMs);
   }
 
+  // ── RPG rocket ─────────────────────────────────────────────────────────
+  // The rocket flies straight along the aim ray and explodes where it lands.
+  // The client's ray decides the LOCAL blast (bots / training) and draws the
+  // flight; remote players are resolved by the server from the same shot
+  // message, so a blast point never comes from the client's opinion of them.
+  private fireRocket() {
+    if (!this.locked || this.spectator || this.killcam || this.matchOver || this.replay) return;
+    if (this.weapon.cooldown > 0) return;
+    const stats = WEAPONS.rpg;
+    this.tmpEuler.set(this.player.pitch, this.player.yaw, 0, 'YXZ');
+    this.tmpForward.set(0, 0, -1).applyEuler(this.tmpEuler);
+    const eye = new THREE.Vector3(
+      this.player.pos.x,
+      this.player.pos.y + EYE_HEIGHT,
+      this.player.pos.z,
+    );
+    const muzzle = eye.addScaledVector(this.tmpForward, 0.4);
+    const o: Vec3 = { x: muzzle.x, y: muzzle.y, z: muzzle.z };
+    const d: Vec3 = { x: this.tmpForward.x, y: this.tmpForward.y, z: this.tmpForward.z };
+    // Impact: the nearest wall, or a bot in the way (the rocket stops just
+    // short of the body so the blast does its work).
+    let dist = stats.range;
+    for (const box of this.map.boxes) {
+      const t = rayAabb(o, d, box);
+      if (t !== null && t > 0 && t < dist) dist = t;
+    }
+    for (const b of this.bots?.bots ?? []) {
+      if (!b.state.alive) continue;
+      if (this.localTeam != null && b.getTeam() === this.localTeam) continue;
+      const t = rayAabb(o, d, b.bounds());
+      if (t !== null && t > 0 && t < dist) dist = Math.max(0.3, t - 0.3);
+    }
+    const end: Vec3 = { x: o.x + d.x * dist, y: o.y + d.y * dist, z: o.z + d.z * dist };
+
+    this.weapon.cooldown = stats.cooldown;
+    this.weapon.cooldownTotal = stats.cooldown;
+    this.localRespawnInvuln = 0; // firing ends your spawn grace, like any shot
+    this.playerShotsFired += 1;
+    this.fireWasAirborne = !this.player.onGround;
+    this.viewmodelMotion.onFire();
+    this.viewKick = this.reducedEffects ? 0 : 0.03;
+    this.addShake(SHAKE_FIRE * 1.3);
+    this.audio.play('fire', 0.6);
+    this.audio.chargeStart(this.weapon.cooldown);
+    this.effects.spawnMuzzleFlash(this.scene, muzzle, 0xffc27a, this.tmpForward, true);
+    this.recorder.logShot({ origin: o, end, killerId: 'you' });
+    this.bots?.hearShot(o, end, 'player', this.localTeam);
+    this.spawnRocket(o, end, (dist / ROCKET_SPEED) * 1000);
+    this.net?.sendShot({ x: muzzle.x, y: muzzle.y, z: muzzle.z }, d, dist, 'rpg');
+    this.emitHud();
+  }
+
+  private spawnRocket(from: Vec3, to: Vec3, travelMs: number) {
+    if (!this.rocketGeo) {
+      this.rocketGeo = new THREE.SphereGeometry(0.09, 8, 6);
+      this.rocketMat = new THREE.MeshBasicMaterial({ color: 0xffc27a, toneMapped: false });
+    }
+    const mesh = new THREE.Mesh(this.rocketGeo, this.rocketMat as THREE.Material);
+    mesh.position.set(from.x, from.y, from.z);
+    this.scene.add(mesh);
+    this.rockets.push({ mesh, from, to, startMs: performance.now(), travelMs: Math.max(40, travelMs) });
+  }
+
+  private updateRockets(nowMs: number) {
+    for (let i = this.rockets.length - 1; i >= 0; i--) {
+      const r = this.rockets[i];
+      const t = Math.min(1, (nowMs - r.startMs) / r.travelMs);
+      r.mesh.position.set(
+        r.from.x + (r.to.x - r.from.x) * t,
+        r.from.y + (r.to.y - r.from.y) * t,
+        r.from.z + (r.to.z - r.from.z) * t,
+      );
+      if (t < 1) continue;
+      this.scene.remove(r.mesh);
+      this.rockets.splice(i, 1);
+      this.explodeRocket(r.to);
+    }
+  }
+
+  private explodeRocket(pos: Vec3) {
+    const at = new THREE.Vector3(pos.x, pos.y, pos.z);
+    this.spawnKillEffect(at, false, this.killEffectStyle);
+    this.audio.play('kill', 0.5);
+    this.addShake(SHAKE_KILL * 0.8);
+    this.blastBots(pos, ROCKET_RADIUS, ROCKET_MAX_DAMAGE, ROCKET_MIN_DAMAGE);
+  }
+
+  private handleNetRocket(r: {
+    ox: number; oy: number; oz: number;
+    ex: number; ey: number; ez: number;
+    ms: number;
+  }) {
+    if (this.replay || this.disposed) return;
+    this.spawnRocket(
+      { x: r.ox, y: r.oy, z: r.oz },
+      { x: r.ex, y: r.ey, z: r.ez },
+      r.ms,
+    );
+  }
+
   // ── Item viewmodel (blade / frag in hand) ──────────────────────────────
   // The gun viewmodel hides on slots 3-4; these props take its place and get
   // the swing / throw pose. Cosmetic only — aim is always the player's yaw and
@@ -4272,6 +4393,11 @@ export class Game {
       return;
     }
     const fireWeapon = this.effectiveWeapon();
+    // The RPG launches a rocket instead of drawing a hitscan ray.
+    if (fireWeapon === 'rpg') {
+      this.fireRocket();
+      return;
+    }
     const isMelee = fireWeapon === 'blade';
     this.tmpEuler.set(this.player.pitch, this.player.yaw, 0, 'YXZ');
     this.tmpForward.set(0, 0, -1).applyEuler(this.tmpEuler);
@@ -5969,6 +6095,7 @@ export class Game {
       if (localPov && !this.taunt && pose.camPitch !== 0) this.camera.rotation.x += pose.camPitch;
     }
     this.updateGrenades(performance.now());
+    this.updateRockets(performance.now());
     this.updateItemViewmodel(fdt);
     // Track the HRTF audio listener to the (now finalized) camera so spatial
     // sounds — other players' rail fire etc. — pan to where they actually are.

@@ -131,12 +131,17 @@ export const PLAYER_MAX_HP = 100;
 // thrown frag. Guns + blade are hitscan (same Railgun code path, different
 // table stats); the frag is a projectile resolved by the shared sim in
 // game/grenade.ts. `WeaponId` is anything the shot message can name.
-export type GunId = 'rail' | 'rifle' | 'shotgun';
+// The two gun slots own different arsenals: the primary is a main weapon, the
+// secondary is always a sidearm. Keeping the pools apart means a loadout is
+// always legal, with no duplicate-swap juggling.
+export type PrimaryGunId = 'rail' | 'rifle' | 'shotgun' | 'sniper' | 'rpg';
+export type SecondaryGunId = 'handgun' | 'revolver';
+export type GunId = PrimaryGunId | SecondaryGunId;
 export type WeaponId = GunId | 'blade';
 export type ItemId = 'blade' | 'frag';
 export type LoadoutSlot = 'primary' | 'secondary' | 'melee' | 'utility';
 // (Named GunLoadout: the economy already owns `Loadout` for equipped cosmetics.)
-export type GunLoadout = { primary: GunId; secondary: GunId };
+export type GunLoadout = { primary: PrimaryGunId; secondary: SecondaryGunId };
 export type WeaponStats = {
   id: WeaponId;
   name: string;
@@ -144,6 +149,9 @@ export type WeaponStats = {
   headshotDamage: number;
   cooldown: number;
   range: number;
+  // Hold-to-fire (the weapon's cooldown paces it). Everything else is one shot
+  // per click.
+  auto?: boolean;
 };
 export const LOADOUT_SLOTS: readonly LoadoutSlot[] = ['primary', 'secondary', 'melee', 'utility'];
 export const SLOT_LABEL: Record<LoadoutSlot, string> = {
@@ -152,15 +160,35 @@ export const SLOT_LABEL: Record<LoadoutSlot, string> = {
   melee: 'Melee',
   utility: 'Utility',
 };
-export const GUN_ORDER: readonly GunId[] = ['rail', 'rifle', 'shotgun'];
+// ── RPG rocket ──────────────────────────────────────────────────────────────
+// The one projectile gun: a slow, visible rocket flying straight along the aim
+// ray, exploding where it lands. Damage is radial with falloff (like the frag),
+// so the blast point is resolved from validated shot inputs, never named by the
+// client. Both ends share these numbers.
+export const ROCKET_SPEED = 60; // m/s
+export const ROCKET_RADIUS = 3.2; // m
+export const ROCKET_MAX_DAMAGE = 110; // at the centre
+export const ROCKET_MIN_DAMAGE = 35; // at the rim
+export const PRIMARY_GUNS: readonly PrimaryGunId[] = ['rail', 'rifle', 'shotgun', 'sniper', 'rpg'];
+export const SECONDARY_GUNS: readonly SecondaryGunId[] = ['handgun', 'revolver'];
+export const GUN_ORDER: readonly GunId[] = [...PRIMARY_GUNS, ...SECONDARY_GUNS];
 // Legacy alias: the gun-game ladder and older callers read WEAPON_ORDER.
 export const WEAPON_ORDER: readonly GunId[] = GUN_ORDER;
-export const DEFAULT_LOADOUT: GunLoadout = { primary: 'rail', secondary: 'rifle' };
+export const DEFAULT_LOADOUT: GunLoadout = { primary: 'rail', secondary: 'handgun' };
 export const WEAPONS: Record<WeaponId, WeaponStats> = {
   rail: { id: 'rail', name: 'Railgun', damage: 80, headshotDamage: 150, cooldown: RAIL_COOLDOWN, range: RAIL_RANGE },
-  rifle: { id: 'rifle', name: 'Pulse Rifle', damage: 18, headshotDamage: 27, cooldown: 0.12, range: 120 },
+  rifle: { id: 'rifle', name: 'Pulse Rifle', damage: 18, headshotDamage: 27, cooldown: 0.12, range: 120, auto: true },
   // Per pellet: a full close-range blast is 7 × 15 = 105 body / 126 head.
   shotgun: { id: 'shotgun', name: 'Shotgun', damage: 15, headshotDamage: 18, cooldown: 0.9, range: 40 },
+  // A scoped one-shot rifle: heavy single hits, a long reach and a slow bolt.
+  // A body shot leaves a target at 8 HP (clean up with the sidearm).
+  sniper: { id: 'sniper', name: 'Sniper', damage: 92, headshotDamage: 150, cooldown: 1.5, range: RAIL_RANGE },
+  // A slow rocket with a radial blast (game/rocket constants below). The table's
+  // damage is the blast's centre value; the server applies falloff.
+  rpg: { id: 'rpg', name: 'RPG', damage: ROCKET_MAX_DAMAGE, headshotDamage: ROCKET_MAX_DAMAGE, cooldown: 1.4, range: 140 },
+  // Sidearms: the handgun is fast and forgiving, the revolver hits like a truck.
+  handgun: { id: 'handgun', name: 'Handgun', damage: 26, headshotDamage: 40, cooldown: 0.26, range: 90 },
+  revolver: { id: 'revolver', name: 'Revolver', damage: 55, headshotDamage: 95, cooldown: 0.8, range: 110 },
   // Melee: a short, hard-hitting swing. Range is eye-to-hitbox (2.6 m), so you
   // have to close the distance; a hit is a hit (no headshot bonus).
   blade: { id: 'blade', name: 'Blade', damage: 55, headshotDamage: 55, cooldown: 0.65, range: 2.6 },
@@ -177,18 +205,23 @@ export const FRAG_MAX_DAMAGE = 90; // at the centre
 export const FRAG_MIN_DAMAGE = 25; // at the rim
 export const FRAG_RECHARGE_S = 14; // seconds to get another frag
 
-export function gunById(v: unknown): GunId {
-  return v === 'rifle' || v === 'shotgun' ? v : 'rail';
+export function primaryGunById(v: unknown): PrimaryGunId {
+  return v === 'rifle' || v === 'shotgun' || v === 'sniper' || v === 'rpg' ? v : 'rail';
 }
 
-// A loadout never holds the same gun twice: asking for a duplicate moves the
-// other slot to the first different gun, so a picker can never paint itself
-// into a corner.
+export function secondaryGunById(v: unknown): SecondaryGunId {
+  return v === 'revolver' ? 'revolver' : 'handgun';
+}
+
+export function gunById(v: unknown): GunId {
+  if (v === 'handgun' || v === 'revolver') return v;
+  return primaryGunById(v);
+}
+
+// Each slot only accepts a gun from its own pool, so an old save or a hand-
+// edited picker can never put a sidearm in the primary (or vice versa).
 export function normalizeLoadout(primary: unknown, secondary: unknown): GunLoadout {
-  const p = gunById(primary);
-  let s = gunById(secondary);
-  if (s === p) s = GUN_ORDER.find((g) => g !== p) ?? p;
-  return { primary: p, secondary: s };
+  return { primary: primaryGunById(primary), secondary: secondaryGunById(secondary) };
 }
 
 export function loadoutSlotWeapon(loadout: GunLoadout, slot: LoadoutSlot): WeaponId {
@@ -240,8 +273,8 @@ export function shotgunDirections(dir: { x: number; y: number; z: number }): { x
   });
 }
 export function weaponById(v: unknown): WeaponId {
-  if (v === 'blade' || v === 'rifle' || v === 'shotgun') return v;
-  return 'rail';
+  if (v === 'blade') return v;
+  return gunById(v);
 }
 // Gun Game ladder: the weapon each tier uses (0 = start). Reaching
 // GUN_GAME_TIERS wins; tiers climb rifle → shotgun → rail.

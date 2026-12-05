@@ -1,36 +1,49 @@
-// Main-menu loadout picker: the two gun slots. Slots 3 (blade) and 4 (frag) are
-// fixed kit, so they only get a readout here. Normal modes start you holding
-// the primary; 1 / 2 / 3 / 4 swap in match. Gun Game ignores the guns and
-// assigns each tier its own weapon.
+// Main-menu loadout picker: the two gun slots. The primary slot picks from the
+// main arsenal, the secondary from the sidearms, so the slots never collide.
+// Slots 3 (blade) and 4 (frag) are fixed kit, so they only get a readout here.
+// Normal modes start you holding the primary; 1 / 2 / 3 / 4 swap in match. Gun
+// Game ignores the guns and assigns each tier its own weapon.
 import { sfxProps } from '../deck-core';
-import { GUN_ORDER, WEAPONS, type GunId, type GunLoadout } from '../game/constants';
+import {
+  PRIMARY_GUNS,
+  SECONDARY_GUNS,
+  WEAPONS,
+  type GunId,
+  type GunLoadout,
+  type PrimaryGunId,
+  type SecondaryGunId,
+} from '../game/constants';
 
 const ROLE: Record<GunId, string> = {
   rail: 'One shot',
   rifle: 'Full auto',
   shotgun: 'Close range',
+  sniper: 'Long range',
+  rpg: 'Splash damage',
+  handgun: 'Fast sidearm',
+  revolver: 'Heavy sidearm',
 };
 
-function GunRow({
+function GunRow<T extends GunId>({
   slot,
+  pool,
   value,
-  other,
   onChange,
 }: {
   slot: 'primary' | 'secondary';
-  value: GunId;
-  other: GunId;
-  onChange: (g: GunId) => void;
+  pool: readonly T[];
+  value: T;
+  onChange: (g: T) => void;
 }) {
   return (
     <div>
       <span className='deck-label capitalize'>{slot}</span>
       <div
-        className='mt-1.5 grid grid-cols-3 gap-1.5'
+        className={`mt-1.5 grid gap-1.5 ${pool.length > 2 ? 'grid-cols-3' : 'grid-cols-2'}`}
         role='group'
         aria-label={`${slot} weapon`}
       >
-        {GUN_ORDER.map((id) => {
+        {pool.map((id) => {
           const active = value === id;
           return (
             <button
@@ -49,7 +62,7 @@ function GunRow({
                 {WEAPONS[id].name}
               </span>
               <span className='truncate font-sans text-[9px] leading-tight text-white/35'>
-                {active && other === id ? 'Swaps slots' : ROLE[id]}
+                {ROLE[id]}
               </span>
             </button>
           );
@@ -66,15 +79,9 @@ export function WeaponPicker({
   value: GunLoadout;
   onChange: (l: GunLoadout) => void;
 }) {
-  // Picking the gun already in the other slot swaps the two, so the two slots
-  // are always distinct and a click never does nothing.
-  const pick = (slot: 'primary' | 'secondary', gun: GunId) => {
-    if (slot === 'primary') {
-      onChange({ primary: gun, secondary: gun === value.secondary ? value.primary : value.secondary });
-    } else {
-      onChange({ primary: gun === value.primary ? value.secondary : value.primary, secondary: gun });
-    }
-  };
+  // The pools are disjoint, so a plain assignment is always a legal loadout.
+  const pickPrimary = (primary: PrimaryGunId) => onChange({ ...value, primary });
+  const pickSecondary = (secondary: SecondaryGunId) => onChange({ ...value, secondary });
   return (
     <div className='flex flex-col gap-2'>
       <div className='flex items-baseline justify-between gap-2'>
@@ -83,8 +90,8 @@ export function WeaponPicker({
           1 / 2 / 3 / 4 in match
         </span>
       </div>
-      <GunRow slot='primary' value={value.primary} other={value.secondary} onChange={(g) => pick('primary', g)} />
-      <GunRow slot='secondary' value={value.secondary} other={value.primary} onChange={(g) => pick('secondary', g)} />
+      <GunRow slot='primary' pool={PRIMARY_GUNS} value={value.primary} onChange={pickPrimary} />
+      <GunRow slot='secondary' pool={SECONDARY_GUNS} value={value.secondary} onChange={pickSecondary} />
       <div className='flex items-center gap-3 border-t border-white/10 pt-2 font-sans text-[9px] uppercase tracking-[0.12em] text-white/40'>
         <span>
           <span className='text-white/70'>3</span> Blade

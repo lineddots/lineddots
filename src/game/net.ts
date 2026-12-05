@@ -253,6 +253,16 @@ type GrenadeMessage = {
   vx: number; vy: number; vz: number;
   fuseMs: number; // milliseconds from now until it blows
 };
+// Another player fired a rocket (server-resolved origin → impact point). Every
+// client flies it along the line and blooms the explosion on arrival; the
+// server owns the blast damage.
+type RocketMessage = {
+  type: 'rocket';
+  id: string;
+  ox: number; oy: number; oz: number;
+  ex: number; ey: number; ez: number;
+  ms: number; // milliseconds from now until it lands
+};
 // Health was damaged (sent to the victim): the authoritative remaining HP.
 type DamageMessage = {
   type: 'damage';
@@ -290,6 +300,7 @@ type ServerMessage =
   | RespawnMessage
   | BeamMessage
   | GrenadeMessage
+  | RocketMessage
   | DamageMessage
   | HitMessage
   | ChatBroadcastMessage
@@ -361,6 +372,12 @@ export type NetEvents = {
     vx: number; vy: number; vz: number;
     fuseMs: number;
   }) => void; // another player's frag → replay the shared arc + blast
+  onRocket?: (r: {
+    id: string;
+    ox: number; oy: number; oz: number;
+    ex: number; ey: number; ez: number;
+    ms: number;
+  }) => void; // another player's RPG rocket → fly it + bloom the blast
   onDamage?: (d: { hp: number; amount: number; by?: string; headshot?: boolean }) => void;
   onHit?: (h: { damage: number; headshot: boolean; killed: boolean }) => void;
 };
@@ -1408,6 +1425,15 @@ export class NetClient {
         ox: msg.ox, oy: msg.oy, oz: msg.oz,
         vx: msg.vx, vy: msg.vy, vz: msg.vz,
         fuseMs: Math.max(0, msg.fuseMs),
+      });
+      return;
+    }
+    if (msg.type === 'rocket') {
+      this.events.onRocket?.({
+        id: msg.id,
+        ox: msg.ox, oy: msg.oy, oz: msg.oz,
+        ex: msg.ex, ey: msg.ey, ez: msg.ez,
+        ms: Math.max(0, msg.ms),
       });
       return;
     }

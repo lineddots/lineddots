@@ -40,6 +40,10 @@ import {
   FRAG_MIN_DAMAGE,
   FRAG_RADIUS,
   FRAG_RECHARGE_S,
+  ROCKET_MAX_DAMAGE,
+  ROCKET_MIN_DAMAGE,
+  ROCKET_RADIUS,
+  ROCKET_SPEED,
   gunGameWeapon,
   shotgunDirections,
   modeCapacity,
@@ -2408,6 +2412,101 @@ export function attachLinedWs(wss: WebSocketServer) {
       const between = rayBox({ x: ex, y: ey, z: ez }, originDelta, box);
       if (between !== null && between <= 1) return;
     }
+
+    // The RPG fires a slow, visible rocket instead of a hitscan ray. The server
+    // owns the walls: it resolves the impact point along the aim ray, broadcasts
+    // the flight, and applies the radial blast when the rocket lands. As with a
+    // frag, the client never names a blast position.
+    if (weapon === 'rpg') {
+      let wallT = Math.min(stats.range, KILL_MAX_RANGE);
+      for (const box of boxes) {
+        const hit = rayBox(origin, direction, box);
+        if (hit !== null && hit < wallT) wallT = hit;
+      }
+      const end: Vec = {
+        x: origin.x + direction.x * wallT,
+        y: origin.y + direction.y * wallT,
+        z: origin.z + direction.z * wallT,
+      };
+      const flightMs = Math.max(40, Math.round((wallT / ROCKET_SPEED) * 1000));
+      broadcastRoom(
+        room,
+        {
+          type: 'rocket',
+          id: shooter.id,
+          ox: origin.x,
+          oy: origin.y,
+          oz: origin.z,
+          ex: end.x,
+          ey: end.y,
+          ez: end.z,
+          ms: flightMs,
+        },
+        shooter.id,
+      );
+      setTimeout(() => {
+        const liveRoom = rooms.get(room.id);
+        if (!liveRoom || liveRoom.state !== 'active') return;
+        const blastAt = Date.now();
+        const killed: { victim: ClientRecord; headshot: boolean }[] = [];
+        for (const id of liveRoom.members) {
+          if (id === shooter.id) continue; // no self-damage from your own rocket
+          const victim = clients.get(id);
+          if (!victim) continue;
+          if ((liveRoom.mode === 'tdm' || liveRoom.mode === 'ctf') && victim.team != null && victim.team === shooter.team) continue;
+          if (victim.invulnUntilMs > blastAt || victim.respawnAt > blastAt) continue;
+          if (victim.disconnectedAt > 0) continue;
+
+          const minX = victim.pos.x - PLAYER_RADIUS;
+          const maxX = victim.pos.x + PLAYER_RADIUS;
+          const minZ = victim.pos.z - PLAYER_RADIUS;
+          const maxZ = victim.pos.z + PLAYER_RADIUS;
+          const cx = Math.max(minX, Math.min(maxX, end.x));
+          const cy = Math.max(victim.pos.y, Math.min(victim.pos.y + PLAYER_HEIGHT, end.y));
+          const cz = Math.max(minZ, Math.min(maxZ, end.z));
+          const ox = cx - end.x;
+          const oy = cy - end.y;
+          const oz = cz - end.z;
+          const d = Math.hypot(ox, oy, oz);
+          if (d > ROCKET_RADIUS) continue;
+
+          // Cover eats the blast: a wall between the rocket and the body blocks it.
+          let blocked = false;
+          if (d > 0.05) {
+            const ray = { x: ox / d, y: oy / d, z: oz / d };
+            for (const box of boxes) {
+              const t = rayBox(end, ray, box);
+              if (t !== null && t > 0.05 && t < d - 0.05) {
+                blocked = true;
+                break;
+              }
+            }
+          }
+          if (blocked) continue;
+
+          const falloff = 1 - d / ROCKET_RADIUS;
+          const damage = Math.round(ROCKET_MIN_DAMAGE + (ROCKET_MAX_DAMAGE - ROCKET_MIN_DAMAGE) * falloff);
+          victim.hp = Math.max(0, victim.hp - damage);
+          sendRaw(victim.socket, {
+            type: 'damage',
+            hp: victim.hp,
+            amount: damage,
+            by: shooter.id,
+            headshot: false,
+          });
+          sendRaw(shooter.socket, {
+            type: 'hit',
+            damage,
+            headshot: false,
+            killed: victim.hp <= 0,
+          });
+          if (victim.hp <= 0) killed.push({ victim, headshot: false });
+        }
+        if (killed.length > 0) scoreKills(shooter, liveRoom, killed, blastAt, false);
+      }, flightMs);
+      return;
+    }
+
     const rt = Number.isFinite(msg.renderTime)
       ? Math.max(now - MAX_REWIND_MS, Math.min(now, msg.renderTime as number))
       : now - MAX_REWIND_MS;
