@@ -123,12 +123,14 @@ export const LoadingScreen = memo(function LoadingScreen({
       </span>
 
       <div className='absolute left-6 top-5 flex items-center gap-2.5 font-mono text-[10px] font-semibold uppercase tracking-[0.3em] text-white/55 sm:left-12 sm:top-8'>
-        <svg viewBox='0 0 32 32' width='16' height='16' aria-hidden='true' className='text-cyan-300'>
-          <circle cx='16' cy='16' r='9' fill='none' stroke='currentColor' strokeWidth='2.5' />
-          <line x1='16' y1='3' x2='16' y2='11' stroke='currentColor' strokeWidth='2.5' />
-          <line x1='16' y1='21' x2='16' y2='29' stroke='currentColor' strokeWidth='2.5' />
-          <line x1='3' y1='16' x2='11' y2='16' stroke='currentColor' strokeWidth='2.5' />
-          <line x1='21' y1='16' x2='29' y2='16' stroke='currentColor' strokeWidth='2.5' />
+        <svg viewBox='0 0 32 32' width='18' height='18' aria-hidden='true' className='text-cyan-300'>
+          <g fill='none' stroke='currentColor' strokeWidth='2.88' strokeLinecap='round'>
+            <line x1='4.63' y1='18.54' x2='17.16' y2='7.03' />
+            <line x1='7.01' y1='21.41' x2='19.86' y2='9.74' />
+            <line x1='11.57' y1='24.97' x2='24.26' y2='13.29' />
+          </g>
+          <circle cx='26.47' cy='10.58' r='1.96' fill='currentColor' />
+          <circle cx='26.3' cy='17.86' r='1.96' fill='currentColor' />
         </svg>
         Lined
       </div>

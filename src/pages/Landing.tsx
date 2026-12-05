@@ -28,9 +28,9 @@ const MODES: Array<[string, string]> = [
   ['Custom / private', 'Host a lobby or share an invite code.'],
 ];
 
-// The brand mark — same crosshair as the favicon, so the launcher, the tab
-// icon, and the in-game reticle read as one identity.
-function CrosshairMark({ size = 22 }: { size?: number }) {
+// The brand mark — same geometry as the favicon (three rails + two dots), so
+// the launcher, the tab icon, and the loading screen read as one identity.
+function BrandMark({ size = 24 }: { size?: number }) {
   return (
     <svg
       viewBox="0 0 32 32"
@@ -39,12 +39,13 @@ function CrosshairMark({ size = 22 }: { size?: number }) {
       aria-hidden="true"
       className="shrink-0 text-cyan-300"
     >
-      <circle cx="16" cy="16" r="9" fill="none" stroke="currentColor" strokeWidth="2" />
-      <line x1="16" y1="3" x2="16" y2="11" stroke="currentColor" strokeWidth="2" />
-      <line x1="16" y1="21" x2="16" y2="29" stroke="currentColor" strokeWidth="2" />
-      <line x1="3" y1="16" x2="11" y2="16" stroke="currentColor" strokeWidth="2" />
-      <line x1="21" y1="16" x2="29" y2="16" stroke="currentColor" strokeWidth="2" />
-      <circle cx="16" cy="16" r="1.6" fill="currentColor" />
+      <g fill="none" stroke="currentColor" strokeWidth="2.88" strokeLinecap="round">
+        <line x1="4.63" y1="18.54" x2="17.16" y2="7.03" />
+        <line x1="7.01" y1="21.41" x2="19.86" y2="9.74" />
+        <line x1="11.57" y1="24.97" x2="24.26" y2="13.29" />
+      </g>
+      <circle cx="26.47" cy="10.58" r="1.96" fill="currentColor" />
+      <circle cx="26.3" cy="17.86" r="1.96" fill="currentColor" />
     </svg>
   );
 }
@@ -114,7 +115,7 @@ export default function Landing() {
         {/* ── Utility bar: identity + outbound links ──────────────────── */}
         <header className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-5 pt-5 sm:px-10">
           <div className="flex items-center gap-2.5">
-            <CrosshairMark />
+            <BrandMark />
             <span className="font-display text-[13px] font-semibold uppercase tracking-[0.1em] text-white/75">
               Lined
             </span>
