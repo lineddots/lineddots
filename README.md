@@ -81,16 +81,18 @@ Deep dives: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) ·
 
 | Layer        | Choice                                                              |
 | ------------ | ------------------------------------------------------------------ |
-| Rendering    | [Three.js](https://threejs.org) (imperative, single `<canvas>`)    |
+| Rendering    | [Three.js](https://threejs.org) 0.184 (imperative, one WebGL canvas; the HUD is DOM) |
 | Client app   | React 19 + React Router, bundled by [Vite](https://vitejs.dev)     |
 | Styling      | Tailwind CSS v4                                                     |
-| Game server  | Node.js + [`ws`](https://github.com/websockets/ws), run via `tsx`  |
+| Game server  | Node.js 24+ + [`ws`](https://github.com/websockets/ws), run via `tsx` |
 | HTTP / API   | Express (static client + stats/auth/admin APIs)                     |
-| Store        | SQLite via `better-sqlite3` (no ORM, no migrations)                |
-| Language     | TypeScript end to end                                               |
+| Store        | SQLite via `better-sqlite3` (WAL), **or PostgreSQL when `DATABASE_URL` is set** — the same SQL through a synchronous bridge and a dialect-compat layer. No ORM, no migration framework (schema is created idempotently in code). |
+| Language     | TypeScript end to end (the optional Windows client in `native/` is C++ / D3D11) |
 
-No game engine, no networking library, no framework on the hot path — the
-interesting parts are all in this repo.
+No game engine and no game-networking library: Three.js draws the world, `ws`
+carries the bytes, and the codec, prediction, interpolation and lag
+compensation are all in this repo. React never enters the 3D loop — it only
+receives a HUD snapshot at ~20 Hz.
 
 ---
 
