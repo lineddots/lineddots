@@ -54,7 +54,7 @@ const NAV: ReadonlyArray<readonly [string, string]> = [
 // Player-facing support channels. Restated here (like CONTROLS) because the
 // runtime image ships only src/game alongside server/ — src/links.ts isn't
 // available to this module at runtime.
-const REPO_URL = 'https://github.com/8tp/lined';
+const REPO_URL = 'https://github.com/lineddots/lineddots';
 const ISSUE_URL = `${REPO_URL}/issues/new/choose`;
 const SECURITY_URL = `${REPO_URL}/security`;
 

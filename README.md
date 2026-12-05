@@ -12,7 +12,7 @@ No health bars, no loadouts — the whole game is **aim and movement**.
 
 <br/>
 
-[![CI](https://github.com/8tp/lined/actions/workflows/ci.yml/badge.svg)](https://github.com/8tp/lined/actions/workflows/ci.yml)
+[![CI](https://github.com/lineddots/lineddots/actions/workflows/ci.yml/badge.svg)](https://github.com/lineddots/lineddots/actions/workflows/ci.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 [![TypeScript](https://img.shields.io/badge/TypeScript-end_to_end-3178c6.svg)](tsconfig.json)
@@ -96,7 +96,7 @@ interesting parts are all in this repo.
 [`fnm`](https://github.com/Schniz/fnm) or `nvm`, e.g. `fnm use 20.19.0`.
 
 ```bash
-git clone https://github.com/8tp/lined.git
+git clone https://github.com/lineddots/lineddots.git
 cd lined
 npm install
 npm run dev
@@ -302,7 +302,7 @@ PRs and issues welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). Contributions
 require agreeing to the lightweight [Contributor License Agreement](CLA.md) via
 the checkbox in the pull request template. Found a bug or have an idea? Use the
 in-game **Send feedback** button (it lands in the admin panel) or
-[open an issue](https://github.com/8tp/lined/issues/new/choose).
+[open an issue](https://github.com/lineddots/lineddots/issues/new/choose).
 
 ## Security
 

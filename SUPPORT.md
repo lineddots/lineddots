@@ -7,7 +7,7 @@ right channel so reports are easy to triage.
 
 - Use the in-game **Send feedback** button for quick player feedback.
 - Use GitHub issues for reproducible bugs, feature requests, and documentation
-  problems: <https://github.com/8tp/lined/issues/new/choose>
+  problems: <https://github.com/lineddots/lineddots/issues/new/choose>
 
 ## Security and game integrity
 
