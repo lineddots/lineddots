@@ -28,6 +28,7 @@ namespace lined {
 #include "Common/Settings.hpp"
 #include "Core/AntiCheatInitFail.hpp"
 #include "Core/AntiCheatLib.hpp"
+#include "Obscure/XorStr.hpp" //constexpr string encryption, upstream's own
 
 namespace lined {
 namespace {
@@ -36,7 +37,11 @@ namespace {
 // sends its own binary CS_HELLO packet, so this address has to be a service
 // that speaks the engine's protocol (upstream's Server/ folder), not the Lined
 // web origin: that one answers HTTPS/HTTP-2 in front of Express + ws.
-constexpr char kBackendHost[] = "lineddots.up.railway.app";
+//
+// The host is XOR-encrypted at compile time, so the deployed endpoint is not
+// sitting in the binary as a plain string for a scanner to pick up. It is
+// decrypted on the stack when the guard starts.
+constexpr auto kBackendHost = make_encrypted("lineddots.up.railway.app");
 constexpr uint16_t kBackendPort = 443;
 
 std::unique_ptr<Settings> g_settings;
@@ -103,7 +108,8 @@ bool startAntiCheat() {
 
   // Dial the backend. With no address the engine is started with networking
   // off rather than pointed at 0.0.0.0, which would only fail the handshake.
-  const std::string backend = resolveIpv4(kBackendHost);
+  const std::string host = kBackendHost.decrypt();
+  const std::string backend = resolveIpv4(host.c_str());
   if (backend.empty()) {
     note("could not resolve the anti-cheat backend; starting with networking off");
   } else {

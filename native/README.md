@@ -124,6 +124,32 @@ whether the edge resets the socket before the first packet: either startup
 fails and the log says `reason 7`, or the guard starts, the receive thread logs a
 socket error and exits, and nothing reports — the client has no reconnect logic.
 
+### Obfuscation and hardening
+
+Release builds are hardened, not protected:
+
+- `/GL` + `/LTCG` — whole-program optimisation, so per-function bodies are not
+  sitting in the object files to be lifted;
+- `/OPT:ICF` with `/Gy` — identical code folded;
+- `/guard:cf` + `/GUARD:CF` — Control Flow Guard, so a hand-patched indirect
+  branch or injected thunk fails the check instead of executing;
+- `/DYNAMICBASE`, `/HIGHENTROPYVA`, `/NXCOMPAT` — high-entropy ASLR and NX made
+  explicit;
+- the engine's `#pragma comment(linker, "/ALIGN:0x10000")` section remapping,
+  which its integrity checker depends on;
+- the engine's virtual machine (`Obscure/VirtualMachine.hpp` + `ASMStubs.asm`)
+  dispatches calls through MASM stubs, and its cheat-signature strings are
+  XOR-encrypted at compile time by `Obscure/XorStr.hpp`; the backend hostname in
+  `anticheat_win32.cpp` is encrypted the same way;
+- no PDB is emitted for release.
+
+What this does **not** give you: no code virtualisation, no control-flow
+flattening, no import or API hiding, no anti-dump, no anti-disassembly. Anyone
+with IDA or Ghidra and enough patience can still read the binary. Real
+protection means a commercial protector (VMProtect, Themida) or LLVM obfuscation
+passes applied to the IR — neither is wired up here, and upstream only lists the
+latter as a future plan.
+
 MSVC is required for the engine (it uses MSVC's wide-path stream overloads and
 upstream's prebuilt import libraries). A MinGW or other build reports that it is
 skipping the guard; force the same with `-DLINED_ANTICHEAT=OFF`.

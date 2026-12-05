@@ -12,6 +12,13 @@ else()
   add_compile_options(-Wall -Wextra)
 endif()
 
+# The anti-cheat's virtual machine dispatches calls through VM_Call/VM_Jmp, which
+# are x64 MASM stubs (Obscure/ASMStubs.asm). They are extern "C" symbols the
+# engine actually calls, so the library does not link without them.
+if(MSVC)
+  enable_language(ASM_MASM)
+endif()
+
 # Portable core: math, arena data, ray casting, movement, font and game state.
 # Builds and is tested on any platform (CI runs it on Windows).
 add_library(lined_core STATIC
@@ -86,6 +93,11 @@ if(WIN32)
       third_party/UltimateAntiCheat/Process/PEB.cpp
       third_party/UltimateAntiCheat/Process/Process.cpp
       third_party/UltimateAntiCheat/Process/Thread.cpp
+      third_party/UltimateAntiCheat/Obscure/ASMStubs.asm
+    )
+    set_source_files_properties(
+      third_party/UltimateAntiCheat/Obscure/ASMStubs.asm
+      PROPERTIES LANGUAGE ASM_MASM
     )
 
     # The engine is C++14 and was never written against /permissive- or /W4,
@@ -95,7 +107,16 @@ if(WIN32)
       CXX_STANDARD_REQUIRED OFF
     )
     target_include_directories(lined_anticheat PUBLIC "${LINED_UAC_DIR}")
-    target_compile_options(lined_anticheat PRIVATE /W3 /permissive)
+    target_compile_options(lined_anticheat PRIVATE
+      /W3
+      /permissive
+      # Whole-program optimisation strips per-function boundaries and inlines
+      # across the whole guard; /Gy keeps the functions separable so the linker
+      # can then fold identical ones.
+      $<$<CONFIG:Release>:/GL>
+      $<$<CONFIG:Release>:/Gy>
+      $<$<CONFIG:Release>:/guard:cf>
+    )
     target_compile_definitions(lined_anticheat PUBLIC
       _WIN32_WINNT=0x0A00
       UNICODE
@@ -143,6 +164,33 @@ if(WIN32)
   if(LINED_ANTICHEAT)
     target_link_libraries(Lined PRIVATE lined_anticheat)
     target_compile_definitions(Lined PRIVATE LINED_ANTICHEAT=1)
+  endif()
+
+  # Obluscation and hardening for the shipped binary. This raises the cost of
+  # static reversing; it is not a protector (no virtualisation, no control-flow
+  # flattening, no import hiding) — see native/README.md for what it does not
+  # buy you.
+  if(MSVC)
+    target_compile_options(Lined PRIVATE
+      $<$<CONFIG:Release>:/GL>
+      $<$<CONFIG:Release>:/Gy>
+      $<$<CONFIG:Release>:/guard:cf>
+    )
+    target_link_options(Lined PRIVATE
+      # Link-time code generation keeps every function's real body out of the
+      # object files, and identical-code folding collapses duplicated blocks.
+      $<$<CONFIG:Release>:/LTCG>
+      $<$<CONFIG:Release>:/OPT:REF>
+      $<$<CONFIG:Release>:/OPT:ICF>
+      # Control Flow Guard: a hand-patched indirect branch or injected thunk
+      # fails the check instead of executing.
+      $<$<CONFIG:Release>:/GUARD:CF>
+      $<$<CONFIG:Release>:/INCREMENTAL:NO>
+      # High-entropy ASLR and NX, made explicit rather than left to defaults.
+      /DYNAMICBASE
+      /NXCOMPAT
+      /HIGHENTROPYVA
+    )
   endif()
 
   # The shipped product is Lined Anticheat; the CMake target keeps its old name

@@ -22,13 +22,17 @@ is vendored as-is for re-syncing, but nothing below is compiled into Lined:
 | --- | --- |
 | `main.cpp` | upstream's own entry point |
 | `SplashScreen.cpp`, `UltimateAnticheat.rc` | the splash screen needs the resource script and is never called by the library |
-| `Obscure/ASMStubs.asm` | MASM stubs linked only into upstream's executable |
 | `Server/`, `DLLs/`, `LibTest/`, `MiscFiles/`, `UltimateAnticheat.*` | upstream's backend and Visual Studio test harness |
+
+`Obscure/ASMStubs.asm` **is** built (MASM, x64). The engine's virtual machine
+dispatches through `VM_Call`/`VM_Jmp`, which are those stubs, so the library does
+not link without them.
 
 The `Libs/*.lib` binaries are the static release builds upstream ships
 (`libcurl.lib`, `zlib.lib`, `brotlienc/brotlidec/brotlicommon.lib`); no `.dll`
-is needed at run time because of that. The client runs the engine with its
-networking disabled, so nothing here talks to a server.
+is needed at run time because of that. The engine is built with its networking support
+compiled in; whether it dials a backend is decided by the `Settings` in
+`anticheat_win32.cpp`.
 
 ## Changes from upstream
 
