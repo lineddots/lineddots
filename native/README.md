@@ -88,21 +88,26 @@ Requires Visual Studio 2022 (Desktop C++) and CMake 3.21+.
 ```powershell
 cmake -S native -B native/build -A x64
 cmake --build native/build --config Release
-native\build\Release\LinedAnticheat.exe
+native\build\Release\Lined.exe
 ```
 
 CI (`.github/workflows/native.yml`) builds the same thing on `windows-latest`,
-runs the core tests through `ctest` and uploads `LinedAnticheat.exe`.
+runs the core tests through `ctest` and uploads `Lined.exe`.
 
 ## Lined Anticheat
 
 The client ships with its own anti-cheat layer, built from the vendored
 UltimateAntiCheat engine (`third_party/UltimateAntiCheat/`, AGPL-3.0) as a
-static library: it is part of `LinedAnticheat.exe`, so there is no companion DLL
-to proxy or replace. Its TLS callback starts the protected-process work at
-attach — single-instance enforcement, thread hiding, exception logging — and
-`lined::startAntiCheat()` (`src/platform/anticheat_win32.cpp`) then starts the
-detection and prevention threads.
+static library: it is part of `Lined.exe`, so there is no companion DLL to proxy
+or replace, and there is nothing separate to install or launch. Its TLS callback
+starts the protected-process work at attach — single-instance enforcement,
+thread hiding, exception logging — and `lined::startAntiCheat()`
+(`src/platform/anticheat_win32.cpp`) then starts the detection and prevention
+threads.
+
+The game comes first: the guard is engaged after the first frame has been
+presented, so its start-up checks can never be what the player sees instead of
+the menu.
 
 It is best effort: if the engine refuses to start, the game still runs and the
 reason is appended to `LinedAnticheat.log` next to the executable. The client

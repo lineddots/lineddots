@@ -123,8 +123,10 @@ if(WIN32)
       _UNICODE
       _CRT_SECURE_NO_WARNINGS
       _WINSOCK_DEPRECATED_NO_WARNINGS
-      _MAIN_MODULE_NAME="LinedAnticheat.exe"
-      _MAIN_MODULE_NAME_W=L"LinedAnticheat.exe"
+      # The engine renames its own loaded module by this name, so it has to
+      # match the executable it is linked into.
+      _MAIN_MODULE_NAME="Lined.exe"
+      _MAIN_MODULE_NAME_W=L"Lined.exe"
     )
     target_link_libraries(lined_anticheat PUBLIC
       ntdll
@@ -193,7 +195,7 @@ if(WIN32)
     )
   endif()
 
-  # The shipped product is Lined Anticheat; the CMake target keeps its old name
-  # so existing build and CI paths stay valid.
-  set_target_properties(Lined PROPERTIES OUTPUT_NAME "LinedAnticheat")
+  # The product is the game, Lined. Lined Anticheat is the guard built into it,
+  # not a separate program, so the binary keeps the game's name.
+  set_target_properties(Lined PROPERTIES OUTPUT_NAME "Lined")
 endif()

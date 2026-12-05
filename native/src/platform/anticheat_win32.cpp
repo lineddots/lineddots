@@ -1,6 +1,6 @@
 // Lined Anticheat: wires the vendored UltimateAntiCheat engine into the client.
 //
-// The engine is a static library, so it is part of LinedAnticheat.exe itself:
+// The engine is a static library, so it is part of Lined.exe itself:
 // there is no DLL to proxy and no separate process to kill. Its protections
 // begin in a TLS callback at process attach (single-instance enforcement,
 // thread hiding, exception logging), and the guard below adds the detection and
@@ -97,7 +97,7 @@ std::list<std::wstring> launchParents() {
       L"WindowsTerminal.exe",
       L"devenv.exe",            // debugged from Visual Studio
       L"VsDebugConsole.exe",
-      L"LinedAnticheat.exe",    // relaunched from an older copy
+      L"Lined.exe",             // relaunched, or started by a launcher
   };
 }
 

@@ -399,7 +399,7 @@ bool createWindow(HINSTANCE instance, int width, int height, HWND* out) {
 
   RECT rc = {0, 0, width, height};
   AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
-  HWND hwnd = CreateWindowEx(0, wc.lpszClassName, L"Lined Anticheat", WS_OVERLAPPEDWINDOW,
+  HWND hwnd = CreateWindowEx(0, wc.lpszClassName, L"Lined", WS_OVERLAPPEDWINDOW,
                              CW_USEDEFAULT, CW_USEDEFAULT, rc.right - rc.left,
                              rc.bottom - rc.top, nullptr, nullptr, instance, nullptr);
   if (!hwnd) return false;
@@ -415,16 +415,15 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
   SetProcessDPIAware();
 
   if (!createWindow(instance, kDefaultWidth, kDefaultHeight, &g_hwnd)) {
-    MessageBox(nullptr, L"Could not create the game window.",
-               kAntiCheatName, MB_ICONERROR);
+    MessageBox(nullptr, L"Could not create the game window.", L"Lined", MB_ICONERROR);
     return 1;
   }
 
   RECT rc = {};
   GetClientRect(g_hwnd, &rc);
   if (!g_renderer.init(g_hwnd, rc.right - rc.left, rc.bottom - rc.top)) {
-    MessageBox(nullptr, L"Could not start Direct3D 11 on this machine.",
-               kAntiCheatName, MB_ICONERROR);
+    MessageBox(nullptr, L"Could not start Direct3D 11 on this machine.", L"Lined",
+               MB_ICONERROR);
     DestroyWindow(g_hwnd);
     return 1;
   }
@@ -433,15 +432,12 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
   // gets the game, just silently.
   g_audio.init(&g_sfx, 48000);
 
-  // The guard is best effort: if the engine refuses to start, the game still
-  // runs and the reason is written to LinedAnticheat.log.
-  startAntiCheat();
-
   g_game.begin();
   QueryPerformanceFrequency(&g_freq);
   QueryPerformanceCounter(&g_last);
 
   double time = 0.0;
+  bool guardStarted = false;
   MSG msg = {};
   while (!g_quit) {
     while (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE)) {
@@ -505,6 +501,15 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
     g_audio.update();
 
     renderFrame(time);
+
+    // The game comes first: the guard is engaged only once a frame is on
+    // screen, so its start-up checks (a Secure Boot dialog, say) can never be
+    // what the player sees instead of the menu. It stays best effort — a
+    // refusal is logged to LinedAnticheat.log and play continues.
+    if (!guardStarted) {
+      guardStarted = true;
+      startAntiCheat();
+    }
   }
 
   stopAntiCheat();
