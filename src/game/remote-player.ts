@@ -129,12 +129,14 @@ export class RemotePlayer {
   // When > 0, the player is visually "dead" until it ticks down: the body plays
   // its death in place, then hides. Set by Game on a server `kill` broadcast.
   deadTimer = 0;
-  // group.visible is the AND of these two independent reasons to hide the avatar:
-  // dead-and-collapsed (killcam window) and first-person-spectated (the local
-  // viewer is riding this player's eyes). Kept separate so neither clobbers the other.
+  // group.visible is the AND of the independent reasons to hide the avatar:
+  // dead-and-collapsed (killcam window), first-person-spectated (the local viewer
+  // is riding this player's eyes) and cloaked (Phantom). Kept separate so none
+  // clobbers another.
   private deadHidden = false;
   private firstPersonHidden = false;
   private plateHidden = false; // nameplate off while the corpse is on screen
+  private cloakHidden = false; // Phantom's cloak: every other client hides this body
   private modelRoot: THREE.Object3D | null = null;
   private character: Character | null = null;
   // The combatant body (null on the capsule fallback) — for viewer-side
@@ -277,8 +279,16 @@ export class RemotePlayer {
     this.applyVisibility();
   }
 
+  // Hide this avatar because its owner cloaked (Phantom). Visual only: their
+  // hitbox and the server's hit resolution are untouched.
+  setCloaked(hidden: boolean) {
+    if (hidden === this.cloakHidden) return;
+    this.cloakHidden = hidden;
+    this.applyVisibility();
+  }
+
   private applyVisibility() {
-    this.group.visible = !this.deadHidden && !this.firstPersonHidden;
+    this.group.visible = !this.deadHidden && !this.firstPersonHidden && !this.cloakHidden;
   }
 
   // Bright-enemy highlight / TDM team colour (from Game). null = natural skin.

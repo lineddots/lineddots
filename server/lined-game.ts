@@ -397,6 +397,7 @@ type ClientRecord = {
   looks: Loadout; // v3: resolved Looks of the equipped items (broadcast in `meta`)
   strangeUids: string[]; // equipped Strange instances that earn this match's counted frags
   lastTauntMs: number; // taunt rate-limit
+  lastCloakMs: number; // cloak rate-limit (Phantom)
   lastLoadoutMs: number; // loadout re-resolve throttle (see queueLoadout)
   pendingLoadout: (() => { looks: Loadout; strangeUids: string[] }) | null;
   loadoutTimer: ReturnType<typeof setTimeout> | null;
@@ -481,6 +482,7 @@ type ClientMessage =
   | { type: 'railgunFinish'; id?: string }
   | { type: 'loadout'; uids?: unknown }
   | { type: 'taunt' }
+  | { type: 'cloak'; ms?: number }
   | { type: 'crosshair'; code?: string }
   | { type: 'card'; card?: unknown }
   | { type: 'chat'; text?: string }
@@ -536,6 +538,10 @@ type ChatBroadcast = {
 // legacy per-slot fields on ClientRecord (hat, railColor…) are derived from the
 // Looks so pre-v3 code paths keep working.
 const TAUNT_COOLDOWN_MS = 3_000;
+// Phantom's cloak relay: the longest window the server will pass on, and the
+// minimum gap between a player's cloaks (the client's own cooldown is 18 s).
+const CLOAK_MAX_MS = 6_000;
+const CLOAK_RATE_MS = 15_000;
 
 // Unusual-effect id ('fx.embers') → the legacy per-slot unusual id, if one exists.
 function legacyUnusual(look: Look | undefined): string {
@@ -2708,6 +2714,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       looks: {},
       strangeUids: [],
       lastTauntMs: 0,
+      lastCloakMs: 0,
       lastLoadoutMs: 0,
       pendingLoadout: null,
       loadoutTimer: null,
@@ -3145,6 +3152,23 @@ export function attachLinedWs(wss: WebSocketServer) {
           if (ts - record.lastTauntMs < TAUNT_COOLDOWN_MS) break;
           record.lastTauntMs = ts;
           broadcastRoom(room, { type: 'taunt', id: record.id, look: record.looks.emote ?? { d: 'emote.cheer' } });
+          break;
+        }
+
+        case 'cloak': {
+          // Phantom's cloak. Hiding a body from OTHER players is a client render
+          // decision, so the server only relays it — but it owns the limits: a
+          // 15 s per-player rate limit and a hard 6 s window, whatever the
+          // client asks for. Alive, in an active room, not in the killcam.
+          if (!record.roomId || record.disconnectedAt > 0) break;
+          const room = rooms.get(record.roomId);
+          if (!room || !room.members.has(record.id) || room.state !== 'active') break;
+          if (record.respawnAt > ts) break;
+          if (ts - record.lastCloakMs < CLOAK_RATE_MS) break;
+          const ms = Math.max(0, Math.min(CLOAK_MAX_MS, Number(msg.ms) || 0));
+          if (ms <= 0) break;
+          record.lastCloakMs = ts;
+          broadcastRoom(room, { type: 'cloak', id: record.id, ms });
           break;
         }
 

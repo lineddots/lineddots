@@ -2975,8 +2975,8 @@ function HudCooldowns() {
 }
 
 // The character ability's pip: the same charge gauge as the rail and dash,
-// labelled with the ability's short name. Timed windows (Aimbot / 8 Eyes /
-// Wallhack) also show an "ON" tag while open (the gauge counts the cooldown).
+// labelled with the ability's short name. Timed windows (8 Eyes / Cloak) also
+// show an "ON" tag while open (the gauge behind it counts the cooldown).
 function HudAbilityPip() {
   const accent = useHudSlice((s) => s.ability.accent);
   const short = useHudSlice((s) => s.ability.short);

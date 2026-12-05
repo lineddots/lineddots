@@ -4,29 +4,30 @@
 //
 //   Vanguard  Boost Jump — the movement tool the game shipped with (RMB at a
 //             surface within 4 m to rocket off it, 0.3 s between boosts).
-//   Deadeye   Aimbot    — a 2 s lock-on window that pulls the crosshair onto
-//             the nearest visible enemy, on the same 0.3 s turnaround as a
-//             boost so you can flick it on shot to shot.
 //   Oracle    8 Eyes    — a 6 s window with left / rear / right views drawn
 //             across the top of the screen, so nothing can sneak up on you.
-//   Full on Hack  Full Hack — the whole cheat menu at once: every enemy glowing
-//             through walls, the aimbot lock, and 8 Eyes views, with enough
-//             uptime that it can simply stay on.
+//   Trapper   Trip Mine — a mine planted where you aim (up to 3 live, 5 s
+//             between placements) that detonates when an enemy walks over it.
+//   Phantom   Cloak     — a 6 s window where every other player loses sight of
+//             your body. You are still shootable, and the server still
+//             resolves your hits: it hides you, it doesn't make you invincible.
 //
 // Abilities run on the local client (they change what you see and where your
 // own aim points, nothing the server has to know about), so this file is pure
-// data with no three.js and no HUD imports.
+// data with no three.js and no HUD imports. Cloak is the one exception: hiding
+// your body from OTHER players needs a tiny server relay (see net.ts sendCloak)
+// because their clients draw you.
 // ─────────────────────────────────────────────────────────────────────────
 
-export type CharacterId = 'vanguard' | 'deadeye' | 'oracle' | 'hacker';
-export type AbilityId = 'boost' | 'aimbot' | 'eightEyes' | 'wallhack';
+export type CharacterId = 'vanguard' | 'oracle' | 'trapper' | 'phantom';
+export type AbilityId = 'boost' | 'eightEyes' | 'trap' | 'cloak';
 
 export type CharacterDef = {
   id: CharacterId;
   name: string;
   ability: AbilityId;
   abilityName: string;
-  short: string; // the HUD / controls-hint label ("Boost", "Aimbot", "8 Eyes")
+  short: string; // the HUD / controls-hint label ("Boost", "8 Eyes", "Trap", "Cloak")
   rules: string; // what the ability does, one line
   accent: string; // HUD accent for the cooldown pip
   cooldown: number; // seconds between activations
@@ -47,17 +48,6 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     cooldown: 0.3,
     duration: 0,
   },
-  deadeye: {
-    id: 'deadeye',
-    name: 'Deadeye',
-    ability: 'aimbot',
-    abilityName: 'Aimbot',
-    short: 'Aimbot',
-    rules: 'RMB locks your aim onto the nearest visible enemy for 2 s. 0.3 s cooldown.',
-    accent: '#ff5c8a',
-    cooldown: 0.3,
-    duration: 2,
-  },
   oracle: {
     id: 'oracle',
     name: 'Oracle',
@@ -69,28 +59,41 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     cooldown: 18,
     duration: 6,
   },
-  hacker: {
-    id: 'hacker',
-    name: 'Full on Hack',
-    ability: 'wallhack',
-    abilityName: 'Full Hack',
-    short: 'Hack',
-    rules: 'RMB turns it all on: the aimbot lock, walls lit up and 8 Eyes. 12 s window, 8 s re-arm.',
-    accent: '#a3e635',
-    cooldown: 8,
-    duration: 12,
+  trapper: {
+    id: 'trapper',
+    name: 'Trapper',
+    ability: 'trap',
+    abilityName: 'Trip Mine',
+    short: 'Trap',
+    rules: 'RMB plants a mine where you aim — 3 live, 5 s between plants. Walk an enemy over it and it blows.',
+    accent: '#fb923c',
+    cooldown: 5,
+    duration: 0,
+  },
+  phantom: {
+    id: 'phantom',
+    name: 'Phantom',
+    ability: 'cloak',
+    abilityName: 'Cloak',
+    short: 'Cloak',
+    rules: 'RMB hides your body from every other player for 6 s. You can still be shot. 18 s cooldown.',
+    accent: '#a78bfa',
+    cooldown: 18,
+    duration: 6,
   },
 };
 
-export const CHARACTER_ORDER: readonly CharacterId[] = ['vanguard', 'deadeye', 'oracle', 'hacker'];
+// Trap tuning: how far in front of you it lands, its trigger radius, the arm
+// delay (you can't set it off mid-placement) and how many can be live at once.
+export const TRAP_PLACE_AHEAD = 1.4;
+export const TRAP_RADIUS = 1.7;
+export const TRAP_ARM_MS = 550;
+export const TRAP_MAX_LIVE = 3;
 
-// Aimbot tuning: it only pulls onto what is already near the crosshair (so it
-// is an aim assist, not a spinbot) and settles in ~0.17 s.
-export const AIMBOT_CONE_DEG = 70;
-export const AIMBOT_SNAP = 18; // per-second pull rate (1/s)
+export const CHARACTER_ORDER: readonly CharacterId[] = ['vanguard', 'oracle', 'trapper', 'phantom'];
 
 export function characterById(v: unknown): CharacterId {
-  return v === 'deadeye' || v === 'oracle' || v === 'hacker' ? v : DEFAULT_CHARACTER;
+  return v === 'oracle' || v === 'trapper' || v === 'phantom' ? v : DEFAULT_CHARACTER;
 }
 
 export function characterDef(id: unknown): CharacterDef {

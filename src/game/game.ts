@@ -80,11 +80,13 @@ import { prewarmGuns } from './gun/prewarm';
 import { prewarmPodiumTextures } from './podium-textures';
 import { setRailBeamsReduced, type RailBeamMode } from './fx/rail-beam';
 import {
-  AIMBOT_CONE_DEG,
-  AIMBOT_SNAP,
   characterById,
   characterDef,
   DEFAULT_CHARACTER,
+  TRAP_ARM_MS,
+  TRAP_MAX_LIVE,
+  TRAP_PLACE_AHEAD,
+  TRAP_RADIUS,
   type AbilityHud,
   type CharacterId,
 } from './characters';
@@ -340,10 +342,6 @@ type TauntState = {
   cancelled: boolean; // jumped out: movement is yours again, the camera is returning
 };
 
-// Full on Hack's wallhack hull: thicker than the accessibility outline so an
-// enemy reads as a solid glow even across a big arena.
-const HACK_OUTLINE_WIDTH = 3;
-
 // Nameplate line-of-sight gate (fairness): recheck interval and the body
 // heights (m above the feet) sampled — knees, chest, head.
 const LOS_RECHECK_MS = 100;
@@ -484,11 +482,12 @@ export class Game {
   private outlineStyle: OutlineStyle | null = null;
   private outlines = new Map<Character, CharacterOutline>();
   private outlineFrame = 0;
-  // Full on Hack's wallhack: the same hulls, drawn with the depth test off so
-  // they show through walls. Only alive while the ability window is open.
-  private hackStyle: OutlineStyle | null = null;
-  private hackOutlines = new Map<Character, CharacterOutline>();
-  private hackFrame = 0;
+  // Trapper: planted mines (a glowing disc + pulse ring each), live until they
+  // fire or are replaced. See placeTrap().
+  private traps: { group: THREE.Group; ring: THREE.Mesh; pos: THREE.Vector3; armedAt: number }[] = [];
+  // Phantom: remotes the server has told us are cloaked, and when each cloak
+  // ends (performance.now() ms). Their bodies stay hidden until then.
+  private cloakUntil = new Map<string, number>();
 
   // Multiplayer
   private net: NetClient | null = null;
@@ -1690,48 +1689,140 @@ export class Game {
     }
   }
 
-  // Full on Hack: the accessibility outline's hull with the depth test off, so
-  // every enemy reads as a solid accent-coloured silhouette through cover. Kept
-  // in its own map so toggling the setting or the ability never disturbs the
-  // other outline pass. Only built while the window is open — an idle player
-  // pays nothing for it.
-  private syncHackOutlines(active: boolean) {
-    if (!active) {
-      this.clearHackOutlines();
-      return;
+  // ── Trapper: Trip Mines ─────────────────────────────────────────────────
+  // A mine is a local prop + a proximity check. It kills the local bots it
+  // catches (the same blast path a frag uses, so kill credit/logging/medals all
+  // come along). Remote players' health is the server's to resolve, so a mine
+  // they trip detonates loudly for you but cannot hurt them — the honest limit
+  // of a client-side ability, and the reason this is a trap for the solo/online
+  // arena rather than a networked explosive.
+  private placeTrap() {
+    const p = this.player;
+    const x = p.pos.x - Math.sin(p.yaw) * TRAP_PLACE_AHEAD;
+    const z = p.pos.z - Math.cos(p.yaw) * TRAP_PLACE_AHEAD;
+    // Land it on the highest surface under that spot (a mine left hanging in
+    // mid-air would just float: drop to the floor within reach of your feet).
+    let y = p.pos.y;
+    let floor = -Infinity;
+    for (const b of this.map.boxes) {
+      if (x < b.min.x - 0.1 || x > b.max.x + 0.1 || z < b.min.z - 0.1 || z > b.max.z + 0.1) continue;
+      if (b.max.y <= p.pos.y + 0.4 && b.max.y > floor) floor = b.max.y;
     }
-    const style = (this.hackStyle ??= new OutlineStyle(true));
-    style.setColor(characterDef(this.character).accent);
-    style.setWidth(HACK_OUTLINE_WIDTH);
-    style.syncViewport(this.renderer);
-    const frame = ++this.hackFrame;
-    const tdm = this.netMode === 'tdm' && this.localTeam != null;
-    for (const rp of this.remotePlayers.values()) {
-      this.markOutline(
-        rp.body,
-        !(tdm && rp.team === this.localTeam) && rp.deadTimer <= 0,
-        style,
-        frame,
-        this.hackOutlines,
-      );
-    }
-    if (this.bots) {
-      for (const b of this.bots.bots) {
-        const friend = this.localTeam != null && b.getTeam() === this.localTeam;
-        this.markOutline(b.body, !friend && b.state.alive, style, frame, this.hackOutlines);
-      }
-    }
-    for (const [body, o] of this.hackOutlines) {
-      if (o.seen === frame) continue;
-      o.dispose();
-      this.hackOutlines.delete(body);
+    if (Number.isFinite(floor)) y = floor;
+    const pos = new THREE.Vector3(x, y + 0.02, z);
+    const group = new THREE.Group();
+    const accent = new THREE.Color(characterDef(this.character).accent);
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.26, 0.32, 0.07, 18),
+      new THREE.MeshBasicMaterial({ color: accent, toneMapped: false }),
+    );
+    base.position.y = 0.035;
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.34, 0.42, 28),
+      new THREE.MeshBasicMaterial({
+        color: accent,
+        transparent: true,
+        opacity: 0.7,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+      }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.02;
+    group.add(base, ring);
+    group.position.copy(pos);
+    this.scene.add(group);
+    this.traps.push({ group, ring, pos, armedAt: performance.now() + TRAP_ARM_MS });
+    while (this.traps.length > TRAP_MAX_LIVE) this.dropTrap(0);
+  }
+
+  private updateTraps() {
+    if (!this.traps.length) return;
+    const now = performance.now();
+    const pulse = (now % 1100) / 1100;
+    for (let i = this.traps.length - 1; i >= 0; i--) {
+      const trap = this.traps[i];
+      const m = trap.ring.material as THREE.MeshBasicMaterial;
+      m.opacity = 0.2 + 0.55 * (1 - pulse);
+      const s = 1 + pulse * 0.4;
+      trap.ring.scale.set(s, s, 1);
+      if (now < trap.armedAt) continue;
+      if (!this.trapTriggered(trap.pos)) continue;
+      this.dropTrap(i);
+      this.detonateTrap(trap.pos);
     }
   }
 
-  private clearHackOutlines() {
-    for (const o of this.hackOutlines.values()) o.dispose();
-    this.hackOutlines.clear();
+  // Any enemy body inside the trigger radius sets the mine off (teammates and
+  // the dead don't).
+  private trapTriggered(pos: THREE.Vector3): boolean {
+    const near = (x: number, y: number, z: number) =>
+      Math.hypot(x - pos.x, z - pos.z) < TRAP_RADIUS && Math.abs(y - pos.y) < 2.2;
+    for (const b of this.bots?.bots ?? []) {
+      if (!b.state.alive) continue;
+      if (this.localTeam != null && b.getTeam() === this.localTeam) continue;
+      if (near(b.state.pos.x, b.state.pos.y, b.state.pos.z)) return true;
+    }
+    for (const rp of this.remotePlayers.values()) {
+      if (rp.deadTimer > 0) continue;
+      if (this.localTeam != null && rp.team === this.localTeam) continue;
+      if (near(rp.group.position.x, rp.group.position.y, rp.group.position.z)) return true;
+    }
+    return false;
   }
+
+  private detonateTrap(at: THREE.Vector3) {
+    this.spawnKillEffect(at, false, this.killEffectStyle);
+    this.audio.play('kill', 0.5);
+    this.addShake(SHAKE_KILL * 0.6);
+    // Tight and lethal: stepping on a mine is a kill, not a frag's chip damage.
+    this.blastBots({ x: at.x, y: at.y, z: at.z }, TRAP_RADIUS + 0.8, 120, 120);
+  }
+
+  private dropTrap(i: number) {
+    const trap = this.traps[i];
+    if (!trap) return;
+    this.traps.splice(i, 1);
+    this.scene.remove(trap.group);
+    trap.group.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      mesh.geometry?.dispose();
+      const mat = mesh.material;
+      if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+      else mat?.dispose();
+    });
+  }
+
+  private clearTraps() {
+    for (let i = this.traps.length - 1; i >= 0; i--) this.dropTrap(i);
+  }
+
+  // ── Phantom: Cloak ──────────────────────────────────────────────────────
+  // The server relays "player X is cloaked for N ms" to the room; every other
+  // client hides that body for the window. Hit detection is untouched — the
+  // cloak hides you, it does not protect you.
+  private cloaked(): boolean {
+    return this.abilityActiveLeft > 0 && characterDef(this.character).ability === 'cloak';
+  }
+
+  private handleNetCloak(id: string, ms: number) {
+    if (!id || id === this.net?.clientId) return; // our own body isn't drawn
+    const until = performance.now() + Math.max(0, Math.min(10_000, ms));
+    this.cloakUntil.set(id, until);
+    this.remotePlayers.get(id)?.setCloaked(true);
+  }
+
+  // Apply / expire the remote cloaks once a frame. Derived from the map every
+  // frame, so a relay that arrives before we've built that player's avatar still
+  // hides them the moment it appears.
+  private syncCloaks() {
+    const now = performance.now();
+    for (const [id, until] of this.cloakUntil) if (until <= now) this.cloakUntil.delete(id);
+    for (const [id, rp] of this.remotePlayers) rp.setCloaked((this.cloakUntil.get(id) ?? 0) > now);
+  }
+
 
   // Hide (for this frame) the plate of any enemy whose head, chest and knees are
   // all blocked from the camera. Teammates keep their plates. The ray test is
@@ -2443,6 +2534,7 @@ export class Game {
   setMap(map: ArenaMap) {
     if (map === this.map) return;
     this.map = map;
+    this.clearTraps(); // mines belong to the old geometry
     this.scene.remove(this.mapMesh);
     disposeGroup(this.mapMesh);
     this.mapMesh = buildMapMesh(map);
@@ -2624,9 +2716,7 @@ export class Game {
     this.clearEnemyOutlines();
     this.outlineStyle?.dispose();
     this.outlineStyle = null;
-    this.clearHackOutlines();
-    this.hackStyle?.dispose();
-    this.hackStyle = null;
+    this.clearTraps();
     this.canvas.removeEventListener('webglcontextlost', this.onContextLost);
     this.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
     this.replay?.dispose();
@@ -2805,6 +2895,7 @@ export class Game {
             this.emitHud();
           },
           onTaunt: (id, look) => this.handleNetTaunt(id, look),
+          onCloak: (id, ms) => this.handleNetCloak(id, ms),
         },
       });
       if (this.localUidsKey) this.net.setLocalLoadout(this.localTokens);
@@ -3657,7 +3748,8 @@ export class Game {
       // bots. Each bot skips itself. Resolve any shots they decide to take.
       const enemies: BotTarget[] = [];
       // `invuln`: bots see your spawn protection and hold fire (they still track).
-      if (!dead) enemies.push({ id: 'player', pos: this.player.pos, team: this.localTeam, invuln: this.localRespawnInvuln > 0 });
+      // Cloaked: the bots lose you completely while the window is open.
+      if (!dead && !this.cloaked()) enemies.push({ id: 'player', pos: this.player.pos, team: this.localTeam, invuln: this.localRespawnInvuln > 0 });
       for (const b of this.bots.bots) {
         if (b.state.alive) enemies.push({ id: b.state.id, pos: b.state.pos, team: b.getTeam() });
       }
@@ -3705,10 +3797,6 @@ export class Game {
     if (input.abilityPressed && !dead && !this.inCountdown && !(this.taunt && !this.taunt.cancelled)) {
       this.useAbility();
     }
-    // Aimbot pulls the aim onto its lock before the shot below is resolved, so
-    // the rail leaves along the crosshair the player can actually see.
-    this.aimbotStep(dt);
-
     // A cancelled taunt (jump) hands aim and fire back at once, while the camera glides home.
     // The Pulse Rifle is automatic: hold fire and the weapon's cooldown paces it.
     const autoFire = this.effectiveWeapon() === 'rifle' && input.fireHeld && this.weapon.cooldown <= 0;
@@ -3836,18 +3924,23 @@ export class Game {
     this.player.boostEnabled = characterDef(next).ability === 'boost';
     this.abilityActiveLeft = 0;
     this.abilityCooldownLeft = 0;
-    this.clearHackOutlines();
+    this.clearTraps();
     this.emitHud();
   }
 
   // RMB edge. Vanguard's Boost Jump belongs to the player (it needs the surface
-  // probe); Aimbot and 8 Eyes are timed windows this class owns.
+  // probe); 8 Eyes and Cloak are timed windows this class owns; a Trip Mine is
+  // an instant placement.
   private useAbility() {
     const def = characterDef(this.character);
     if (def.ability === 'boost' || this.abilityCooldownLeft > 0) return;
     this.abilityActiveLeft = def.duration;
     this.abilityCooldownLeft = def.cooldown;
     this.abilityUseId += 1;
+    if (def.ability === 'trap') this.placeTrap();
+    // Cloak is the one ability other players must be told about: their clients
+    // draw our body, so the server relays the window (and clamps it).
+    else if (def.ability === 'cloak') this.net?.sendCloak(def.duration * 1000);
     this.audio.play('reload-ready', 0.5); // a short charge blip (no new clip)
   }
 
@@ -3878,102 +3971,6 @@ export class Game {
       ready: this.abilityCooldownLeft <= 0,
       useId: this.abilityUseId,
     };
-  }
-
-  // Deadeye's Aimbot: while the window is open, pull the aim onto the nearest
-  // visible enemy. Runs per sim tick, after movement and before the shot is
-  // resolved, so the rail leaves along the crosshair the player can see. Only
-  // what is already inside AIMBOT_CONE_DEG is considered (an assist, not a
-  // spinbot) and the target body centre needs a clear line of sight.
-  // Full on Hack's Full Hack turns that into the real thing: the cone is gone
-  // (any enemy in range counts, in any direction) and cover is no obstacle.
-  private aimbotStep(dt: number) {
-    const ability = characterDef(this.character).ability;
-    const hack = ability === 'wallhack';
-    if (this.abilityActiveLeft <= 0 || (!hack && ability !== 'aimbot')) return;
-    if (this.killcam !== null || this.spectator) return; // no aim while dead / watching
-    const p = this.player;
-    const ex = p.pos.x;
-    const ey = p.pos.y + EYE_HEIGHT;
-    const ez = p.pos.z;
-    const cp = Math.cos(p.pitch);
-    const ax = -Math.sin(p.yaw) * cp;
-    const ay = Math.sin(p.pitch);
-    const az = -Math.cos(p.yaw) * cp;
-    const minDot = hack ? -1 : Math.cos((AIMBOT_CONE_DEG * Math.PI) / 180);
-    let bestDist = Infinity;
-    // Holders, not bare `let`s: TS cannot see a closure assign them.
-    const found: { at: { x: number; y: number; z: number } | null } = { at: null };
-    // Full on Hack only: the nearest enemy through cover. It is a fallback, so
-    // a target you can actually hit always wins — the cheat never ends up
-    // staring at a wall while someone shootable stands in the open.
-    const behind: { at: { x: number; y: number; z: number } | null; d: number } = {
-      at: null,
-      d: Infinity,
-    };
-    // Line of sight: a wall between the eye and the target.
-    const blocked = (dx: number, dy: number, dz: number, d: number) => {
-      const eye = { x: ex, y: ey, z: ez };
-      const dir = { x: dx / d, y: dy / d, z: dz / d };
-      const boxes = this.map.boxes;
-      for (let i = 0; i < boxes.length; i++) {
-        const t = rayAabb(eye, dir, boxes[i]);
-        if (t !== null && t > 0.05 && t < d - 0.3) return true;
-      }
-      return false;
-    };
-    const consider = (x: number, y: number, z: number) => {
-      const dx = x - ex;
-      const dy = y - ey;
-      const dz = z - ez;
-      const d = Math.hypot(dx, dy, dz);
-      if (d < 0.25 || d > RAIL_RANGE) return;
-      const dot = (dx * ax + dy * ay + dz * az) / d;
-      if (dot < minDot) return; // outside the cone
-      if (blocked(dx, dy, dz, d)) {
-        if (hack && d < behind.d) {
-          behind.d = d;
-          behind.at = { x, y, z };
-        }
-        return;
-      }
-      if (d >= bestDist) return; // a closer visible target already won
-      bestDist = d;
-      found.at = { x, y, z };
-    };
-    for (const b of this.bots?.bots ?? []) {
-      if (!b.state.alive) continue;
-      if (this.localTeam != null && b.getTeam() === this.localTeam) continue;
-      consider(b.state.pos.x, b.centerY(), b.state.pos.z);
-    }
-    if (this.trainingRange) {
-      for (const t of this.trainingRange.targets()) {
-        consider((t.bounds.min.x + t.bounds.max.x) / 2, t.centerY, (t.bounds.min.z + t.bounds.max.z) / 2);
-      }
-    }
-    if (this.net) {
-      const team = this.net.localTeam;
-      const tdm = this.net.mode === 'tdm';
-      for (const [, snap] of this.net.remotes) {
-        if (snap.invulnMs > 0) continue;
-        if (tdm && team != null && snap.team === team) continue;
-        consider(snap.pos.x, snap.pos.y + PLAYER_HEIGHT * 0.55, snap.pos.z);
-      }
-    }
-    const target = found.at ?? behind.at;
-    if (!target) return;
-    const dx = target.x - ex;
-    const dy = target.y - ey;
-    const dz = target.z - ez;
-    const wantYaw = Math.atan2(-dx, -dz);
-    const wantPitch = Math.atan2(dy, Math.hypot(dx, dz));
-    let dyaw = wantYaw - p.yaw;
-    while (dyaw > Math.PI) dyaw -= Math.PI * 2;
-    while (dyaw < -Math.PI) dyaw += Math.PI * 2;
-    const k = 1 - Math.exp(-AIMBOT_SNAP * dt);
-    p.yaw += dyaw * k;
-    p.pitch += (wantPitch - p.pitch) * k;
-    p.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, p.pitch));
   }
 
   setActiveSlot(slot: LoadoutSlot) {
@@ -4066,7 +4063,14 @@ export class Game {
 
   // Closest point on a bot's box to the blast, with a wall check: cover eats
   // the blast rather than letting it splash through geometry.
-  private blastBots(pos: GrenadeVec) {
+  // Damage every enemy bot within `radius`, with a wall check. Defaults are the
+  // frag's blast; a Trip Mine passes a tight, lethal radius of its own.
+  private blastBots(
+    pos: GrenadeVec,
+    radius = FRAG_RADIUS,
+    maxDamage = FRAG_MAX_DAMAGE,
+    minDamage = FRAG_MIN_DAMAGE,
+  ) {
     const bots = this.bots?.bots ?? [];
     let anyKill = false;
     for (const bot of bots) {
@@ -4077,7 +4081,7 @@ export class Game {
       const cy = Math.max(b.min.y, Math.min(b.max.y, pos.y));
       const cz = Math.max(b.min.z, Math.min(b.max.z, pos.z));
       const dist = Math.hypot(cx - pos.x, cy - pos.y, cz - pos.z);
-      if (dist > FRAG_RADIUS) continue;
+      if (dist > radius) continue;
       const dx = cx - pos.x;
       const dy = cy - pos.y;
       const dz = cz - pos.z;
@@ -4094,8 +4098,8 @@ export class Game {
         }
       }
       if (blocked) continue;
-      const falloff = 1 - dist / FRAG_RADIUS;
-      const damage = FRAG_MIN_DAMAGE + (FRAG_MAX_DAMAGE - FRAG_MIN_DAMAGE) * falloff;
+      const falloff = 1 - dist / radius;
+      const damage = minDamage + (maxDamage - minDamage) * falloff;
       this.effects.spawnHitFlash(this.scene, new THREE.Vector3(cx, cy, cz), 0xffc27a);
       const hpLeft = Math.max(0, (this.botHp.get(bot.state.id) ?? PLAYER_MAX_HP) - damage);
       this.botHp.set(bot.state.id, hpLeft);
@@ -5902,14 +5906,10 @@ export class Game {
     this.updateNearbyFade();
     if (this.replay) this.hideLiveBodiesForReplay();
     this.syncEnemyOutlines();
-    // Full on Hack: the reveal hulls live exactly while the wallhack is open.
-    this.syncHackOutlines(
-      this.abilityActiveLeft > 0 &&
-        this.killcam === null &&
-        !this.spectator &&
-        !this.replay &&
-        characterDef(this.character).ability === 'wallhack',
-    );
+    // Phantom: expire / apply other players' cloaks.
+    this.syncCloaks();
+    // Trapper: mine pulse, arming and triggers.
+    this.updateTraps();
     this.gateEnemyPlates();
     this.postFx.render();
     // 8 Eyes: the peripheral views are drawn last, straight over the finished
@@ -5919,8 +5919,7 @@ export class Game {
       this.killcam === null &&
       !this.spectator &&
       !this.replay &&
-      (characterDef(this.character).ability === 'eightEyes' ||
-        characterDef(this.character).ability === 'wallhack')
+      characterDef(this.character).ability === 'eightEyes'
     ) {
       this.postFx.renderEyes(this.player.yaw, this.player.pitch);
     }

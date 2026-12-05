@@ -132,6 +132,11 @@ type CtfCaptureMessage = {
 };
 // A player's taunt (relayed by the server to the whole room): `look` is their equipped emote Look.
 type TauntBroadcast = { type: 'taunt'; id: string; look?: Look };
+// A player's cloak (relayed by the server to the whole room): how long it lasts
+// from receipt. Their body is hidden on every other client for that window.
+type CloakBroadcast = { type: 'cloak'; id: string; ms?: number };
+// What we send up: the server stamps the id and clamps the window.
+type CloakRequest = { type: 'cloak'; ms: number };
 type KillBroadcast = {
   type: 'kill';
   killerId: string;
@@ -262,6 +267,7 @@ type ServerMessage =
   | ModeStateMessage
   | CtfCaptureMessage
   | TauntBroadcast
+  | CloakBroadcast
   | KillBroadcast
   | JoinedMessage
   | SpectatingMessage
@@ -328,6 +334,7 @@ export type NetEvents = {
   // CTF: an enemy flag was captured (HUD callout + score update).
   onCtfCapture?: (c: { team: number; by: string; byName: string; scores: [number, number]; toWin: number }) => void;
   onTaunt?: (id: string, look: Look | undefined) => void; // another player's (or our own echoed) taunt
+  onCloak?: (id: string, ms: number) => void; // another player's cloak just started
   onBeam?: (b: {
     id: string;
     ox: number; oy: number; oz: number;
@@ -796,6 +803,13 @@ export class NetClient {
     this.send({ type: 'taunt' });
   }
 
+  // Ask the room to hide our body for `ms` (the server clamps the window and
+  // relays it to everyone else; it is a visibility effect, not damage immunity).
+  sendCloak(ms: number): void {
+    const msg: CloakRequest = { type: 'cloak', ms: Math.max(0, Math.min(6_000, Math.round(ms))) };
+    this.send(msg);
+  }
+
   setLocalCrosshair(code: string): void {
     this.localCrosshair = code;
     this.send({ type: 'crosshair', code });
@@ -1196,6 +1210,11 @@ export class NetClient {
     }
     if (msg.type === 'taunt') {
       if (typeof msg.id === 'string') this.events.onTaunt?.(msg.id, msg.look);
+      return;
+    }
+    if (msg.type === 'cloak') {
+      const ms = typeof msg.ms === 'number' && Number.isFinite(msg.ms) ? msg.ms : 0;
+      if (typeof msg.id === 'string' && ms > 0) this.events.onCloak?.(msg.id, ms);
       return;
     }
     if (msg.type === 'kill') {
