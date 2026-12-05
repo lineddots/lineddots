@@ -1,10 +1,10 @@
-// Progression math — THREE-free, shared by the client (to render the XP bar,
+// Progression math — engine-free, shared by the client (to render the XP bar,
 // level thresholds and the Career Road) and the server (to compute XP / level /
 // credits / road grants authoritatively). Cosmetic-only progression: XP and
 // credits unlock visuals, never power. See docs/progression.md.
 //
 // IMPORTANT: keep this module deterministic and free of runtime dependencies
-// other than the (equally THREE-free) cosmetic manifest, which the Career Road
+// other than the (equally engine-free) cosmetic manifest, which the Career Road
 // is derived from. The server includes it via tsconfig.server.json.
 //
 // Trust model: ONLINE matches are recorded by the authoritative WS game server

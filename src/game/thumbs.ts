@@ -1,5 +1,5 @@
-import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import * as ENG from '@lined/engine';
+import { RoomEnvironment } from '@lined/engine/addons/environments/RoomEnvironment.js';
 import { CharacterAnimator } from './character-anim';
 import { DYE_TIME } from './character/body';
 import { Character } from './character/character';
@@ -366,10 +366,10 @@ const nextTask = () => new Promise<void>((r) => setTimeout(r, 0));
 // ── The shared studio ────────────────────────────────────────────────────────
 
 type Studio = {
-  renderer: THREE.WebGLRenderer;
-  scene: THREE.Scene;
-  camera: THREE.PerspectiveCamera;
-  env: THREE.Texture;
+  renderer: ENG.WebGLRenderer;
+  scene: ENG.Scene;
+  camera: ENG.PerspectiveCamera;
+  env: ENG.Texture;
   effects: EffectsManager;
   lost: boolean; // the WebGL context was lost: drop this studio
   out: HTMLCanvasElement; // 2D canvas the fixed-up pixels are encoded from
@@ -385,7 +385,7 @@ function getStudio(): Studio | null {
   try {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = SIZE;
-    const renderer = new THREE.WebGLRenderer({
+    const renderer = new ENG.WebGLRenderer({
       canvas,
       antialias: true,
       alpha: true,
@@ -394,33 +394,33 @@ function getStudio(): Studio | null {
     });
     renderer.setPixelRatio(1);
     renderer.setSize(SIZE, SIZE, false);
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.outputColorSpace = ENG.SRGBColorSpace;
+    renderer.toneMapping = ENG.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.95;
     renderer.setClearColor(0x000000, 0);
-    const scene = new THREE.Scene();
+    const scene = new ENG.Scene();
     // The studio steps its own effects before every capture, so body-bound
     // finisher particles (voxels, shards, confetti, ash) spawn into the pool —
     // unmanaged, GibBurst.start skips them and the thumbnail comes out empty.
     getFxContext(scene).managed = true;
-    const pmrem = new THREE.PMREMGenerator(renderer);
+    const pmrem = new ENG.PMREMGenerator(renderer);
     const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
     scene.environment = env;
     scene.environmentIntensity = 0.55;
-    scene.add(new THREE.HemisphereLight(0xdbe8f5, 0x1c1c24, 1.15));
-    const key = new THREE.DirectionalLight(0xfff2d8, 2.1);
+    scene.add(new ENG.HemisphereLight(0xdbe8f5, 0x1c1c24, 1.15));
+    const key = new ENG.DirectionalLight(0xfff2d8, 2.1);
     key.position.set(2.5, 5, 4);
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0x9bb6ff, 1.5);
+    const rim = new ENG.DirectionalLight(0x9bb6ff, 1.5);
     rim.position.set(-3, 4, -4);
     scene.add(rim);
-    const fill = new THREE.DirectionalLight(0xbcd2ff, 0.55);
+    const fill = new ENG.DirectionalLight(0xbcd2ff, 0.55);
     fill.position.set(0, 1, 6);
     scene.add(fill);
     const effects = new EffectsManager();
     effects.warm(scene);
-    const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 100);
+    const camera = new ENG.PerspectiveCamera(30, 1, 0.05, 100);
     const out = document.createElement('canvas');
     out.width = out.height = SIZE;
     const n = SIZE * SIZE * 4;
@@ -459,17 +459,17 @@ function dropStudio(s: Studio) {
 // ── Subjects ─────────────────────────────────────────────────────────────────
 
 type Subject = {
-  root: THREE.Object3D;
+  root: ENG.Object3D;
   // Camera: look at `target` from `dist` along a direction tilted `elev`
   // radians above the horizon (and `azim` radians around Y).
-  target: THREE.Vector3;
+  target: ENG.Vector3;
   dist: number;
   elev?: number;
   azim?: number;
   fov?: number;
   // Optional: pull the camera in/out until this box fills `fill` of the frame
   // (its larger projected side), centred on the box.
-  fitBox?: THREE.Box3;
+  fitBox?: ENG.Box3;
   fill?: number;
   exposure?: number; // tone-mapping exposure for this shot (default 0.95)
   // Advance any simulation before the shot (called once, after the subject
@@ -489,7 +489,7 @@ type Mode = 'thumb' | 'turn';
 // A neutral combatant, facing the camera (optionally turned `turn` radians),
 // posed at `t` seconds into `clip` (the breathing idle by default).
 function combatant(turn = 0, clip: EmoteKind = 'idle', t = 0.6, skin = THUMB_SKIN) {
-  const holder = new THREE.Group();
+  const holder = new ENG.Group();
   const ch = new Character({ colorHex: skin, castShadow: false });
   holder.add(ch.root);
   holder.rotation.y = FACE_CAMERA + turn;
@@ -504,7 +504,7 @@ function combatant(turn = 0, clip: EmoteKind = 'idle', t = 0.6, skin = THUMB_SKI
 // unusual) is the only thing that reads. Returns an undo.
 function silhouette(ch: Character): () => void {
   const body = ch.mesh.material;
-  const dark = new THREE.MeshStandardMaterial({ color: 0x07090d, roughness: 0.9, metalness: 0, envMapIntensity: 0.12 });
+  const dark = new ENG.MeshStandardMaterial({ color: 0x07090d, roughness: 0.9, metalness: 0, envMapIntensity: 0.12 });
   ch.mesh.material = dark;
   return () => {
     ch.mesh.material = body;
@@ -575,9 +575,9 @@ function stepEffects(s: Studio, seconds: number, extra?: (dt: number) => void) {
 // Head-and-shoulders window for worn headgear (turn mode): the head sits in a
 // `win`-metre window whose top clears the hat by `pad` (an Unusual effect
 // floats above the hat top and needs more room).
-function headWindow(top: number, win: number, pad = 0.14): { target: THREE.Vector3; dist: number } {
+function headWindow(top: number, win: number, pad = 0.14): { target: ENG.Vector3; dist: number } {
   const t = Math.max(1.65 + 0.4 * win, top + pad);
-  return { target: new THREE.Vector3(0, t - win / 2, 0), dist: win / 2 / Math.tan((30 * Math.PI) / 360) };
+  return { target: new ENG.Vector3(0, t - win / 2, 0), dist: win / 2 / Math.tan((30 * Math.PI) / 360) };
 }
 
 // A face / back / new-def hat via the shared wearable builders.
@@ -595,10 +595,10 @@ async function buildGearSubject(slot: GearSlot, look: Look, mode: Mode): Promise
   const hatWin = spin && slot === 'hat' ? headWindow(top, look.e ? 1.25 : 0.95, look.e ? 0.45 : 0.14) : null;
   const target =
     slot === 'face'
-      ? new THREE.Vector3(0, 1.6, 0)
+      ? new ENG.Vector3(0, 1.6, 0)
       : slot === 'back'
-        ? new THREE.Vector3(0, 1.2, 0)
-        : (hatWin?.target ?? new THREE.Vector3(0, Math.max(1.7, Math.min(2.4, top - 0.1)), 0));
+        ? new ENG.Vector3(0, 1.2, 0)
+        : (hatWin?.target ?? new ENG.Vector3(0, Math.max(1.7, Math.min(2.4, top - 0.1)), 0));
   return {
     root: c.holder,
     target,
@@ -626,14 +626,14 @@ function buildDyeSubject(id: string, mode: Mode): Subject | null {
   let pinned: number | null = null;
   const mesh = c.ch.mesh;
   const before = mesh.onBeforeRender;
-  mesh.onBeforeRender = function (this: THREE.Object3D, ...a: Parameters<THREE.Object3D['onBeforeRender']>) {
+  mesh.onBeforeRender = function (this: ENG.Object3D, ...a: Parameters<ENG.Object3D['onBeforeRender']>) {
     before.apply(this, a);
     if (pinned !== null) DYE_TIME.value = pinned;
   };
   const t0 = 40 + Math.random() * 20;
   return {
     root: c.holder,
-    target: new THREE.Vector3(0, mode === 'turn' ? 1.0 : 1.12, 0),
+    target: new ENG.Vector3(0, mode === 'turn' ? 1.0 : 1.12, 0),
     dist: mode === 'turn' ? 4.05 : 4.25,
     elev: 0.1,
     turn: {
@@ -663,11 +663,11 @@ async function buildSubject(s: Studio, t: Target, mode: Mode = 'thumb'): Promise
       // dome competing) and the camera fitted so the hat fills ~60%.
       const undo = mode === 'thumb' ? silhouette(c.ch) : () => {};
       c.holder.updateMatrixWorld(true);
-      const box = new THREE.Box3();
-      const tmp = new THREE.Box3();
-      const visit = (o: THREE.Object3D) => {
+      const box = new ENG.Box3();
+      const tmp = new ENG.Box3();
+      const visit = (o: ENG.Object3D) => {
         if (o.name === 'unusual') return;
-        const m = o as THREE.Mesh;
+        const m = o as ENG.Mesh;
         if (m.isMesh && m.geometry) {
           if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
           if (m.geometry.boundingBox) box.union(tmp.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld));
@@ -684,12 +684,12 @@ async function buildSubject(s: Studio, t: Target, mode: Mode = 'thumb'): Promise
         disposeCombatant(c);
         throw new ThumbFailure(`hat model did not load: ${entry.id}`);
       }
-      if (bare) box.setFromCenterAndSize(new THREE.Vector3(0, 1.72, 0), new THREE.Vector3(0.34, 0.26, 0.34));
+      if (bare) box.setFromCenterAndSize(new ENG.Vector3(0, 1.72, 0), new ENG.Vector3(0.34, 0.26, 0.34));
       // Aim a little below the hat so it sits above the tile's name band. The
       // fit uses the hat's world AABB, whose 3/4 projection is ~1.4× the
       // silhouette — hence the generous fill.
-      const size = box.getSize(new THREE.Vector3());
-      const aim = box.getCenter(new THREE.Vector3()).addScaledVector(new THREE.Vector3(0, 1, 0), -size.y * 0.3);
+      const size = box.getSize(new ENG.Vector3());
+      const aim = box.getCenter(new ENG.Vector3()).addScaledVector(new ENG.Vector3(0, 1, 0), -size.y * 0.3);
       if (mode === 'turn') {
         // Worn: head and shoulders, turning.
         const win = headWindow(bare ? 1.8 : box.max.y, look.e ? 1.25 : 0.95, look.e ? 0.45 : 0.14);
@@ -740,7 +740,7 @@ async function buildSubject(s: Studio, t: Target, mode: Mode = 'thumb'): Promise
       const undo = none ? () => {} : silhouette(c.ch);
       return {
         root: c.holder,
-        target: new THREE.Vector3(0, none ? 1.74 : 1.98, 0),
+        target: new ENG.Vector3(0, none ? 1.74 : 1.98, 0),
         dist: none ? 1.9 : 0.86,
         elev: 0.12,
         exposure: none ? 0.95 : 1.25,
@@ -758,7 +758,7 @@ async function buildSubject(s: Studio, t: Target, mode: Mode = 'thumb'): Promise
     }
     case 'railgunFinish': {
       const gun = buildRailgun(railgunFinishById(entry.id).data);
-      const pivot = new THREE.Group();
+      const pivot = new ENG.Group();
       gun.group.position.set(0, 0, 0.23);
       pivot.add(gun.group);
       // 3/4: barrel toward screen-right and a little away, top edge visible.
@@ -768,10 +768,10 @@ async function buildSubject(s: Studio, t: Target, mode: Mode = 'thumb'): Promise
       // Turntable: spin a level gun about the vertical (the 3/4 tilt would
       // wobble), pulled back so the side-on barrel fits.
       if (mode === 'turn') pivot.rotation.set(0.12, -1.02, 0);
-      const root = mode === 'turn' ? new THREE.Group().add(pivot) : pivot;
+      const root = mode === 'turn' ? new ENG.Group().add(pivot) : pivot;
       return {
         root,
-        target: new THREE.Vector3(0.02, 0.02, 0),
+        target: new ENG.Vector3(0.02, 0.02, 0),
         dist: mode === 'turn' ? 2.7 : 2.25,
         elev: mode === 'turn' ? 0.3 : 0.12,
         dispose: () => {
@@ -783,15 +783,15 @@ async function buildSubject(s: Studio, t: Target, mode: Mode = 'thumb'): Promise
     }
     case 'railColor': {
       const rc = railColorById(entry.id).data;
-      const root = new THREE.Group();
+      const root = new ENG.Group();
       return {
         root,
-        target: new THREE.Vector3(0, 0, 0),
+        target: new ENG.Vector3(0, 0, 0),
         dist: 4.2,
         elev: 0,
         settle: () => {
-          const a = new THREE.Vector3(-2.3, -1.25, 0.6);
-          const b = new THREE.Vector3(2.3, 1.25, -0.6);
+          const a = new ENG.Vector3(-2.3, -1.25, 0.6);
+          const b = new ENG.Vector3(2.3, 1.25, -0.6);
           getFxContext(s.scene).beams.spawn(a, b, rc.core, rc.helix, false, { mode: railColorById(entry.id).mode });
           s.effects.spawnHitFlash(s.scene, b.clone().multiplyScalar(0.62), rc.helix);
           stepEffects(s, 0.09);
@@ -810,7 +810,7 @@ async function buildSubject(s: Studio, t: Target, mode: Mode = 'thumb'): Promise
         let fired = false;
         return {
           root: c.holder,
-          target: new THREE.Vector3(0, 1.05, 0),
+          target: new ENG.Vector3(0, 1.05, 0),
           dist: 5.6,
           elev: 0.12,
           turn: {
@@ -820,7 +820,7 @@ async function buildSubject(s: Studio, t: Target, mode: Mode = 'thumb'): Promise
               const step = 1 / 120;
               while (simT + step <= t + 1e-9) {
                 if (!fired && simT >= 0.3) {
-                  s.effects.spawnKillBurst(s.scene, new THREE.Vector3(0, 0.95, 0), false, style, new THREE.Color(skin));
+                  s.effects.spawnKillBurst(s.scene, new ENG.Vector3(0, 0.95, 0), false, style, new ENG.Color(skin));
                   c.anim.die({ y: 0 }, style);
                   fired = true;
                 }
@@ -835,12 +835,12 @@ async function buildSubject(s: Studio, t: Target, mode: Mode = 'thumb'): Promise
       }
       return {
         root: c.holder,
-        target: new THREE.Vector3(0, 1.05, 0),
+        target: new ENG.Vector3(0, 1.05, 0),
         dist: 5.0,
         elev: 0.1,
         settle: () => {
           // As in-game: the burst (in the victim's colour), then the death.
-          s.effects.spawnKillBurst(s.scene, new THREE.Vector3(0, 0.95, 0), false, style, new THREE.Color(skin));
+          s.effects.spawnKillBurst(s.scene, new ENG.Vector3(0, 0.95, 0), false, style, new ENG.Color(skin));
           c.anim.die({ y: 0 }, style);
           const step = 1 / 120;
           for (let t = 0; t + step <= (FINISHER_FRAME[style] ?? 0.2) + 1e-9; t += step) {
@@ -861,7 +861,7 @@ async function buildSubject(s: Studio, t: Target, mode: Mode = 'thumb'): Promise
         let fired = false;
         return {
           root: c.holder,
-          target: new THREE.Vector3(0, 1.1, 0),
+          target: new ENG.Vector3(0, 1.1, 0),
           dist: 5.1,
           elev: 0.12,
           turn: {
@@ -871,7 +871,7 @@ async function buildSubject(s: Studio, t: Target, mode: Mode = 'thumb'): Promise
               const step = 1 / 120;
               while (simT + step <= t + 1e-9) {
                 if (!fired && simT >= 0.06) {
-                  s.effects.spawnInBurst(s.scene, new THREE.Vector3(0, 0, 0), style);
+                  s.effects.spawnInBurst(s.scene, new ENG.Vector3(0, 0, 0), style);
                   fired = true;
                 }
                 s.effects.step(step, s.scene);
@@ -887,11 +887,11 @@ async function buildSubject(s: Studio, t: Target, mode: Mode = 'thumb'): Promise
       }
       return {
         root: c.holder,
-        target: new THREE.Vector3(0, 1.05, 0),
+        target: new ENG.Vector3(0, 1.05, 0),
         dist: 5.3,
         elev: 0.12,
         settle: () => {
-          s.effects.spawnInBurst(s.scene, new THREE.Vector3(0, 0, 0), style);
+          s.effects.spawnInBurst(s.scene, new ENG.Vector3(0, 0, 0), style);
           stepEffects(s, 0.22);
         },
         dispose: () => disposeCombatant(c),
@@ -904,7 +904,7 @@ async function buildSubject(s: Studio, t: Target, mode: Mode = 'thumb'): Promise
       const dur = emoteClip(kind).duration;
       return {
         root: c.holder,
-        target: new THREE.Vector3(0, mode === 'turn' ? 1.05 : 1.12, 0),
+        target: new ENG.Vector3(0, mode === 'turn' ? 1.05 : 1.12, 0),
         dist: mode === 'turn' ? 4.7 : 4.25,
         elev: 0.08,
         // Turntable: the whole clip at a fixed 3/4 (clips loop seamlessly).
@@ -929,14 +929,14 @@ async function buildSubject(s: Studio, t: Target, mode: Mode = 'thumb'): Promise
 
 // Materials that write colour without matching alpha (additive / custom
 // blends): their subjects need the alpha fix-up below.
-function hasGlowFx(scene: THREE.Scene): boolean {
+function hasGlowFx(scene: ENG.Scene): boolean {
   let found = false;
   scene.traverseVisible((o) => {
     if (found) return;
-    const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+    const m = (o as ENG.Mesh).material as ENG.Material | ENG.Material[] | undefined;
     if (!m) return;
     const list = Array.isArray(m) ? m : [m];
-    if (list.some((x) => x.blending === THREE.AdditiveBlending || x.blending === THREE.CustomBlending)) found = true;
+    if (list.some((x) => x.blending === ENG.AdditiveBlending || x.blending === ENG.CustomBlending)) found = true;
   });
   return found;
 }
@@ -968,14 +968,14 @@ const toDataUrl = (b: Blob) =>
 // would wash out over the tile's backdrop: two passes — the full scene, then
 // only the non-additive geometry (its coverage) — and final alpha = max(that
 // coverage, the pixel's brightest channel), colour un-premultiplied by it.
-async function capture(s: Studio, cam: THREE.Camera): Promise<string> {
+async function capture(s: Studio, cam: ENG.Camera): Promise<string> {
   return toDataUrl(await toBlob(frameCanvas(s, cam)));
 }
 
 // Draw one frame; returns the canvas holding it with correct alpha — the
 // WebGL canvas itself (preserveDrawingBuffer: toBlob / drawImage read the
 // frame just drawn) or, for glow FX, the fixed-up 2D canvas.
-function frameCanvas(s: Studio, cam: THREE.Camera): HTMLCanvasElement {
+function frameCanvas(s: Studio, cam: ENG.Camera): HTMLCanvasElement {
   const gl = s.renderer.getContext();
   if (!hasGlowFx(s.scene)) {
     s.renderer.render(s.scene, cam);
@@ -986,11 +986,11 @@ function frameCanvas(s: Studio, cam: THREE.Camera): HTMLCanvasElement {
   s.mask.fill(0);
   s.renderer.render(s.scene, cam);
   gl.readPixels(0, 0, SIZE, SIZE, gl.RGBA, gl.UNSIGNED_BYTE, s.px);
-  const hidden: THREE.Object3D[] = [];
+  const hidden: ENG.Object3D[] = [];
   s.scene.traverse((o) => {
-    const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+    const m = (o as ENG.Mesh).material as ENG.Material | ENG.Material[] | undefined;
     if (!o.visible || !m) return;
-    const additive = Array.isArray(m) ? m.some((x) => x.blending === THREE.AdditiveBlending) : m.blending === THREE.AdditiveBlending;
+    const additive = Array.isArray(m) ? m.some((x) => x.blending === ENG.AdditiveBlending) : m.blending === ENG.AdditiveBlending;
     if (additive) {
       o.visible = false;
       hidden.push(o);
@@ -1033,8 +1033,8 @@ function frameCanvas(s: Studio, cam: THREE.Camera): HTMLCanvasElement {
 
 // Dolly the camera along its view line until the box's larger projected side
 // fills `fill` of the (square) frame. A few fixed-point steps converge.
-const _corner = new THREE.Vector3();
-function fitCamera(cam: THREE.PerspectiveCamera, box: THREE.Box3, target: THREE.Vector3, fill: number) {
+const _corner = new ENG.Vector3();
+function fitCamera(cam: ENG.PerspectiveCamera, box: ENG.Box3, target: ENG.Vector3, fill: number) {
   for (let it = 0; it < 4; it++) {
     cam.updateMatrixWorld(true);
     let ext = 0;
@@ -1086,7 +1086,7 @@ async function renderThumb(id: string): Promise<string | null> {
 }
 
 // Aim the studio camera at a subject (see Subject).
-function placeCamera(s: Studio, subj: Subject): THREE.PerspectiveCamera {
+function placeCamera(s: Studio, subj: Subject): ENG.PerspectiveCamera {
   const cam = s.camera;
   const elev = subj.elev ?? 0.1;
   const azim = subj.azim ?? 0;

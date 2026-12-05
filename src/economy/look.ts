@@ -1,6 +1,6 @@
 // Look keys: a Look (def + effect/sheen/pattern) flattened to a stable string,
 // so thumbnails and previews can be cached per LOOK rather than per def id.
-// THREE-free (thumbs.ts and the UI both import it).
+// engine-free (thumbs.ts and the UI both import it).
 import type { Look } from '../game/items/types';
 
 // 'hat.tophat' → itself; 'hat.tophat|e=fx.embers|p=12' for a rolled variant.

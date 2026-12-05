@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 
 // Shared point-cloud engine for the unusual effects (unusuals.ts), the
 // full-body taunt auras (taunt-aura.ts) and the professional-killstreak eyes
@@ -105,7 +105,7 @@ void main() {
 `;
 
 export type SharedUniforms = {
-  uAtlas: { value: THREE.Texture };
+  uAtlas: { value: ENG.Texture };
   uViewH: { value: number };
   uMinPx: { value: number };
   uGain: { value: number };
@@ -114,20 +114,20 @@ export type SharedUniforms = {
   uOcclude: { value: number };
 };
 
-export function pointMaterial(u: SharedUniforms & Record<string, THREE.IUniform>): THREE.ShaderMaterial {
+export function pointMaterial(u: SharedUniforms & Record<string, ENG.IUniform>): ENG.ShaderMaterial {
   u.uNear ??= { value: 0 };
-  return new THREE.ShaderMaterial({
+  return new ENG.ShaderMaterial({
     uniforms: u,
     vertexShader: POINT_VERT,
     fragmentShader: POINT_FRAG,
     transparent: true,
     depthWrite: false,
-    blending: THREE.CustomBlending,
-    blendEquation: THREE.AddEquation,
-    blendSrc: THREE.OneFactor,
-    blendDst: THREE.OneMinusSrcAlphaFactor,
-    blendSrcAlpha: THREE.OneFactor,
-    blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+    blending: ENG.CustomBlending,
+    blendEquation: ENG.AddEquation,
+    blendSrc: ENG.OneFactor,
+    blendDst: ENG.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: ENG.OneFactor,
+    blendDstAlpha: ENG.OneMinusSrcAlphaFactor,
     fog: true,
     toneMapped: false,
   });
@@ -136,33 +136,33 @@ export function pointMaterial(u: SharedUniforms & Record<string, THREE.IUniform>
 // A fixed-capacity point cloud in world space (its matrixWorld is pinned to
 // identity; the parent chain only decides visibility).
 export class Field {
-  readonly points: THREE.Points;
+  readonly points: ENG.Points;
   readonly n: number;
-  private readonly geom = new THREE.BufferGeometry();
-  readonly mat: THREE.ShaderMaterial;
+  private readonly geom = new ENG.BufferGeometry();
+  readonly mat: ENG.ShaderMaterial;
   private readonly pos: Float32Array;
   private readonly col: Float32Array;
   private readonly siz: Float32Array;
   private readonly spr: Float32Array;
 
-  constructor(n: number, u: SharedUniforms & Record<string, THREE.IUniform>, additive: boolean) {
+  constructor(n: number, u: SharedUniforms & Record<string, ENG.IUniform>, additive: boolean) {
     this.n = n;
     this.pos = new Float32Array(n * 3);
     this.col = new Float32Array(n * 4);
     this.siz = new Float32Array(n);
     this.spr = new Float32Array(n * 2);
     const dyn = (arr: Float32Array, size: number) => {
-      const a = new THREE.BufferAttribute(arr, size);
-      a.setUsage(THREE.DynamicDrawUsage);
+      const a = new ENG.BufferAttribute(arr, size);
+      a.setUsage(ENG.DynamicDrawUsage);
       return a;
     };
     this.geom.setAttribute('position', dyn(this.pos, 3));
     this.geom.setAttribute('aColor', dyn(this.col, 4));
     this.geom.setAttribute('aSize', dyn(this.siz, 1));
     this.geom.setAttribute('aSprite', dyn(this.spr, 2));
-    this.geom.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
+    this.geom.boundingSphere = new ENG.Sphere(new ENG.Vector3(), 1);
     this.mat = pointMaterial(u);
-    this.points = new THREE.Points(this.geom, this.mat);
+    this.points = new ENG.Points(this.geom, this.mat);
     this.points.matrixAutoUpdate = false;
     this.points.matrixWorldAutoUpdate = false;
     this.points.renderOrder = additive ? 3 : 2;
@@ -204,7 +204,7 @@ export class Field {
   }
 }
 
-export const tmpVp = new THREE.Vector4();
+export const tmpVp = new ENG.Vector4();
 export const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 // Pre-made sub-views of a buffer (one per stride), so per-bolt refreshes never

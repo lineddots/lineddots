@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 
 // ─────────────────────────────────────────────────────────────────────────
 // Pooled rail trails (Quake III CG_RailTrail, rebuilt for a bloom pipeline).
@@ -75,8 +75,8 @@ const calm = { value: 0 };
 export function setRailBeamsReduced(on: boolean): void {
   calm.value = on ? 1 : 0;
 }
-const tmpSize = new THREE.Vector2();
-function syncViewH(renderer: THREE.WebGLRenderer) {
+const tmpSize = new ENG.Vector2();
+function syncViewH(renderer: ENG.WebGLRenderer) {
   const rt = renderer.getRenderTarget();
   viewH.value = rt ? rt.height : renderer.getDrawingBufferSize(tmpSize).y;
 }
@@ -338,8 +338,8 @@ void main() {
 `;
 
 type Uniforms = {
-  uStart: { value: THREE.Vector3 };
-  uEnd: { value: THREE.Vector3 };
+  uStart: { value: ENG.Vector3 };
+  uEnd: { value: ENG.Vector3 };
   uAge: { value: number };
   uLife: { value: number };
   uOwn: { value: number };
@@ -350,20 +350,20 @@ type Uniforms = {
 };
 
 type Slot = {
-  core: THREE.Mesh;
-  spiral: THREE.Mesh;
-  flare: THREE.Mesh;
-  spiralGeo: THREE.BufferGeometry;
-  coreMat: THREE.ShaderMaterial;
-  spiralMat: THREE.ShaderMaterial;
-  flareMat: THREE.ShaderMaterial;
+  core: ENG.Mesh;
+  spiral: ENG.Mesh;
+  flare: ENG.Mesh;
+  spiralGeo: ENG.BufferGeometry;
+  coreMat: ENG.ShaderMaterial;
+  spiralMat: ENG.ShaderMaterial;
+  flareMat: ENG.ShaderMaterial;
   u: Uniforms;
-  uU: { value: THREE.Vector3 };
-  uV: { value: THREE.Vector3 };
+  uU: { value: ENG.Vector3 };
+  uV: { value: ENG.Vector3 };
   uStep: { value: number };
   uPhase: { value: number };
-  uCore: { value: THREE.Color };
-  uGlow: { value: THREE.Color };
+  uCore: { value: ENG.Color };
+  uGlow: { value: ENG.Color };
   age: number;
   life: number;
   active: boolean;
@@ -372,7 +372,7 @@ type Slot = {
 
 // Ribbon: x = warped 0…1 along the beam (dense near the muzzle for the taper +
 // own-beam fade), y = ±1 across.
-function buildCoreGeometry(): THREE.BufferGeometry {
+function buildCoreGeometry(): ENG.BufferGeometry {
   const n = CORE_SEGS + 1;
   const pos = new Float32Array(n * 2 * 3);
   const idx: number[] = [];
@@ -384,14 +384,14 @@ function buildCoreGeometry(): THREE.BufferGeometry {
       idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const g = new ENG.BufferGeometry();
+  g.setAttribute('position', new ENG.BufferAttribute(pos, 3));
   g.setIndex(idx);
   return g;
 }
 
 // Helix strip template: x = segment index 0…HELIX_SEGS, y = ±1 across.
-function buildHelixAttributes(): { pos: THREE.BufferAttribute; index: THREE.BufferAttribute } {
+function buildHelixAttributes(): { pos: ENG.BufferAttribute; index: ENG.BufferAttribute } {
   const n = HELIX_SEGS + 1;
   const pos = new Float32Array(n * 2 * 3);
   const idx = new Uint16Array(HELIX_SEGS * 6); // 6402 verts < 65536
@@ -402,17 +402,17 @@ function buildHelixAttributes(): { pos: THREE.BufferAttribute; index: THREE.Buff
       idx.set([a, a + 2, a + 1, a + 1, a + 2, a + 3], i * 6);
     }
   }
-  return { pos: new THREE.BufferAttribute(pos, 3), index: new THREE.BufferAttribute(idx, 1) };
+  return { pos: new ENG.BufferAttribute(pos, 3), index: new ENG.BufferAttribute(idx, 1) };
 }
 
-const UP = new THREE.Vector3(0, 1, 0);
-const tmpAxis = new THREE.Vector3();
+const UP = new ENG.Vector3(0, 1, 0);
+const tmpAxis = new ENG.Vector3();
 
 export class RailBeams {
-  readonly group = new THREE.Group();
+  readonly group = new ENG.Group();
   private readonly slots: Slot[] = [];
   private readonly coreGeo = buildCoreGeometry();
-  private readonly flareGeo = new THREE.PlaneGeometry(2, 2);
+  private readonly flareGeo = new ENG.PlaneGeometry(2, 2);
   private readonly helix = buildHelixAttributes();
   private quality = 1;
 
@@ -425,8 +425,8 @@ export class RailBeams {
 
   private buildSlot(): Slot {
     const u: Uniforms = {
-      uStart: { value: new THREE.Vector3() },
-      uEnd: { value: new THREE.Vector3() },
+      uStart: { value: new ENG.Vector3() },
+      uEnd: { value: new ENG.Vector3() },
       uAge: { value: 0 },
       uLife: { value: BEAM_LIFE },
       uOwn: { value: 0 },
@@ -435,46 +435,46 @@ export class RailBeams {
       uMode: { value: 0 },
       uSeed: { value: 0 },
     };
-    const uCore = { value: new THREE.Color() };
-    const uGlow = { value: new THREE.Color() };
-    const uU = { value: new THREE.Vector3() };
-    const uV = { value: new THREE.Vector3() };
+    const uCore = { value: new ENG.Color() };
+    const uGlow = { value: new ENG.Color() };
+    const uU = { value: new ENG.Vector3() };
+    const uV = { value: new ENG.Vector3() };
     const uStep = { value: HELIX_STEP };
     const uPhase = { value: 0 };
     const additive = {
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
+      blending: ENG.AdditiveBlending,
+      side: ENG.DoubleSide,
       toneMapped: false,
     } as const;
-    const coreMat = new THREE.ShaderMaterial({
+    const coreMat = new ENG.ShaderMaterial({
       ...additive,
       uniforms: { ...u, uWidth: { value: HALO_HALF_WIDTH }, uCore, uGlow },
       vertexShader: CORE_VERT,
       fragmentShader: CORE_FRAG,
     });
-    const spiralMat = new THREE.ShaderMaterial({
+    const spiralMat = new ENG.ShaderMaterial({
       ...additive,
       uniforms: { ...u, uU, uV, uS0: { value: SPIRAL_START }, uStep, uPhase, uColor: uGlow },
       vertexShader: SPIRAL_VERT,
       fragmentShader: SPIRAL_FRAG,
     });
-    const flareMat = new THREE.ShaderMaterial({
+    const flareMat = new ENG.ShaderMaterial({
       ...additive,
       uniforms: { ...u, uCore, uGlow },
       vertexShader: FLARE_VERT,
       fragmentShader: FLARE_FRAG,
     });
     // Per-slot geometry sharing the strip template; drawRange = trail length.
-    const spiralGeo = new THREE.BufferGeometry();
+    const spiralGeo = new ENG.BufferGeometry();
     spiralGeo.setAttribute('position', this.helix.pos);
     spiralGeo.setIndex(this.helix.index);
     spiralGeo.setDrawRange(0, 0);
 
-    const core = new THREE.Mesh(this.coreGeo, coreMat);
-    const spiral = new THREE.Mesh(spiralGeo, spiralMat);
-    const flare = new THREE.Mesh(this.flareGeo, flareMat);
+    const core = new ENG.Mesh(this.coreGeo, coreMat);
+    const spiral = new ENG.Mesh(spiralGeo, spiralMat);
+    const flare = new ENG.Mesh(this.flareGeo, flareMat);
     for (const m of [core, spiral, flare]) {
       m.frustumCulled = false;
       m.visible = false;
@@ -496,7 +496,7 @@ export class RailBeams {
   }
 
   // Start a trail. `own` = the local shooter's beam (fast near-eye clear).
-  spawn(origin: THREE.Vector3, end: THREE.Vector3, core: number, glow: number, own: boolean, opts: RailBeamOptions = {}) {
+  spawn(origin: ENG.Vector3, end: ENG.Vector3, core: number, glow: number, own: boolean, opts: RailBeamOptions = {}) {
     let slot: Slot | null = null;
     for (const s of this.slots) {
       if (!s.active) { slot = s; break; }

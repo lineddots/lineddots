@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 
 // Procedural canvas textures for the results podium — no image assets. Every
 // helper returns textures the caller owns and must dispose. The expensive fixed
@@ -37,9 +37,9 @@ function cachedCanvas(key: string, draw: () => HTMLCanvasElement): HTMLCanvasEle
   return cv;
 }
 
-function tex(cv: HTMLCanvasElement, srgb = true, aniso = 4): THREE.CanvasTexture {
-  const t = new THREE.CanvasTexture(cv);
-  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+function tex(cv: HTMLCanvasElement, srgb = true, aniso = 4): ENG.CanvasTexture {
+  const t = new ENG.CanvasTexture(cv);
+  if (srgb) t.colorSpace = ENG.SRGBColorSpace;
   t.anisotropy = aniso;
   return t;
 }
@@ -113,7 +113,7 @@ export function brushedMetal(base: string, seed: number, opts: { streak?: number
     return cv;
   });
   const t = tex(cv);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.wrapS = t.wrapT = ENG.RepeatWrapping;
   return t;
 }
 
@@ -146,7 +146,7 @@ export function darkMarble(seed: number, size = 512) {
     return cv;
   });
   const t = tex(cv);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.wrapS = t.wrapT = ENG.RepeatWrapping;
   return t;
 }
 
@@ -189,7 +189,7 @@ export function stageFloor(seed: number, size = 1024) {
     return cv;
   });
   const t = tex(cv, true, 8);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.wrapS = t.wrapT = ENG.RepeatWrapping;
   return t;
 }
 
@@ -394,7 +394,7 @@ export const PODIUM_GLOW_STOPS: Array<[number, string]> = [
 ];
 export async function prewarmPodiumTextures(): Promise<void> {
   if (typeof document === 'undefined') return;
-  const jobs: Array<() => THREE.Texture> = [
+  const jobs: Array<() => ENG.Texture> = [
     () => arenaWall(7),
     () => stageFloor(11),
     () => darkMarble(3),

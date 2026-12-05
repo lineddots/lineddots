@@ -1,5 +1,5 @@
-import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import * as ENG from '@lined/engine';
+import { RoomEnvironment } from '@lined/engine/addons/environments/RoomEnvironment.js';
 import { createCamera, createRenderer, createScene, applyMapShadowFlags, PostFxPipeline } from '../../renderer';
 import { buildMapMesh, mapById } from '../../map';
 import { buildRailgun, setRailgunReducedEffects, type RailgunModel } from '../../weapon-model';
@@ -40,7 +40,7 @@ import type { CustomGunState } from './types';
 const STEP = 1 / 120;
 const T0 = 10_000;
 const FIRE_LIFE = 0.25; // firing: 1 → 0 over this (matches the weapon track)
-const GUN_IN_SOCKET = new THREE.Vector3(0, 0.12 * GUN_SCALE, -0.09 * GUN_SCALE);
+const GUN_IN_SOCKET = new ENG.Vector3(0, 0.12 * GUN_SCALE, -0.09 * GUN_SCALE);
 
 type StateName = 'idle' | 'fired' | 'recharging' | 'streak';
 const STATES: StateName[] = ['idle', 'fired', 'recharging', 'streak'];
@@ -61,7 +61,7 @@ function nameFor(key: string): string {
 // A gun under test: a custom instance, or the stock railgun for reference.
 type Subject = {
   key: string;
-  group: THREE.Object3D;
+  group: ENG.Object3D;
   update(dt: number, s: CustomGunState): void;
   fire(): void;
   dispose(): void;
@@ -70,13 +70,13 @@ type Subject = {
 
 export class CustomGunLab {
   private readonly gl: HTMLCanvasElement;
-  private readonly renderer: THREE.WebGLRenderer;
-  private readonly world: THREE.Scene;
-  private readonly camera: THREE.PerspectiveCamera;
+  private readonly renderer: ENG.WebGLRenderer;
+  private readonly world: ENG.Scene;
+  private readonly camera: ENG.PerspectiveCamera;
   private readonly post: PostFxPipeline;
-  private studioScene: THREE.Scene | null = null;
+  private studioScene: ENG.Scene | null = null;
   private studioPost: PostFxPipeline | null = null;
-  private readonly studioCam = new THREE.PerspectiveCamera(26, 16 / 9, 0.05, 20);
+  private readonly studioCam = new ENG.PerspectiveCamera(26, 16 / 9, 0.05, 20);
   private virtualMs = T0;
   private readonly realNow = performance.now.bind(performance);
   private readonly cw: number;
@@ -84,7 +84,7 @@ export class CustomGunLab {
   private readonly reduced: boolean;
   private readonly low: boolean;
   private readonly subjects: Subject[] = [];
-  private readonly extra: THREE.Object3D[] = [];
+  private readonly extra: ENG.Object3D[] = [];
   // The game's viewmodel pose (resting PLACEMENT: lower right, toed in) —
   // motion intensity 0, so only placement + the fire kick apply.
   private readonly motion = new ViewmodelMotion();
@@ -162,7 +162,7 @@ export class CustomGunLab {
 
   // QA: a stand-in for the Tracked module in tracker.ts's local frame (x = 0
   // is its back on the flank, it stands off toward −X, +Z toward the butt).
-  private trackerPlate(key: string, f: RailgunFinish, lod: 'high' | 'low', group: THREE.Group) {
+  private trackerPlate(key: string, f: RailgunFinish, lod: 'high' | 'low', group: ENG.Group) {
     let mount: { position: [number, number, number]; rotationY?: number; scale?: number } = { position: [-0.049, -0.013, -0.035] };
     const build = CUSTOM_GUN_BUILDS[key];
     if (build) {
@@ -170,18 +170,18 @@ export class CustomGunLab {
       if (inst.trackerMount) mount = inst.trackerMount;
       inst.dispose();
     }
-    const block = new THREE.Mesh(
-      new THREE.BoxGeometry(0.012, 0.046, 0.136),
-      new THREE.MeshStandardMaterial({ color: 0x1c2026, roughness: 0.4, metalness: 0.6 }),
+    const block = new ENG.Mesh(
+      new ENG.BoxGeometry(0.012, 0.046, 0.136),
+      new ENG.MeshStandardMaterial({ color: 0x1c2026, roughness: 0.4, metalness: 0.6 }),
     );
     block.position.x = -0.006;
-    const face = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.112, 0.033),
-      new THREE.MeshBasicMaterial({ color: 0xff9a3c, toneMapped: false }),
+    const face = new ENG.Mesh(
+      new ENG.PlaneGeometry(0.112, 0.033),
+      new ENG.MeshBasicMaterial({ color: 0xff9a3c, toneMapped: false }),
     );
     face.rotation.y = -Math.PI / 2;
     face.position.x = -0.0121;
-    const holder = new THREE.Group();
+    const holder = new ENG.Group();
     holder.position.set(...mount.position);
     holder.rotation.y = mount.rotationY ?? 0;
     holder.scale.setScalar(mount.scale ?? 1);
@@ -248,12 +248,12 @@ export class CustomGunLab {
   private readPixels(fn: () => void, override: boolean): Uint8Array {
     const w = 400;
     const h = Math.round(w / this.camera.aspect);
-    const rt = new THREE.WebGLRenderTarget(w, h);
+    const rt = new ENG.WebGLRenderTarget(w, h);
     const layer = this.post.viewmodel;
     layer.sync();
-    const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const white = new ENG.MeshBasicMaterial({ color: 0xffffff });
     const bg = layer.scene.background;
-    layer.scene.background = new THREE.Color(0x000000);
+    layer.scene.background = new ENG.Color(0x000000);
     if (override) layer.scene.overrideMaterial = white;
     fn();
     this.renderer.setRenderTarget(rt);
@@ -271,7 +271,7 @@ export class CustomGunLab {
 
   // Silhouette coverage (VFX hidden) of the current viewmodel.
   private coverage(sub: Subject): number {
-    const hidden: THREE.Object3D[] = [];
+    const hidden: ENG.Object3D[] = [];
     const px = this.readPixels(() => {
       sub.group.traverse((o) => {
         if ((o.userData.vfx || o.name === 'railgun-flare') && o.visible) {
@@ -309,8 +309,8 @@ export class CustomGunLab {
     let tris = 0, draws = 0, points = 0;
     sub.group.traverse((o) => {
       if (!o.visible) return;
-      if (!(o as THREE.Mesh).isMesh || o.name === 'railgun-flare' || o.name === 'gun-ticker') return; // flare: hidden between shots; ticker writes nothing
-      const g = (o as THREE.Mesh).geometry;
+      if (!(o as ENG.Mesh).isMesh || o.name === 'railgun-flare' || o.name === 'gun-ticker') return; // flare: hidden between shots; ticker writes nothing
+      const g = (o as ENG.Mesh).geometry;
       const t = (g.index ? g.index.count : g.attributes.position.count) / 3;
       if (o.name.endsWith('-motes')) points += g.attributes.position.count / 4;
       tris += t; // everything drawn, VFX included
@@ -383,22 +383,22 @@ export class CustomGunLab {
     this.setViewmodel(null);
   }
 
-  private studio(): { scene: THREE.Scene; post: PostFxPipeline } {
+  private studio(): { scene: ENG.Scene; post: PostFxPipeline } {
     if (this.studioScene && this.studioPost) return { scene: this.studioScene, post: this.studioPost };
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b0e14);
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const scene = new ENG.Scene();
+    scene.background = new ENG.Color(0x0b0e14);
+    const pmrem = new ENG.PMREMGenerator(this.renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environmentIntensity = 0.22;
     pmrem.dispose();
-    scene.add(new THREE.HemisphereLight(0xb8d0e8, 0x1a1c22, 0.4));
-    const key = new THREE.DirectionalLight(0xfff2d8, 1.6);
+    scene.add(new ENG.HemisphereLight(0xb8d0e8, 0x1a1c22, 0.4));
+    const key = new ENG.DirectionalLight(0xfff2d8, 1.6);
     key.position.set(-3, 5, 2);
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0x88a6ff, 0.6);
+    const rim = new ENG.DirectionalLight(0x88a6ff, 0.6);
     rim.position.set(2, 2, -4);
     scene.add(rim);
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(3, 48), new THREE.MeshStandardMaterial({ color: 0x0b0d12, roughness: 0.95 }));
+    const floor = new ENG.Mesh(new ENG.CircleGeometry(3, 48), new ENG.MeshStandardMaterial({ color: 0x0b0d12, roughness: 0.95 }));
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.3;
     scene.add(floor);
@@ -430,10 +430,10 @@ export class CustomGunLab {
 
   private thirdPerson(keys: string[], col: number, row: number, far = false) {
     const map = mapById(this.params.get('map') ?? 'reactor');
-    const base = new THREE.Vector3(map.spawn.x, map.spawn.y, map.spawn.z - 4);
-    const rows: Array<{ anim: CharacterAnimator; slot: THREE.Group; sub: Subject; ch: Character }> = [];
+    const base = new ENG.Vector3(map.spawn.x, map.spawn.y, map.spawn.z - 4);
+    const rows: Array<{ anim: CharacterAnimator; slot: ENG.Group; sub: Subject; ch: Character }> = [];
     keys.forEach((key, i) => {
-      const slot = new THREE.Group();
+      const slot = new ENG.Group();
       slot.position.set(base.x + (i - (keys.length - 1) / 2) * 1.25, base.y, base.z);
       this.world.add(slot);
       const ch = new Character({ colorHex: skinColorFor(`bot${i}`) });
@@ -469,7 +469,7 @@ export class CustomGunLab {
       c.font = '12px monospace';
       c.fillStyle = '#e6edf7';
       rows.forEach((r, i) => {
-        const l = r.slot.position.clone().add(new THREE.Vector3(0, 2.1, 0)).project(this.camera);
+        const l = r.slot.position.clone().add(new ENG.Vector3(0, 2.1, 0)).project(this.camera);
         const tx = nameFor(keys[i]);
         const tw = c.measureText(tx).width;
         c.fillText(tx, col * this.cw + ((l.x + 1) / 2) * this.cw - tw / 2, row * this.ch + ((1 - l.y) / 2) * this.ch);
@@ -533,9 +533,9 @@ export class CustomGunLab {
     performance.now = this.realNow;
     for (const s of this.subjects) s.dispose();
     for (const o of this.extra) {
-      const m = o as THREE.Mesh;
+      const m = o as ENG.Mesh;
       m.geometry?.dispose();
-      (m.material as THREE.Material | undefined)?.dispose();
+      (m.material as ENG.Material | undefined)?.dispose();
     }
     this.post.dispose();
     this.studioPost?.dispose();

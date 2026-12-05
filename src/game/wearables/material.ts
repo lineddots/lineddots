@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 
 // ── The wearables material ───────────────────────────────────────────────────
 // One MeshStandardMaterial program for every hat / face / back item, driven by
@@ -12,15 +12,15 @@ import * as THREE from 'three';
 // they all hash to ONE compiled program (customProgramCacheKey).
 
 export type WearUniforms = {
-  uAccent: { value: THREE.Color }; // wearer colour (or the admin tint)
-  uTint: { value: THREE.Color }; // admin tint for 'paint' surfaces
+  uAccent: { value: ENG.Color }; // wearer colour (or the admin tint)
+  uTint: { value: ENG.Color }; // admin tint for 'paint' surfaces
   uHasTint: { value: number };
   uTime: { value: number };
   uLift: { value: number }; // emissive lift on accent surfaces (matches the armour)
   uCalm: { value: number }; // reduced effects: no twinkle / shimmer
 };
 
-function inject(this: THREE.MeshStandardMaterial, shader: THREE.WebGLProgramParametersWithUniforms) {
+function inject(this: ENG.MeshStandardMaterial, shader: ENG.WebGLProgramParametersWithUniforms) {
   const u = (this.userData as { wearUniforms: WearUniforms }).wearUniforms;
   Object.assign(shader.uniforms, u);
   shader.vertexShader = shader.vertexShader
@@ -77,21 +77,21 @@ function inject(this: THREE.MeshStandardMaterial, shader: THREE.WebGLProgramPara
     );
 }
 
-export function createWearMaterial(): { material: THREE.MeshStandardMaterial; uniforms: WearUniforms } {
+export function createWearMaterial(): { material: ENG.MeshStandardMaterial; uniforms: WearUniforms } {
   const uniforms: WearUniforms = {
-    uAccent: { value: new THREE.Color(1, 0.4, 0.2) },
-    uTint: { value: new THREE.Color(1, 1, 1) },
+    uAccent: { value: new ENG.Color(1, 0.4, 0.2) },
+    uTint: { value: new ENG.Color(1, 1, 1) },
     uHasTint: { value: 0 },
     uTime: { value: 0 },
     uLift: { value: 0.18 },
     uCalm: { value: 0 },
   };
-  const material = new THREE.MeshStandardMaterial({
+  const material = new ENG.MeshStandardMaterial({
     vertexColors: true,
     roughness: 1,
     metalness: 1,
     flatShading: true,
-    side: THREE.DoubleSide,
+    side: ENG.DoubleSide,
     envMapIntensity: 1.0,
   });
   material.name = 'wearable';

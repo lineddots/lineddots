@@ -7,7 +7,7 @@
 // `ReplayPlayer`. Reuses the same scene/lighting/map builders the live game uses
 // so the arena looks identical to playing it.
 
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import { loadBotModel } from './bots';
 import { buildMapMesh, mapById, rayAabb } from './map';
 import { EffectsManager } from './effects';
@@ -46,7 +46,7 @@ export type ReplayViewerOptions = {
   announcerPack?: AnnouncerPackId;
 };
 
-type Beam = { mesh: THREE.Mesh; life: number };
+type Beam = { mesh: ENG.Mesh; life: number };
 
 // Whole-replay export: exact output size and frame rate, whatever the window is.
 export type ClipExportOptions = { width: number; height: number; fps: number; cinematic: boolean };
@@ -63,20 +63,20 @@ type CaptureRun = {
 };
 
 export class ReplayViewer {
-  private renderer: THREE.WebGLRenderer;
-  private scene: THREE.Scene;
-  private camera: THREE.PerspectiveCamera;
-  private mapMesh: THREE.Object3D | null = null;
+  private renderer: ENG.WebGLRenderer;
+  private scene: ENG.Scene;
+  private camera: ENG.PerspectiveCamera;
+  private mapMesh: ENG.Object3D | null = null;
   private effects = new EffectsManager();
   private audio = new SoundManager();
-  private tmpDir = new THREE.Vector3();
+  private tmpDir = new ENG.Vector3();
   private player: ReplayPlayer | null = null;
   private beams: Beam[] = [];
-  private beamGeo = new THREE.CylinderGeometry(0.035, 0.035, 1, 6, 1, true);
-  private beamMat = new THREE.MeshBasicMaterial({
+  private beamGeo = new ENG.CylinderGeometry(0.035, 0.035, 1, 6, 1, true);
+  private beamMat = new ENG.MeshBasicMaterial({
     color: 0x7ff0ff,
     transparent: true,
-    blending: THREE.AdditiveBlending,
+    blending: ENG.AdditiveBlending,
     depthWrite: false,
   });
   private raf = 0;
@@ -93,7 +93,7 @@ export class ReplayViewer {
   private baseFov = 74;
   private mapBoxes: AABB[] = [];
   private bounds: AABB | null = null;
-  private readonly clearScratch = new THREE.Color();
+  private readonly clearScratch = new ENG.Color();
   // Whole-replay export: renders into a buffer of exactly the requested size at
   // a fixed frame step, independent of the window and of playback controls.
   private capture: CaptureRun | null = null;
@@ -102,7 +102,7 @@ export class ReplayViewer {
   private prevPixelRatio = 1;
   private prevSpeed = 1;
   private resizeHandler: () => void;
-  private up = new THREE.Vector3(0, 1, 0);
+  private up = new ENG.Vector3(0, 1, 0);
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -177,7 +177,7 @@ export class ReplayViewer {
       botModel,
       spawnBeam: (o, e) => this.spawnBeam(o, e),
       spawnMuzzleFlash: (at) =>
-        this.effects.spawnMuzzleFlash(this.scene, new THREE.Vector3(at.x, at.y, at.z)),
+        this.effects.spawnMuzzleFlash(this.scene, new ENG.Vector3(at.x, at.y, at.z)),
       spawnKillEffect: (at, headshot, _killerId, finisher) =>
         this.effects.spawnKillBurst(this.scene, at, headshot, finisher),
       spawnIn: (at, id) => this.effects.spawnInBurst(this.scene, at, spawnEffectById(id).style),
@@ -502,12 +502,12 @@ export class ReplayViewer {
   // A short-lived additive cylinder along the rail path (a lightweight stand-in
   // for the live weapon's beam — the viewer doesn't own a Weapon).
   private spawnBeam(origin: Vec3, end: Vec3) {
-    const a = new THREE.Vector3(origin.x, origin.y, origin.z);
-    const b = new THREE.Vector3(end.x, end.y, end.z);
-    const dir = new THREE.Vector3().subVectors(b, a);
+    const a = new ENG.Vector3(origin.x, origin.y, origin.z);
+    const b = new ENG.Vector3(end.x, end.y, end.z);
+    const dir = new ENG.Vector3().subVectors(b, a);
     const len = dir.length();
     if (len < 1e-3) return;
-    const mesh = new THREE.Mesh(this.beamGeo, this.beamMat.clone());
+    const mesh = new ENG.Mesh(this.beamGeo, this.beamMat.clone());
     mesh.scale.set(1, len, 1);
     mesh.position.copy(a).addScaledVector(dir, 0.5);
     mesh.quaternion.setFromUnitVectors(this.up, dir.normalize());
@@ -521,11 +521,11 @@ export class ReplayViewer {
       beam.life -= dt;
       if (beam.life <= 0) {
         this.scene.remove(beam.mesh);
-        (beam.mesh.material as THREE.Material).dispose();
+        (beam.mesh.material as ENG.Material).dispose();
         this.beams.splice(i, 1);
         continue;
       }
-      (beam.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, beam.life / BEAM_LIFE);
+      (beam.mesh.material as ENG.MeshBasicMaterial).opacity = Math.max(0, beam.life / BEAM_LIFE);
     }
   }
 
@@ -541,12 +541,12 @@ export class ReplayViewer {
 }
 
 // Recursively free a built map mesh's geometries + materials.
-function disposeObject(obj: THREE.Object3D) {
+function disposeObject(obj: ENG.Object3D) {
   obj.traverse((node) => {
-    const mesh = node as THREE.Mesh;
+    const mesh = node as ENG.Mesh;
     if (mesh.geometry) mesh.geometry.dispose();
-    const mat = (mesh as THREE.Mesh).material;
+    const mat = (mesh as ENG.Mesh).material;
     if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-    else if (mat) (mat as THREE.Material).dispose();
+    else if (mat) (mat as ENG.Material).dispose();
   });
 }

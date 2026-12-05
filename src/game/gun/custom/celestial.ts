@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import type { CustomGunBuild } from './types';
 import {
   BARREL_Y, GunRig, PAL, Parts, addGrip, cached, chamferBox, cylZ, extrude, hull, lathe, motes, mountPad, stations, strips,
@@ -37,14 +37,14 @@ const NODES: V3[] = [
 ];
 const EDGES: Array<[number, number]> = [[0, 1], [1, 2], [2, 8], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7]];
 
-function crescent(r: number, inner: number, off: number): THREE.Shape {
-  const s = new THREE.Shape();
+function crescent(r: number, inner: number, off: number): ENG.Shape {
+  const s = new ENG.Shape();
   s.absarc(0, 0, r, -Math.PI * 0.8, Math.PI * 0.8, false);
   s.absarc(off, 0, inner, Math.PI * 0.72, -Math.PI * 0.72, true);
   return s;
 }
 
-function buildBody(lod: Lod): { geo: THREE.BufferGeometry; mount: TrackerMount } {
+function buildBody(lod: Lod): { geo: ENG.BufferGeometry; mount: TrackerMount } {
   const hi = lod === 'high';
   const SEG = hi ? 22 : 8;
   const p = new Parts();
@@ -73,21 +73,21 @@ function buildBody(lod: Lod): { geo: THREE.BufferGeometry; mount: TrackerMount }
       for (const z of [0.09, -0.18]) p.add(chamferBox(0.004, 0.05, 0.004, 0.0012), { ...METAL, at: [x, 0.044, z] });
       // Tiny rivet-stars at the frame corners.
       for (const z of [0.09, -0.18]) {
-        for (const y of [0.02, 0.068]) p.add(new THREE.OctahedronGeometry(0.004, 0), { ...METAL, at: [x + sx * 0.002, y, z], flat: true });
+        for (const y of [0.02, 0.068]) p.add(new ENG.OctahedronGeometry(0.004, 0), { ...METAL, at: [x + sx * 0.002, y, z], flat: true });
       }
     }
   }
   // Tracked module seat.
   const mount = mountPad(p, { face: MOUNT_FACE, depth: 0.022, pad: DARK, rim: METAL, hi });
   // Stars set into the back (constellation nodes).
-  for (const n of NODES) p.add(new THREE.OctahedronGeometry(hi ? 0.0055 : 0.007, 0), { col: 0xffffff, rough: 0.1, metal: 0, zone: Z.STAR, glow: 1, at: n, flat: true });
+  for (const n of NODES) p.add(new ENG.OctahedronGeometry(hi ? 0.0055 : 0.007, 0), { col: 0xffffff, rough: 0.1, metal: 0, zone: Z.STAR, glow: 1, at: n, flat: true });
   addGrip(p, { grip: NEB, guard: METAL, hi });
   // Stock: a sweeping spar + crescent butt.
   p.add(chamferBox(0.026, 0.022, 0.3, 0.008), { ...NEB, at: [0, 0.05, 0.29] });
   p.add(stations([[0.15, 0.026, 0.028, -0.06], [0.4, 0.024, 0.024, -0.09]], 0.008), NEB);
   p.add(extrude(crescent(0.1, 0.085, 0.035), 0.026, 'side', 0.003, hi ? 18 : 8), { ...METAL, at: [0, -0.02, 0.43], rot: [0, 0, 0] });
   // A ringed planet where the capacitor sits.
-  p.add(new THREE.SphereGeometry(0.034, hi ? 20 : 10, hi ? 14 : 8), { ...NEB, zone: Z.PLANET, at: [0, 0.01, 0.215] });
+  p.add(new ENG.SphereGeometry(0.034, hi ? 20 : 10, hi ? 14 : 8), { ...NEB, zone: Z.PLANET, at: [0, 0.01, 0.215] });
   p.add(torusZ(0.052, 0.0025, 4, hi ? 36 : 14), { ...METAL, at: [0, 0.01, 0.215], rot: [1.25, 0.35, 0], scale: [1, 1, 0.35] });
   // An armillary sphere round it: three gimballed star-metal rings (turning).
   const arm: V3[] = [[0, 0, 0], [0, Math.PI / 2, 0], [Math.PI / 2, 0, 0.5]];
@@ -116,8 +116,8 @@ function buildBody(lod: Lod): { geo: THREE.BufferGeometry; mount: TrackerMount }
     { ...METAL, zone: Z.CRESCENT, glow: 0.6, flat: true });
   }
   // Moons (orbit the barrel).
-  p.add(new THREE.SphereGeometry(0.009, hi ? 12 : 6, hi ? 8 : 4), { col: 0xd8def0, rough: 0.8, metal: 0, zone: Z.MOON, at: [0.058, BARREL_Y, -0.46] });
-  p.add(new THREE.SphereGeometry(0.0065, hi ? 10 : 5, hi ? 6 : 4), { col: 0xf0d8c8, rough: 0.8, metal: 0, zone: Z.MOON, at: [-0.064, BARREL_Y, -0.64] });
+  p.add(new ENG.SphereGeometry(0.009, hi ? 12 : 6, hi ? 8 : 4), { col: 0xd8def0, rough: 0.8, metal: 0, zone: Z.MOON, at: [0.058, BARREL_Y, -0.46] });
+  p.add(new ENG.SphereGeometry(0.0065, hi ? 10 : 5, hi ? 6 : 4), { col: 0xf0d8c8, rough: 0.8, metal: 0, zone: Z.MOON, at: [-0.064, BARREL_Y, -0.64] });
   // Muzzle: a crescent moon cupping the bore + a star-metal lip.
   p.add(lathe([[0.022, -0.86], [0.036, -0.86], [0.04, -0.85], [0.04, -0.82], [0.03, -0.815]], SEG), { ...DARK, at: [0, BARREL_Y, 0] });
   p.add(extrude(crescent(0.058, 0.05, 0.022), 0.012, 'top', 0.002, hi ? 22 : 10), { ...METAL, zone: Z.CRESCENT, glow: 1, at: [0, BARREL_Y, -0.875], rot: [Math.PI / 2, 0, Math.PI / 2] });
@@ -238,7 +238,7 @@ export const buildCelestial: CustomGunBuild = ({ lod, finish }) => {
   const hi = lod === 'high';
   const body = cached(`celestial-body-${lod}`, () => buildBody(lod));
   rig.trackerMount = body.mount;
-  rig.body(body.geo, surfaceMaterial(d, { key: 'celestial', vert: VERT, frag: FRAG, side: THREE.DoubleSide }));
+  rig.body(body.geo, surfaceMaterial(d, { key: 'celestial', vert: VERT, frag: FRAG, side: ENG.DoubleSide }));
   rig.add(strips(d, { key: 'celestial-lines', count: EDGES.length, segs: 4, path: LINES, core: 2 }));
   rig.add(motes(d, { key: 'celestial', count: hi ? 90 : 30, motion: DUST, star: true }));
   rig.add(strips(d, { key: 'celestial-comet', count: hi ? 4 : 2, segs: hi ? 28 : 12, path: COMET, core: 2 }));

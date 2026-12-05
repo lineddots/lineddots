@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import { DEREZ_BANDS, getBodyGeometry, getBodySamples, SAMPLE_ARMOR, SAMPLE_GLOW } from './body';
 import type { KillEffectStyle } from '../cosmetics';
 import type { Character } from './character';
@@ -147,8 +147,8 @@ const LEAD_FULL: readonly number[] = (() => {
   return lead;
 })();
 
-let flashTex: THREE.Texture | null = null;
-function flashTexture(): THREE.Texture {
+let flashTex: ENG.Texture | null = null;
+function flashTexture(): ENG.Texture {
   if (flashTex) return flashTex;
   const S = 64;
   const cv = document.createElement('canvas');
@@ -161,7 +161,7 @@ function flashTexture(): THREE.Texture {
   g.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, S, S);
-  flashTex = new THREE.CanvasTexture(cv);
+  flashTex = new ENG.CanvasTexture(cv);
   return flashTex;
 }
 
@@ -172,32 +172,32 @@ const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-const _m = new THREE.Matrix4();
-const _m2 = new THREE.Matrix4();
-const _v = new THREE.Vector3();
-const _v2 = new THREE.Vector3();
-const _q = new THREE.Quaternion();
-const _q2 = new THREE.Quaternion();
-const _s = new THREE.Vector3();
-const _pq = new THREE.Quaternion();
-const _pp = new THREE.Vector3();
-const _w = new THREE.Vector3();
-const _H = new THREE.Vector3();
-const _K = new THREE.Vector3();
-const _K2 = new THREE.Vector3();
-const _A = new THREE.Vector3();
-const _X = new THREE.Vector3();
-const _cA = new THREE.Matrix4();
-const _cB = new THREE.Matrix4();
-const _cU = new THREE.Matrix4();
+const _m = new ENG.Matrix4();
+const _m2 = new ENG.Matrix4();
+const _v = new ENG.Vector3();
+const _v2 = new ENG.Vector3();
+const _q = new ENG.Quaternion();
+const _q2 = new ENG.Quaternion();
+const _s = new ENG.Vector3();
+const _pq = new ENG.Quaternion();
+const _pp = new ENG.Vector3();
+const _w = new ENG.Vector3();
+const _H = new ENG.Vector3();
+const _K = new ENG.Vector3();
+const _K2 = new ENG.Vector3();
+const _A = new ENG.Vector3();
+const _X = new ENG.Vector3();
+const _cA = new ENG.Matrix4();
+const _cB = new ENG.Matrix4();
+const _cU = new ENG.Matrix4();
 // Bones that fold with the torso when a held body buckles.
 const UPPER: readonly number[] = [
   B.hips, B.spine, B.chest, B.neck, B.head, B.crest,
   B.clavicleL, B.upperArmL, B.foreArmL, B.handL, B.clavicleR, B.upperArmR, B.foreArmR, B.handR,
 ];
-const WHITE = new THREE.Color(1, 1, 1);
-const _heat = new THREE.Color();
-const _c = new THREE.Color();
+const WHITE = new ENG.Color(1, 1, 1);
+const _heat = new ENG.Color();
+const _c = new ENG.Color();
 // Black-body-ish cooling ramp for the gib seams (linear HDR).
 const HEAT_KEYS: ReadonlyArray<readonly [number, number, number, number]> = [
   [0.0, 3.4, 3.0, 2.4], // white-hot
@@ -205,7 +205,7 @@ const HEAT_KEYS: ReadonlyArray<readonly [number, number, number, number]> = [
   [0.5, 1.9, 0.42, 0.06], // orange
   [1.1, 0.55, 0.06, 0.015], // deep red
 ];
-function heatColor(t: number, out: THREE.Color): THREE.Color {
+function heatColor(t: number, out: ENG.Color): ENG.Color {
   for (let i = 1; i < HEAT_KEYS.length; i++) {
     const a = HEAT_KEYS[i - 1];
     const b = HEAT_KEYS[i];
@@ -223,10 +223,10 @@ const CONFETTI: readonly (readonly [number, number, number])[] = [
   [1.0, 0.12, 0.45], [1.0, 0.78, 0.05], [0.08, 0.8, 1.0], [0.4, 1.0, 0.12], [0.62, 0.25, 1.0], [1.0, 0.45, 0.08], [1, 1, 1],
 ];
 
-function sceneOf(o: THREE.Object3D): THREE.Scene | null {
-  let p: THREE.Object3D = o;
+function sceneOf(o: ENG.Object3D): ENG.Scene | null {
+  let p: ENG.Object3D = o;
   while (p.parent) p = p.parent;
-  return (p as THREE.Scene).isScene ? (p as THREE.Scene) : null;
+  return (p as ENG.Scene).isScene ? (p as ENG.Scene) : null;
 }
 
 const SAMPLE_N = 256;
@@ -255,21 +255,21 @@ export class GibBurst {
   private readonly shrinkAt = new Float32Array(BONE_COUNT);
   private readonly baseS = new Float32Array(BONE_COUNT);
   private readonly comLocal = new Float32Array(BONE_COUNT * 3);
-  private readonly rel: THREE.Matrix4[] = [];
-  private readonly startM: THREE.Matrix4[] = [];
-  private flash: THREE.Sprite | null = null;
+  private readonly rel: ENG.Matrix4[] = [];
+  private readonly startM: ENG.Matrix4[] = [];
+  private flash: ENG.Sprite | null = null;
   private flashDelay = 0;
   private flashSize = 1.2;
   private flashBase = 0.5; // current flash size before proximity scaling
-  private readonly flashAt = new THREE.Vector3();
-  private readonly glowCol = new THREE.Color(); // victim energy (flash tint)
-  private readonly energy = new THREE.Color(); // the victim's colour, linear
+  private readonly flashAt = new ENG.Vector3();
+  private readonly glowCol = new ENG.Color(); // victim energy (flash tint)
+  private readonly energy = new ENG.Color(); // the victim's colour, linear
   // Finisher particles (shared scene pool; null when nobody steps it).
   private fx: FxContext | null = null;
-  private readonly parentM = new THREE.Matrix4();
-  private readonly centerW = new THREE.Vector3(); // torso centre, world
-  private readonly pullW = new THREE.Vector3(); // singularity point, world
-  private readonly pullP = new THREE.Vector3(); // singularity point, parent space
+  private readonly parentM = new ENG.Matrix4();
+  private readonly centerW = new ENG.Vector3(); // torso centre, world
+  private readonly pullW = new ENG.Vector3(); // singularity point, world
+  private readonly pullP = new ENG.Vector3(); // singularity point, parent space
   private popped = false;
   private events = 0; // one-shot event bits
   private emitAcc = 0;
@@ -278,7 +278,7 @@ export class GibBurst {
   private readonly spawned = new Uint8Array(SAMPLE_N);
   private readonly bandT = new Float32Array(DEREZ_BANDS);
   private readonly bandDone = new Uint8Array(DEREZ_BANDS);
-  private readonly wind = new THREE.Vector3();
+  private readonly wind = new ENG.Vector3();
   private castShadow0 = true;
   private readonly jit = new Float32Array(BONE_COUNT * 3); // overload twitch
   private jitT = 0;
@@ -287,16 +287,16 @@ export class GibBurst {
   private readonly landT = new Float32Array(BONE_COUNT); // touchdown time per chunk (-1 = airborne)
   private readonly killT = new Float32Array(BONE_COUNT); // forced-shrink start (-1 = none)
   private kneeP = 0.5; // the victim's knee height, parent space
-  private readonly side = new THREE.Vector3(1, 0, 0); // the body's side axis, parent space
-  private readonly back = new THREE.Vector3(0, 0, 1); // the body's back axis, parent space
+  private readonly side = new ENG.Vector3(1, 0, 0); // the body's side axis, parent space
+  private readonly back = new ENG.Vector3(0, 0, 1); // the body's back axis, parent space
   private rollSign = 1; // which way a buckling body keels over
   private launched = false;
   private feetWorldY = 0;
 
   constructor(private readonly ch: Character) {
     for (let i = 0; i < BONE_COUNT; i++) {
-      this.rel.push(new THREE.Matrix4());
-      this.startM.push(new THREE.Matrix4());
+      this.rel.push(new ENG.Matrix4());
+      this.startM.push(new ENG.Matrix4());
     }
     const body = getBodyGeometry();
     for (let i = 0; i < BONE_COUNT; i++) {
@@ -539,14 +539,14 @@ export class GibBurst {
 
   private showFlash() {
     if (!this.flash) {
-      const mat = new THREE.SpriteMaterial({
+      const mat = new ENG.SpriteMaterial({
         map: flashTexture(),
         transparent: true,
         depthWrite: false,
-        blending: THREE.AdditiveBlending,
+        blending: ENG.AdditiveBlending,
         toneMapped: false,
       });
-      this.flash = new THREE.Sprite(mat);
+      this.flash = new ENG.Sprite(mat);
       this.flash.name = 'gib-flash';
       this.flash.renderOrder = 5;
       // Close to the camera the flash shrinks and dims (it must never swamp
@@ -985,7 +985,7 @@ export class GibBurst {
   // ── Body-bound particles (shared scene pool) ───────────────────────────────
 
   // World position of surface sample i under the current bone matrices.
-  private sampleW(i: number, out: THREE.Vector3): THREE.Vector3 {
+  private sampleW(i: number, out: ENG.Vector3): ENG.Vector3 {
     const s = getBodySamples();
     const b = s.bone[i];
     const r = REST_ABS[b];

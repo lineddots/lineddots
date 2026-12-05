@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import type { AABB } from './types';
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -81,7 +81,7 @@ void main() {
 }
 `;
 
-let decalTex: THREE.DataTexture | null = null;
+let decalTex: ENG.DataTexture | null = null;
 
 // Deterministic 1D value noise over the angle (fixed seed, no Math.random).
 function angularNoise(theta: number, octaves: Array<[number, number, number]>): number {
@@ -104,7 +104,7 @@ function valueNoise(x: number, y: number): number {
 }
 
 // Procedural mask texture. r is normalised to the quad half-size (1 = edge).
-function decalTexture(): THREE.DataTexture {
+function decalTexture(): ENG.DataTexture {
   if (decalTex) return decalTex;
   const S = TEX_SIZE;
   const data = new Uint8Array(S * S * 4);
@@ -147,42 +147,42 @@ function decalTexture(): THREE.DataTexture {
       data[i + 3] = Math.round(scorch * 255);
     }
   }
-  const t = new THREE.DataTexture(data, S, S, THREE.RGBAFormat, THREE.UnsignedByteType);
-  t.colorSpace = THREE.NoColorSpace;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.magFilter = THREE.LinearFilter;
+  const t = new ENG.DataTexture(data, S, S, ENG.RGBAFormat, ENG.UnsignedByteType);
+  t.colorSpace = ENG.NoColorSpace;
+  t.minFilter = ENG.LinearMipmapLinearFilter;
+  t.magFilter = ENG.LinearFilter;
   t.generateMipmaps = true;
   t.needsUpdate = true;
   decalTex = t;
   return t;
 }
 
-const Z_AXIS = new THREE.Vector3(0, 0, 1);
-const tmpQuat = new THREE.Quaternion();
-const tmpRoll = new THREE.Quaternion();
-const tmpPos = new THREE.Vector3();
-const tmpScale = new THREE.Vector3();
-const tmpMat = new THREE.Matrix4();
-const tmpColor = new THREE.Color();
+const Z_AXIS = new ENG.Vector3(0, 0, 1);
+const tmpQuat = new ENG.Quaternion();
+const tmpRoll = new ENG.Quaternion();
+const tmpPos = new ENG.Vector3();
+const tmpScale = new ENG.Vector3();
+const tmpMat = new ENG.Matrix4();
+const tmpColor = new ENG.Color();
 
 export class DecalManager {
-  readonly mesh: THREE.InstancedMesh;
-  private readonly geometry: THREE.PlaneGeometry;
-  private readonly material: THREE.ShaderMaterial;
-  private readonly birth: THREE.InstancedBufferAttribute;
-  private readonly tint: THREE.InstancedBufferAttribute;
-  private readonly boxMin: THREE.InstancedBufferAttribute;
-  private readonly boxMax: THREE.InstancedBufferAttribute;
+  readonly mesh: ENG.InstancedMesh;
+  private readonly geometry: ENG.PlaneGeometry;
+  private readonly material: ENG.ShaderMaterial;
+  private readonly birth: ENG.InstancedBufferAttribute;
+  private readonly tint: ENG.InstancedBufferAttribute;
+  private readonly boxMin: ENG.InstancedBufferAttribute;
+  private readonly boxMax: ENG.InstancedBufferAttribute;
   private head = 0;
   private used = 0;
   private capacity = MAX_DECALS;
   private time = 0;
 
   constructor() {
-    this.geometry = new THREE.PlaneGeometry(1, 1);
+    this.geometry = new ENG.PlaneGeometry(1, 1);
     const inst = (n: number) => {
-      const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX_DECALS * n), n);
-      a.setUsage(THREE.DynamicDrawUsage);
+      const a = new ENG.InstancedBufferAttribute(new Float32Array(MAX_DECALS * n), n);
+      a.setUsage(ENG.DynamicDrawUsage);
       return a;
     };
     this.birth = inst(1);
@@ -193,7 +193,7 @@ export class DecalManager {
     this.geometry.setAttribute('aTint', this.tint);
     this.geometry.setAttribute('aBoxMin', this.boxMin);
     this.geometry.setAttribute('aBoxMax', this.boxMax);
-    this.material = new THREE.ShaderMaterial({
+    this.material = new ENG.ShaderMaterial({
       uniforms: {
         uMap: { value: decalTexture() },
         uTime: { value: 0 },
@@ -205,16 +205,16 @@ export class DecalManager {
       transparent: true,
       depthWrite: false,
       depthTest: true,
-      blending: THREE.NormalBlending,
+      blending: ENG.NormalBlending,
       premultipliedAlpha: true,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -2,
-      side: THREE.FrontSide,
+      side: ENG.FrontSide,
       toneMapped: false,
     });
-    this.mesh = new THREE.InstancedMesh(this.geometry, this.material, MAX_DECALS);
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh = new ENG.InstancedMesh(this.geometry, this.material, MAX_DECALS);
+    this.mesh.instanceMatrix.setUsage(ENG.DynamicDrawUsage);
     this.mesh.count = 0;
     this.mesh.visible = false;
     this.mesh.frustumCulled = false;
@@ -243,7 +243,7 @@ export class DecalManager {
   // Stamp a decal centred on `point`, facing along the surface `normal`
   // (unit length), tinted `hex`, `size` metres across. `clip` (the struck
   // box) keeps it on that box's faces. Overwrites the oldest slot once full.
-  place(point: THREE.Vector3, normal: THREE.Vector3, hex: number, size: number, clip?: AABB) {
+  place(point: ENG.Vector3, normal: ENG.Vector3, hex: number, size: number, clip?: AABB) {
     if (this.capacity <= 0) return;
     const i = this.head;
     tmpQuat.setFromUnitVectors(Z_AXIS, normal);

@@ -1,5 +1,5 @@
-import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import * as ENG from '@lined/engine';
+import { RoomEnvironment } from '@lined/engine/addons/environments/RoomEnvironment.js';
 import { Character, SKIN_PALETTE } from './character';
 
 // ── Pose lab (dev only) ──────────────────────────────────────────────────────
@@ -16,24 +16,24 @@ import { Character, SKIN_PALETTE } from './character';
 
 export type LabDriver = {
   // Called once per character per frame with the lab clock.
-  drive(ch: Character, t: number, dt: number, index: number, slot: THREE.Object3D): void;
+  drive(ch: Character, t: number, dt: number, index: number, slot: ENG.Object3D): void;
   label?(index: number): string;
   count: number;
 };
 
 export class CharacterLab {
-  private renderer: THREE.WebGLRenderer;
-  private scene = new THREE.Scene();
-  private camera: THREE.PerspectiveCamera;
+  private renderer: ENG.WebGLRenderer;
+  private scene = new ENG.Scene();
+  private camera: ENG.PerspectiveCamera;
   private chars: Character[] = [];
-  private slots: THREE.Group[] = [];
-  private labels: THREE.Sprite[] = [];
+  private slots: ENG.Group[] = [];
+  private labels: ENG.Sprite[] = [];
   private raf: number | null = null;
   private last = 0;
   private clock = 0;
   private disposed = false;
   private readonly params: URLSearchParams;
-  private floor: THREE.Mesh;
+  private floor: ENG.Mesh;
   private driver: LabDriver | null = null;
 
   constructor(
@@ -41,23 +41,23 @@ export class CharacterLab {
     params: URLSearchParams,
   ) {
     this.params = params;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+    this.renderer = new ENG.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = ENG.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.95;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.camera = new THREE.PerspectiveCamera(30, 1, 0.05, 200);
+    this.renderer.shadowMap.type = ENG.PCFShadowMap;
+    this.camera = new ENG.PerspectiveCamera(30, 1, 0.05, 200);
 
     const bg = params.get('bg') ?? 'dark';
     const bgCol = bg === 'light' ? 0xc9ced6 : bg === 'mid' ? 0x59606b : 0x14181f;
-    this.scene.background = new THREE.Color(bgCol);
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.background = new ENG.Color(bgCol);
+    const pmrem = new ENG.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.4;
     pmrem.dispose();
-    this.scene.add(new THREE.HemisphereLight(0xcfe2f2, 0x7d8088, 0.5));
-    const sun = new THREE.DirectionalLight(0xfff2d8, 1.8);
+    this.scene.add(new ENG.HemisphereLight(0xcfe2f2, 0x7d8088, 0.5));
+    const sun = new ENG.DirectionalLight(0xfff2d8, 1.8);
     sun.position.set(20, 40, -12);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -71,14 +71,14 @@ export class CharacterLab {
     sun.shadow.bias = -0.0003;
     sun.shadow.normalBias = 0.02;
     this.scene.add(sun);
-    const fill = new THREE.DirectionalLight(0x88a6ff, 0.35);
+    const fill = new ENG.DirectionalLight(0x88a6ff, 0.35);
     fill.position.set(-15, 18, 12);
     this.scene.add(fill);
 
     const floorCol = bg === 'light' ? 0xaab0b8 : 0x2a3039;
-    this.floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(200, 200),
-      new THREE.MeshStandardMaterial({ color: floorCol, roughness: 0.85, metalness: 0.05 }),
+    this.floor = new ENG.Mesh(
+      new ENG.PlaneGeometry(200, 200),
+      new ENG.MeshStandardMaterial({ color: floorCol, roughness: 0.85, metalness: 0.05 }),
     );
     this.floor.rotation.x = -Math.PI / 2;
     this.floor.receiveShadow = true;
@@ -108,12 +108,12 @@ export class CharacterLab {
       ch.setLook(color, hl ? 'highlight' : 'natural');
       const col = i % cols;
       const row = Math.floor(i / cols);
-      const slot = new THREE.Group();
+      const slot = new ENG.Group();
       // Lay the sheet out across the screen for the chosen view (reading
       // order left → right), rows receding away from the camera.
       const d = this.viewDir();
-      const right = new THREE.Vector3(0, 1, 0).cross(d).normalize();
-      const away = new THREE.Vector3(-d.x, 0, -d.z).normalize();
+      const right = new ENG.Vector3(0, 1, 0).cross(d).normalize();
+      const away = new ENG.Vector3(-d.x, 0, -d.z).normalize();
       slot.position
         .copy(right)
         .multiplyScalar((col - (cols - 1) / 2) * spacing)
@@ -136,13 +136,13 @@ export class CharacterLab {
 
   private frame(grid: boolean, cols: number, rows: number, spacing: number) {
     const zoom = this.params.get('zoom') ?? 'full';
-    let target = new THREE.Vector3(0, 0.95, 0);
+    let target = new ENG.Vector3(0, 0.95, 0);
     let dist = 5.2;
     if (zoom === 'head') {
-      target = new THREE.Vector3(0, 1.62, 0);
+      target = new ENG.Vector3(0, 1.62, 0);
       dist = 1.5;
     } else if (zoom === 'upper') {
-      target = new THREE.Vector3(0, 1.3, 0);
+      target = new ENG.Vector3(0, 1.3, 0);
       dist = 2.6;
     } else if (zoom === 'far') {
       dist = Number(this.params.get('dist') ?? 30);
@@ -169,7 +169,7 @@ export class CharacterLab {
     if (grid && rows > 1) {
       // Aim at the middle row.
       const mid = ((rows - 1) * spacing * 1.6) / 2;
-      const flat = new THREE.Vector3(dir.x, 0, dir.z).normalize();
+      const flat = new ENG.Vector3(dir.x, 0, dir.z).normalize();
       target.addScaledVector(flat, -mid);
     }
     if (zoom === 'far') this.camera.fov = Number(this.params.get('fov') ?? 70);
@@ -178,8 +178,8 @@ export class CharacterLab {
     this.camera.updateProjectionMatrix();
   }
 
-  private viewDir(): THREE.Vector3 {
-    const dir = new THREE.Vector3();
+  private viewDir(): ENG.Vector3 {
+    const dir = new ENG.Vector3();
     switch (this.params.get('view') ?? 'front') {
       case 'back': dir.set(0, 0.12, 1); break;
       case 'side': dir.set(1, 0.12, 0); break;
@@ -236,13 +236,13 @@ export class CharacterLab {
     if (this.raf !== null) cancelAnimationFrame(this.raf);
     this.clearChars();
     this.floor.geometry.dispose();
-    (this.floor.material as THREE.Material).dispose();
-    (this.scene.environment as THREE.Texture | null)?.dispose();
+    (this.floor.material as ENG.Material).dispose();
+    (this.scene.environment as ENG.Texture | null)?.dispose();
     this.renderer.dispose();
   }
 }
 
-function makeLabel(text: string): THREE.Sprite {
+function makeLabel(text: string): ENG.Sprite {
   const cv = document.createElement('canvas');
   cv.width = 256;
   cv.height = 48;
@@ -254,9 +254,9 @@ function makeLabel(text: string): THREE.Sprite {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, 128, 25);
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false }));
+  const tex = new ENG.CanvasTexture(cv);
+  tex.colorSpace = ENG.SRGBColorSpace;
+  const spr = new ENG.Sprite(new ENG.SpriteMaterial({ map: tex, depthTest: false }));
   spr.scale.set(0.9, 0.17, 1);
   return spr;
 }

@@ -1,4 +1,4 @@
-// Community map format — THREE-free, shared client + server.
+// Community map format — engine-free, shared client + server.
 //
 // A tiny, strict, versioned JSON contract for player-authored arenas:
 //

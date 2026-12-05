@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import type { PostFxPipeline } from '../renderer';
 import { buildRailgun } from '../weapon-model';
 import { AttachedRailgun } from '../character/gun';
@@ -20,7 +20,7 @@ import { RailBeams } from '../fx/rail-beam';
 // program is freed when the last material using it is disposed.
 // ─────────────────────────────────────────────────────────────────────────
 
-const kept = new WeakMap<PostFxPipeline, THREE.Object3D[]>();
+const kept = new WeakMap<PostFxPipeline, ENG.Object3D[]>();
 
 export async function prewarmGuns(postFx: PostFxPipeline, opts: { lowSpec?: boolean } = {}): Promise<void> {
   if (kept.has(postFx)) return;
@@ -36,7 +36,7 @@ export async function prewarmGuns(postFx: PostFxPipeline, opts: { lowSpec?: bool
   vm.setStreak(10);
   vm.setFestive(true);
   vm.setStrangeKills(1);
-  const tp = new THREE.Group();
+  const tp = new ENG.Group();
   const tpGun = new AttachedRailgun();
   tpGun.setKillstreak('sheen.team', 'ks.fire');
   tpGun.setStreak(10);

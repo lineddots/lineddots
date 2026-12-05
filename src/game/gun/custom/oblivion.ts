@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import type { CustomGunBuild } from './types';
 import {
   BARREL_Y, GunRig, PAL, Parts, addGrip, billboard, cached, chamferBox, cylZ, fxMesh, hull, lathe, motes, mountPad, rng, stations, strips,
@@ -42,7 +42,7 @@ const SEG_LEN = 0.068;
 const MOUNT_FACE: V3 = [-0.058, -0.012, -0.06];
 
 // A fractured rock chunk along Z: two jittered rings hulled (faceted).
-function chunk(z0: number, z1: number, r: number, sides: number, seed: number): THREE.BufferGeometry {
+function chunk(z0: number, z1: number, r: number, sides: number, seed: number): ENG.BufferGeometry {
   const rnd = rng(seed);
   const pts: V3[] = [];
   for (const [z, k] of [[z0, 1], [z1, 0.92], [(z0 + z1) / 2, 1.08]] as const) {
@@ -55,7 +55,7 @@ function chunk(z0: number, z1: number, r: number, sides: number, seed: number): 
   return hull(pts);
 }
 
-function buildBody(lod: Lod): { geo: THREE.BufferGeometry; mount: TrackerMount } {
+function buildBody(lod: Lod): { geo: ENG.BufferGeometry; mount: TrackerMount } {
   const hi = lod === 'high';
   const SEG = hi ? 16 : 8;
   const p = new Parts();
@@ -108,13 +108,13 @@ function buildBody(lod: Lod): { geo: THREE.BufferGeometry; mount: TrackerMount }
   // Debris: obsidian shards on Keplerian orbits round the singularity, in
   // the disc's plane (vertex-animated: inner ones whip round faster).
   {
-    const m = new THREE.Matrix4().makeRotationX(-Math.PI / 2 + DISC_TILT);
+    const m = new ENG.Matrix4().makeRotationX(-Math.PI / 2 + DISC_TILT);
     const n = hi ? 6 : 3;
     const r = rng(99);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + r() * 0.6;
       const rad = 0.088 + 0.034 * (i / n);
-      const c = new THREE.Vector3(Math.cos(a) * rad, Math.sin(a) * rad, (r() - 0.5) * 0.02).applyMatrix4(m);
+      const c = new ENG.Vector3(Math.cos(a) * rad, Math.sin(a) * rad, (r() - 0.5) * 0.02).applyMatrix4(m);
       const sz = 0.007 + 0.004 * r();
       const g = hull([[-sz, 0, 0], [sz * 0.8, sz * 0.3, 0.002], [0, sz * 1.6, -sz * 0.4], [0.002, -sz * 0.9, sz * 0.6], [sz * 0.3, 0.2 * sz, sz * 1.1]]);
       p.add(g, { ...OBS, zone: Z.SHARD, at: [HC[0] + c.x, HC[1] + c.y, HC[2] + c.z], rot: [r() * 3, r() * 3, r() * 3] });
@@ -200,9 +200,9 @@ const FRAG = /* glsl */ `
 
 // Event horizon: true black (premultiplied a = 1), writes depth so the disc's
 // far half hides behind it.
-function horizonGeo(): THREE.BufferGeometry {
+function horizonGeo(): ENG.BufferGeometry {
   return cached('oblivion-horizon', () => {
-    const g = new THREE.SphereGeometry(RH, 24, 16);
+    const g = new ENG.SphereGeometry(RH, 24, 16);
     g.translate(HC[0], HC[1], HC[2]);
     g.userData.shared = true;
     return g;
@@ -212,9 +212,9 @@ function horizonGeo(): THREE.BufferGeometry {
 // Accretion disc: a ring in its own plane (mesh-local XY, r = 0.034 … 0.11).
 const DISC_R0 = 0.032;
 const DISC_R1 = 0.1;
-function discGeo(lod: Lod): THREE.BufferGeometry {
+function discGeo(lod: Lod): ENG.BufferGeometry {
   return cached(`oblivion-disc-${lod}`, () => {
-    const g = new THREE.RingGeometry(DISC_R0, DISC_R1, lod === 'high' ? 64 : 24, 3);
+    const g = new ENG.RingGeometry(DISC_R0, DISC_R1, lod === 'high' ? 64 : 24, 3);
     g.userData.shared = true;
     return g;
   });
@@ -342,7 +342,7 @@ export const buildOblivion: CustomGunBuild = ({ lod, finish }) => {
     vert: `p = vec3(${HC.map((v) => v.toFixed(3)).join(', ')}) + (position - vec3(${HC.map((v) => v.toFixed(3)).join(', ')})) * (1.0 + 0.35 * exp(-uShot * 4.0) * step(uShot, 1.5) + 0.08 * uStreak);`,
     frag: 'col = vec3(0.0); a = 1.0;',
     premultiplied: true,
-    side: THREE.FrontSide,
+    side: ENG.FrontSide,
     depthWrite: true,
   }));
   horizon.renderOrder = 2;

@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import {
   BOT_HEADSHOT_THRESHOLD,
   BOT_HEIGHT,
@@ -36,7 +36,7 @@ import type { Loadout } from './items/types';
 import type { BotState, EntityId, Vec3 } from './types';
 
 // The AI lives in bot-brain.ts (perception, aim, movement, tactics) over the
-// nav graph in bot-nav.ts — both THREE-free so scripts/bot-sim.ts can QA them
+// nav graph in bot-nav.ts — both engine-free so scripts/bot-sim.ts can QA them
 // headless. This module is the bot's body: model, animation, cosmetics.
 export type { BotTarget } from './bot-brain';
 export { pickFreeSpot, pickSpawnPoint } from './bot-nav';
@@ -58,7 +58,7 @@ export async function loadBotModel(_url?: string): Promise<BotModel | null> {
   return COMBATANT_MODEL;
 }
 
-function makeNameSprite(name: string, color = '#ffd1d8'): THREE.Sprite {
+function makeNameSprite(name: string, color = '#ffd1d8'): ENG.Sprite {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 64;
@@ -83,9 +83,9 @@ function makeNameSprite(name: string, color = '#ffd1d8'): THREE.Sprite {
     ctx.fillStyle = color;
     ctx.fillText(name, canvas.width / 2, canvas.height / 2 + 1);
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.SpriteMaterial({
+  const tex = new ENG.CanvasTexture(canvas);
+  tex.colorSpace = ENG.SRGBColorSpace;
+  const mat = new ENG.SpriteMaterial({
     map: tex,
     // Respect the depth buffer so nameplates are hidden when the bot is
     // behind a wall — depthTest: true is the WebGL way to do simple
@@ -94,7 +94,7 @@ function makeNameSprite(name: string, color = '#ffd1d8'): THREE.Sprite {
     depthWrite: false,
     transparent: true,
   });
-  const sprite = new THREE.Sprite(mat);
+  const sprite = new ENG.Sprite(mat);
   sprite.scale.set(2.0, 0.5, 1);
   return sprite;
 }
@@ -116,11 +116,11 @@ function roundRect(
 // fallback). The combatant recolours its armour via Character.setLook().
 // Reversible: null clears the glow without touching base colours/textures.
 export function applyHighlight(
-  mat: THREE.Material | THREE.Material[] | undefined,
-  color: THREE.Color | null,
+  mat: ENG.Material | ENG.Material[] | undefined,
+  color: ENG.Color | null,
 ) {
-  const one = (m: THREE.Material) => {
-    const sm = m as THREE.MeshStandardMaterial;
+  const one = (m: ENG.Material) => {
+    const sm = m as ENG.MeshStandardMaterial;
     if (!sm.isMeshStandardMaterial) return;
     if (color) {
       sm.emissive.copy(color);
@@ -136,7 +136,7 @@ export function applyHighlight(
 
 export class Bot {
   state: BotState;
-  group: THREE.Group;
+  group: ENG.Group;
   private readonly brain: BotBrain;
   private gear: BodyGear | null = null;
   readonly loadout: Loadout = randomBotLoadout(); // random cosmetics for variety (solo)
@@ -146,7 +146,7 @@ export class Bot {
   private eyes: EyesLike | null = null; // Professional Killstreak eyes while on a streak
   private gun: AttachedRailgun | null = null; // third-person railgun (disposed with the bot)
   // Reused animator input (no per-frame allocation).
-  private readonly animIn: CharacterAnimInput = { dt: 0, yaw: 0, pitch: 0, pos: new THREE.Vector3() };
+  private readonly animIn: CharacterAnimInput = { dt: 0, yaw: 0, pitch: 0, pos: new ENG.Vector3() };
   // Shared third-person animator (gait, aim, jump/land, gibs) — the same
   // implementation remote players use. Null on the capsule fallback.
   private anim: CharacterAnimator | null = null;
@@ -156,15 +156,15 @@ export class Bot {
   get body(): Character | null {
     return this.character;
   }
-  private highlight: THREE.Color | null = null; // viewer's enemy-highlight colour
+  private highlight: ENG.Color | null = null; // viewer's enemy-highlight colour
   private teamLook: string | null = null; // TDM team colour (overrides highlight)
   private lastMap: ArenaMap | null = null; // for the gib floor probe (visual only)
-  private fallbackBody: THREE.Mesh | null = null;
-  private fallbackHead: THREE.Mesh | null = null;
-  private nameSprite: THREE.Sprite;
+  private fallbackBody: ENG.Mesh | null = null;
+  private fallbackHead: ENG.Mesh | null = null;
+  private nameSprite: ENG.Sprite;
   // The in-world nameplate (Game hides an enemy's plate for a frame when no
   // part of the body is in line of sight — see Game.gateEnemyPlates).
-  get plate(): THREE.Sprite {
+  get plate(): ENG.Sprite {
     return this.nameSprite;
   }
   private team: number | null = null; // TDM team (0/1); null in FFA/Duel — drives targeting + nameplate color
@@ -175,14 +175,14 @@ export class Bot {
   // Spawn protection, mirroring the player's post-respawn grace: a fresh bot
   // takes no damage until the window runs out, and firing ends it early.
   private invulnLeft = 0;
-  private readonly shieldMesh: THREE.Mesh;
-  private readonly shieldMaterial: THREE.MeshBasicMaterial;
+  private readonly shieldMesh: ENG.Mesh;
+  private readonly shieldMaterial: ENG.MeshBasicMaterial;
 
   constructor(
     id: EntityId,
     name: string,
     spawn: Vec3,
-    scene: THREE.Scene,
+    scene: ENG.Scene,
     model: BotModel | null,
     difficulty: BotDifficulty = DEFAULT_BOT_DIFFICULTY,
   ) {
@@ -194,7 +194,7 @@ export class Bot {
       alive: true,
       respawnTimer: 0,
     };
-    this.group = new THREE.Group();
+    this.group = new ENG.Group();
 
     if (model) {
       this.installModel(model);
@@ -206,14 +206,14 @@ export class Bot {
     this.nameSprite.position.y = BOT_HEIGHT + 0.35;
     this.group.add(this.nameSprite);
     // Spawn-shield bubble — the same read as a protected remote player.
-    this.shieldMaterial = new THREE.MeshBasicMaterial({
+    this.shieldMaterial = new ENG.MeshBasicMaterial({
       color: 0x67e8f9,
       transparent: true,
       opacity: 0.18,
       depthTest: true,
       depthWrite: false,
     });
-    this.shieldMesh = new THREE.Mesh(new THREE.SphereGeometry(0.95, 18, 14), this.shieldMaterial);
+    this.shieldMesh = new ENG.Mesh(new ENG.SphereGeometry(0.95, 18, 14), this.shieldMaterial);
     this.shieldMesh.position.y = BOT_HEIGHT * 0.55;
     this.shieldMesh.visible = false;
     this.group.add(this.shieldMesh);
@@ -379,7 +379,7 @@ export class Bot {
 
   // World position of the 3rd-person gun's muzzle into `out` (null without a
   // gun) — where this bot's visible beam + discharge should start.
-  gunMuzzle(out: THREE.Vector3): THREE.Vector3 | null {
+  gunMuzzle(out: ENG.Vector3): ENG.Vector3 | null {
     return this.gun && this.state.alive ? this.gun.muzzleWorld(out) : null;
   }
 
@@ -528,7 +528,7 @@ export class Bot {
     if (this.anim) this.anim.onFootfall = fn;
   }
 
-  dispose(scene: THREE.Scene) {
+  dispose(scene: ENG.Scene) {
     this.gear?.dispose();
     this.eyes?.dispose();
     this.eyes = null;
@@ -539,15 +539,15 @@ export class Bot {
     scene.remove(this.group);
     if (this.fallbackBody) {
       this.fallbackBody.geometry.dispose();
-      (this.fallbackBody.material as THREE.Material).dispose();
+      (this.fallbackBody.material as ENG.Material).dispose();
     }
     if (this.fallbackHead) {
       this.fallbackHead.geometry.dispose();
-      (this.fallbackHead.material as THREE.Material).dispose();
+      (this.fallbackHead.material as ENG.Material).dispose();
     }
     this.shieldMesh.geometry.dispose();
     this.shieldMaterial.dispose();
-    const smMat = this.nameSprite.material as THREE.SpriteMaterial;
+    const smMat = this.nameSprite.material as ENG.SpriteMaterial;
     smMat.map?.dispose();
     smMat.dispose();
     this.anim?.dispose();
@@ -580,31 +580,31 @@ export class Bot {
   }
 
   private installFallback() {
-    const bodyGeom = new THREE.CapsuleGeometry(
+    const bodyGeom = new ENG.CapsuleGeometry(
       BOT_RADIUS,
       BOT_HEIGHT - BOT_RADIUS * 2 - 0.35,
       4,
       16,
     );
-    const bodyMat = new THREE.MeshStandardMaterial({
+    const bodyMat = new ENG.MeshStandardMaterial({
       color: 0xff4d6d,
       emissive: 0x4a0e1c,
       emissiveIntensity: 0.55,
       roughness: 0.45,
       metalness: 0.1,
     });
-    this.fallbackBody = new THREE.Mesh(bodyGeom, bodyMat);
+    this.fallbackBody = new ENG.Mesh(bodyGeom, bodyMat);
     this.fallbackBody.position.y = (BOT_HEIGHT - 0.35) / 2;
     this.fallbackBody.castShadow = true;
     this.group.add(this.fallbackBody);
-    const headGeom = new THREE.SphereGeometry(BOT_RADIUS * 0.78, 16, 12);
-    const headMat = new THREE.MeshStandardMaterial({
+    const headGeom = new ENG.SphereGeometry(BOT_RADIUS * 0.78, 16, 12);
+    const headMat = new ENG.MeshStandardMaterial({
       color: 0xffe3e8,
       emissive: 0x5a1226,
       emissiveIntensity: 0.4,
       roughness: 0.35,
     });
-    this.fallbackHead = new THREE.Mesh(headGeom, headMat);
+    this.fallbackHead = new ENG.Mesh(headGeom, headMat);
     this.fallbackHead.position.y = BOT_HEIGHT * BOT_HEADSHOT_THRESHOLD + 0.12;
     this.fallbackHead.castShadow = true;
     this.group.add(this.fallbackHead);
@@ -612,8 +612,8 @@ export class Bot {
 
   // Bright-enemy highlight (the viewer's chosen colour, full-bright armour).
   // null = the bot's natural skin. The capsule fallback keeps the old glow.
-  setHighlight(color: THREE.Color | null) {
-    if (color) (this.highlight ??= new THREE.Color()).copy(color);
+  setHighlight(color: ENG.Color | null) {
+    if (color) (this.highlight ??= new ENG.Color()).copy(color);
     else this.highlight = null;
     if (this.fallbackBody) applyHighlight(this.fallbackBody.material, color);
     if (this.fallbackHead) applyHighlight(this.fallbackHead.material, color);
@@ -625,7 +625,7 @@ export class BotManager {
   bots: Bot[] = [];
 
   constructor(
-    scene: THREE.Scene,
+    scene: ENG.Scene,
     map: ArenaMap,
     count: number,
     playerSpawn: Vec3,
@@ -665,7 +665,7 @@ export class BotManager {
     return intents;
   }
 
-  dispose(scene: THREE.Scene) {
+  dispose(scene: ENG.Scene) {
     for (const b of this.bots) b.dispose(scene);
     this.bots.length = 0;
   }

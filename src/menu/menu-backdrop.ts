@@ -13,7 +13,7 @@
 // camera is a pure function of the shot clock, so motion is frame-rate
 // independent by construction.
 
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import { applyMapShadowFlags, createRenderer, createScene, PostFxPipeline } from '../game/renderer';
 import { buildMapMesh, mapById, MAPS, rayAabb, type ArenaMap } from '../game/map';
 import type { AABB, Vec3 } from '../game/types';
@@ -213,7 +213,7 @@ function planShot(map: ArenaMap, rand: () => number, best = false): Shot | null 
 
 // Camera pose at shot time t (seconds). Eased so each segment starts and ends
 // slow; a gentle vertical breath and a drifting look target keep it alive.
-function poseAt(s: Shot, t: number, cam: THREE.PerspectiveCamera, look: THREE.Vector3) {
+function poseAt(s: Shot, t: number, cam: ENG.PerspectiveCamera, look: ENG.Vector3) {
   const u = Math.min(1, Math.max(0, t / SHOT_SECONDS));
   const e = u * u * (3 - 2 * u) * 0.35 + u * 0.65; // mostly linear, soft ends
   const a = s.a0 + s.span * e;
@@ -228,13 +228,13 @@ function poseAt(s: Shot, t: number, cam: THREE.PerspectiveCamera, look: THREE.Ve
 
 /* ── Stage: one renderer + scene + post chain + the current arena ──────── */
 
-function disposeObject(root: THREE.Object3D) {
-  const geoms = new Set<THREE.BufferGeometry>();
-  const mats = new Set<THREE.Material>();
+function disposeObject(root: ENG.Object3D) {
+  const geoms = new Set<ENG.BufferGeometry>();
+  const mats = new Set<ENG.Material>();
   root.traverse((obj) => {
     if (obj.userData.shared) return;
-    const mesh = obj as THREE.Mesh;
-    if (!mesh.isMesh && !(obj as THREE.Line).isLine && !(obj as THREE.Sprite).isSprite) return;
+    const mesh = obj as ENG.Mesh;
+    if (!mesh.isMesh && !(obj as ENG.Line).isLine && !(obj as ENG.Sprite).isSprite) return;
     if (mesh.geometry) geoms.add(mesh.geometry);
     const mat = mesh.material;
     if (Array.isArray(mat)) mat.forEach((m) => mats.add(m));
@@ -245,17 +245,17 @@ function disposeObject(root: THREE.Object3D) {
 }
 
 class Stage {
-  readonly renderer: THREE.WebGLRenderer;
-  readonly scene: THREE.Scene;
-  readonly camera: THREE.PerspectiveCamera;
+  readonly renderer: ENG.WebGLRenderer;
+  readonly scene: ENG.Scene;
+  readonly camera: ENG.PerspectiveCamera;
   readonly postFx: PostFxPipeline;
   map: ArenaMap | null = null;
   mapId = '';
   // Second pass drawn into the same frame right after the arena (before
   // bloom/vignette): the menu hero. Off while a levelshot is captured.
-  overlay: ((renderer: THREE.WebGLRenderer) => void) | null = null;
+  overlay: ((renderer: ENG.WebGLRenderer) => void) | null = null;
   overlayEnabled = true;
-  private mapMesh: THREE.Group | null = null;
+  private mapMesh: ENG.Group | null = null;
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -263,7 +263,7 @@ class Stage {
   ) {
     this.renderer = createRenderer(canvas);
     this.scene = createScene(this.renderer);
-    this.camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.1, 1000);
+    this.camera = new ENG.PerspectiveCamera(FOV, 16 / 9, 0.1, 1000);
     this.postFx = new PostFxPipeline(this.renderer, this.scene, this.camera);
     this.postFx.setShadowMapSize(1024);
     this.postFx.setOptions({ bloom: opts.bloom, shadows: opts.shadows, aa: false, vignette: true });
@@ -284,7 +284,7 @@ class Stage {
     const cam = this.camera;
     cam.aspect = w / Math.max(1, h);
     const s = cam.aspect >= 1.3 ? shift : 0;
-    cam.filmOffset = -s * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * cam.aspect * cam.getFilmWidth();
+    cam.filmOffset = -s * Math.tan(ENG.MathUtils.degToRad(cam.fov / 2)) * cam.aspect * cam.getFilmWidth();
     cam.updateProjectionMatrix();
   }
 
@@ -315,7 +315,7 @@ class Stage {
       this.mapMesh = null;
     }
     // The PMREM environment isn't a scene child — free it explicitly.
-    (this.scene.environment as THREE.Texture | null)?.dispose();
+    (this.scene.environment as ENG.Texture | null)?.dispose();
     this.scene.environment = null;
     disposeObject(this.scene);
     this.postFx.dispose();
@@ -358,7 +358,7 @@ function spawnShot(map: ArenaMap): Shot {
 function captureLevelshot(stage: Stage): string | null {
   if (!stage.map) return null;
   const shot = planShot(stage.map, () => 0, true) ?? spawnShot(stage.map);
-  const look = new THREE.Vector3();
+  const look = new ENG.Vector3();
   const cam = stage.camera;
   const film = cam.filmOffset;
   cam.filmOffset = 0; // levelshots are centred
@@ -436,7 +436,7 @@ export class MenuBackdrop {
   private acc = 0;
   private disposed = false;
   private fadeTimer = 0;
-  private readonly look = new THREE.Vector3();
+  private readonly look = new ENG.Vector3();
   private hero: MenuHero | null = null;
   private heroLoadout: HeroLoadout | null = null;
   private heroFrame: HeroFrame | null = null;
@@ -543,7 +543,7 @@ export class MenuBackdrop {
     if (this.hero || this.disposed || !this.heroLoadout) return;
     const f = this.heroFrame;
     if (!f || f.w < 2 || f.h < 2) return;
-    const env = (this.stage.scene.environment as THREE.Texture | null) ?? null;
+    const env = (this.stage.scene.environment as ENG.Texture | null) ?? null;
     const hero = new MenuHero(this.heroLoadout, env, { still: this.still });
     hero.onDirty = () => this.redrawIfIdle();
     hero.setFrame(f);

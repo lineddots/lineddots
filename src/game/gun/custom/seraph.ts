@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import type { CustomGunBuild } from './types';
 import {
   BARREL_Y, GunRig, PAL, Parts, addGrip, cached, chamferBox, cylZ, extrude, fxMesh, lathe, motes, mountPad, stations, surfaceMaterial,
@@ -27,8 +27,8 @@ const MOUNT_FACE: V3 = [-0.062, -0.012, -0.06];
 
 // A feather in the side plane: x = along the quill (→ −z, forward), y = the
 // vane (wider on the leading side), root at the origin.
-function vane(len: number, wid: number): THREE.Shape {
-  const s = new THREE.Shape();
+function vane(len: number, wid: number): ENG.Shape {
+  const s = new ENG.Shape();
   s.moveTo(0, 0);
   s.quadraticCurveTo(len * 0.25, wid * 0.95, len * 0.78, wid * 0.6);
   s.quadraticCurveTo(len * 0.96, wid * 0.35, len, 0);
@@ -37,9 +37,9 @@ function vane(len: number, wid: number): THREE.Shape {
   return s;
 }
 
-function featherShape(len: number, wid: number): THREE.Shape {
+function featherShape(len: number, wid: number): ENG.Shape {
   // Leaf/blade outline in the shape plane (x across, y along the feather).
-  const s = new THREE.Shape();
+  const s = new ENG.Shape();
   s.moveTo(0, 0);
   s.quadraticCurveTo(wid * 0.9, len * 0.25, wid * 0.55, len * 0.8);
   s.quadraticCurveTo(wid * 0.3, len * 0.97, 0, len);
@@ -48,7 +48,7 @@ function featherShape(len: number, wid: number): THREE.Shape {
   return s;
 }
 
-function buildBody(lod: Lod): { geo: THREE.BufferGeometry; mount: TrackerMount } {
+function buildBody(lod: Lod): { geo: ENG.BufferGeometry; mount: TrackerMount } {
   const hi = lod === 'high';
   const SEG = hi ? 20 : 8;
   const p = new Parts();
@@ -69,7 +69,7 @@ function buildBody(lod: Lod): { geo: THREE.BufferGeometry; mount: TrackerMount }
   }
   // Sunburst medallion on the back (the view looks down on it).
   p.add(lathe([[0, -0.004], [0.026, -0.004], [0.03, 0.0], [0.026, 0.004], [0, 0.004]], hi ? 24 : 10), { ...GOLD_LT, at: [0, 0.086, -0.03], rot: [-Math.PI / 2, 0, 0] });
-  p.add(new THREE.CircleGeometry(0.02, hi ? 24 : 10), { col: 0xfff3d0, rough: 0.3, metal: 0.4, zone: Z.SUN, glow: 1, at: [0, 0.0905, -0.03], rot: [-Math.PI / 2, 0, 0] });
+  p.add(new ENG.CircleGeometry(0.02, hi ? 24 : 10), { col: 0xfff3d0, rough: 0.3, metal: 0.4, zone: Z.SUN, glow: 1, at: [0, 0.0905, -0.03], rot: [-Math.PI / 2, 0, 0] });
   const rays = hi ? 12 : 6;
   for (let i = 0; i < rays; i++) {
     const a = (i / rays) * Math.PI * 2;
@@ -122,7 +122,7 @@ function buildBody(lod: Lod): { geo: THREE.BufferGeometry; mount: TrackerMount }
     // Wing arm: the gilded leading edge from the shoulder, with a jewel boss.
     p.add(taperTube([[sx * 0.054, 0.06, -0.17], [sx * 0.07, 0.068, -0.21], [sx * 0.078, 0.064, -0.29], [sx * 0.08, 0.052, -0.36]], 0.0075, 0.003, hi ? 10 : 4, hi ? 6 : 4),
       { ...GOLD, zone: Z.FEATHER0 });
-    p.add(new THREE.SphereGeometry(0.009, hi ? 10 : 6, hi ? 8 : 4), { ...GOLD_LT, zone: Z.FEATHER0, at: [sx * 0.066, 0.066, -0.2] });
+    p.add(new ENG.SphereGeometry(0.009, hi ? 10 : 6, hi ? 8 : 4), { ...GOLD_LT, zone: Z.FEATHER0, at: [sx * 0.066, 0.066, -0.2] });
   }
   // Tracked module seat: enamel cartouche, gold lip + gold bolts.
   const mount = mountPad(p, { face: MOUNT_FACE, depth: 0.022, pad: ENAMEL, rim: GOLD_LT, hi });
@@ -180,9 +180,9 @@ const FRAG = /* glsl */ `
 
 // The light blade: a hexagonal prism of hard light (additive), cross-hatched
 // with drifting scan lines; fills with the charge, flashes on the shot.
-function bladeGeo(lod: Lod): THREE.BufferGeometry {
+function bladeGeo(lod: Lod): ENG.BufferGeometry {
   return cached(`seraph-blade-${lod}`, () => {
-    const g = new THREE.CylinderGeometry(0.03, 0.036, 0.6, 6, lod === 'high' ? 12 : 4, false);
+    const g = new ENG.CylinderGeometry(0.03, 0.036, 0.6, 6, lod === 'high' ? 12 : 4, false);
     g.rotateX(-Math.PI / 2);
     g.rotateZ(Math.PI / 6);
     g.translate(0, BARREL_Y, -0.57);
@@ -230,8 +230,8 @@ export const buildSeraph: CustomGunBuild = ({ lod, finish }) => {
   const d = rig.drive;
   const body = cached(`seraph-body-${lod}`, () => buildBody(lod));
   rig.trackerMount = body.mount;
-  rig.body(body.geo, surfaceMaterial(d, { key: 'seraph', vert: VERT, frag: FRAG, side: THREE.DoubleSide }));
-  rig.add(fxMesh(d, bladeGeo(lod), { key: 'seraph-blade', frag: BLADE_FRAG, side: THREE.FrontSide }));
+  rig.body(body.geo, surfaceMaterial(d, { key: 'seraph', vert: VERT, frag: FRAG, side: ENG.DoubleSide }));
+  rig.add(fxMesh(d, bladeGeo(lod), { key: 'seraph-blade', frag: BLADE_FRAG, side: ENG.FrontSide }));
   rig.add(motes(d, { key: 'seraph', count: lod === 'high' ? 60 : 20, motion: GLINTS, star: true }));
   return rig.instance();
 };

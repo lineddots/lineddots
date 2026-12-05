@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import { DecalManager } from './decals';
 import { RailBeams } from './fx/rail-beam';
 import { lightningPath, RibbonBatch } from './fx/ribbon';
@@ -66,25 +66,25 @@ const MAX_DT = 0.1;
 // All busy → the most-faded one is recycled, so a pile-up never allocates.
 const SPRITE_SLOTS = 32;
 
-function buildShapeGeometry(shape: FxShape): THREE.BufferGeometry {
+function buildShapeGeometry(shape: FxShape): ENG.BufferGeometry {
   switch (shape) {
-    case 'ico': return new THREE.IcosahedronGeometry(1, 0);
+    case 'ico': return new ENG.IcosahedronGeometry(1, 0);
     // Torus tube is a fixed FRACTION of the ring radius; uniform scale keeps
     // the proportions, so one geometry serves every ring size.
-    case 'torus': return new THREE.TorusGeometry(1, 0.25, 8, 24);
-    case 'torusThin': return new THREE.TorusGeometry(1, 0.08, 8, 32);
-    case 'box': return new THREE.BoxGeometry(1, 1, 1);
+    case 'torus': return new ENG.TorusGeometry(1, 0.25, 8, 24);
+    case 'torusThin': return new ENG.TorusGeometry(1, 0.08, 8, 32);
+    case 'box': return new ENG.BoxGeometry(1, 1, 1);
     // Open, tapered light columns (top radius as a fraction of the base).
-    case 'column': return new THREE.CylinderGeometry(0.7, 1, 1, 12, 1, true);
-    case 'cone': return new THREE.CylinderGeometry(0.4375, 1, 1, 10, 1, true);
+    case 'column': return new ENG.CylinderGeometry(0.7, 1, 1, 12, 1, true);
+    case 'cone': return new ENG.CylinderGeometry(0.4375, 1, 1, 10, 1, true);
     // Textured surface ring (+Z is the surface normal).
-    case 'ring': return new THREE.PlaneGeometry(1, 1);
-    case 'cube': return new THREE.BoxGeometry(1, 1, 1);
-    case 'flake': return new THREE.PlaneGeometry(1, 1);
+    case 'ring': return new ENG.PlaneGeometry(1, 1);
+    case 'cube': return new ENG.BoxGeometry(1, 1, 1);
+    case 'flake': return new ENG.PlaneGeometry(1, 1);
     // A faceted crystal: a stretched octahedron (flat normals at detail 0).
-    case 'shard': return new THREE.OctahedronGeometry(0.5, 0).scale(0.6, 1.5, 0.14);
+    case 'shard': return new ENG.OctahedronGeometry(0.5, 0).scale(0.6, 1.5, 0.14);
     case 'mote':
-    case 'glint': return new THREE.PlaneGeometry(1, 1);
+    case 'glint': return new ENG.PlaneGeometry(1, 1);
   }
 }
 
@@ -135,12 +135,12 @@ void main() {
 }
 `;
 
-function solidMaterial(emit: number, edge: number, doubleSided: boolean): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
+function solidMaterial(emit: number, edge: number, doubleSided: boolean): ENG.ShaderMaterial {
+  return new ENG.ShaderMaterial({
     uniforms: { uEmit: { value: emit }, uEdge: { value: edge } },
     vertexShader: SOLID_VERT,
     fragmentShader: SOLID_FRAG,
-    side: doubleSided ? THREE.DoubleSide : THREE.FrontSide,
+    side: doubleSided ? ENG.DoubleSide : ENG.FrontSide,
   });
 }
 
@@ -180,14 +180,14 @@ void main() {
 }
 `;
 
-function shardMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
+function shardMaterial(): ENG.ShaderMaterial {
+  return new ENG.ShaderMaterial({
     vertexShader: SHARD_VERT,
     fragmentShader: SHARD_FRAG,
     transparent: true,
-    blending: THREE.AdditiveBlending,
+    blending: ENG.AdditiveBlending,
     depthWrite: false,
-    side: THREE.DoubleSide,
+    side: ENG.DoubleSide,
     toneMapped: false,
   });
 }
@@ -222,13 +222,13 @@ void main() {
 }
 `;
 
-function billboardMaterial(map: THREE.Texture): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
+function billboardMaterial(map: ENG.Texture): ENG.ShaderMaterial {
+  return new ENG.ShaderMaterial({
     uniforms: { map: { value: map } },
     vertexShader: BILLBOARD_VERT,
     fragmentShader: BILLBOARD_FRAG,
     transparent: true,
-    blending: THREE.AdditiveBlending,
+    blending: ENG.AdditiveBlending,
     depthWrite: false,
     toneMapped: false,
   });
@@ -237,7 +237,7 @@ function billboardMaterial(map: THREE.Texture): THREE.ShaderMaterial {
 // Additive FX fade out within ~0.6 m of the camera (a spark or ring passing
 // through the eye must not white-out the view). Module scope so every
 // instance shares one program.
-const injectNearFade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
+const injectNearFade = (shader: ENG.WebGLProgramParametersWithUniforms) => {
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying float vIgDepth;')
     .replace('#include <project_vertex>', '#include <project_vertex>\nvIgDepth = -mvPosition.z;');
@@ -246,15 +246,15 @@ const injectNearFade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
     .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb *= smoothstep(0.15, 0.6, vIgDepth);');
 };
 
-function additiveMaterial(map: THREE.Texture | null, doubleSided: boolean): THREE.MeshBasicMaterial {
-  const m = new THREE.MeshBasicMaterial({
+function additiveMaterial(map: ENG.Texture | null, doubleSided: boolean): ENG.MeshBasicMaterial {
+  const m = new ENG.MeshBasicMaterial({
     color: 0xffffff,
     map,
     transparent: true,
-    blending: THREE.AdditiveBlending,
+    blending: ENG.AdditiveBlending,
     depthWrite: false,
     toneMapped: false,
-    side: doubleSided ? THREE.DoubleSide : THREE.FrontSide,
+    side: doubleSided ? ENG.DoubleSide : ENG.FrontSide,
   });
   m.onBeforeCompile = injectNearFade;
   return m;
@@ -303,36 +303,36 @@ void main() {
 }
 `;
 
-function shellMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
+function shellMaterial(): ENG.ShaderMaterial {
+  return new ENG.ShaderMaterial({
     vertexShader: SHELL_VERT,
     fragmentShader: SHELL_FRAG,
     transparent: true,
-    blending: THREE.AdditiveBlending,
+    blending: ENG.AdditiveBlending,
     depthWrite: false,
-    side: THREE.DoubleSide,
+    side: ENG.DoubleSide,
     toneMapped: false,
   });
 }
 
 // ── Procedural textures (module-cached, shared by every context) ───────────
 
-function canvasTexture(size: number, draw: (ctx: CanvasRenderingContext2D, s: number) => void): THREE.Texture {
-  if (typeof document === 'undefined') return new THREE.Texture();
+function canvasTexture(size: number, draw: (ctx: CanvasRenderingContext2D, s: number) => void): ENG.Texture {
+  if (typeof document === 'undefined') return new ENG.Texture();
   const cv = document.createElement('canvas');
   cv.width = cv.height = size;
   const ctx = cv.getContext('2d')!;
   ctx.clearRect(0, 0, size, size);
   draw(ctx, size);
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
+  const t = new ENG.CanvasTexture(cv);
+  t.colorSpace = ENG.SRGBColorSpace;
   return t;
 }
 
-let flashTex: THREE.Texture | null = null;
+let flashTex: ENG.Texture | null = null;
 // Rail-discharge flash: a hard white core, six tapered streaks (alternating
 // long/short), and a faint ring — crisp, readable, Diabotical-style.
-export function flashTexture(): THREE.Texture {
+export function flashTexture(): ENG.Texture {
   if (flashTex) return flashTex;
   flashTex = canvasTexture(128, (ctx, s) => {
     const c = s / 2;
@@ -373,9 +373,9 @@ export function flashTexture(): THREE.Texture {
   return flashTex;
 }
 
-let glowTex: THREE.Texture | null = null;
+let glowTex: ENG.Texture | null = null;
 // Soft radial glow (hot centre, long smooth falloff) — energy flashes.
-export function glowTexture(): THREE.Texture {
+export function glowTexture(): ENG.Texture {
   if (glowTex) return glowTex;
   glowTex = canvasTexture(64, (ctx, s) => {
     const c = s / 2;
@@ -391,9 +391,9 @@ export function glowTexture(): THREE.Texture {
   return glowTex;
 }
 
-let starTex: THREE.Texture | null = null;
+let starTex: ENG.Texture | null = null;
 // Four-point sparkle with a hot centre — glints on glass, prism sparkles.
-export function starTexture(): THREE.Texture {
+export function starTexture(): ENG.Texture {
   if (starTex) return starTex;
   starTex = canvasTexture(64, (ctx, s) => {
     const c = s / 2;
@@ -423,9 +423,9 @@ export function starTexture(): THREE.Texture {
   return starTex;
 }
 
-let ringTex: THREE.Texture | null = null;
+let ringTex: ENG.Texture | null = null;
 // Thin soft annulus — the expanding shock ring on a surface / at the muzzle.
-export function ringTexture(): THREE.Texture {
+export function ringTexture(): ENG.Texture {
   if (ringTex) return ringTex;
   ringTex = canvasTexture(128, (ctx, s) => {
     const c = s / 2;
@@ -443,7 +443,7 @@ export function ringTexture(): THREE.Texture {
 
 // ── Particles ───────────────────────────────────────────────────────────────
 
-const tmpColor = new THREE.Color();
+const tmpColor = new ENG.Color();
 
 // One pooled particle. Recipes fill the public fields right after alloc(); the
 // pool evaluates position/scale/fade from them each frame.
@@ -577,7 +577,7 @@ export class FxParticle {
     this.qx = tmpQ2.x; this.qy = tmpQ2.y; this.qz = tmpQ2.z; this.qw = tmpQ2.w;
   }
 
-  setQuaternion(q: THREE.Quaternion) {
+  setQuaternion(q: ENG.Quaternion) {
     this.qx = q.x;
     this.qy = q.y;
     this.qz = q.z;
@@ -591,19 +591,19 @@ export class FxParticle {
   }
 }
 
-const tmpE2 = new THREE.Euler();
-const tmpQ2 = new THREE.Quaternion();
-const tmpAxis = new THREE.Vector3();
-const Z_AXIS = new THREE.Vector3(0, 0, 1);
-const tmpPos = new THREE.Vector3();
-const tmpDir = new THREE.Vector3();
-const tmpScale = new THREE.Vector3();
-const tmpQuat = new THREE.Quaternion();
-const tmpMat = new THREE.Matrix4();
+const tmpE2 = new ENG.Euler();
+const tmpQ2 = new ENG.Quaternion();
+const tmpAxis = new ENG.Vector3();
+const Z_AXIS = new ENG.Vector3(0, 0, 1);
+const tmpPos = new ENG.Vector3();
+const tmpDir = new ENG.Vector3();
+const tmpScale = new ENG.Vector3();
+const tmpQuat = new ENG.Quaternion();
+const tmpMat = new ENG.Matrix4();
 
 export class FxPool {
-  readonly group = new THREE.Group();
-  private readonly meshes: THREE.InstancedMesh[] = [];
+  readonly group = new ENG.Group();
+  private readonly meshes: ENG.InstancedMesh[] = [];
   private readonly capacity: number[] = [];
   private readonly live: FxParticle[] = [];
   private readonly free: FxParticle[] = [];
@@ -616,7 +616,7 @@ export class FxPool {
     for (const shape of FX_SHAPES) {
       const cap = SHAPE_CAPACITY[shape];
       const shell = shape === 'column' || shape === 'cone';
-      let mat: THREE.Material;
+      let mat: ENG.Material;
       if (shell) mat = shellMaterial();
       else if (shape === 'cube') mat = solidMaterial(0.45, 1.4, false);
       else if (shape === 'flake') mat = solidMaterial(0.14, 0, true);
@@ -624,11 +624,11 @@ export class FxPool {
       else if (shape === 'mote') mat = billboardMaterial(glowTexture());
       else if (shape === 'glint') mat = billboardMaterial(starTexture());
       else mat = additiveMaterial(shape === 'ring' ? ringTexture() : null, shape === 'ring');
-      const mesh = new THREE.InstancedMesh(buildShapeGeometry(shape), mat, cap);
+      const mesh = new ENG.InstancedMesh(buildShapeGeometry(shape), mat, cap);
       if (shape === 'cube' || shape === 'flake') mesh.renderOrder = -1; // solids before the additive glow
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
-      mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      mesh.instanceMatrix.setUsage(ENG.DynamicDrawUsage);
+      mesh.instanceColor = new ENG.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+      mesh.instanceColor.setUsage(ENG.DynamicDrawUsage);
       mesh.count = 0;
       mesh.visible = false;
       mesh.frustumCulled = false;
@@ -777,7 +777,7 @@ export class FxPool {
     this.clear();
     for (const mesh of this.meshes) {
       mesh.geometry.dispose();
-      (mesh.material as THREE.Material).dispose();
+      (mesh.material as ENG.Material).dispose();
       mesh.dispose();
     }
     this.group.clear();
@@ -787,8 +787,8 @@ export class FxPool {
 // ── Sprites (camera-facing flashes) ────────────────────────────────────────
 
 export type SpriteSlot = {
-  sprite: THREE.Sprite;
-  mat: THREE.SpriteMaterial;
+  sprite: ENG.Sprite;
+  mat: ENG.SpriteMaterial;
   busy: boolean;
   age: number;
   life: number;
@@ -803,22 +803,22 @@ export type SpriteSlot = {
   noProx: boolean; // exempt from proximity scaling (the local viewmodel muzzle)
 };
 
-const tmpCam = new THREE.Vector3();
+const tmpCam = new ENG.Vector3();
 
 class SpritePool {
   readonly slots: SpriteSlot[] = [];
 
-  constructor(parent: THREE.Object3D) {
+  constructor(parent: ENG.Object3D) {
     for (let i = 0; i < SPRITE_SLOTS; i++) {
-      const mat = new THREE.SpriteMaterial({
+      const mat = new ENG.SpriteMaterial({
         map: flashTexture(),
         transparent: true,
-        blending: THREE.AdditiveBlending,
+        blending: ENG.AdditiveBlending,
         depthWrite: false,
         toneMapped: false,
         color: 0xffffff,
       });
-      const sprite = new THREE.Sprite(mat);
+      const sprite = new ENG.Sprite(mat);
       sprite.visible = false;
       sprite.userData.shared = true;
       parent.add(sprite);
@@ -842,7 +842,7 @@ class SpritePool {
 
   // Claim a slot (the oldest live one is recycled when all are busy). The
   // caller sets position / colour / timing on the returned slot.
-  alloc(map: THREE.Texture): SpriteSlot {
+  alloc(map: ENG.Texture): SpriteSlot {
     let pick: SpriteSlot | null = null;
     for (const s of this.slots) {
       if (!s.busy) { pick = s; break; }
@@ -1020,7 +1020,7 @@ export class ArcPool {
 
 // ── Point-light pulses ─────────────────────────────────────────────────────
 
-type Pulse = { light: THREE.PointLight; age: number; life: number; peak: number };
+type Pulse = { light: ENG.PointLight; age: number; life: number; peak: number };
 
 // Two lights (muzzle + impact) that live in the scene permanently while
 // enabled — adding/removing lights per shot would re-key every lit material's
@@ -1029,9 +1029,9 @@ class LightPulses {
   readonly pulses: Pulse[] = [];
   private attached = false;
 
-  constructor(private readonly parent: THREE.Object3D) {
+  constructor(private readonly parent: ENG.Object3D) {
     for (let i = 0; i < 2; i++) {
-      const light = new THREE.PointLight(0xffffff, 0, 5, 2);
+      const light = new ENG.PointLight(0xffffff, 0, 5, 2);
       light.userData.shared = true;
       this.pulses.push({ light, age: 0, life: 0, peak: 0 });
     }
@@ -1109,7 +1109,7 @@ export function getFxQuality(): number {
 }
 
 export class FxContext {
-  readonly group = new THREE.Group();
+  readonly group = new ENG.Group();
   readonly pool = new FxPool();
   readonly sprites: SpritePool;
   readonly lights: LightPulses;
@@ -1124,7 +1124,7 @@ export class FxContext {
   // else is stepping (e.g. a scene with a weapon but no EffectsManager).
   managed = false;
 
-  constructor(readonly scene: THREE.Scene) {
+  constructor(readonly scene: ENG.Scene) {
     this.group.name = 'fx';
     this.group.userData.shared = true;
     this.group.userData.fx = true;
@@ -1154,7 +1154,7 @@ export class FxContext {
   // Returns the restore function.
   prewarmBegin(): () => void {
     const arcs = this.arcs.batch.mesh;
-    const meshes = this.pool.group.children as THREE.InstancedMesh[];
+    const meshes = this.pool.group.children as ENG.InstancedMesh[];
     const spr = this.sprites.slots[0];
     for (const m of meshes) m.visible = true;
     arcs.visible = true;
@@ -1220,9 +1220,9 @@ export class FxContext {
   }
 }
 
-const contexts = new Map<THREE.Scene, FxContext>();
+const contexts = new Map<ENG.Scene, FxContext>();
 
-export function getFxContext(scene: THREE.Scene): FxContext {
+export function getFxContext(scene: ENG.Scene): FxContext {
   let ctx = contexts.get(scene);
   if (!ctx) {
     ctx = new FxContext(scene);
@@ -1231,11 +1231,11 @@ export function getFxContext(scene: THREE.Scene): FxContext {
   return ctx;
 }
 
-export function peekFxContext(scene: THREE.Scene): FxContext | null {
+export function peekFxContext(scene: ENG.Scene): FxContext | null {
   return contexts.get(scene) ?? null;
 }
 
-export function disposeFxContext(scene: THREE.Scene) {
+export function disposeFxContext(scene: ENG.Scene) {
   const ctx = contexts.get(scene);
   if (!ctx) return;
   ctx.dispose();

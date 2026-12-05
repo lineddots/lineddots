@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 
 // Procedural PBR arena surfaces — synthesised once (no asset downloads), cached
 // at module scope and shared across every map build + rebuild. Each surface
@@ -24,9 +24,9 @@ import * as THREE from 'three';
 export type SurfaceKind = 'floor' | 'wall' | 'ceiling' | 'platform' | 'cover' | 'tower';
 
 export type SurfaceTextures = {
-  map: THREE.Texture;
-  normalMap: THREE.Texture;
-  orm: THREE.Texture;
+  map: ENG.Texture;
+  normalMap: ENG.Texture;
+  orm: ENG.Texture;
   tile: number; // metres per texture repeat
 };
 
@@ -483,13 +483,13 @@ export type BakeSpec = {
   seed: number;
 };
 
-function dataTexture(data: Uint8Array, size: number, srgb: boolean): THREE.DataTexture {
-  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
-  tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
+function dataTexture(data: Uint8Array, size: number, srgb: boolean): ENG.DataTexture {
+  const tex = new ENG.DataTexture(data, size, size, ENG.RGBAFormat, ENG.UnsignedByteType);
+  tex.colorSpace = srgb ? ENG.SRGBColorSpace : ENG.NoColorSpace;
+  tex.wrapS = ENG.RepeatWrapping;
+  tex.wrapT = ENG.RepeatWrapping;
+  tex.magFilter = ENG.LinearFilter;
+  tex.minFilter = ENG.LinearMipmapLinearFilter;
   tex.generateMipmaps = true;
   tex.anisotropy = ARENA_TEXTURE_ANISOTROPY;
   tex.needsUpdate = true;
@@ -771,12 +771,12 @@ export function unusedCeiling(): SurfaceTextures {
 }
 
 
-let hazardCache: THREE.DataTexture | null = null;
+let hazardCache: ENG.DataTexture | null = null;
 
 // Safety stripes: 45° yellow/black bands, lightly worn at the edges. Tiles in
 // world space (1 m per repeat, two stripe pairs), used on floor bands and
 // platform lips.
-export function getHazardTexture(): THREE.DataTexture {
+export function getHazardTexture(): ENG.DataTexture {
   if (hazardCache) return hazardCache;
   const size = 128;
   const wear = blotchField(size, 16, 991);

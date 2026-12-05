@@ -1,8 +1,8 @@
-import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import * as ENG from '@lined/engine';
+import { EffectComposer } from '@lined/engine/addons/postprocessing/EffectComposer.js';
+import { Pass } from '@lined/engine/addons/postprocessing/Pass.js';
+import { UnrealBloomPass } from '@lined/engine/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from '@lined/engine/addons/postprocessing/OutputPass.js';
 import { KILL_EFFECTS, type KillEffectStyle } from '../cosmetics';
 import { UNUSUAL_EFFECTS } from '../items/types';
 import { UnusualEffect, unusualKindForEffect } from './unusuals';
@@ -35,26 +35,26 @@ import { WornHat } from '../hats';
 
 type Tile = {
   x: number; y: number; w: number; h: number; // CSS px, top-left origin
-  cam: THREE.PerspectiveCamera;
+  cam: ENG.PerspectiveCamera;
   label: string;
   camX?: number; // unusuals + move: the camera tracks the wearer sideways
 };
 
 type Actor = {
-  slot: THREE.Group;
+  slot: ENG.Group;
   ch: Character;
   anim: CharacterAnimator;
   hat: WornHat | null;
   fx: UnusualEffect | null; // v3 unusual (any kind), parked on the hat anchor
   style: KillEffectStyle;
   // unusuals + move: strafe path
-  base: THREE.Vector3;
+  base: ENG.Vector3;
   moving: boolean;
 };
 
 // The high-pass keys on the brightest channel (same as the arena's bloom).
 class LabBloomPass extends UnrealBloomPass {
-  constructor(res: THREE.Vector2) {
+  constructor(res: ENG.Vector2) {
     super(res, BLOOM_TUNING.strength, BLOOM_TUNING.radius, BLOOM_TUNING.threshold);
     const hp = this.materialHighPassFilter;
     const stock = 'float v = luminance( texel.xyz );';
@@ -70,14 +70,14 @@ class LabBloomPass extends UnrealBloomPass {
 // Renders every tile (its own camera, viewport + scissor) into the HDR buffer.
 class TiledRenderPass extends Pass {
   constructor(
-    private readonly scene: THREE.Scene,
+    private readonly scene: ENG.Scene,
     private readonly tiles: () => Tile[],
     private readonly cssH: () => number,
   ) {
     super();
     this.needsSwap = false;
   }
-  render(renderer: THREE.WebGLRenderer, _write: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget) {
+  render(renderer: ENG.WebGLRenderer, _write: ENG.WebGLRenderTarget, read: ENG.WebGLRenderTarget) {
     const pr = renderer.getPixelRatio();
     const H = this.cssH();
     renderer.setRenderTarget(read);
@@ -109,8 +109,8 @@ const RESPAWN_AT = 2.25;
 const SPACING = 60;
 
 export class FxLab {
-  private readonly renderer: THREE.WebGLRenderer;
-  private readonly scene: THREE.Scene;
+  private readonly renderer: ENG.WebGLRenderer;
+  private readonly scene: ENG.Scene;
   private readonly composer: EffectComposer;
   private readonly effects = new EffectsManager();
   private readonly mode: 'finishers' | 'unusuals' | 'taunts' | 'eyes';
@@ -123,7 +123,7 @@ export class FxLab {
   private clock = 0;
   private frozenAt: number | null = null;
   private disposed = false;
-  private readonly floor: THREE.Mesh;
+  private readonly floor: ENG.Mesh;
   private readonly hs: boolean;
   private readonly reduced: boolean;
   onLabels: ((tiles: { x: number; y: number; w: number; h: number; label: string }[]) => void) | null = null;
@@ -138,11 +138,11 @@ export class FxLab {
     const light = getArenaLighting(this.scene);
     if (light) light.sky.visible = false;
     const bg = params.get('bg') ?? 'dark';
-    this.scene.background = new THREE.Color(bg === 'bright' ? 0x8da4bf : bg === 'mid' ? 0x3a4250 : 0x0e1219);
+    this.scene.background = new ENG.Color(bg === 'bright' ? 0x8da4bf : bg === 'mid' ? 0x3a4250 : 0x0e1219);
     this.scene.fog = null;
-    this.floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(4000, 400),
-      new THREE.MeshStandardMaterial({ color: bg === 'bright' ? 0x7d8795 : 0x252b34, roughness: 0.85, metalness: 0.05 }),
+    this.floor = new ENG.Mesh(
+      new ENG.PlaneGeometry(4000, 400),
+      new ENG.MeshStandardMaterial({ color: bg === 'bright' ? 0x7d8795 : 0x252b34, roughness: 0.85, metalness: 0.05 }),
     );
     this.floor.rotation.x = -Math.PI / 2;
     this.floor.position.x = 1500;
@@ -163,7 +163,7 @@ export class FxLab {
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new TiledRenderPass(this.scene, () => this.tiles, () => this.cssSize().h));
-    this.composer.addPass(new LabBloomPass(new THREE.Vector2(256, 256)));
+    this.composer.addPass(new LabBloomPass(new ENG.Vector2(256, 256)));
     this.composer.addPass(new OutputPass());
 
     if (this.mode === 'finishers') this.buildFinishers();
@@ -185,7 +185,7 @@ export class FxLab {
   }
 
   private addActor(i: number, style: KillEffectStyle, hatId: string | null, unusualId: string | null): Actor {
-    const slot = new THREE.Group();
+    const slot = new ENG.Group();
     slot.position.set(i * SPACING, 0, 0);
     const colorHex = SKIN_PALETTE[i % SKIN_PALETTE.length];
     const ch = new Character({ colorHex });
@@ -224,7 +224,7 @@ export class FxLab {
     const fov = Number(this.params.get('fov') ?? 70);
     const dist = Number(this.params.get('dist') ?? 4.6);
     this.tiles = this.actors.map((a, i) => {
-      const cam = new THREE.PerspectiveCamera(fov, tw / th, 0.05, 400);
+      const cam = new ENG.PerspectiveCamera(fov, tw / th, 0.05, 400);
       const c = a.slot.position;
       if (this.params.get('side') === '1') cam.position.set(c.x + dist, 1.3, 0.4);
       else cam.position.set(c.x + dist * 0.28, 1.65, dist);
@@ -235,8 +235,8 @@ export class FxLab {
   }
 
   private kill(a: Actor) {
-    const at = new THREE.Vector3(a.slot.position.x, 0.9, a.slot.position.z);
-    const tint = a.ch.getColor(new THREE.Color());
+    const at = new ENG.Vector3(a.slot.position.x, 0.9, a.slot.position.z);
+    const tint = a.ch.getColor(new ENG.Color());
     if (this.reduced) this.effects.spawnHitFlash(this.scene, at, this.hs ? 0xffd27a : 0x9be8ff);
     else this.effects.spawnKillBurst(this.scene, at, this.hs, a.style, tint);
     a.anim.die({ y: 0 }, a.style);
@@ -309,13 +309,13 @@ export class FxLab {
         const a = this.actors[i];
         const fullH = view.fullH;
         const fullW = Math.round(fullH * (16 / 9));
-        const cam = new THREE.PerspectiveCamera(view.fov, fullW / fullH, 0.05, 500);
+        const cam = new ENG.PerspectiveCamera(view.fov, fullW / fullH, 0.05, 500);
         const p = a.base;
         cam.position.set(p.x, view.eye, view.dist);
         cam.lookAt(p.x, view.key === 'locker' ? 1.56 : view.eye, 0);
         // Crop a tile-sized window around the crown at true pixel scale.
         cam.updateMatrixWorld();
-        const crown = new THREE.Vector3(p.x, view.key === 'locker' ? 2.04 : 1.95, 0).project(cam);
+        const crown = new ENG.Vector3(p.x, view.key === 'locker' ? 2.04 : 1.95, 0).project(cam);
         const cx = (crown.x * 0.5 + 0.5) * fullW;
         const cy = (1 - (crown.y * 0.5 + 0.5)) * fullH;
         cam.setViewOffset(fullW, fullH, cx - tw / 2, cy - th / 2, tw, th);
@@ -374,7 +374,7 @@ export class FxLab {
     this.tiles = [];
     for (let row = 0; row < 2; row++) {
       this.actors.forEach((a, i) => {
-        const cam = new THREE.PerspectiveCamera(row === 0 ? 30 : 50, tw / th, 0.05, 200);
+        const cam = new ENG.PerspectiveCamera(row === 0 ? 30 : 50, tw / th, 0.05, 200);
         const c = a.slot.position;
         if (row === 0) { cam.position.set(c.x + 0.5, 1.68, 1.05); cam.lookAt(c.x, 1.64, 0); }
         else { cam.position.set(c.x, 1.5, 4.5); cam.lookAt(c.x, 1.5, 0); }
@@ -390,7 +390,7 @@ export class FxLab {
     const tw = Math.floor(W / n);
     const dist = Number(this.params.get('dist') ?? 5);
     this.tiles = this.actors.map((a, i) => {
-      const cam = new THREE.PerspectiveCamera(50, tw / H, 0.05, 200);
+      const cam = new ENG.PerspectiveCamera(50, tw / H, 0.05, 200);
       const c = a.slot.position;
       cam.position.set(c.x, 1.3, dist);
       cam.lookAt(c.x, 1.05, 0);
@@ -482,7 +482,7 @@ export class FxLab {
     }
     this.effects.dispose(this.scene);
     this.floor.geometry.dispose();
-    (this.floor.material as THREE.Material).dispose();
+    (this.floor.material as ENG.Material).dispose();
     this.composer.dispose();
     this.renderer.dispose();
   }

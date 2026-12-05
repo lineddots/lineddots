@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import type { CustomGunBuild } from './types';
 import {
   BARREL_Y, GunRig, PAL, Parts, addGrip, cached, extrude, fxMesh, hull, lathe, motes, mountPad, stations, surfaceMaterial,
@@ -29,8 +29,8 @@ const MOUNT_FACE: V3 = [-0.058, -0.012, -0.06];
 // fingers raking back, the membrane scalloped between their tips.
 const WRIST: [number, number] = [0.1, 0.076];
 const TIPS: Array<[number, number]> = [[-0.1, 0.082], [-0.14, 0.058], [-0.1, 0.034]];
-function wingShape(): THREE.Shape {
-  const s = new THREE.Shape();
+function wingShape(): ENG.Shape {
+  const s = new ENG.Shape();
   s.moveTo(WRIST[0], WRIST[1]);
   s.lineTo(TIPS[0][0], TIPS[0][1]);
   s.quadraticCurveTo(-0.085, 0.07, TIPS[1][0], TIPS[1][1]);
@@ -42,7 +42,7 @@ function wingShape(): THREE.Shape {
 const MOUTH_Z = -0.905;
 const BONE = 0xb9a888;
 
-function spike(len: number, base: number, lean: number): THREE.BufferGeometry {
+function spike(len: number, base: number, lean: number): ENG.BufferGeometry {
   // A backward-leaning bone spike standing on +Y.
   return hull([
     [-base / 2, 0, base / 2], [base / 2, 0, base / 2], [-base / 2, 0, -base / 2], [base / 2, 0, -base / 2],
@@ -50,7 +50,7 @@ function spike(len: number, base: number, lean: number): THREE.BufferGeometry {
   ]);
 }
 
-function buildBody(lod: Lod): { geo: THREE.BufferGeometry; mount: TrackerMount } {
+function buildBody(lod: Lod): { geo: ENG.BufferGeometry; mount: TrackerMount } {
   const hi = lod === 'high';
   const SEG = hi ? 14 : 7;
   const p = new Parts();
@@ -103,7 +103,7 @@ function buildBody(lod: Lod): { geo: THREE.BufferGeometry; mount: TrackerMount }
   }
   p.add(hull([[0, 0.08, 0.41], [0, -0.13, 0.41], [-0.022, -0.02, 0.44], [0.022, -0.02, 0.44], [0, -0.03, 0.47], [-0.02, -0.06, 0.4], [0.02, -0.06, 0.4]]), { ...BONE_P, flat: true });
   // Rear capacitor → a scaled egg in the tail cage.
-  p.add(new THREE.SphereGeometry(0.036, hi ? 14 : 8, hi ? 10 : 6).scale(1, 1, 1.5), { ...SCALE, at: [0, 0.008, 0.22] });
+  p.add(new ENG.SphereGeometry(0.036, hi ? 14 : 8, hi ? 10 : 6).scale(1, 1, 1.5), { ...SCALE, at: [0, 0.008, 0.22] });
 
   // Foregrip: scaled belly plate.
   p.add(stations([[-0.19, 0.07, 0.056, -0.046], [-0.33, 0.06, 0.046, -0.043]], 0.016), SCALE);
@@ -162,7 +162,7 @@ function buildBody(lod: Lod): { geo: THREE.BufferGeometry; mount: TrackerMount }
   // out from the crown; a fan of cheek frills behind the jaw; a nasal horn.
   const HORN: PartOpts = { ...BONE_P, col: 0x7a6650 };
   for (const sx of [-1, 1]) {
-    p.add(new THREE.SphereGeometry(0.009, 8, 6).scale(1, 0.6, 1.4), { col: 0x200800, rough: 0.2, metal: 0, zone: Z.EYE, glow: 1, at: [sx * 0.036, BY + 0.046, -0.82] });
+    p.add(new ENG.SphereGeometry(0.009, 8, 6).scale(1, 0.6, 1.4), { col: 0x200800, rough: 0.2, metal: 0, zone: Z.EYE, glow: 1, at: [sx * 0.036, BY + 0.046, -0.82] });
     p.add(hull([[sx * 0.026, BY + 0.058, -0.84], [sx * 0.046, BY + 0.056, -0.83], [sx * 0.03, BY + 0.066, -0.8], [sx * 0.05, BY + 0.06, -0.79], [sx * 0.038, BY + 0.05, -0.845]]), { ...BONE_P, flat: true });
     p.add(taperTube([[sx * 0.034, BY + 0.062, -0.78], [sx * 0.054, BY + 0.074, -0.72], [sx * 0.068, BY + 0.072, -0.645], [sx * 0.072, BY + 0.058, -0.58], [sx * 0.068, BY + 0.046, -0.545]], 0.012, 0.0015, hi ? 14 : 5, hi ? 7 : 4, 0.8), HORN);
     if (hi) {
@@ -280,10 +280,10 @@ const EMBERS = /* glsl */ `
 
 // The breath: an open cone out of the jaws (uv.y 0 at the mouth → 1 at the
 // tip). A smoulder at rest; a short roaring cone on the shot.
-function breathGeo(): THREE.BufferGeometry {
+function breathGeo(): ENG.BufferGeometry {
   return cached('dragon-breath', () => {
     // Unit-length cone (uv.y 0 → 1); the vertex shader sets the real length.
-    const g = new THREE.CylinderGeometry(0.055, 0.016, 1, 12, 8, true);
+    const g = new ENG.CylinderGeometry(0.055, 0.016, 1, 12, 8, true);
     g.translate(0, 0.5, 0);
     g.rotateX(-Math.PI / 2);
     g.translate(0, BARREL_Y, MOUTH_Z + 0.01);

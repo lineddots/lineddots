@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import type { RailgunFinish } from '../cosmetics';
 import { RAIL_COOLDOWN } from '../constants';
 import { nowMs } from '../fx/rail-state';
@@ -32,18 +32,18 @@ import type { Character } from './character';
 export const GUN_SCALE = 0.6;
 // The model's palm point is ~(0, -0.12, 0.09) in gun space; seat it on the
 // socket (the palm centre), i.e. the gun origin sits up/forward of the palm.
-const GUN_IN_SOCKET = new THREE.Vector3(0, 0.12 * GUN_SCALE, -0.09 * GUN_SCALE);
+const GUN_IN_SOCKET = new ENG.Vector3(0, 0.12 * GUN_SCALE, -0.09 * GUN_SCALE);
 
 // Hold geometry in the AIM frame (offsets from the chest bone position; −Z =
 // along the barrel). These are PALM positions: `grip` is the right palm on the
 // pistol grip, `support` the left palm under the foregrip battery. The
 // animator converts them to wrist (IK) targets.
 export const HOLD = {
-  grip: new THREE.Vector3(0.125, 0.07, -0.24),
-  support: new THREE.Vector3(0.118, 0.122, -0.44),
+  grip: new ENG.Vector3(0.125, 0.07, -0.24),
+  support: new ENG.Vector3(0.118, 0.122, -0.44),
 };
 // Palm offset from the wrist in the hand bone's frame (= the gun socket).
-export const PALM_OFFSET = new THREE.Vector3(0, -0.065, -0.012);
+export const PALM_OFFSET = new ENG.Vector3(0, -0.065, -0.012);
 
 // Energy levels (linear radiance multipliers on the accent colour).
 const IDLE = 1.0; // calm: peak channel ≤ 1 — under the bloom threshold
@@ -108,14 +108,14 @@ const ENERGY_FRAG = /* glsl */ `
 `;
 
 type EnergyUniforms = {
-  uAccent: { value: THREE.Color };
-  uHot: { value: THREE.Color };
-  uRail: { value: THREE.Color };
-  uDrive: { value: THREE.Vector4 };
+  uAccent: { value: ENG.Color };
+  uHot: { value: ENG.Color };
+  uRail: { value: ENG.Color };
+  uDrive: { value: ENG.Vector4 };
 };
 
-function energyMaterial(u: EnergyUniforms): THREE.MeshBasicMaterial {
-  const m = new THREE.MeshBasicMaterial({ color: 0xffffff });
+function energyMaterial(u: EnergyUniforms): ENG.MeshBasicMaterial {
+  const m = new ENG.MeshBasicMaterial({ color: 0xffffff });
   m.name = 'railgun-3p-energy';
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
@@ -137,7 +137,7 @@ function energyMaterial(u: EnergyUniforms): THREE.MeshBasicMaterial {
 // shooter. Hidden (not drawn) between shots.
 const CLAW_RADIUS = 0.2; // m
 const CLAW_LIFE = 0.09; // s
-let clawGeo: THREE.PlaneGeometry | null = null;
+let clawGeo: ENG.PlaneGeometry | null = null;
 const CLAW_VERT = /* glsl */ `
 uniform float uSize;
 varying vec2 vQ;
@@ -163,18 +163,18 @@ void main() {
 }
 `;
 
-// The gun attached to a combatant. A THREE.Group (callers that just hold it
+// The gun attached to a combatant. A ENG.Group (callers that just hold it
 // keep working) with drive hooks for remotes/bots.
-export class AttachedRailgun extends THREE.Group {
-  private readonly shell: THREE.Mesh<THREE.BufferGeometry, GunMaterial>;
-  private readonly energy: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  private readonly claw: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+export class AttachedRailgun extends ENG.Group {
+  private readonly shell: ENG.Mesh<ENG.BufferGeometry, GunMaterial>;
+  private readonly energy: ENG.Mesh<ENG.BufferGeometry, ENG.MeshBasicMaterial>;
+  private readonly claw: ENG.Mesh<ENG.PlaneGeometry, ENG.ShaderMaterial>;
   private readonly clawK = { value: 0 };
   private readonly u: EnergyUniforms = {
-    uAccent: { value: new THREE.Color() },
-    uHot: { value: new THREE.Color() },
-    uRail: { value: new THREE.Color() },
-    uDrive: { value: new THREE.Vector4(IDLE, 0, 1, 0) },
+    uAccent: { value: new ENG.Color() },
+    uHot: { value: new ENG.Color() },
+    uRail: { value: new ENG.Color() },
+    uDrive: { value: new ENG.Vector4(IDLE, 0, 1, 0) },
   };
   private hasRail = false;
   private fireMs = -1e9;
@@ -184,21 +184,21 @@ export class AttachedRailgun extends THREE.Group {
   // energy meshes; driven by a ticker with charge / firing / streak.
   private custom: CustomGunInstance | null = null;
   private customKey: string | null = null;
-  private ticker: THREE.Mesh | null = null;
+  private ticker: ENG.Mesh | null = null;
   private tickMs = 0;
   private streak = 0;
   // Item qualities (all off until asked for): killstreak sheen + festive lights.
   private sheen: SheenOverlay | null = null;
   private sheenId: string | null = null;
   private sheenPro = false;
-  private festive: THREE.Mesh | null = null;
+  private festive: ENG.Mesh | null = null;
 
   constructor(finish?: RailgunFinish) {
     super();
     this.name = 'railgun-3p';
     const geo = railgunGeometrySplit('low');
     const f = finish ?? STOCK_FINISH;
-    this.shell = new THREE.Mesh(geo.lit, shellMaterial(f));
+    this.shell = new ENG.Mesh(geo.lit, shellMaterial(f));
     this.shell.name = 'railgun-3p-shell';
     this.shell.castShadow = true;
     // Geometry + material are shared caches: scene teardown must skip them.
@@ -208,22 +208,22 @@ export class AttachedRailgun extends THREE.Group {
       u.uTime.value = gunFx.reduced ? 0 : (nowMs() / 1000) % 3600;
       u.uCalm.value = gunFx.reduced ? 1 : 0;
     };
-    this.energy = new THREE.Mesh(geo.energy, energyMaterial(this.u));
+    this.energy = new ENG.Mesh(geo.energy, energyMaterial(this.u));
     this.energy.name = 'railgun-3p-energy';
     // Shared cached geometry: scene teardown must skip it (the per-gun
     // material is freed by dispose()).
     this.energy.userData.shared = true;
     this.energy.onBeforeRender = () => this.drive(nowMs());
-    clawGeo ??= new THREE.PlaneGeometry(2, 2);
-    this.claw = new THREE.Mesh(
+    clawGeo ??= new ENG.PlaneGeometry(2, 2);
+    this.claw = new ENG.Mesh(
       clawGeo,
-      new THREE.ShaderMaterial({
+      new ENG.ShaderMaterial({
         uniforms: { uColor: this.u.uRail, uK: this.clawK, uSize: { value: CLAW_RADIUS } },
         vertexShader: CLAW_VERT,
         fragmentShader: CLAW_FRAG,
         transparent: true,
         depthWrite: false,
-        blending: THREE.AdditiveBlending,
+        blending: ENG.AdditiveBlending,
         toneMapped: false,
       }),
     );
@@ -286,10 +286,10 @@ export class AttachedRailgun extends THREE.Group {
 
   private ensureSheen() {
     if (this.sheen) return;
-    const srcs: THREE.Mesh[] = [];
+    const srcs: ENG.Mesh[] = [];
     if (this.custom) {
       this.custom.group.traverse((o) => {
-        if ((o as THREE.Mesh).isMesh && srcs.length < 24) srcs.push(o as THREE.Mesh);
+        if ((o as ENG.Mesh).isMesh && srcs.length < 24) srcs.push(o as ENG.Mesh);
       });
     } else srcs.push(this.shell);
     this.sheen = new SheenOverlay(this, srcs, 0.75);
@@ -369,7 +369,7 @@ export class AttachedRailgun extends THREE.Group {
 
   // World position of the muzzle (the claw tip) into `out` — where a visible
   // beam / discharge from this gun should start.
-  muzzleWorld(out: THREE.Vector3): THREE.Vector3 {
+  muzzleWorld(out: ENG.Vector3): ENG.Vector3 {
     this.updateWorldMatrix(true, false);
     if (this.custom) {
       this.custom.muzzle.updateWorldMatrix(true, false);
@@ -423,7 +423,7 @@ export function attachRailgun(ch: Character, finish?: RailgunFinish): AttachedRa
   return g;
 }
 
-export function disposeRailgun(g: THREE.Object3D | null): void {
+export function disposeRailgun(g: ENG.Object3D | null): void {
   if (!g) return;
   if (g instanceof AttachedRailgun) {
     g.dispose();

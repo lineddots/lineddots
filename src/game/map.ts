@@ -1,5 +1,5 @@
-import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import * as ENG from '@lined/engine';
+import { mergeGeometries } from '@lined/engine/addons/utils/BufferGeometryUtils.js';
 import { applyWorldAtmosphere, type WorldAtmosphere } from './renderer';
 import { getHazardTexture, getThemeTextures, type SurfaceKind, type SurfaceTextures } from './textures';
 import type { AABB } from './types';
@@ -72,7 +72,7 @@ export function surfaceKindFor(index: number, b: AABB): SurfaceKind {
 
 // True for the solid arena surfaces — what a decal / impact raycast should
 // test against. Excludes the emissive trim bars, dressing and fixtures.
-export function isMapSurface(obj: THREE.Object3D): boolean {
+export function isMapSurface(obj: ENG.Object3D): boolean {
   return obj.userData.map === true && obj.userData.surface !== 'trim';
 }
 
@@ -84,7 +84,7 @@ function pointInBox(x: number, y: number, z: number, b: AABB): boolean {
 // a neighbouring solid (abutting a perimeter wall, the inner corner of an
 // L-shape, a riser buried under the next step) or outside the arena bounds
 // (a shelf flush with the outer wall) is skipped.
-function addTrim(out: THREE.BufferGeometry[], b: AABB, solids: AABB[], bounds: AABB) {
+function addTrim(out: ENG.BufferGeometry[], b: AABB, solids: AABB[], bounds: AABB) {
   const sx = b.max.x - b.min.x;
   const sy = b.max.y - b.min.y;
   const sz = b.max.z - b.min.z;
@@ -103,7 +103,7 @@ function addTrim(out: THREE.BufferGeometry[], b: AABB, solids: AABB[], bounds: A
   for (const [px, pz, w, d] of faces) {
     if (!pointInBox(px, y, pz, bounds)) continue;
     if (solids.some((s) => s !== b && pointInBox(px, y, pz, s))) continue;
-    const g = new THREE.BoxGeometry(w, TRIM_HEIGHT, d);
+    const g = new ENG.BoxGeometry(w, TRIM_HEIGHT, d);
     g.translate(px, y, pz);
     out.push(g);
   }
@@ -111,8 +111,8 @@ function addTrim(out: THREE.BufferGeometry[], b: AABB, solids: AABB[], bounds: A
 
 // No emissiveMap on purpose: applyWorldStyle only retints materials that have
 // one, so the accent trim keeps its colour under any world tint.
-function trimMaterial(accent: THREE.Color, intensity: number): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
+function trimMaterial(accent: ENG.Color, intensity: number): ENG.MeshStandardMaterial {
+  return new ENG.MeshStandardMaterial({
     color: accent.clone().multiplyScalar(0.12),
     emissive: accent,
     emissiveIntensity: intensity,
@@ -128,7 +128,7 @@ type WorldBake = {
   boxes: MapBox[]; // RENDER boxes (perimeter walls lowered to the sky line)
   drawn: boolean[];
   slots: SurfaceKind[];
-  tints: Array<THREE.Color | null>;
+  tints: Array<ENG.Color | null>;
   perimeter: boolean[];
 };
 
@@ -151,14 +151,14 @@ function isPerimeter(i: number, b: AABB, bounds: AABB): boolean {
 }
 
 const linear = (hex: number, k = 1): V3 => {
-  const c = new THREE.Color(hex);
+  const c = new ENG.Color(hex);
   return [c.r * k, c.g * k, c.b * k];
 };
 
 // Colour scaled so its luminance is exactly `lum` (ambient/sky irradiance are
 // authored as a hue + a brightness, independent of how saturated the hue is).
 const byLuminance = (hex: number, lum: number): V3 => {
-  const c = new THREE.Color(hex);
+  const c = new ENG.Color(hex);
   const l = Math.max(1e-4, 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b);
   return [(c.r / l) * lum, (c.g / l) * lum, (c.b / l) * lum];
 };
@@ -225,7 +225,7 @@ function bakeWorld(map: ArenaMap, key: string, theme: WorldTheme): WorldBake {
   });
   const tints = boxes.map((b, i) => {
     const t = theme.tintFor?.(i, b, slots[i]);
-    return t === null || t === undefined ? null : new THREE.Color(t);
+    return t === null || t === undefined ? null : new ENG.Color(t);
   });
   const bk = theme.bake;
   const lm = bakeLightmap(boxes, map.bounds, drawn, {
@@ -255,7 +255,7 @@ function bakeWorld(map: ArenaMap, key: string, theme: WorldTheme): WorldBake {
 
 // One quad per face: world position, world-projected UV (/tile), atlas uv1,
 // per-box tint.
-function facesGeometry(faces: LmFace[], lm: Lightmap, tile: number, tints: Array<THREE.Color | null>): THREE.BufferGeometry {
+function facesGeometry(faces: LmFace[], lm: Lightmap, tile: number, tints: Array<ENG.Color | null>): ENG.BufferGeometry {
   const n = faces.length;
   const pos = new Float32Array(n * 12);
   const nrm = new Float32Array(n * 12);
@@ -291,13 +291,13 @@ function facesGeometry(faces: LmFace[], lm: Lightmap, tile: number, tints: Array
     if (flip) index.set([b, b + 2, b + 1, b, b + 3, b + 2], q * 6);
     else index.set([b, b + 1, b + 2, b, b + 2, b + 3], q * 6);
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  g.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  g.setIndex(new THREE.BufferAttribute(index, 1));
+  const g = new ENG.BufferGeometry();
+  g.setAttribute('position', new ENG.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new ENG.BufferAttribute(nrm, 3));
+  g.setAttribute('uv', new ENG.BufferAttribute(uv, 2));
+  g.setAttribute('uv1', new ENG.BufferAttribute(uv1, 2));
+  g.setAttribute('color', new ENG.BufferAttribute(col, 3));
+  g.setIndex(new ENG.BufferAttribute(index, 1));
   g.computeBoundingSphere();
   g.computeBoundingBox();
   return g;
@@ -305,13 +305,13 @@ function facesGeometry(faces: LmFace[], lm: Lightmap, tile: number, tints: Array
 
 function lightmappedMaterial(
   t: SurfaceTextures, p: SlotParams, lm: Lightmap, shading: MapShading,
-): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({
+): ENG.MeshStandardMaterial {
+  const m = new ENG.MeshStandardMaterial({
     map: t.map,
     emissiveMap: t.map,
     emissive: 0x000000,
     normalMap: t.normalMap,
-    normalScale: new THREE.Vector2(p.normalScale, p.normalScale),
+    normalScale: new ENG.Vector2(p.normalScale, p.normalScale),
     roughnessMap: t.orm,
     roughness: 1,
     aoMap: t.orm,
@@ -350,8 +350,8 @@ export function setMapBuildQuality(low: boolean): void {
   lowBuild = low;
 }
 
-export function buildMapMesh(map: ArenaMap): THREE.Group {
-  const group = new THREE.Group();
+export function buildMapMesh(map: ArenaMap): ENG.Group {
+  const group = new ENG.Group();
   group.name = 'map';
   group.userData.mapRoot = true;
   const id = mapIdOf(map);
@@ -382,7 +382,7 @@ export function buildMapMesh(map: ArenaMap): THREE.Group {
     if (list) list.push(f);
     else buckets.set(key, [f]);
   }
-  const materials = new Map<SurfaceKind, THREE.MeshStandardMaterial>();
+  const materials = new Map<SurfaceKind, ENG.MeshStandardMaterial>();
   for (const [key, faces] of buckets) {
     const [slot, tag] = key.split('|') as [SurfaceKind, string | undefined];
     let mat = materials.get(slot);
@@ -390,7 +390,7 @@ export function buildMapMesh(map: ArenaMap): THREE.Group {
       mat = lightmappedMaterial(tex[slot], theme.slots[slot], lm, shading);
       materials.set(slot, mat);
     }
-    const mesh = new THREE.Mesh(facesGeometry(faces, lm, tex[slot].tile, tints), mat);
+    const mesh = new ENG.Mesh(facesGeometry(faces, lm, tex[slot].tile, tints), mat);
     mesh.name = `map:${slot}`;
     mesh.userData.map = true;
     mesh.userData.surface = slot;
@@ -403,7 +403,7 @@ export function buildMapMesh(map: ArenaMap): THREE.Group {
   // Accent edge-light trim on platforms + cover (by collision kind, as
   // authored), for themes that use it.
   if (theme.trim) {
-    const trims: THREE.BufferGeometry[] = [];
+    const trims: ENG.BufferGeometry[] = [];
     const solids = rboxes.filter((_, i) => drawn[i]);
     for (let i = 0; i < rboxes.length; i++) {
       if (!drawn[i]) continue;
@@ -415,8 +415,8 @@ export function buildMapMesh(map: ArenaMap): THREE.Group {
       const merged = mergeGeometries(trims, false);
       trims.forEach((g) => g.dispose());
       if (merged) {
-        const accent = new THREE.Color(theme.trim.color ?? map.accent ?? DEFAULT_ACCENT);
-        const mesh = new THREE.Mesh(merged, trimMaterial(accent, theme.trim.intensity));
+        const accent = new ENG.Color(theme.trim.color ?? map.accent ?? DEFAULT_ACCENT);
+        const mesh = new ENG.Mesh(merged, trimMaterial(accent, theme.trim.intensity));
         mesh.name = 'map:trim';
         mesh.userData.map = true;
         mesh.userData.surface = 'trim';
@@ -437,7 +437,7 @@ export function buildMapMesh(map: ArenaMap): THREE.Group {
     const p = theme.slots[theme.dress.slot];
     const mat = lightmappedMaterial(dressTex, p, lm, shading);
     mat.roughness = 0.85;
-    const mesh = new THREE.Mesh(dress.metal, mat);
+    const mesh = new ENG.Mesh(dress.metal, mat);
     mesh.name = 'map:dress';
     mesh.userData.map = true;
     mesh.userData.surface = 'trim';
@@ -452,8 +452,8 @@ export function buildMapMesh(map: ArenaMap): THREE.Group {
   for (const k of Object.keys(shading) as Array<keyof MapShading>) paintShading[k].value = shading[k].value;
   paintShading.uSatCap.value = 1;
   paintShading.uWorldSat.value = 0.92;
-  const paintMesh = (geo: THREE.BufferGeometry, name: string, map?: THREE.Texture) => {
-    const mat = new THREE.MeshStandardMaterial({
+  const paintMesh = (geo: ENG.BufferGeometry, name: string, map?: ENG.Texture) => {
+    const mat = new ENG.MeshStandardMaterial({
       map: map ?? null,
       vertexColors: !map,
       roughness: 0.75,
@@ -465,7 +465,7 @@ export function buildMapMesh(map: ArenaMap): THREE.Group {
       polygonOffsetUnits: -2,
     });
     applyMapShading(mat, paintShading);
-    const mesh = new THREE.Mesh(geo, mat);
+    const mesh = new ENG.Mesh(geo, mat);
     mesh.name = name;
     mesh.userData.map = true;
     mesh.userData.surface = 'trim';
@@ -478,8 +478,8 @@ export function buildMapMesh(map: ArenaMap): THREE.Group {
   if (dress.hazard) paintMesh(dress.hazard, 'map:hazard', getHazardTexture());
   if (dress.skyline) {
     // Outside the arena: unlit dark silhouettes, fogged into the sky.
-    const mat = new THREE.MeshBasicMaterial({ vertexColors: true });
-    const mesh = new THREE.Mesh(dress.skyline, mat);
+    const mat = new ENG.MeshBasicMaterial({ vertexColors: true });
+    const mesh = new ENG.Mesh(dress.skyline, mat);
     mesh.name = 'map:skyline';
     mesh.userData.map = true;
     mesh.userData.surface = 'trim';
@@ -491,8 +491,8 @@ export function buildMapMesh(map: ArenaMap): THREE.Group {
   if (dress.fixtures) {
     // Unlit HDR vertex colours: the fixtures are the visible light sources
     // (the only static things meant to cross the bloom threshold).
-    const mat = new THREE.MeshBasicMaterial({ vertexColors: true });
-    const mesh = new THREE.Mesh(dress.fixtures, mat);
+    const mat = new ENG.MeshBasicMaterial({ vertexColors: true });
+    const mesh = new ENG.Mesh(dress.fixtures, mat);
     mesh.name = 'map:fixtures';
     mesh.userData.map = true;
     mesh.userData.surface = 'trim';
@@ -507,9 +507,9 @@ export function buildMapMesh(map: ArenaMap): THREE.Group {
   group.userData.atmosphere = atmosphere;
   group.userData.lightmap = { ms: lm.ms, texels: lm.texels, width: lm.width, height: lm.height };
   group.addEventListener('added', () => {
-    let root: THREE.Object3D = group;
+    let root: ENG.Object3D = group;
     while (root.parent) root = root.parent;
-    if ((root as THREE.Scene).isScene) applyWorldAtmosphere(root as THREE.Scene, atmosphere);
+    if ((root as ENG.Scene).isScene) applyWorldAtmosphere(root as ENG.Scene, atmosphere);
   });
   return group;
 }

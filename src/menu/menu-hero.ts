@@ -15,7 +15,7 @@
 // is just update(0) + one render. Everything created here is disposed here —
 // the body geometry and hat sources are shared caches and are left alone.
 
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import { CharacterAnimator } from '../game/character-anim';
 import { Character, skinColorFor } from '../game/character/character';
 import { dyeById } from '../game/dyes';
@@ -74,11 +74,11 @@ const BODY_M = 1.9; // helmet-crown height in metres (what HERO_HEIGHT measures)
 const FOOT_REST_Y = 0.095; // planted ankle height (rig rest)
 const HOVER_HZ = 7;
 
-const ORIGIN = new THREE.Vector3();
-const RIM_COLOR = new THREE.Color(0xc9f4ff);
+const ORIGIN = new ENG.Vector3();
+const RIM_COLOR = new ENG.Color(0xc9f4ff);
 
 // Soft radial falloff (white → transparent) for the pad glow + contact shadow.
-function radialTexture(stops: [number, number][]): THREE.CanvasTexture | null {
+function radialTexture(stops: [number, number][]): ENG.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const S = 128;
   const c = document.createElement('canvas');
@@ -89,33 +89,33 @@ function radialTexture(stops: [number, number][]): THREE.CanvasTexture | null {
   for (const [at, a] of stops) grad.addColorStop(at, `rgba(255,255,255,${a})`);
   g.fillStyle = grad;
   g.fillRect(0, 0, S, S);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = new ENG.CanvasTexture(c);
+  tex.colorSpace = ENG.SRGBColorSpace;
   return tex;
 }
 
 export class MenuHero {
-  readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 60);
+  readonly scene = new ENG.Scene();
+  readonly camera = new ENG.PerspectiveCamera(FOV, 1, 0.1, 60);
   // Called when something changed outside the update loop (a hat finished
   // loading) so a paused / still backdrop can redraw one frame.
   onDirty: (() => void) | null = null;
 
-  private readonly holder = new THREE.Group(); // yaw + entrance lift
+  private readonly holder = new ENG.Group(); // yaw + entrance lift
   private readonly character: Character;
   private readonly anim: CharacterAnimator;
   private readonly hat: WornHat;
-  private gun: THREE.Group | null = null;
+  private gun: ENG.Group | null = null;
   private loadout: HeroLoadout;
-  private readonly color = new THREE.Color();
-  private readonly rim: THREE.DirectionalLight;
-  private readonly back: THREE.DirectionalLight;
-  private readonly shadow: THREE.Mesh;
-  private readonly shadowMat: THREE.MeshBasicMaterial;
-  private readonly ringMat: THREE.MeshBasicMaterial;
-  private readonly poolMat: THREE.MeshBasicMaterial;
-  private readonly haloMat: THREE.MeshBasicMaterial;
-  private readonly owned: { geo: THREE.BufferGeometry[]; mat: THREE.Material[]; tex: THREE.Texture[] } = {
+  private readonly color = new ENG.Color();
+  private readonly rim: ENG.DirectionalLight;
+  private readonly back: ENG.DirectionalLight;
+  private readonly shadow: ENG.Mesh;
+  private readonly shadowMat: ENG.MeshBasicMaterial;
+  private readonly ringMat: ENG.MeshBasicMaterial;
+  private readonly poolMat: ENG.MeshBasicMaterial;
+  private readonly haloMat: ENG.MeshBasicMaterial;
+  private readonly owned: { geo: ENG.BufferGeometry[]; mat: ENG.Material[]; tex: ENG.Texture[] } = {
     geo: [],
     mat: [],
     tex: [],
@@ -132,7 +132,7 @@ export class MenuHero {
   private gunVisibleTo = true;
   private disposed = false;
 
-  constructor(loadout: HeroLoadout, env: THREE.Texture | null, opts: { still?: boolean } = {}) {
+  constructor(loadout: HeroLoadout, env: ENG.Texture | null, opts: { still?: boolean } = {}) {
     this.loadout = { ...loadout };
     this.color.set(heroColor(loadout));
     const scene = this.scene;
@@ -141,17 +141,17 @@ export class MenuHero {
 
     // Lighting: a warm key from camera-left, a cool fill, and a hard rim in
     // YOUR colour from behind — the silhouette reads against any arena.
-    scene.add(new THREE.HemisphereLight(0xcfe2f2, 0x15171c, 0.22));
-    const key = new THREE.DirectionalLight(0xfff0dc, 1.0);
+    scene.add(new ENG.HemisphereLight(0xcfe2f2, 0x15171c, 0.22));
+    const key = new ENG.DirectionalLight(0xfff0dc, 1.0);
     key.position.set(-4.6, 3.8, 2.6);
     scene.add(key);
-    const fill = new THREE.DirectionalLight(0x8fb0ff, 0.14);
+    const fill = new ENG.DirectionalLight(0x8fb0ff, 0.14);
     fill.position.set(3.5, 1.2, 3);
     scene.add(fill);
-    this.rim = new THREE.DirectionalLight(this.color, RIM);
+    this.rim = new ENG.DirectionalLight(this.color, RIM);
     this.rim.position.set(2.8, 1.3, -5);
     scene.add(this.rim);
-    this.back = new THREE.DirectionalLight(this.color, RIM * 0.6);
+    this.back = new ENG.DirectionalLight(this.color, RIM * 0.6);
     this.back.position.set(-3, 1.6, -5);
     scene.add(this.back);
 
@@ -164,7 +164,7 @@ export class MenuHero {
       [0.82, 0.22],
       [1, 0],
     ]);
-    this.haloMat = new THREE.MeshBasicMaterial({
+    this.haloMat = new ENG.MeshBasicMaterial({
       color: 0x02040a,
       map: haloTex,
       transparent: true,
@@ -172,22 +172,22 @@ export class MenuHero {
       depthWrite: false,
       toneMapped: false,
     });
-    const haloGeo = new THREE.PlaneGeometry(5.6, 5.2);
-    const halo = new THREE.Mesh(haloGeo, this.haloMat);
+    const haloGeo = new ENG.PlaneGeometry(5.6, 5.2);
+    const halo = new ENG.Mesh(haloGeo, this.haloMat);
     halo.position.set(0, 1.05, -1.4);
     halo.renderOrder = -2;
     scene.add(halo);
 
     // The spawn pad: a dark machined disc, a glowing lip in your colour, and a
     // light pool + contact shadow under the boots.
-    const padGeo = new THREE.CylinderGeometry(0.66, 0.72, 0.08, 72, 1);
-    const padMat = new THREE.MeshStandardMaterial({ color: 0x0c0f15, metalness: 0.6, roughness: 0.55 });
-    const pad = new THREE.Mesh(padGeo, padMat);
+    const padGeo = new ENG.CylinderGeometry(0.66, 0.72, 0.08, 72, 1);
+    const padMat = new ENG.MeshStandardMaterial({ color: 0x0c0f15, metalness: 0.6, roughness: 0.55 });
+    const pad = new ENG.Mesh(padGeo, padMat);
     pad.position.y = -0.04;
     scene.add(pad);
-    const ringGeo = new THREE.RingGeometry(0.6, 0.64, 96);
-    this.ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
-    const ring = new THREE.Mesh(ringGeo, this.ringMat);
+    const ringGeo = new ENG.RingGeometry(0.6, 0.64, 96);
+    this.ringMat = new ENG.MeshBasicMaterial({ color: 0xffffff, side: ENG.DoubleSide });
+    const ring = new ENG.Mesh(ringGeo, this.ringMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.002;
     scene.add(ring);
@@ -197,16 +197,16 @@ export class MenuHero {
       [0.86, 0.55],
       [1, 0],
     ]);
-    this.poolMat = new THREE.MeshBasicMaterial({
+    this.poolMat = new ENG.MeshBasicMaterial({
       color: this.color,
       map: poolTex,
       transparent: true,
       opacity: 0.55,
-      blending: THREE.AdditiveBlending,
+      blending: ENG.AdditiveBlending,
       depthWrite: false,
     });
-    const poolGeo = new THREE.CircleGeometry(0.62, 64);
-    const pool = new THREE.Mesh(poolGeo, this.poolMat);
+    const poolGeo = new ENG.CircleGeometry(0.62, 64);
+    const pool = new ENG.Mesh(poolGeo, this.poolMat);
     pool.rotation.x = -Math.PI / 2;
     pool.position.y = 0.003;
     scene.add(pool);
@@ -215,15 +215,15 @@ export class MenuHero {
       [0.5, 0.4],
       [1, 0],
     ]);
-    const shadowMat = (this.shadowMat = new THREE.MeshBasicMaterial({
+    const shadowMat = (this.shadowMat = new ENG.MeshBasicMaterial({
       color: 0x000000,
       map: shadowTex,
       transparent: true,
       opacity: 0.85,
       depthWrite: false,
     }));
-    const shadowGeo = new THREE.CircleGeometry(0.46, 48);
-    const shadow = (this.shadow = new THREE.Mesh(shadowGeo, shadowMat));
+    const shadowGeo = new ENG.CircleGeometry(0.46, 48);
+    const shadow = (this.shadow = new ENG.Mesh(shadowGeo, shadowMat));
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.004;
     scene.add(shadow);
@@ -312,7 +312,7 @@ export class MenuHero {
     const floor = frame.y + frame.h; // pad lip (SPAN_BOTTOM) sits here
     const f = { x: frame.x + frame.w / 2 - w / 2, y: floor - h, w, h };
     const cam = this.camera;
-    const dist = span / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+    const dist = span / 2 / Math.tan(ENG.MathUtils.degToRad(FOV / 2));
     const midY = (SPAN_TOP + SPAN_BOTTOM) / 2;
     cam.fov = FOV;
     cam.aspect = f.w / f.h;
@@ -389,7 +389,7 @@ export class MenuHero {
   // Second pass: composite over whatever the renderer just drew (the arena),
   // depth cleared so the hero always sits in front. Runs inside the arena's
   // render (scene.onAfterRender) so it lands in the same HDR buffer.
-  render(renderer: THREE.WebGLRenderer) {
+  render(renderer: ENG.WebGLRenderer) {
     if (this.disposed || !this.visible) return;
     const auto = renderer.autoClear;
     renderer.autoClear = false;

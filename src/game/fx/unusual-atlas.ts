@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 
 // ── Sprite atlas for the unusual particles ───────────────────────────────────
 // One 256² canvas, 4×4 cells of 64 px, white shapes on transparent (the
@@ -27,12 +27,12 @@ export const CELL = {
 const N = 4;
 const C = 64;
 
-let atlas: THREE.Texture | null = null;
+let atlas: ENG.Texture | null = null;
 
-export function unusualAtlas(): THREE.Texture {
+export function unusualAtlas(): ENG.Texture {
   if (atlas) return atlas;
   if (typeof document === 'undefined') {
-    atlas = new THREE.Texture();
+    atlas = new ENG.Texture();
     return atlas;
   }
   const cv = document.createElement('canvas');
@@ -245,11 +245,11 @@ export function unusualAtlas(): THREE.Texture {
     radial(cx, cy, 7, [[0, 1], [1, 0]]);
   });
 
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.NoColorSpace; // white shapes; the alpha carries the form
+  const t = new ENG.CanvasTexture(cv);
+  t.colorSpace = ENG.NoColorSpace; // white shapes; the alpha carries the form
   t.generateMipmaps = true;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.magFilter = THREE.LinearFilter;
+  t.minFilter = ENG.LinearMipmapLinearFilter;
+  t.magFilter = ENG.LinearFilter;
   atlas = t;
   return t;
 }

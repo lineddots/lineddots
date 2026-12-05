@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import { RAIL_COOLDOWN, RAIL_CORE_COLOR, RAIL_HELIX_COLOR, RAIL_RANGE } from './constants';
 import { spawnRailImpact } from './effects';
 import { getFxContext, peekFxContext } from './fx-pool';
@@ -11,9 +11,9 @@ import type { AABB, Vec3 } from './types';
 // FxContext): a white-hot core ribbon + glow sleeve and a spiral of motes that
 // spreads and dissipates. Drawing a trail allocates nothing on the FX side.
 
-const tmpNormal = new THREE.Vector3();
-const tmpDir = new THREE.Vector3();
-const tmpMuzzle = new THREE.Vector3();
+const tmpNormal = new ENG.Vector3();
+const tmpDir = new ENG.Vector3();
+const tmpMuzzle = new ENG.Vector3();
 // The impact face's box clipped to its DRAWN top (sky-brush perimeter walls
 // render lower than their collision), so a scorch never overhangs into the sky.
 const tmpFaceBox: AABB = { min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 0, z: 0 } };
@@ -31,7 +31,7 @@ function drawnFaceBox(map: ArenaMap | undefined, idx: number, box: AABB): AABB {
 // Returns the face's box index (its normal left in tmpNormal), or -1 when the
 // beam stopped short of the wall (it hit a player), ran out at max range, or
 // ended on the undrawn ceiling of an open-top arena.
-function resolveImpactFace(origin: THREE.Vector3, end: THREE.Vector3, map: ArenaMap): number {
+function resolveImpactFace(origin: ENG.Vector3, end: ENG.Vector3, map: ArenaMap): number {
   const o: Vec3 = { x: origin.x, y: origin.y, z: origin.z };
   const d: Vec3 = { x: end.x - origin.x, y: end.y - origin.y, z: end.z - origin.z };
   const len = Math.hypot(d.x, d.y, d.z);
@@ -73,12 +73,12 @@ export type RailHit = {
   t: number;
   hitY: number;
   headshot: boolean;
-  point: THREE.Vector3;
+  point: ENG.Vector3;
 };
 
 export type RailFireResult = {
   hits: RailHit[];
-  end: THREE.Vector3;
+  end: ENG.Vector3;
 };
 
 export class Railgun {
@@ -109,7 +109,7 @@ export class Railgun {
     return 1 - Math.min(1, Math.max(0, this.cooldown / this.cooldownTotal));
   }
 
-  step(dt: number, scene: THREE.Scene) {
+  step(dt: number, scene: ENG.Scene) {
     if (this.cooldown > 0) this.cooldown = Math.max(0, this.cooldown - dt);
     // Publish the recharge for the first-person coils. The gun that fired last
     // owns the shared state (an idle second instance can't overwrite it); an
@@ -128,23 +128,23 @@ export class Railgun {
   // hits array contains every target between the muzzle and the nearest
   // wall, sorted by distance so collateral is in order.
   fire(
-    origin: THREE.Vector3,
-    dir: THREE.Vector3,
-    scene: THREE.Scene,
+    origin: ENG.Vector3,
+    dir: ENG.Vector3,
+    scene: ENG.Scene,
     boxes: AABB[],
     targets: RailTarget[],
     // Where the VISIBLE beam starts (the gun muzzle). Hit detection still uses
     // `origin` (the eye), so aim stays exact while the trail comes from the gun.
     // While a first-person viewmodel is on screen its real barrel tip wins, so
     // the trail leaves the gun the player sees (see fx/rail-state.ts).
-    beamOrigin?: THREE.Vector3,
+    beamOrigin?: ENG.Vector3,
     // The arena (surface hint): lets the beam skip its impact effect on the
     // invisible collision ceiling of open-top maps. Pass `boxes`' owner.
     surface?: ArenaMap,
     // A spread weapon (shotgun) supplies one direction per pellet. Each pellet
     // gets its own wall/target cast and beam; the centre pellet is `dir`, whose
     // end caps the shot sent to the server.
-    directions?: THREE.Vector3[],
+    directions?: ENG.Vector3[],
     range = RAIL_RANGE,
     // Melee swings reuse this whole hitscan/authority path but must not draw a
     // rail trail, muzzle bloom or wall scorch.
@@ -159,7 +159,7 @@ export class Railgun {
     const o: Vec3 = { x: origin.x, y: origin.y, z: origin.z };
     const shotDirs = directions && directions.length > 0 ? directions : [dir];
     const hits: RailHit[] = [];
-    let centerEnd: THREE.Vector3 | null = null;
+    let centerEnd: ENG.Vector3 | null = null;
     const start = liveViewmodelMuzzle(tmpMuzzle) ? tmpMuzzle : (beamOrigin ?? origin);
 
     for (let s = 0; s < shotDirs.length; s++) {
@@ -232,9 +232,9 @@ export class Railgun {
   // drawn map face also plays the rail impact (sparks + flash + scorch) there.
   // `mode` = the shooter's rail-colour treatment ('spectrum').
   spawnBeam(
-    origin: THREE.Vector3,
-    end: THREE.Vector3,
-    scene: THREE.Scene,
+    origin: ENG.Vector3,
+    end: ENG.Vector3,
+    scene: ENG.Scene,
     core: number = RAIL_CORE_COLOR,
     helix: number = RAIL_HELIX_COLOR,
     surface?: ArenaMap,
@@ -246,13 +246,13 @@ export class Railgun {
   }
 
   private spawnBeamAt(
-    origin: THREE.Vector3,
-    end: THREE.Vector3,
-    scene: THREE.Scene,
+    origin: ENG.Vector3,
+    end: ENG.Vector3,
+    scene: ENG.Scene,
     core: number,
     helix: number,
-    impactNormal: THREE.Vector3 | null,
-    dir: THREE.Vector3 | null,
+    impactNormal: ENG.Vector3 | null,
+    dir: ENG.Vector3 | null,
     faceBox: AABB | undefined,
     own: boolean,
     mode?: RailBeamMode,
@@ -266,7 +266,7 @@ export class Railgun {
 
   // Clears every live trail in the scene (map switch / teardown) and releases
   // the shared coil state so the next gun starts from a full charge.
-  disposeAll(scene: THREE.Scene) {
+  disposeAll(scene: ENG.Scene) {
     peekFxContext(scene)?.clearBeams();
     if (localRail.owner === this) {
       localRail.owner = null;

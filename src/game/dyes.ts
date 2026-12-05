@@ -1,4 +1,4 @@
-// Player dyes — the `dye` item slot (economy v3). THREE-free: client + server.
+// Player dyes — the `dye` item slot (economy v3). engine-free: client + server.
 //
 // A dye recolours the combatant's painted armour (and, for a few, the whole
 // body) for everyone who sees you — Krunker-style skins, our own looks.

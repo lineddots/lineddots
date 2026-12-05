@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import type { ProgressionResp } from '../app-types';
 import { SoundManager, type AnnouncerPackId, type SoundClipName } from './audio';
 import {
@@ -362,19 +362,19 @@ const NEAR_FADE_OUTER_M = 2.3;
 const NEAR_FADE_MIN_ALPHA = 0.12;
 
 export class Game {
-  private renderer: THREE.WebGLRenderer;
-  private scene: THREE.Scene;
-  private camera: THREE.PerspectiveCamera;
+  private renderer: ENG.WebGLRenderer;
+  private scene: ENG.Scene;
+  private camera: ENG.PerspectiveCamera;
   // Post chain (bloom / SMAA / vignette) + sun shadows. Prefs are what the
   // player asked for; low-spec overrides them all off (see applyPostFx).
   private postFx: PostFxPipeline;
   private postFxPrefs: PostFxOptions = { bloom: true, shadows: true, aa: true, vignette: true };
   private map: ArenaMap = DEFAULT_MAP;
-  private mapMesh: THREE.Group;
+  private mapMesh: ENG.Group;
   // CTF flag markers (poles + team-coloured cloth), built with the arena and
   // positioned from the authoritative mode-state each HUD tick.
-  private flagGroup: THREE.Group | null = null;
-  private flagPoles: { team: number; group: THREE.Group }[] = [];
+  private flagGroup: ENG.Group | null = null;
+  private flagPoles: { team: number; group: ENG.Group }[] = [];
   private player: Player;
   private weapon = new Railgun();
   private input: InputManager;
@@ -455,24 +455,24 @@ export class Game {
   private reloadStartedAt = 0;
   private reloadGun: GunId | null = null;
   private grenades: {
-    mesh: THREE.Mesh;
+    mesh: ENG.Mesh;
     path: GrenadeVec[];
     startMs: number;
     fuseMs: number;
   }[] = [];
-  private grenadeGeo: THREE.SphereGeometry | null = null;
+  private grenadeGeo: ENG.SphereGeometry | null = null;
   private grenadeId = 0;
-  private grenadeMat: THREE.MeshStandardMaterial | null = null;
+  private grenadeMat: ENG.MeshStandardMaterial | null = null;
   // RPG rockets in flight: the line they fly and when they land.
   private rockets: {
-    mesh: THREE.Mesh;
+    mesh: ENG.Mesh;
     from: Vec3;
     to: Vec3;
     startMs: number;
     travelMs: number;
   }[] = [];
-  private rocketGeo: THREE.SphereGeometry | null = null;
-  private rocketMat: THREE.MeshBasicMaterial | null = null;
+  private rocketGeo: ENG.SphereGeometry | null = null;
+  private rocketMat: ENG.MeshBasicMaterial | null = null;
   private itemViewmodel: ItemViewmodel | null = null;
   private meleeSwing = 0; // 1 → 0 after a swing (drives the blade arc)
   private throwPose = 0; // 1 → 0 after a throw (drives the frag thrust)
@@ -497,9 +497,9 @@ export class Game {
   private shake = 0; // camera screen-shake amount, decays each render frame
 
   // Visual customization
-  private worldColor = new THREE.Color(0xffffff);
+  private worldColor = new ENG.Color(0xffffff);
   private worldBrightness = 0;
-  private enemyColor: THREE.Color | null = null; // null = natural enemies
+  private enemyColor: ENG.Color | null = null; // null = natural enemies
   // Enemy outline (viewer accessibility option): one hull per outlined enemy
   // body, kept in sync each frame by syncEnemyOutlines(). Style is shared.
   private outlineStyle: OutlineStyle | null = null;
@@ -507,7 +507,7 @@ export class Game {
   private outlineFrame = 0;
   // Trapper: planted mines (a glowing disc + pulse ring each), live until they
   // fire or are replaced. See placeTrap().
-  private traps: { group: THREE.Group; ring: THREE.Mesh; pos: THREE.Vector3; armedAt: number; netId?: string }[] = [];
+  private traps: { group: ENG.Group; ring: ENG.Mesh; pos: ENG.Vector3; armedAt: number; netId?: string }[] = [];
   // Phantom: remotes the server has told us are cloaked, and when each cloak
   // ends (performance.now() ms). Their bodies stay hidden until then.
   private cloakUntil = new Map<string, number>();
@@ -530,11 +530,11 @@ export class Game {
   // The killer whose nameplate the killcam showcase has tucked away (the card
   // names them; a big plate would sit over their hat).
   private showcasedPlate: { setPlateSuppressed(off: boolean): void } | null = null;
-  private tauntHidden: THREE.Object3D[] = []; // opponents hidden from the taunt camera this frame
+  private tauntHidden: ENG.Object3D[] = []; // opponents hidden from the taunt camera this frame
   // Fairness: an enemy's nameplate floats above the head, so it could peek over
   // a low wall while the body is fully hidden (a free wallhack). Plates of
   // enemies with no body part in line of sight are hidden for the frame.
-  private plateHidden: THREE.Object3D[] = [];
+  private plateHidden: ENG.Object3D[] = [];
   private plateLos = new Map<object, { at: number; seen: boolean }>();
   private replayVmActive = false; // the viewmodel is showing the replay star's gun
   private replayVmStreak = -1;
@@ -552,7 +552,7 @@ export class Game {
   private vmWarming = false;
   private vmWarmToken = 0;
   // Live bodies hidden for the frame while a replay draws its own actors.
-  private replayHidden: THREE.Object3D[] = [];
+  private replayHidden: ENG.Object3D[] = [];
   // Replay bodies kept between replays (see ReplayDeps.acquireActor), detached
   // from the scene while parked; oldest freed past REPLAY_ACTOR_POOL_MAX.
   private replayActorPool = new Map<string, RemotePlayer>();
@@ -625,9 +625,9 @@ export class Game {
   private bombMessage: string | null = null;
   private bombTargetSite = 0;
   // World markers: two site rings + the spike body.
-  private bombProps: THREE.Group | null = null;
-  private bombSpikeMesh: THREE.Mesh | null = null;
-  private bombRingMats: THREE.MeshStandardMaterial[] = [];
+  private bombProps: ENG.Group | null = null;
+  private bombSpikeMesh: ENG.Mesh | null = null;
+  private bombRingMats: ENG.MeshStandardMaterial[] = [];
 
   private killfeed: KillfeedEntry[] = [];
   private toasts: ToastEntry[] = [];
@@ -639,7 +639,7 @@ export class Game {
   private killcam: KillcamState | null = null;
   // Killcam showcase state: the smoothed feet point being framed, the arc's
   // starting yaw, and the line-of-sight-clamped lens distance, for this death.
-  private killcamLookAt = new THREE.Vector3();
+  private killcamLookAt = new ENG.Vector3();
   private killcamFor: KillcamState | null = null;
   private killcamBaseYaw = 0;
   private killcamReach = 0;
@@ -680,22 +680,22 @@ export class Game {
   private hudAccumMs = 0; // throttles HUD delivery in runLoop (#24)
   private frameDt = 1 / 60; // last real frame delta (s) — for framerate-independent juice
 
-  private tmpForward = new THREE.Vector3();
-  private tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
-  private tmpRight = new THREE.Vector3();
-  private tmpUp = new THREE.Vector3();
-  private tmpBeamOrigin = new THREE.Vector3();
-  private tmpReplayMuzzle = new THREE.Vector3();
-  private readonly tmpBotMuzzle = new THREE.Vector3();
+  private tmpForward = new ENG.Vector3();
+  private tmpEuler = new ENG.Euler(0, 0, 0, 'YXZ');
+  private tmpRight = new ENG.Vector3();
+  private tmpUp = new ENG.Vector3();
+  private tmpBeamOrigin = new ENG.Vector3();
+  private tmpReplayMuzzle = new ENG.Vector3();
+  private readonly tmpBotMuzzle = new ENG.Vector3();
 
   // Railgun viewmodel (first-person), parented to the camera. Quake-centered low
   // so it never blocks the crosshair; user offset + hide applied on top.
-  private viewmodel: THREE.Group | null = null;
+  private viewmodel: ENG.Group | null = null;
   // The viewmodel's coil driver + when the WATCHED player last fired, so a
   // spectator's coils show their gun's recharge instead of a permanent "ready".
   private viewmodelRail: RailgunModel | null = null;
   private spectatedShotMs = -1e9;
-  private viewmodelGlow: THREE.MeshStandardMaterial | null = null;
+  private viewmodelGlow: ENG.MeshStandardMaterial | null = null;
   private viewmodelOffset = { x: 0, y: 0, z: 0 };
   private hideViewmodel = false;
   private killEffectStyle: KillEffectStyle = DEFAULT_KILL_EFFECT;
@@ -736,11 +736,11 @@ export class Game {
   private inspectShown = false;
   private lastShotMs = -1e9;
   private inspectListener: ((active: boolean, strangeKills: number | null) => void) | null = null;
-  private readonly tmpM4 = new THREE.Matrix4();
-  private readonly tmpQ1 = new THREE.Quaternion();
-  private readonly tmpQ2 = new THREE.Quaternion();
-  private readonly tmpV3 = new THREE.Vector3();
-  private readonly tmpV3b = new THREE.Vector3();
+  private readonly tmpM4 = new ENG.Matrix4();
+  private readonly tmpQ1 = new ENG.Quaternion();
+  private readonly tmpQ2 = new ENG.Quaternion();
+  private readonly tmpV3 = new ENG.Vector3();
+  private readonly tmpV3b = new ENG.Vector3();
   private localHat: string = DEFAULT_HAT; // equipped hat (broadcast to remotes)
   private localUnusual: string = DEFAULT_UNUSUAL; // equipped unusual effect
   private localEmote: string = DEFAULT_EMOTE; // equipped podium emote (broadcast to remotes)
@@ -756,7 +756,7 @@ export class Game {
   // server's view of where you are all stay untouched).
   private slideDip = 0;
   private readonly viewmodelMotion = new ViewmodelMotion();
-  private viewmodelMuzzle: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
+  private viewmodelMuzzle: ENG.Mesh<ENG.BufferGeometry, ENG.MeshBasicMaterial> | null = null;
 
   // FOV / zoom. baseFov is the settings FOV; camera.fov lerps toward zoomFov
   // while the zoom bind is held.
@@ -1607,9 +1607,9 @@ export class Game {
     }
     const data = bombMapFor(mapIdOf(this.map));
     if (!data) return;
-    const group = new THREE.Group();
+    const group = new ENG.Group();
     for (const site of data.sites) {
-      const mat = new THREE.MeshStandardMaterial({
+      const mat = new ENG.MeshStandardMaterial({
         color: 0xe0a24a,
         emissive: 0xe0a24a,
         emissiveIntensity: 0.7,
@@ -1619,22 +1619,22 @@ export class Game {
         opacity: 0.5,
         depthWrite: false,
       });
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(site.radius, 0.09, 8, 72), mat);
+      const ring = new ENG.Mesh(new ENG.TorusGeometry(site.radius, 0.09, 8, 72), mat);
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(site.center.x, site.center.y + 0.06, site.center.z);
       group.add(ring);
       this.bombRingMats.push(mat);
       // A thin floor disc makes the zone read from a distance without a map UI.
-      const disc = new THREE.Mesh(
-        new THREE.CylinderGeometry(site.radius, site.radius, 0.015, 48),
-        new THREE.MeshBasicMaterial({ color: 0xe0a24a, transparent: true, opacity: 0.07, depthWrite: false }),
+      const disc = new ENG.Mesh(
+        new ENG.CylinderGeometry(site.radius, site.radius, 0.015, 48),
+        new ENG.MeshBasicMaterial({ color: 0xe0a24a, transparent: true, opacity: 0.07, depthWrite: false }),
       );
       disc.position.set(site.center.x, site.center.y + 0.03, site.center.z);
       group.add(disc);
     }
-    const spike = new THREE.Mesh(
-      new THREE.BoxGeometry(0.4, 0.28, 0.26),
-      new THREE.MeshStandardMaterial({ color: 0x2a2420, emissive: 0xffb35a, emissiveIntensity: 1.5, roughness: 0.4 }),
+    const spike = new ENG.Mesh(
+      new ENG.BoxGeometry(0.4, 0.28, 0.26),
+      new ENG.MeshStandardMaterial({ color: 0x2a2420, emissive: 0xffb35a, emissiveIntensity: 1.5, roughness: 0.4 }),
     );
     spike.position.set(0, -100, 0);
     group.add(spike);
@@ -1660,7 +1660,7 @@ export class Game {
       if (visible) {
         this.bombSpikeMesh.position.set(this.bombSpikePos.x, this.bombSpikePos.y + 0.16, this.bombSpikePos.z);
         this.bombSpikeMesh.rotation.y += 0.02;
-        (this.bombSpikeMesh.material as THREE.MeshStandardMaterial).emissiveIntensity = this.bombPhase === 'planted' ? 1.2 + pulse * 1.6 : 1.2;
+        (this.bombSpikeMesh.material as ENG.MeshStandardMaterial).emissiveIntensity = this.bombPhase === 'planted' ? 1.2 + pulse * 1.6 : 1.2;
       }
     }
   }
@@ -1688,9 +1688,9 @@ export class Game {
     const tint = this.worldColor;
     const intensity = this.worldBrightness * 1.6;
     this.mapMesh.traverse((obj) => {
-      const mat = (obj as THREE.Mesh).material;
-      const apply = (m: THREE.Material) => {
-        const sm = m as THREE.MeshStandardMaterial;
+      const mat = (obj as ENG.Mesh).material;
+      const apply = (m: ENG.Material) => {
+        const sm = m as ENG.MeshStandardMaterial;
         if (!sm.isMeshStandardMaterial || !sm.emissiveMap) return; // textured surfaces only
         sm.color.copy(tint);
         sm.emissive.copy(tint);
@@ -1703,7 +1703,7 @@ export class Game {
 
   // Make enemies glow a bright colour for visibility (null = natural).
   setEnemyStyle(colorHex: string | null) {
-    this.enemyColor = colorHex ? new THREE.Color(colorHex) : null;
+    this.enemyColor = colorHex ? new ENG.Color(colorHex) : null;
     this.applyEnemyStyle();
   }
 
@@ -1770,7 +1770,7 @@ export class Game {
   // Where a mine lands: just ahead of you, on the highest floor under that spot
   // (a mine left hanging in mid-air would just float). The server runs the same
   // rule for online mines (server/lined-game.ts handleTrap).
-  private trapSpot(): THREE.Vector3 {
+  private trapSpot(): ENG.Vector3 {
     const p = this.player;
     const x = p.pos.x - Math.sin(p.yaw) * TRAP_PLACE_AHEAD;
     const z = p.pos.z - Math.cos(p.yaw) * TRAP_PLACE_AHEAD;
@@ -1781,26 +1781,26 @@ export class Game {
       if (b.max.y <= p.pos.y + 0.4 && b.max.y > floor) floor = b.max.y;
     }
     if (Number.isFinite(floor)) y = floor;
-    return new THREE.Vector3(x, y + 0.02, z);
+    return new ENG.Vector3(x, y + 0.02, z);
   }
 
-  private spawnTrap(pos: THREE.Vector3, netId?: string) {
-    const group = new THREE.Group();
-    const accent = new THREE.Color(characterDef(this.character).accent);
-    const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.26, 0.32, 0.07, 18),
-      new THREE.MeshBasicMaterial({ color: accent, toneMapped: false }),
+  private spawnTrap(pos: ENG.Vector3, netId?: string) {
+    const group = new ENG.Group();
+    const accent = new ENG.Color(characterDef(this.character).accent);
+    const base = new ENG.Mesh(
+      new ENG.CylinderGeometry(0.26, 0.32, 0.07, 18),
+      new ENG.MeshBasicMaterial({ color: accent, toneMapped: false }),
     );
     base.position.y = 0.035;
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.34, 0.42, 28),
-      new THREE.MeshBasicMaterial({
+    const ring = new ENG.Mesh(
+      new ENG.RingGeometry(0.34, 0.42, 28),
+      new ENG.MeshBasicMaterial({
         color: accent,
         transparent: true,
         opacity: 0.7,
-        side: THREE.DoubleSide,
+        side: ENG.DoubleSide,
         depthWrite: false,
-        blending: THREE.AdditiveBlending,
+        blending: ENG.AdditiveBlending,
         toneMapped: false,
       }),
     );
@@ -1827,7 +1827,7 @@ export class Game {
     const pulse = (now % 1100) / 1100;
     for (let i = this.traps.length - 1; i >= 0; i--) {
       const trap = this.traps[i];
-      const m = trap.ring.material as THREE.MeshBasicMaterial;
+      const m = trap.ring.material as ENG.MeshBasicMaterial;
       m.opacity = 0.2 + 0.55 * (1 - pulse);
       const s = 1 + pulse * 0.4;
       trap.ring.scale.set(s, s, 1);
@@ -1842,7 +1842,7 @@ export class Game {
 
   // Any enemy body inside the trigger radius sets the mine off (teammates and
   // the dead don't).
-  private trapTriggered(pos: THREE.Vector3): boolean {
+  private trapTriggered(pos: ENG.Vector3): boolean {
     const near = (x: number, y: number, z: number) =>
       Math.hypot(x - pos.x, z - pos.z) < TRAP_RADIUS && Math.abs(y - pos.y) < 2.2;
     for (const b of this.bots?.bots ?? []) {
@@ -1858,7 +1858,7 @@ export class Game {
     return false;
   }
 
-  private detonateTrap(at: THREE.Vector3) {
+  private detonateTrap(at: ENG.Vector3) {
     this.spawnKillEffect(at, false, this.killEffectStyle);
     this.audio.play('kill', 0.5);
     this.addShake(SHAKE_KILL * 0.6);
@@ -1872,7 +1872,7 @@ export class Game {
     this.traps.splice(i, 1);
     this.scene.remove(trap.group);
     trap.group.traverse((obj) => {
-      const mesh = obj as THREE.Mesh;
+      const mesh = obj as ENG.Mesh;
       mesh.geometry?.dispose();
       const mat = mesh.material;
       if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
@@ -1888,7 +1888,7 @@ export class Game {
   // here, and leave triggering to the server.
   private handleNetTrap(t: { id: string; owner: string; x: number; y: number; z: number }) {
     if (this.traps.some((m) => m.netId === t.id)) return;
-    this.spawnTrap(new THREE.Vector3(t.x, t.y, t.z), t.id);
+    this.spawnTrap(new ENG.Vector3(t.x, t.y, t.z), t.id);
   }
 
   private dropNetTrap(id: string) {
@@ -1898,7 +1898,7 @@ export class Game {
 
   private handleNetTrapBoom(b: { id: string; x: number; y: number; z: number }) {
     this.dropNetTrap(b.id);
-    const at = new THREE.Vector3(b.x, b.y, b.z);
+    const at = new ENG.Vector3(b.x, b.y, b.z);
     this.spawnKillEffect(at, false, this.killEffectStyle);
     this.audio.play('kill', 0.5);
     this.addShake(SHAKE_KILL * 0.6);
@@ -1940,7 +1940,7 @@ export class Game {
     const eye = this.camera.position;
     const tdm = this.netMode === 'tdm' && this.localTeam != null;
     const alive = new Set<object>();
-    const gate = (key: object, plate: THREE.Sprite, pos: { x: number; y: number; z: number }) => {
+    const gate = (key: object, plate: ENG.Sprite, pos: { x: number; y: number; z: number }) => {
       alive.add(key);
       if (!plate.visible) return;
       let c = this.plateLos.get(key);
@@ -1965,7 +1965,7 @@ export class Game {
     for (const k of this.plateLos.keys()) if (!alive.has(k)) this.plateLos.delete(k);
   }
 
-  private bodyInSight(eye: THREE.Vector3, feet: { x: number; y: number; z: number }): boolean {
+  private bodyInSight(eye: ENG.Vector3, feet: { x: number; y: number; z: number }): boolean {
     for (const h of LOS_SAMPLE_HEIGHTS) {
       const dx = feet.x - eye.x;
       const dy = feet.y + h - eye.y;
@@ -2459,8 +2459,8 @@ export class Game {
     return room;
   }
 
-  private hideOthersForKillcam(keep: THREE.Object3D | null) {
-    const hide = (g: THREE.Object3D) => {
+  private hideOthersForKillcam(keep: ENG.Object3D | null) {
+    const hide = (g: ENG.Object3D) => {
       if (g === keep || !g.visible) return;
       g.visible = false;
       this.replayHidden.push(g);
@@ -2474,7 +2474,7 @@ export class Game {
   // feet is hidden for this frame (restored right after the draw), so the orbit
   // can't scout around corners or through gaps.
   private hideUnseenFromEye(ex: number, ey: number, ez: number) {
-    const check = (g: THREE.Object3D) => {
+    const check = (g: ENG.Object3D) => {
       if (!g.visible) return;
       const p = g.position;
       for (const dy of [0.25, 1.0, 1.7]) {
@@ -2599,24 +2599,24 @@ export class Game {
       if (sp.x < west.x) west = sp;
       if (sp.x > east.x) east = sp;
     }
-    const group = new THREE.Group();
+    const group = new ENG.Group();
     group.name = 'ctf-flags';
     this.flagPoles = [0, 1].map((team) => {
-      const g = new THREE.Group();
-      const color = new THREE.Color(TEAM_COLORS[team]);
-      const pole = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.06, 0.06, 2.9, 8),
-        new THREE.MeshBasicMaterial({ color: 0xdfe8f4 }),
+      const g = new ENG.Group();
+      const color = new ENG.Color(TEAM_COLORS[team]);
+      const pole = new ENG.Mesh(
+        new ENG.CylinderGeometry(0.06, 0.06, 2.9, 8),
+        new ENG.MeshBasicMaterial({ color: 0xdfe8f4 }),
       );
       pole.position.y = 1.45;
-      const cloth = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.05, 0.62),
-        new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }),
+      const cloth = new ENG.Mesh(
+        new ENG.PlaneGeometry(1.05, 0.62),
+        new ENG.MeshBasicMaterial({ color, side: ENG.DoubleSide }),
       );
       cloth.position.set(0.52, 2.5, 0);
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.9, 1.15, 28),
-        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, side: THREE.DoubleSide }),
+      const ring = new ENG.Mesh(
+        new ENG.RingGeometry(0.9, 1.15, 28),
+        new ENG.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, side: ENG.DoubleSide }),
       );
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.03;
@@ -2885,7 +2885,7 @@ export class Game {
     // The PMREM IBL render target lives on scene.environment and isn't a scene
     // child, so disposeScene() misses it — free it explicitly so each match
     // remount (Play Again / new match) doesn't leak a cube render target (#26i).
-    (this.scene.environment as THREE.Texture | null)?.dispose();
+    (this.scene.environment as ENG.Texture | null)?.dispose();
     this.scene.environment = null;
     this.disposeScene();
     this.postFx.dispose();
@@ -3135,8 +3135,8 @@ export class Game {
   // in the SHOOTER's equipped rail color (from the meta roster), and play the
   // fire SFX, attenuated by distance so you hear who's shooting near you.
   private handleNetBeam(b: { id?: string; ox: number; oy: number; oz: number; ex: number; ey: number; ez: number }) {
-    const origin = new THREE.Vector3(b.ox, b.oy, b.oz);
-    const end = new THREE.Vector3(b.ex, b.ey, b.ez);
+    const origin = new ENG.Vector3(b.ox, b.oy, b.oz);
+    const end = new ENG.Vector3(b.ex, b.ey, b.ez);
     const railId = b.id ? this.net?.cosmeticsOf(b.id)?.railColor : undefined;
     const rc = railColorById(railId && isRailColor(railId) ? railId : DEFAULT_RAIL_COLOR);
     const c = rc.data;
@@ -3330,7 +3330,7 @@ export class Game {
   private applyRemoteColor(rp: RemotePlayer) {
     const hex = this.teamColorHex(rp.team);
     if (hex) {
-      rp.setHighlight(new THREE.Color(hex));
+      rp.setHighlight(new ENG.Color(hex));
       rp.setTeamColor(hex); // team override > the player's name-color cosmetic
     } else {
       rp.setHighlight(this.enemyColor);
@@ -3745,7 +3745,7 @@ export class Game {
 
   // Spawn the kill burst at `at`, honoring the reduced-effects setting: the full
   // 3D explosion is replaced by a small, non-flashing spark.
-  private spawnKillEffect(at: THREE.Vector3, headshot: boolean, style: KillEffectStyle) {
+  private spawnKillEffect(at: ENG.Vector3, headshot: boolean, style: KillEffectStyle) {
     if (this.reducedEffects) {
       this.effects.spawnHitFlash(this.scene, at, headshot ? 0xffd27a : 0x9be8ff);
       return;
@@ -3880,7 +3880,7 @@ export class Game {
     if (this.player.didBoost) {
       this.player.didBoost = false;
       const c = this.player.boostContact;
-      this.effects.spawnHitFlash(this.scene, new THREE.Vector3(c.x, c.y, c.z), 0x9be8ff);
+      this.effects.spawnHitFlash(this.scene, new ENG.Vector3(c.x, c.y, c.z), 0x9be8ff);
     }
 
     this.weapon.step(dt, this.scene);
@@ -3925,7 +3925,7 @@ export class Game {
             const style = SPAWN_EFFECTS[hashStr(b.state.id) % SPAWN_EFFECTS.length].style;
             this.effects.spawnInBurst(
               this.scene,
-              new THREE.Vector3(b.state.pos.x, b.state.pos.y, b.state.pos.z),
+              new ENG.Vector3(b.state.pos.x, b.state.pos.y, b.state.pos.z),
               style,
               this.nearCamera(b.state.pos), // a bot spawning on top of us: no column around the camera
             );
@@ -3996,8 +3996,8 @@ export class Game {
   // the prediction agrees with the authoritative result the vast majority of the
   // time. Used only to show instant hit feedback; never touches score.
   private predictRemoteHit(
-    origin: THREE.Vector3,
-    dir: THREE.Vector3,
+    origin: ENG.Vector3,
+    dir: ENG.Vector3,
     maxDist: number,
   ): { hit: boolean; headshot: boolean; t: number } {
     if (!this.net) return { hit: false, headshot: false, t: maxDist };
@@ -4219,7 +4219,7 @@ export class Game {
     if (this.fragCharges <= 0) return;
     this.tmpEuler.set(this.player.pitch, this.player.yaw, 0, 'YXZ');
     this.tmpForward.set(0, 0, -1).applyEuler(this.tmpEuler);
-    const origin = new THREE.Vector3(
+    const origin = new ENG.Vector3(
       this.player.pos.x + this.tmpForward.x * 0.35,
       this.player.pos.y + EYE_HEIGHT + this.tmpForward.y * 0.35,
       this.player.pos.z + this.tmpForward.z * 0.35,
@@ -4238,8 +4238,8 @@ export class Game {
 
   private spawnGrenade(path: GrenadeVec[], startMs: number, fuseMs: number) {
     if (!this.grenadeGeo) {
-      this.grenadeGeo = new THREE.SphereGeometry(GRENADE_RADIUS, 10, 8);
-      this.grenadeMat = new THREE.MeshStandardMaterial({
+      this.grenadeGeo = new ENG.SphereGeometry(GRENADE_RADIUS, 10, 8);
+      this.grenadeMat = new ENG.MeshStandardMaterial({
         color: 0x2b3a2f,
         roughness: 0.5,
         metalness: 0.4,
@@ -4247,7 +4247,7 @@ export class Game {
         emissiveIntensity: 0.4,
       });
     }
-    const mesh = new THREE.Mesh(this.grenadeGeo, this.grenadeMat as THREE.Material);
+    const mesh = new ENG.Mesh(this.grenadeGeo, this.grenadeMat as ENG.Material);
     mesh.position.set(path[0].x, path[0].y, path[0].z);
     this.scene.add(mesh);
     this.grenades.push({ mesh, path, startMs, fuseMs: Math.max(80, fuseMs) });
@@ -4273,7 +4273,7 @@ export class Game {
   }
 
   private explodeGrenade(pos: GrenadeVec) {
-    const at = new THREE.Vector3(pos.x, pos.y, pos.z);
+    const at = new ENG.Vector3(pos.x, pos.y, pos.z);
     this.spawnKillEffect(at, false, this.killEffectStyle);
     this.audio.play('kill', 0.45);
     this.addShake(SHAKE_KILL * 0.7);
@@ -4320,13 +4320,13 @@ export class Game {
       if (blocked) continue;
       const falloff = 1 - dist / radius;
       const damage = minDamage + (maxDamage - minDamage) * falloff;
-      this.effects.spawnHitFlash(this.scene, new THREE.Vector3(cx, cy, cz), 0xffc27a);
+      this.effects.spawnHitFlash(this.scene, new ENG.Vector3(cx, cy, cz), 0xffc27a);
       const hpLeft = Math.max(0, (this.botHp.get(bot.state.id) ?? PLAYER_MAX_HP) - damage);
       this.botHp.set(bot.state.id, hpLeft);
       if (hpLeft > 0) continue;
       anyKill = true;
       this.spawnKillEffect(
-        new THREE.Vector3(bot.state.pos.x, bot.centerY(), bot.state.pos.z),
+        new ENG.Vector3(bot.state.pos.x, bot.centerY(), bot.state.pos.z),
         false,
         this.killEffectStyle,
       );
@@ -4393,7 +4393,7 @@ export class Game {
     const stats = WEAPONS.rpg;
     this.tmpEuler.set(this.player.pitch, this.player.yaw, 0, 'YXZ');
     this.tmpForward.set(0, 0, -1).applyEuler(this.tmpEuler);
-    const eye = new THREE.Vector3(
+    const eye = new ENG.Vector3(
       this.player.pos.x,
       this.player.pos.y + EYE_HEIGHT,
       this.player.pos.z,
@@ -4444,10 +4444,10 @@ export class Game {
 
   private spawnRocket(from: Vec3, to: Vec3, travelMs: number) {
     if (!this.rocketGeo) {
-      this.rocketGeo = new THREE.SphereGeometry(0.09, 8, 6);
-      this.rocketMat = new THREE.MeshBasicMaterial({ color: 0xffc27a, toneMapped: false });
+      this.rocketGeo = new ENG.SphereGeometry(0.09, 8, 6);
+      this.rocketMat = new ENG.MeshBasicMaterial({ color: 0xffc27a, toneMapped: false });
     }
-    const mesh = new THREE.Mesh(this.rocketGeo, this.rocketMat as THREE.Material);
+    const mesh = new ENG.Mesh(this.rocketGeo, this.rocketMat as ENG.Material);
     mesh.position.set(from.x, from.y, from.z);
     this.scene.add(mesh);
     this.rockets.push({ mesh, from, to, startMs: performance.now(), travelMs: Math.max(40, travelMs) });
@@ -4470,7 +4470,7 @@ export class Game {
   }
 
   private explodeRocket(pos: Vec3) {
-    const at = new THREE.Vector3(pos.x, pos.y, pos.z);
+    const at = new ENG.Vector3(pos.x, pos.y, pos.z);
     this.spawnKillEffect(at, false, this.killEffectStyle);
     this.audio.play('kill', 0.5);
     this.addShake(SHAKE_KILL * 0.8);
@@ -4539,7 +4539,7 @@ export class Game {
     this.tmpForward.set(0, 0, -1).applyEuler(this.tmpEuler);
     this.tmpRight.set(1, 0, 0).applyEuler(this.tmpEuler);
     this.tmpUp.set(0, 1, 0).applyEuler(this.tmpEuler);
-    const eye = new THREE.Vector3(
+    const eye = new ENG.Vector3(
       this.player.pos.x,
       this.player.pos.y + EYE_HEIGHT,
       this.player.pos.z,
@@ -4580,7 +4580,7 @@ export class Game {
     // centre pellet is the aim ray, so its wall distance caps the server shot.
     const shotDirs =
       fireWeapon === 'shotgun'
-        ? shotgunDirections(this.tmpForward).map((d) => new THREE.Vector3(d.x, d.y, d.z))
+        ? shotgunDirections(this.tmpForward).map((d) => new ENG.Vector3(d.x, d.y, d.z))
         : [this.tmpForward];
     // Flick runs a fast rail; everything else (matches included) the real one.
     // Only between shots: a click the cooldown blocks must not rescale it.
@@ -4739,7 +4739,7 @@ export class Game {
     // target so a blast produces one hit flash and at most one kill.
     const localHits = new Map<
       string,
-      { bot: (typeof bots)[number]; damage: number; headshot: boolean; point: THREE.Vector3 }
+      { bot: (typeof bots)[number]; damage: number; headshot: boolean; point: ENG.Vector3 }
     >();
     for (const hit of result.hits) {
       if (hit.target.kind !== 'bot') continue;
@@ -4786,7 +4786,7 @@ export class Game {
       const midAir = this.fireWasAirborne;
       const special = hit.headshot ? 'headshot' : midAir ? 'mid-air' : null;
       this.spawnKillEffect(
-        new THREE.Vector3(bot.state.pos.x, bot.centerY(), bot.state.pos.z),
+        new ENG.Vector3(bot.state.pos.x, bot.centerY(), bot.state.pos.z),
         hit.headshot,
         this.killEffectStyle,
       );
@@ -4851,8 +4851,8 @@ export class Game {
   private handleBotShot(intent: BotFireIntent) {
     // Every intent is one shot fired — count it for the bot's accuracy.
     this.botShotsFired.set(intent.botId, (this.botShotsFired.get(intent.botId) ?? 0) + 1);
-    const origin = new THREE.Vector3(intent.origin.x, intent.origin.y, intent.origin.z);
-    const dir = new THREE.Vector3(intent.dir.x, intent.dir.y, intent.dir.z).normalize();
+    const origin = new ENG.Vector3(intent.origin.x, intent.origin.y, intent.origin.z);
+    const dir = new ENG.Vector3(intent.dir.x, intent.dir.y, intent.dir.z).normalize();
     const o = intent.origin;
     const d = { x: dir.x, y: dir.y, z: dir.z };
 
@@ -4953,7 +4953,7 @@ export class Game {
       if (victim) {
         const finisher = this.botFinisher(intent.botId);
         this.spawnKillEffect(
-          new THREE.Vector3(victim.state.pos.x, victim.centerY(), victim.state.pos.z),
+          new ENG.Vector3(victim.state.pos.x, victim.centerY(), victim.state.pos.z),
           false,
           finisher,
         );
@@ -5276,11 +5276,11 @@ export class Game {
         const c = this.railColorsOf(shooterId);
         const from = star && liveViewmodelMuzzle(this.tmpReplayMuzzle)
           ? this.tmpReplayMuzzle.clone()
-          : new THREE.Vector3(o.x, o.y, o.z);
-        this.weapon.spawnBeam(from, new THREE.Vector3(e.x, e.y, e.z), this.scene, c.core, c.helix, this.map, c.mode);
+          : new ENG.Vector3(o.x, o.y, o.z);
+        this.weapon.spawnBeam(from, new ENG.Vector3(e.x, e.y, e.z), this.scene, c.core, c.helix, this.map, c.mode);
       },
       spawnMuzzleFlash: (at) =>
-        this.effects.spawnMuzzleFlash(this.scene, new THREE.Vector3(at.x, at.y, at.z)),
+        this.effects.spawnMuzzleFlash(this.scene, new ENG.Vector3(at.x, at.y, at.z)),
       starViewmodel: true,
       plates: 'small',
       acquireActor: (id, name) => this.acquireReplayActor(id, name),
@@ -5402,7 +5402,7 @@ export class Game {
   // While a replay draws its own actors, the live bodies (remotes, bots) must
   // not show through — hidden for this frame's draw, restored right after.
   private hideLiveBodiesForReplay() {
-    const hide = (g: THREE.Object3D) => {
+    const hide = (g: ENG.Object3D) => {
       if (!g.visible) return;
       g.visible = false;
       this.replayHidden.push(g);
@@ -5501,7 +5501,7 @@ export class Game {
     }
 
     // Visual effects at the victim's last-known position.
-    const burstAt = new THREE.Vector3(
+    const burstAt = new ENG.Vector3(
       ev.victimPos.x,
       ev.victimPos.y + 0.9,
       ev.victimPos.z,
@@ -5769,7 +5769,7 @@ export class Game {
     const p = this.player.pos;
     this.effects.spawnInBurst(
       this.scene,
-      new THREE.Vector3(p.x, p.y, p.z),
+      new ENG.Vector3(p.x, p.y, p.z),
       spawnEffectById(this.localSpawnEffect).style,
       true, // first person: no column around the camera
     );
@@ -6309,16 +6309,16 @@ export class Game {
   }
 
   private disposeScene() {
-    const geometries = new Set<THREE.BufferGeometry>();
-    const materials = new Set<THREE.Material>();
+    const geometries = new Set<ENG.BufferGeometry>();
+    const materials = new Set<ENG.Material>();
     this.scene.traverse((obj) => {
       if (obj.userData.shared) return;
-      const mesh = obj as THREE.Mesh & THREE.Line & THREE.Sprite;
+      const mesh = obj as ENG.Mesh & ENG.Line & ENG.Sprite;
       if (mesh.isMesh || mesh.isLine || mesh.isSprite) {
-        const geom = (mesh as unknown as { geometry?: THREE.BufferGeometry })
+        const geom = (mesh as unknown as { geometry?: ENG.BufferGeometry })
           .geometry;
         if (geom) geometries.add(geom);
-        const mat = (mesh as unknown as { material?: THREE.Material | THREE.Material[] })
+        const mat = (mesh as unknown as { material?: ENG.Material | ENG.Material[] })
           .material;
         if (Array.isArray(mat)) mat.forEach((m) => materials.add(m));
         else if (mat) materials.add(mat);
@@ -6352,11 +6352,11 @@ function hashStr(s: string): number {
   return h >>> 0;
 }
 
-function disposeGroup(group: THREE.Object3D) {
-  const geoms = new Set<THREE.BufferGeometry>();
-  const mats = new Set<THREE.Material>();
+function disposeGroup(group: ENG.Object3D) {
+  const geoms = new Set<ENG.BufferGeometry>();
+  const mats = new Set<ENG.Material>();
   group.traverse((obj) => {
-    const mesh = obj as THREE.Mesh;
+    const mesh = obj as ENG.Mesh;
     if (!mesh.isMesh) return;
     if (mesh.geometry) geoms.add(mesh.geometry);
     const mat = mesh.material;

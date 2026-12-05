@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import { applyHighlight, type BotModel } from './bots';
 import { CharacterAnimator, type CharacterAnimInput } from './character-anim';
 import { Character, skinColorFor } from './character/character';
@@ -35,7 +35,7 @@ const TITLE_FONT = '600 18px ui-monospace, SFMono-Regular, Menlo, monospace';
 // title — a smaller, fainter flair line UNDER the name. The canvas grows taller
 // when a title is present; the sprite's Y scale tracks the canvas aspect so the
 // on-screen text size stays constant (the plate just gets taller).
-function makeNameSprite(name: string, color: string, title = ''): THREE.Sprite {
+function makeNameSprite(name: string, color: string, title = ''): ENG.Sprite {
   const hasTitle = title.length > 0;
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -83,15 +83,15 @@ function makeNameSprite(name: string, color: string, title = ''): THREE.Sprite {
       ctx.fillText(flair, canvas.width / 2, canvas.height / 2 + 17);
     }
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.SpriteMaterial({
+  const tex = new ENG.CanvasTexture(canvas);
+  tex.colorSpace = ENG.SRGBColorSpace;
+  const mat = new ENG.SpriteMaterial({
     map: tex,
     depthTest: true,
     depthWrite: false,
     transparent: true,
   });
-  const sprite = new THREE.Sprite(mat);
+  const sprite = new ENG.Sprite(mat);
   // Base plate is 2.0 × 0.5 for a 256×64 canvas; scale Y by the aspect so a
   // taller (title) canvas keeps the same world-units-per-pixel.
   sprite.scale.set(2.0, 0.5 * (canvas.height / 64), 1);
@@ -107,7 +107,7 @@ const DEFAULT_NAME_COLOR = '#c7e0ff';
 
 export class RemotePlayer {
   // Reused animator input (no per-frame allocation) — see animInput().
-  private readonly animIn: CharacterAnimInput = { dt: 0, yaw: 0, pitch: 0, pos: new THREE.Vector3() };
+  private readonly animIn: CharacterAnimInput = { dt: 0, yaw: 0, pitch: 0, pos: new ENG.Vector3() };
   private animInput(dt: number, yaw: number, pitch: number): CharacterAnimInput {
     const ai = this.animIn;
     ai.dt = dt;
@@ -119,7 +119,7 @@ export class RemotePlayer {
   id: string;
   name: string;
   team: number | null = null; // TDM team index; null otherwise (set by Game)
-  group: THREE.Group;
+  group: ENG.Group;
   // Nameplate color is resolved from two sources: a TDM team override (set by
   // Game, takes precedence so teams stay readable) and the player's equipped
   // name-color cosmetic (from the snapshot). `appliedNameColor` is what's drawn.
@@ -137,7 +137,7 @@ export class RemotePlayer {
   private firstPersonHidden = false;
   private plateHidden = false; // nameplate off while the corpse is on screen
   private cloakHidden = false; // Phantom's cloak: every other client hides this body
-  private modelRoot: THREE.Object3D | null = null;
+  private modelRoot: ENG.Object3D | null = null;
   private character: Character | null = null;
   // The combatant body (null on the capsule fallback) — for viewer-side
   // overlays such as the enemy outline.
@@ -145,7 +145,7 @@ export class RemotePlayer {
     return this.character;
   }
   // Look inputs: TDM team colour > the viewer's enemy highlight > own skin.
-  private highlight: THREE.Color | null = null;
+  private highlight: ENG.Color | null = null;
   private weaponGroup: AttachedRailgun | null = null; // the attached 3rd-person railgun (recoloured on finish change)
   private railgunFinishId = DEFAULT_RAILGUN_FINISH;
   private gear: BodyGear | null = null;
@@ -161,7 +161,7 @@ export class RemotePlayer {
   private eyesKey = '';
   // Active taunt: clip plays for `tauntLeft` s; cancels if the body moves away.
   private tauntLeft = 0;
-  private tauntOrigin = new THREE.Vector3();
+  private tauntOrigin = new ENG.Vector3();
   private tauntAura: TauntAuraLike | null = null;
   private nameColorId = 'name.default';
   private spawnEffectId = 'spawn.beam';
@@ -170,22 +170,22 @@ export class RemotePlayer {
   // Shared third-person animator (gait, aim, jump/land, gibs). Null on the
   // capsule fallback, which has nothing to animate.
   private anim: CharacterAnimator | null = null;
-  private nameSprite: THREE.Sprite;
+  private nameSprite: ENG.Sprite;
   // The in-world nameplate (Game hides an enemy's plate for a frame when no
   // part of the body is in line of sight — see Game.gateEnemyPlates).
-  get plate(): THREE.Sprite {
+  get plate(): ENG.Sprite {
     return this.nameSprite;
   }
-  private fallbackBody: THREE.Mesh | null = null;
-  private shieldMesh: THREE.Mesh;
-  private shieldMaterial: THREE.MeshBasicMaterial;
+  private fallbackBody: ENG.Mesh | null = null;
+  private shieldMesh: ENG.Mesh;
+  private shieldMaterial: ENG.MeshBasicMaterial;
   private facing = 0;
   private pitch = 0; // view pitch (radians, + up) — drives the spine aim layer
 
-  constructor(id: string, name: string, scene: THREE.Scene, model: BotModel | null) {
+  constructor(id: string, name: string, scene: ENG.Scene, model: BotModel | null) {
     this.id = id;
     this.name = name;
-    this.group = new THREE.Group();
+    this.group = new ENG.Group();
     if (model) this.installModel(model);
     else this.installFallback();
     this.nameSprite = makeNameSprite(name, this.appliedNameColor);
@@ -195,15 +195,15 @@ export class RemotePlayer {
     // Spawn-protection shield bubble — visible only during invuln window.
     // depthTest:true so walls hide it correctly; depthWrite:false so it
     // doesn't occlude things behind it through its own translucency.
-    this.shieldMaterial = new THREE.MeshBasicMaterial({
+    this.shieldMaterial = new ENG.MeshBasicMaterial({
       color: 0x67e8f9,
       transparent: true,
       opacity: 0.18,
       depthTest: true,
       depthWrite: false,
     });
-    this.shieldMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.95, 18, 14),
+    this.shieldMesh = new ENG.Mesh(
+      new ENG.SphereGeometry(0.95, 18, 14),
       this.shieldMaterial,
     );
     this.shieldMesh.position.y = BOT_HEIGHT * 0.55;
@@ -266,7 +266,7 @@ export class RemotePlayer {
   }
   private applyPlateScale() {
     const k = this.plateScale;
-    const img = (this.nameSprite.material as THREE.SpriteMaterial).map?.image as { height?: number } | undefined;
+    const img = (this.nameSprite.material as ENG.SpriteMaterial).map?.image as { height?: number } | undefined;
     const h = img?.height ?? 64;
     this.nameSprite.scale.set(2.0 * k, 0.5 * (h / 64) * k, 1);
   }
@@ -292,8 +292,8 @@ export class RemotePlayer {
   }
 
   // Bright-enemy highlight / TDM team colour (from Game). null = natural skin.
-  setHighlight(color: THREE.Color | null) {
-    if (color) (this.highlight ??= new THREE.Color()).copy(color);
+  setHighlight(color: ENG.Color | null) {
+    if (color) (this.highlight ??= new ENG.Color()).copy(color);
     else this.highlight = null;
     if (this.fallbackBody) applyHighlight(this.fallbackBody.material, color);
     this.resolveLook();
@@ -538,7 +538,7 @@ export class RemotePlayer {
   // color, team override, title). A taller plate (title present) is nudged up so
   // the name keeps its screen position and the flair sits beneath it.
   private rebuildNameSprite() {
-    const smMat = this.nameSprite.material as THREE.SpriteMaterial;
+    const smMat = this.nameSprite.material as ENG.SpriteMaterial;
     smMat.map?.dispose();
     smMat.dispose();
     this.group.remove(this.nameSprite);
@@ -549,7 +549,7 @@ export class RemotePlayer {
     this.group.add(this.nameSprite);
   }
 
-  dispose(scene: THREE.Scene) {
+  dispose(scene: ENG.Scene) {
     this.gear?.dispose();
     this.clearTaunt();
     this.eyes?.dispose();
@@ -559,11 +559,11 @@ export class RemotePlayer {
     scene.remove(this.group);
     if (this.fallbackBody) {
       this.fallbackBody.geometry.dispose();
-      (this.fallbackBody.material as THREE.Material).dispose();
+      (this.fallbackBody.material as ENG.Material).dispose();
     }
     this.shieldMesh.geometry.dispose();
     this.shieldMaterial.dispose();
-    const smMat = this.nameSprite.material as THREE.SpriteMaterial;
+    const smMat = this.nameSprite.material as ENG.SpriteMaterial;
     smMat.map?.dispose();
     smMat.dispose();
     this.anim?.dispose();
@@ -720,19 +720,19 @@ export class RemotePlayer {
   }
 
   private installFallback() {
-    const bodyGeom = new THREE.CapsuleGeometry(
+    const bodyGeom = new ENG.CapsuleGeometry(
       BOT_RADIUS,
       BOT_HEIGHT - BOT_RADIUS * 2 - 0.35,
       4,
       16,
     );
-    const bodyMat = new THREE.MeshStandardMaterial({
+    const bodyMat = new ENG.MeshStandardMaterial({
       color: 0x6699ff,
       emissive: 0x1a3470,
       emissiveIntensity: 0.4,
       roughness: 0.5,
     });
-    this.fallbackBody = new THREE.Mesh(bodyGeom, bodyMat);
+    this.fallbackBody = new ENG.Mesh(bodyGeom, bodyMat);
     this.fallbackBody.position.y = (BOT_HEIGHT - 0.35) / 2;
     this.fallbackBody.castShadow = true;
     this.group.add(this.fallbackBody);

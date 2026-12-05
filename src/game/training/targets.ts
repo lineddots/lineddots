@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import type { Vec3 } from '../types';
 import type { RailTarget } from '../weapon';
 
@@ -27,8 +27,8 @@ const KIND_COLOR: Record<TargetKind, { core: number; ring: number }> = {
 // A body sliding along a straight lane a→b with ADAD jukes and the odd hop,
 // like a strafing player. `hop` is the height above the lane.
 export type Mover = {
-  a: THREE.Vector3;
-  b: THREE.Vector3;
+  a: ENG.Vector3;
+  b: ENG.Vector3;
   len: number;
   s: number; // distance along the lane
   v: number; // signed speed along the lane (m/s)
@@ -39,8 +39,8 @@ export type Mover = {
 };
 
 export function makeMover(a: Vec3, b: Vec3, speed: number): Mover {
-  const va = new THREE.Vector3(a.x, a.y, a.z);
-  const vb = new THREE.Vector3(b.x, b.y, b.z);
+  const va = new ENG.Vector3(a.x, a.y, a.z);
+  const vb = new ENG.Vector3(b.x, b.y, b.z);
   const len = Math.max(0.1, va.distanceTo(vb));
   return {
     a: va, b: vb, len,
@@ -54,7 +54,7 @@ export function makeMover(a: Vec3, b: Vec3, speed: number): Mover {
 }
 
 // Advance a mover by dt and write its position (lane point + hop) into `out`.
-export function stepMover(m: Mover, dt: number, out: THREE.Vector3): THREE.Vector3 {
+export function stepMover(m: Mover, dt: number, out: ENG.Vector3): ENG.Vector3 {
   m.jukeIn -= dt;
   if (m.jukeIn <= 0) {
     // ADAD: usually reverse, sometimes keep going at a new pace; the odd hop,
@@ -88,9 +88,9 @@ export function stepMover(m: Mover, dt: number, out: THREE.Vector3): THREE.Vecto
 type Target = {
   id: string;
   kind: TargetKind;
-  group: THREE.Group;
-  ring: THREE.Mesh;
-  home: THREE.Vector3; // rest position (static / flick / gauntlet)
+  group: ENG.Group;
+  ring: ENG.Mesh;
+  home: ENG.Vector3; // rest position (static / flick / gauntlet)
   alive: boolean;
   respawnIn: number; // static: seconds until it's back after a hit
   life: number; // flick: seconds left (Infinity otherwise)
@@ -101,7 +101,7 @@ type Target = {
 };
 
 // `age` = seconds the target had been up (Flick's reaction time).
-export type TargetHit = { kind: TargetKind; pos: THREE.Vector3; age: number };
+export type TargetHit = { kind: TargetKind; pos: ENG.Vector3; age: number };
 
 const smooth = (k: number, dt: number) => 1 - Math.exp(-k * dt);
 
@@ -109,17 +109,17 @@ export class TargetField {
   private list: Target[] = [];
   private nextId = 0;
   private t = 0;
-  private readonly geoCore = new THREE.SphereGeometry(TARGET_RADIUS, 18, 12);
-  private readonly geoRing = new THREE.TorusGeometry(TARGET_RADIUS + 0.16, 0.045, 8, 28);
-  private readonly mats = new Map<TargetKind, { core: THREE.MeshBasicMaterial; ring: THREE.MeshBasicMaterial }>();
+  private readonly geoCore = new ENG.SphereGeometry(TARGET_RADIUS, 18, 12);
+  private readonly geoRing = new ENG.TorusGeometry(TARGET_RADIUS + 0.16, 0.045, 8, 28);
+  private readonly mats = new Map<TargetKind, { core: ENG.MeshBasicMaterial; ring: ENG.MeshBasicMaterial }>();
 
-  constructor(private scene: THREE.Scene) {
+  constructor(private scene: ENG.Scene) {
     for (const kind of Object.keys(KIND_COLOR) as TargetKind[]) {
       const c = KIND_COLOR[kind];
       this.mats.set(kind, {
-        core: new THREE.MeshBasicMaterial({ color: c.core, transparent: true, opacity: 0.62 }),
-        ring: new THREE.MeshBasicMaterial({
-          color: c.ring, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false,
+        core: new ENG.MeshBasicMaterial({ color: c.core, transparent: true, opacity: 0.62 }),
+        ring: new ENG.MeshBasicMaterial({
+          color: c.ring, transparent: true, opacity: 0.9, blending: ENG.AdditiveBlending, depthWrite: false,
         }),
       });
     }
@@ -127,9 +127,9 @@ export class TargetField {
 
   private make(kind: TargetKind, at: Vec3): Target {
     const m = this.mats.get(kind)!;
-    const group = new THREE.Group();
-    const core = new THREE.Mesh(this.geoCore, m.core);
-    const ring = new THREE.Mesh(this.geoRing, m.ring);
+    const group = new ENG.Group();
+    const core = new ENG.Mesh(this.geoCore, m.core);
+    const ring = new ENG.Mesh(this.geoRing, m.ring);
     group.add(core, ring);
     group.traverse((o) => (o.userData.shared = true));
     group.position.set(at.x, at.y, at.z);
@@ -140,7 +140,7 @@ export class TargetField {
       kind,
       group,
       ring,
-      home: new THREE.Vector3(at.x, at.y, at.z),
+      home: new ENG.Vector3(at.x, at.y, at.z),
       alive: true,
       respawnIn: 0,
       life: Infinity,
@@ -169,7 +169,7 @@ export class TargetField {
   }
 
   // Positions currently occupied by live (or respawning) targets of a kind.
-  occupied(kind: TargetKind): THREE.Vector3[] {
+  occupied(kind: TargetKind): ENG.Vector3[] {
     return this.list.filter((t) => t.kind === kind).map((t) => t.home);
   }
 

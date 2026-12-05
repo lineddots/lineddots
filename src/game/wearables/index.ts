@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import type { UnusualKind } from '../cosmetics';
 import { UnusualEffect } from '../fx/unusuals';
 import { fxFlags, viewPos } from '../fx/fx-settings';
@@ -77,11 +77,11 @@ export function unusualKindOf(look: Look | null | undefined): string | null {
 
 // ── Shared geometry cache (per item × quality tier) ──────────────────────────
 
-type BuiltSub = { geo: THREE.BufferGeometry; pivot: THREE.Vector3; anim: SubAnim };
+type BuiltSub = { geo: ENG.BufferGeometry; pivot: ENG.Vector3; anim: SubAnim };
 type Built = {
-  main: THREE.BufferGeometry | null;
+  main: ENG.BufferGeometry | null;
   subs: BuiltSub[];
-  festive: THREE.BufferGeometry | null | undefined; // undefined = not built yet
+  festive: ENG.BufferGeometry | null | undefined; // undefined = not built yet
   top: number; // rest model-space top (hats: the unusual anchor)
   tris: number;
 };
@@ -110,14 +110,14 @@ function build(slot: GearSlot, id: string, low: boolean): Built | null {
     const geo = sk.build(s.pivot);
     top = Math.max(top, geo.boundingBox!.max.y + s.pivot[1]);
     tris += geo.getAttribute('position').count / 3;
-    subs.push({ geo, pivot: new THREE.Vector3(s.pivot[0] - o[0], s.pivot[1] - o[1], s.pivot[2] - o[2]), anim: s.anim });
+    subs.push({ geo, pivot: new ENG.Vector3(s.pivot[0] - o[0], s.pivot[1] - o[1], s.pivot[2] - o[2]), anim: s.anim });
   }
   const b: Built = { main, subs, festive: spec.festive ? undefined : null, top: Number.isFinite(top) ? top : CREST_TOP, tris };
   CACHE.set(key, b);
   return b;
 }
 
-function festiveGeo(slot: GearSlot, id: string, low: boolean, b: Built): THREE.BufferGeometry | null {
+function festiveGeo(slot: GearSlot, id: string, low: boolean, b: Built): ENG.BufferGeometry | null {
   if (b.festive !== undefined) return b.festive;
   const spec = SPECS[slot][id];
   const k = new Kit(low);
@@ -128,17 +128,17 @@ function festiveGeo(slot: GearSlot, id: string, low: boolean, b: Built): THREE.B
 
 // Dev/lab: rest model-space bounds of an item (main + animated parts; capes
 // excluded — they're simulated). For the silhouette caps.
-export function wearableBounds(id: string): THREE.Box3 | null {
+export function wearableBounds(id: string): ENG.Box3 | null {
   const slot = slotOfId(id);
   if (!slot) return null;
   const b = build(slot, id, false);
   if (!b) return null;
   const o = ORIGIN[slot];
-  const box = new THREE.Box3();
-  if (b.main) box.union(b.main.boundingBox!.clone().translate(new THREE.Vector3(o[0], o[1], o[2])));
+  const box = new ENG.Box3();
+  if (b.main) box.union(b.main.boundingBox!.clone().translate(new ENG.Vector3(o[0], o[1], o[2])));
   for (const s of b.subs) {
     s.geo.computeBoundingBox();
-    box.union(s.geo.boundingBox!.clone().translate(new THREE.Vector3(o[0] + s.pivot.x, o[1] + s.pivot.y, o[2] + s.pivot.z)));
+    box.union(s.geo.boundingBox!.clone().translate(new ENG.Vector3(o[0] + s.pivot.x, o[1] + s.pivot.y, o[2] + s.pivot.z)));
   }
   return box;
 }
@@ -152,39 +152,39 @@ export function wearableTris(id: string, low = false): number {
 
 // ── Runtime ─────────────────────────────────────────────────────────────────
 
-const _q = new THREE.Quaternion();
-const _q2 = new THREE.Quaternion();
-const _p = new THREE.Vector3();
-const _s = new THREE.Vector3();
-const _v = new THREE.Vector3();
-const _v2 = new THREE.Vector3();
-const _axis = new THREE.Vector3();
+const _q = new ENG.Quaternion();
+const _q2 = new ENG.Quaternion();
+const _p = new ENG.Vector3();
+const _s = new ENG.Vector3();
+const _v = new ENG.Vector3();
+const _v2 = new ENG.Vector3();
+const _axis = new ENG.Vector3();
 const TIME0 = typeof performance !== 'undefined' ? performance.now() : 0;
 const nowSec = () => ((typeof performance !== 'undefined' ? performance.now() : 0) - TIME0) / 1000;
 const MAX_H = 1 / 60;
 
 type SubRt = {
-  mesh: THREE.Mesh;
+  mesh: ENG.Mesh;
   anim: SubAnim;
-  base: THREE.Vector3; // socket-local rest position
+  base: ENG.Vector3; // socket-local rest position
   angle: number;
   t: number;
   // swing
-  dirL: THREE.Vector3; // rest direction (socket-local, unit)
-  tip: THREE.Vector3; // world
-  vel: THREE.Vector3; // world m/s
-  pivPrev: THREE.Vector3;
+  dirL: ENG.Vector3; // rest direction (socket-local, unit)
+  tip: ENG.Vector3; // world
+  vel: ENG.Vector3; // world m/s
+  pivPrev: ENG.Vector3;
   fresh: boolean;
 };
 
 type SlotRt = {
   id: string;
   look: Look;
-  group: THREE.Group;
-  material: THREE.MeshStandardMaterial;
+  group: ENG.Group;
+  material: ENG.MeshStandardMaterial;
   uniforms: WearUniforms;
-  mesh: THREE.Mesh | null;
-  festive: THREE.Mesh | null;
+  mesh: ENG.Mesh | null;
+  festive: ENG.Mesh | null;
   subs: SubRt[];
   cape: CapeSim | null;
   top: number;
@@ -203,13 +203,13 @@ const LEGS: readonly (readonly [number, number, number])[] = [
 export class WornGear {
   private readonly ch: Character;
   private readonly slots: Record<GearSlot, SlotRt | null> = { hat: null, face: null, back: null };
-  private readonly unusualAnchor = new THREE.Group();
+  private readonly unusualAnchor = new ENG.Group();
   private unusual: UnusualEffect | null = null;
   private unusualKind: string | null = null;
   private visible = true;
   private readonly castShadow: boolean;
   // Motion measurement (socket world position → speed for rotors).
-  private readonly lastPos = new THREE.Vector3();
+  private readonly lastPos = new ENG.Vector3();
   private hasLast = false;
   private speed = 0;
   private readonly spheres = new Float32Array(8 * 4);
@@ -252,14 +252,14 @@ export class WornGear {
     if (!built) return;
     const socket = this.ch.sockets[SOCKET_OF[slot]];
     const { material, uniforms } = createWearMaterial();
-    const group = new THREE.Group();
+    const group = new ENG.Group();
     group.name = `gear.${slot}`;
     group.userData.shared = true;
     socket.add(group);
     const rt: SlotRt = { id, look: { ...look }, group, material, uniforms, mesh: null, festive: null, subs: [], cape: null, top: built.top, low, seen: nowSec(), frozen: false };
     const sync = this.syncFn(rt);
-    const mk = (geo: THREE.BufferGeometry, name: string) => {
-      const m = new THREE.Mesh(geo, material);
+    const mk = (geo: ENG.BufferGeometry, name: string) => {
+      const m = new ENG.Mesh(geo, material);
       m.name = name;
       m.castShadow = this.castShadow;
       m.receiveShadow = false;
@@ -275,9 +275,9 @@ export class WornGear {
       const m = mk(s.geo, `${id}.sub`);
       m.position.copy(s.pivot);
       group.add(m);
-      const dirL = new THREE.Vector3();
+      const dirL = new ENG.Vector3();
       if (s.anim.kind === 'swing') dirL.set(s.anim.dir[0], s.anim.dir[1], s.anim.dir[2]).normalize();
-      rt.subs.push({ mesh: m, anim: s.anim, base: s.pivot.clone(), angle: 0, t: Math.random() * 10, dirL, tip: new THREE.Vector3(), vel: new THREE.Vector3(), pivPrev: new THREE.Vector3(), fresh: true });
+      rt.subs.push({ mesh: m, anim: s.anim, base: s.pivot.clone(), angle: 0, t: Math.random() * 10, dirL, tip: new ENG.Vector3(), vel: new ENG.Vector3(), pivPrev: new ENG.Vector3(), fresh: true });
     }
     const spec = SPECS[slot][id];
     if (spec.cape) {
@@ -311,7 +311,7 @@ export class WornGear {
       const built = build(slot, rt.id, fxFlags.low);
       const g = built ? festiveGeo(slot, rt.id, fxFlags.low, built) : null;
       if (g) {
-        const m = new THREE.Mesh(g, rt.material);
+        const m = new ENG.Mesh(g, rt.material);
         m.name = `${rt.id}.festive`;
         m.castShadow = false;
         m.userData.shared = true;
@@ -478,7 +478,7 @@ export class WornGear {
     return n + 1;
   }
 
-  private animateSubs(rt: SlotRt, socket: THREE.Object3D, dt: number, active: boolean): void {
+  private animateSubs(rt: SlotRt, socket: ENG.Object3D, dt: number, active: boolean): void {
     const calm = fxFlags.reduced ? 0.5 : 1;
     socket.matrixWorld.decompose(_v, _q, _s);
     const sockQ = _q;
@@ -503,7 +503,7 @@ export class WornGear {
 
   // Damped spring/pendulum on a world-space tip point; the part is turned
   // from its rest direction to the tip direction. Fixed ≤1/60 s sub-steps.
-  private swing(sub: SubRt, a: Extract<SubAnim, { kind: 'swing' }>, socket: THREE.Object3D, sockQ: THREE.Quaternion, dt: number, active: boolean): void {
+  private swing(sub: SubRt, a: Extract<SubAnim, { kind: 'swing' }>, socket: ENG.Object3D, sockQ: ENG.Quaternion, dt: number, active: boolean): void {
     const piv = _p.copy(sub.base).applyMatrix4(socket.matrixWorld);
     const restDir = _v.copy(sub.dirL).applyQuaternion(sockQ);
     if (!active) {

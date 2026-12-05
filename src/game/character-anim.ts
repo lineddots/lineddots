@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import { DEFAULT_KILL_EFFECT, type KillEffectStyle } from './cosmetics';
 import { Character } from './character/character';
 import { B } from './character/rig';
@@ -23,8 +23,8 @@ import { EmoteProps } from './emote-props';
 // Purely visual — hitboxes and positions are never written.
 
 export type CharacterModel = {
-  scene: THREE.Object3D;
-  animations: THREE.AnimationClip[];
+  scene: ENG.Object3D;
+  animations: ENG.AnimationClip[];
 };
 
 export type CharacterAnimInput = {
@@ -34,7 +34,7 @@ export type CharacterAnimInput = {
   // View/aim pitch, radians, positive = looking up.
   pitch: number;
   // World-space feet position of the entity this frame (read, never written).
-  pos: THREE.Vector3;
+  pos: ENG.Vector3;
 };
 
 const DEG = Math.PI / 180;
@@ -62,9 +62,9 @@ function wrapPi(a: number): number {
 }
 
 // Enable shadow casting on every mesh under `root`.
-export function enableShadows(root: THREE.Object3D): void {
+export function enableShadows(root: ENG.Object3D): void {
   root.traverse((obj) => {
-    if ((obj as THREE.Mesh).isMesh) obj.castShadow = true;
+    if ((obj as ENG.Mesh).isMesh) obj.castShadow = true;
   });
 }
 
@@ -87,7 +87,7 @@ export class CharacterAnimator {
   private readonly li: LocoInput = { dt: 0, vx: 0, vz: 0, speed: 0, vy: 0, grounded: true, yawRate: 0, time: 0 };
 
   // Motion tracking.
-  private readonly prev = new THREE.Vector3();
+  private readonly prev = new ENG.Vector3();
   private hasPrev = false;
   private vx = 0;
   private vz = 0;
@@ -200,7 +200,7 @@ export class CharacterAnimator {
     return this.gibs.active && this.gibs.done;
   }
 
-  respawn(pos?: THREE.Vector3): void {
+  respawn(pos?: ENG.Vector3): void {
     this.gibs.stop();
     this.loco.reset();
     this.aimPitch = 0;
@@ -210,7 +210,7 @@ export class CharacterAnimator {
     this.solve(0);
   }
 
-  resetMotion(pos?: THREE.Vector3): void {
+  resetMotion(pos?: ENG.Vector3): void {
     if (pos) {
       this.prev.copy(pos);
       this.hasPrev = true;
@@ -384,7 +384,7 @@ export class CharacterAnimator {
     return null;
   }
 
-  private trackMotion(pos: THREE.Vector3, dt: number): void {
+  private trackMotion(pos: ENG.Vector3, dt: number): void {
     if (dt <= 0) return;
     if (!this.hasPrev) {
       this.prev.copy(pos);
@@ -454,8 +454,8 @@ export class CharacterAnimator {
   }
 }
 
-const _e = new THREE.Euler();
-const _v = new THREE.Vector3();
+const _e = new ENG.Euler();
+const _v = new ENG.Vector3();
 
 // Build a character + animator pair (the common case for live entities).
 export function createCombatant(opts: { colorHex?: string; castShadow?: boolean } & AnimatorOptions = {}) {

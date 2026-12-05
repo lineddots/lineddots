@@ -1,5 +1,5 @@
 // Menu-side views of the progression data: the Career Road track (level →
-// rewards) and the challenge reset clocks. Pure, THREE-free.
+// rewards) and the challenge reset clocks. Pure, engine-free.
 //
 // The road comes from CAREER_ROAD (src/game/progression.ts). While that is
 // empty, the track still shows every level, filled with the cosmetics that

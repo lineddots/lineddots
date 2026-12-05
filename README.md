@@ -81,7 +81,7 @@ Deep dives: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) ·
 
 | Layer        | Choice                                                              |
 | ------------ | ------------------------------------------------------------------ |
-| Rendering    | [Three.js](https://threejs.org) 0.184 (imperative, one WebGL canvas; the HUD is DOM) |
+| Rendering    | Three.js 0.184, vendored and rebranded as `@lined/engine` (imperative, one WebGL canvas; the HUD is DOM) |
 | Client app   | React 19 + React Router, bundled by [Vite](https://vitejs.dev)     |
 | Styling      | Tailwind CSS v4                                                     |
 | Game server  | Node.js 24+ + [`ws`](https://github.com/websockets/ws), run via `tsx` |

@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import type { CustomGunBuild } from './types';
 import {
   BARREL_Y, GunRig, PAL, Parts, addGrip, cached, chamferBox, cylZ, fxMesh, hull, lathe, motes, mountPad, stations, surfaceMaterial,
@@ -31,9 +31,9 @@ const MOUNT_FACE: V3 = [-0.063, -0.012, -0.06];
 
 // An open tube along Z (r0 at the back → r1 at the front) with a fluted
 // cross-section: alternate rim vertices sit in, so twisting it spirals.
-function flutedTube(r0: number, r1: number, len: number, flutes: number, rows: number): THREE.BufferGeometry {
-  const g = new THREE.CylinderGeometry(r1, r0, len, flutes * 2, rows, true);
-  const pos = g.attributes.position as THREE.BufferAttribute;
+function flutedTube(r0: number, r1: number, len: number, flutes: number, rows: number): ENG.BufferGeometry {
+  const g = new ENG.CylinderGeometry(r1, r0, len, flutes * 2, rows, true);
+  const pos = g.attributes.position as ENG.BufferAttribute;
   const n = flutes * 2 + 1;
   for (let i = 0; i < pos.count; i++) {
     if ((i % n) % 2 === 1) pos.setXYZ(i, pos.getX(i) * 0.88, pos.getY(i), pos.getZ(i) * 0.88);
@@ -56,7 +56,7 @@ function fleur(p: Parts, at: V3, s: number, o: PartOpts, flat: boolean): void {
   if (!flat) p.add(hull([...P(0, -0.2), ...P(-0.1, -0.7), ...P(0.1, -0.7), ...P(0, -0.8)]), { ...o, flat: true });
 }
 
-function gem(r: number): THREE.BufferGeometry {
+function gem(r: number): ENG.BufferGeometry {
   // A brilliant-ish cut: crown table + pavilion point (8 facets).
   const pts: V3[] = [];
   for (let i = 0; i < 8; i++) {
@@ -68,7 +68,7 @@ function gem(r: number): THREE.BufferGeometry {
   return hull(pts);
 }
 
-function buildBody(lod: Lod): { geo: THREE.BufferGeometry; mount: TrackerMount } {
+function buildBody(lod: Lod): { geo: ENG.BufferGeometry; mount: TrackerMount } {
   const hi = lod === 'high';
   const SEG = hi ? 20 : 8;
   const p = new Parts();
@@ -117,7 +117,7 @@ function buildBody(lod: Lod): { geo: THREE.BufferGeometry; mount: TrackerMount }
   }
   p.add(chamferBox(0.042, 0.17, 0.028, 0.01), { ...ENAMEL, at: [0, -0.03, 0.43] });
   p.add(chamferBox(0.048, 0.176, 0.008, 0.003), { ...GOLD, at: [0, -0.03, 0.447] });
-  p.add(new THREE.SphereGeometry(0.03, hi ? 20 : 10, hi ? 14 : 8), { ...GOLD_LT, at: [0, 0.075, 0.43] });
+  p.add(new ENG.SphereGeometry(0.03, hi ? 20 : 10, hi ? 14 : 8), { ...GOLD_LT, at: [0, 0.075, 0.43] });
   p.add(chamferBox(0.008, 0.04, 0.008, 0.002), { ...GOLD_LT, at: [0, 0.12, 0.43] });
   p.add(chamferBox(0.026, 0.008, 0.008, 0.002), { ...GOLD_LT, at: [0, 0.126, 0.43] });
   p.add(torusZ(0.031, 0.003, 4, SEG), { ...GOLD, at: [0, 0.075, 0.43], rot: [Math.PI / 2, 0, 0] });
@@ -219,9 +219,9 @@ const FRAG = /* glsl */ `
 // Aura: a soft ring of golden light round the crown (camera-independent, in
 // the crown's plane) that breathes, and a ring of light that bursts outward
 // on the shot.
-function auraGeo(): THREE.BufferGeometry {
+function auraGeo(): ENG.BufferGeometry {
   return cached('sovereign-aura', () => {
-    const g = new THREE.RingGeometry(0.02, 0.14, 48, 2);
+    const g = new ENG.RingGeometry(0.02, 0.14, 48, 2);
     g.rotateX(-Math.PI / 2);
     g.translate(CROWN_C[0], CROWN_C[1] - 0.004, CROWN_C[2]);
     g.userData.shared = true;

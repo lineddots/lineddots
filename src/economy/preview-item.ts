@@ -1,5 +1,5 @@
 // What the item-preview modal (ItemPreviewModal.tsx) shows, and which items
-// it can show. THREE-free.
+// it can show. engine-free.
 import { itemDef } from '../game/items/catalog';
 import type { ItemInstanceWire, Look, Tier } from '../game/items/types';
 import { instBaseName, instBlurb, instFullName, instLook, instTags, instTier, type Tag } from './display';

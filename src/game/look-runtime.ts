@@ -8,7 +8,7 @@
 //   • BodyGear        the worn gear (hat now; face/back when WornGear lands)
 //   • RailgunV3       the optional killstreak/strange setters on a railgun model
 //   • vfxHooks        seams for the VFX track (TauntAura / KillstreakEyes)
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import { WornHat } from './hats';
 import { unusualKindOf } from './wearables';
 import {
@@ -245,7 +245,7 @@ export class BodyGear {
   // WornHat wraps T3's WornGear (hat + face + back + unusual, capes, festive,
   // tint); the legacy id path (setLegacy) still goes through WornHat.
   private hat: WornHat;
-  constructor(headTop: THREE.Object3D) {
+  constructor(headTop: ENG.Object3D) {
     this.hat = new WornHat(headTop);
   }
   setLook(slot: 'hat' | 'face' | 'back', look: Look | undefined): void {
@@ -297,7 +297,7 @@ export function applyFinishLook(gun: unknown, look: Look | undefined): void {
 
 // ── VFX seams ────────────────────────────────────────────────────────────────
 export type TauntAuraLike = {
-  group: THREE.Object3D;
+  group: ENG.Object3D;
   update(dt: number): void;
   dispose(): void;
   // The VFX track's whole-body TauntAura: parented on the character root and
@@ -313,7 +313,7 @@ export type EyesLike = {
 };
 export const vfxHooks: {
   createTauntAura?: (effectKind: string) => TauntAuraLike | null;
-  createKillstreakEyes?: (headTop: THREE.Object3D, ksEffect: string) => EyesLike | null;
+  createKillstreakEyes?: (headTop: ENG.Object3D, ksEffect: string) => EyesLike | null;
 } = {};
 
 // VFX track wiring: the whole-body taunt aura and the killstreak eyes.

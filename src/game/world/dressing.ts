@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import type { SurfaceKind } from '../textures';
 import type { AABB } from '../types';
 import { faceUv, type LmFace, type Lightmap, type V3 } from './lightmap';
@@ -31,17 +31,17 @@ type Piece = {
   min: V3;
   max: V3;
   parent: LmFace | null;
-  color: THREE.Color; // linear
-  color2?: THREE.Color; // linear colour at the top (max y) — vertical gradient
+  color: ENG.Color; // linear
+  color2?: ENG.Color; // linear colour at the top (max y) — vertical gradient
   mask: number; // bit per face to skip: 0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z
 };
 
 export type DressingBuild = {
-  metal: THREE.BufferGeometry | null;
-  fixtures: THREE.BufferGeometry | null;
-  paint: THREE.BufferGeometry | null;
-  hazard: THREE.BufferGeometry | null;
-  skyline: THREE.BufferGeometry | null;
+  metal: ENG.BufferGeometry | null;
+  fixtures: ENG.BufferGeometry | null;
+  paint: ENG.BufferGeometry | null;
+  hazard: ENG.BufferGeometry | null;
+  skyline: ENG.BufferGeometry | null;
   pieces: number;
 };
 
@@ -59,13 +59,13 @@ export type DressingInput = {
 
 const bit = (axis: number, sign: number) => 1 << (axis * 2 + (sign > 0 ? 0 : 1));
 
-const lin = (hex: number) => new THREE.Color(hex);
+const lin = (hex: number) => new ENG.Color(hex);
 
 // Light colour → fixture colour: saturation nudged up (a lamp shows its hue
 // even when its light is near-white), then scaled so the PEAK channel is
 // `level` — hue kept, never a blown white.
-function lensColor(hex: number, level: number, sat = 1.25): THREE.Color {
-  const c = new THREE.Color(hex);
+function lensColor(hex: number, level: number, sat = 1.25): ENG.Color {
+  const c = new ENG.Color(hex);
   const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
   c.setRGB(
     Math.max(0, l + (c.r - l) * sat),
@@ -78,7 +78,7 @@ function lensColor(hex: number, level: number, sat = 1.25): THREE.Color {
 
 // A slab mounted on face f: spans [u0,u1] × [v0,v1] in the face's axes and
 // `d` metres out along its normal. Its back (against the face) is skipped.
-function onFace(f: LmFace, u0: number, u1: number, v0: number, v1: number, d: number, color: THREE.Color, extraMask = 0): Piece {
+function onFace(f: LmFace, u0: number, u1: number, v0: number, v1: number, d: number, color: ENG.Color, extraMask = 0): Piece {
   const min: V3 = [0, 0, 0];
   const max: V3 = [0, 0, 0];
   min[f.ua] = Math.min(u0, u1);
@@ -270,7 +270,7 @@ export function buildDressing(inp: DressingInput): DressingBuild {
       const fr = 0.12;
       metal.push(onFace(face, uc - w / 2 - fr, uc + w / 2 + fr, vc - h / 2 - fr, vc + h / 2 + fr, 0.05, trimColor));
       const glass = onFace(face, uc - w / 2, uc + w / 2, vc - h / 2, vc + h / 2, 0.065, lensColor(def.color, 0.95 * level, 1.3));
-      glass.color2 = lensColor(def.color, 0.38 * level, 1.1).lerp(new THREE.Color(0x3a4a6a), 0.25);
+      glass.color2 = lensColor(def.color, 0.38 * level, 1.1).lerp(new ENG.Color(0x3a4a6a), 0.25);
       fixtures.push(glass);
       const m = 0.045;
       metal.push(onFace(face, uc - m, uc + m, vc - h / 2, vc + h / 2, 0.085, trimColor));
@@ -370,7 +370,7 @@ const FACES: Array<[number, number, number, number]> = [
   [0, 1, 2, 1], [0, -1, 2, 1], [1, 1, 0, 2], [1, -1, 0, 2], [2, 1, 0, 1], [2, -1, 0, 1],
 ];
 
-function toGeometry(pieces: Piece[], lm: Lightmap, tile: number): THREE.BufferGeometry {
+function toGeometry(pieces: Piece[], lm: Lightmap, tile: number): ENG.BufferGeometry {
   let quads = 0;
   for (const p of pieces) for (let k = 0; k < 6; k++) if (!(p.mask & (1 << k))) quads++;
   const pos = new Float32Array(quads * 12);
@@ -434,13 +434,13 @@ function toGeometry(pieces: Piece[], lm: Lightmap, tile: number): THREE.BufferGe
       q++;
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  g.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  g.setIndex(new THREE.BufferAttribute(index, 1));
+  const g = new ENG.BufferGeometry();
+  g.setAttribute('position', new ENG.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new ENG.BufferAttribute(nrm, 3));
+  g.setAttribute('uv', new ENG.BufferAttribute(uv, 2));
+  g.setAttribute('uv1', new ENG.BufferAttribute(uv1, 2));
+  g.setAttribute('color', new ENG.BufferAttribute(col, 3));
+  g.setIndex(new ENG.BufferAttribute(index, 1));
   g.computeBoundingSphere();
   g.computeBoundingBox();
   return g;

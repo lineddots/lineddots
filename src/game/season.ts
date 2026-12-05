@@ -1,4 +1,4 @@
-// Free seasonal track — THREE-free, shared client + server.
+// Free seasonal track — engine-free, shared client + server.
 //
 // Every ranked season (the same 8-week, Monday-00:00-UTC cadence as
 // src/game/constants.ts rankedSeason*) also runs a FREE reward track: online

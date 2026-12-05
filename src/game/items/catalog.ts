@@ -1,4 +1,4 @@
-// Item definitions (v3). THREE-free, client + server. Spec: docs/economy.md.
+// Item definitions (v3). engine-free, client + server. Spec: docs/economy.md.
 //
 // The visual data for finishes / beams / finishers / spawns / emotes / cards /
 // name colours stays in ../cosmetics.ts (the renderers read it); this file

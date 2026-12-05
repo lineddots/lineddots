@@ -1,5 +1,5 @@
-import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import * as ENG from '@lined/engine';
+import { RoomEnvironment } from '@lined/engine/addons/environments/RoomEnvironment.js';
 import { WornHat } from './hats';
 import { WornGearCtor, wearLook, type GearLike } from '../economy/gear';
 import { lookKey } from '../economy/look';
@@ -89,7 +89,7 @@ const CAM_EASE = 6.5; // camera framing ease rate (1/s)
 const DRAG_RATE = 0.0115; // radians per dragged pixel
 const SPIN_DECAY = 3.2; // inertia decay rate (1/s)
 const IDLE_SWAY_AFTER = 4; // seconds without a drag before the gentle sway returns
-const CHEST = new THREE.Vector3(0, 0.95, 0); // kill-burst centre (body centre, as in-game)
+const CHEST = new ENG.Vector3(0, 0.95, 0); // kill-burst centre (body centre, as in-game)
 
 type Framing = { tx: number; ty: number; tz: number; dist: number; elev: number; fov: number };
 
@@ -116,7 +116,7 @@ function savedName(): string {
 }
 
 // Soft pool of light under the combatant (radial alpha falloff + a faint rim).
-function floorTexture(): THREE.CanvasTexture | null {
+function floorTexture(): ENG.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const S = 256;
   const cv = document.createElement('canvas');
@@ -132,15 +132,15 @@ function floorTexture(): THREE.CanvasTexture | null {
   g.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, S, S);
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
+  const t = new ENG.CanvasTexture(cv);
+  t.colorSpace = ENG.SRGBColorSpace;
   return t;
 }
 
 const BG_BOTTOM = 0x06080b;
 
 // White radial falloff (the rarity tint's shape).
-function radialTexture(): THREE.CanvasTexture | null {
+function radialTexture(): ENG.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const S = 128;
   const cv = document.createElement('canvas');
@@ -153,13 +153,13 @@ function radialTexture(): THREE.CanvasTexture | null {
   g.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, S, S);
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
+  const t = new ENG.CanvasTexture(cv);
+  t.colorSpace = ENG.SRGBColorSpace;
   return t;
 }
 
 // Faint floor grid (0.5 m cells) fading out radially.
-function gridTexture(): THREE.CanvasTexture | null {
+function gridTexture(): ENG.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const S = 1024;
   const cells = 36; // 18 m across the 9 m-radius disc → 0.5 m cells
@@ -185,39 +185,39 @@ function gridTexture(): THREE.CanvasTexture | null {
   g.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, S, S);
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
+  const t = new ENG.CanvasTexture(cv);
+  t.colorSpace = ENG.SRGBColorSpace;
   t.anisotropy = 4;
   return t;
 }
 
-const _v = new THREE.Vector3();
-const _v2 = new THREE.Vector3();
-const _q = new THREE.Quaternion();
+const _v = new ENG.Vector3();
+const _v2 = new ENG.Vector3();
+const _q = new ENG.Quaternion();
 
 export class CharacterPreview {
-  private renderer: THREE.WebGLRenderer;
-  private scene = new THREE.Scene();
-  private camera: THREE.PerspectiveCamera;
+  private renderer: ENG.WebGLRenderer;
+  private scene = new ENG.Scene();
+  private camera: ENG.PerspectiveCamera;
   private effects = new EffectsManager();
-  private envTex: THREE.Texture | null = null;
+  private envTex: ENG.Texture | null = null;
   // Subject turntable (orbit + sway rotate this, lights stay put).
-  private subject = new THREE.Group();
-  private floor: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial> | null = null;
-  private floorTex: THREE.CanvasTexture | null = null;
+  private subject = new ENG.Group();
+  private floor: ENG.Mesh<ENG.CircleGeometry, ENG.MeshBasicMaterial> | null = null;
+  private floorTex: ENG.CanvasTexture | null = null;
   // Backdrop (drawn in WebGL — see the constructor): a gradient + slot
   // watermark canvas as the scene background, a screen-space rarity tint
   // that eases between colours, and a receding floor grid.
   private bgCanvas: HTMLCanvasElement | null = null;
-  private bgTex: THREE.CanvasTexture | null = null;
+  private bgTex: ENG.CanvasTexture | null = null;
   private bgLabel = '';
   private bgW = 0;
   private bgH = 0;
-  private tint: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
-  private tintTex: THREE.CanvasTexture | null = null;
-  private readonly tintTarget = new THREE.Color(0x9ca3af);
-  private grid: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial> | null = null;
-  private gridTex: THREE.CanvasTexture | null = null;
+  private tint: ENG.Mesh<ENG.PlaneGeometry, ENG.MeshBasicMaterial> | null = null;
+  private tintTex: ENG.CanvasTexture | null = null;
+  private readonly tintTarget = new ENG.Color(0x9ca3af);
+  private grid: ENG.Mesh<ENG.CircleGeometry, ENG.MeshBasicMaterial> | null = null;
+  private gridTex: ENG.CanvasTexture | null = null;
 
   // The player's combatant.
   private character: Character | null = null;
@@ -232,7 +232,7 @@ export class CharacterPreview {
   private dummy: Character | null = null;
   private dummyAnim: CharacterAnimator | null = null;
   // Weapon close-up (lazy).
-  private gunPivot = new THREE.Group();
+  private gunPivot = new ENG.Group();
   private gun: RailgunModel | null = null;
   private gunFinish = '';
 
@@ -287,43 +287,43 @@ export class CharacterPreview {
     // transparent canvas those dark quad corners composite as opaque black
     // squares over the page, so the backdrop (gradient, rarity tint, floor
     // grid, slot watermark) is drawn here in WebGL instead of in CSS.
-    this.renderer = new THREE.WebGLRenderer({
+    this.renderer = new ENG.WebGLRenderer({
       canvas,
       antialias: !opts.lowSpec,
       alpha: false,
     });
     this.renderer.setPixelRatio(opts.lowSpec ? 1 : Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.outputColorSpace = ENG.SRGBColorSpace;
     this.renderer.setClearColor(BG_BOTTOM, 1);
     // The combatant's PBR armour wants tone mapping + an environment to reflect.
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = ENG.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.9;
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const pmrem = new ENG.PMREMGenerator(this.renderer);
     this.envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environment = this.envTex;
     this.scene.environmentIntensity = 0.5;
     pmrem.dispose();
 
-    this.camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+    this.camera = new ENG.PerspectiveCamera(30, 1, 0.1, 100);
     this.scene.add(this.camera); // hosts the screen-space rarity tint
     this.buildBackdrop();
 
     // Studio lighting: warm key, cool rim from behind, soft front fill.
-    this.scene.add(new THREE.HemisphereLight(0xcfe2f2, 0x202028, 1.05));
-    const key = new THREE.DirectionalLight(0xfff2d8, 1.9);
+    this.scene.add(new ENG.HemisphereLight(0xcfe2f2, 0x202028, 1.05));
+    const key = new ENG.DirectionalLight(0xfff2d8, 1.9);
     key.position.set(2.5, 5, 4);
     this.scene.add(key);
-    const rim = new THREE.DirectionalLight(0x9bb6ff, 1.35);
+    const rim = new ENG.DirectionalLight(0x9bb6ff, 1.35);
     rim.position.set(-3, 4, -4);
     this.scene.add(rim);
-    const fill = new THREE.DirectionalLight(0xbcd2ff, 0.45);
+    const fill = new ENG.DirectionalLight(0xbcd2ff, 0.45);
     fill.position.set(0, 1.2, 6);
     this.scene.add(fill);
 
     this.floorTex = floorTexture();
-    this.floor = new THREE.Mesh(
-      new THREE.CircleGeometry(1.5, 48),
-      new THREE.MeshBasicMaterial({
+    this.floor = new ENG.Mesh(
+      new ENG.CircleGeometry(1.5, 48),
+      new ENG.MeshBasicMaterial({
         map: this.floorTex,
         color: 0xffffff,
         transparent: true,
@@ -352,15 +352,15 @@ export class CharacterPreview {
   private buildBackdrop() {
     if (typeof document === 'undefined') return;
     this.bgCanvas = document.createElement('canvas');
-    this.bgTex = new THREE.CanvasTexture(this.bgCanvas);
-    this.bgTex.colorSpace = THREE.SRGBColorSpace;
+    this.bgTex = new ENG.CanvasTexture(this.bgCanvas);
+    this.bgTex.colorSpace = ENG.SRGBColorSpace;
     this.scene.background = this.bgTex;
     // Rarity tint: a soft radial pool, camera-attached so it follows the
     // framing (and the screen offset) — eased colour, no texture uploads.
     this.tintTex = radialTexture();
-    this.tint = new THREE.Mesh(
-      new THREE.PlaneGeometry(1, 1),
-      new THREE.MeshBasicMaterial({
+    this.tint = new ENG.Mesh(
+      new ENG.PlaneGeometry(1, 1),
+      new ENG.MeshBasicMaterial({
         map: this.tintTex,
         color: this.tintTarget.clone(),
         transparent: true,
@@ -377,9 +377,9 @@ export class CharacterPreview {
     // Floor grid receding to the horizon (was a CSS perspective fake).
     this.gridTex = gridTexture();
     if (this.gridTex) {
-      this.grid = new THREE.Mesh(
-        new THREE.CircleGeometry(9, 64),
-        new THREE.MeshBasicMaterial({ map: this.gridTex, transparent: true, depthWrite: false, toneMapped: false }),
+      this.grid = new ENG.Mesh(
+        new ENG.CircleGeometry(9, 64),
+        new ENG.MeshBasicMaterial({ map: this.gridTex, transparent: true, depthWrite: false, toneMapped: false }),
       );
       this.grid.rotation.x = -Math.PI / 2;
       this.grid.renderOrder = -2;
@@ -416,8 +416,8 @@ export class CharacterPreview {
       // new texture (re-uploading a resized canvas into the old storage
       // garbles it — the old watermark bleeding through).
       this.bgTex.dispose();
-      this.bgTex = new THREE.CanvasTexture(cv);
-      this.bgTex.colorSpace = THREE.SRGBColorSpace;
+      this.bgTex = new ENG.CanvasTexture(cv);
+      this.bgTex.colorSpace = ENG.SRGBColorSpace;
       this.scene.background = this.bgTex;
     }
     this.bgW = W;
@@ -829,12 +829,12 @@ export class CharacterPreview {
     const socket = this.character?.sockets.headTop;
     if (!socket || this.disposed) return;
     socket.updateWorldMatrix(true, true);
-    const box = new THREE.Box3();
-    const tmp = new THREE.Box3();
+    const box = new ENG.Box3();
+    const tmp = new ENG.Box3();
     // Hat meshes only — the unusual (world-space particles, ribbons) is skipped.
-    const visit = (o: THREE.Object3D) => {
+    const visit = (o: ENG.Object3D) => {
       if (o.name === 'unusual') return;
-      const m = o as THREE.Mesh;
+      const m = o as ENG.Mesh;
       if (m.isMesh && m.geometry) {
         if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
         if (m.geometry.boundingBox) box.union(tmp.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld));
@@ -943,7 +943,7 @@ export class CharacterPreview {
       getFxContext(this.scene).beams.spawn(start, hit, rc.core, rc.helix, false, { mode: railColorById(this.cos.railColor).mode, impact: true });
       // As in-game: the burst (in the victim's colour), then the death.
       if (this.cos.reducedEffects) this.effects.spawnHitFlash(this.scene, CHEST, 0x9be8ff);
-      else this.effects.spawnKillBurst(this.scene, CHEST, false, this.cos.killEffect, this.dummy?.getColor(new THREE.Color()) ?? null);
+      else this.effects.spawnKillBurst(this.scene, CHEST, false, this.cos.killEffect, this.dummy?.getColor(new ENG.Color()) ?? null);
       this.dummyAnim.die({ y: 0 }, this.cos.killEffect);
       this.finisherPhase = 'dead';
       this.loopT = 0;
@@ -987,7 +987,7 @@ export class CharacterPreview {
       this.gunKick = 1;
       const rc = railColorById(this.cos.railColor).data;
       this.gunPivot.updateMatrixWorld(true);
-      const muzzle = g.muzzle.getWorldPosition(new THREE.Vector3());
+      const muzzle = g.muzzle.getWorldPosition(new ENG.Vector3());
       const dir = _v.set(0, 0, -1).applyQuaternion(g.muzzle.getWorldQuaternion(_q)).normalize();
       const end = _v2.copy(muzzle).addScaledVector(dir, 16);
       getFxContext(this.scene).beams.spawn(muzzle, end, rc.core, rc.helix, false, { mode: railColorById(this.cos.railColor).mode });

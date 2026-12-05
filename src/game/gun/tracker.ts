@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import { nowMs } from '../fx/rail-state';
 import { fxFlags } from '../fx/fx-settings';
 import { GunBuilder, PART, TRACKER_MOUNT, chamferBox, type TrackerMount } from './gun-geometry';
@@ -57,9 +57,9 @@ const REDRAW_MIN_MS = 1000 / 60; // redraw cap while animating (upload budget)
 
 // ── Housing geometry (cached per hook variant) ──────────────────────────────
 
-const housingCache = new Map<string, THREE.BufferGeometry>();
+const housingCache = new Map<string, ENG.BufferGeometry>();
 
-function housingGeometry(hook: boolean): THREE.BufferGeometry {
+function housingGeometry(hook: boolean): ENG.BufferGeometry {
   const key = hook ? 'hook' : 'flat';
   let g = housingCache.get(key);
   if (g) return g;
@@ -69,8 +69,8 @@ function housingGeometry(hook: boolean): THREE.BufferGeometry {
   // hex screw at each end.
   b.put(P.METAL, chamferBox(BR, H - 0.004, L + 0.03, 0.0012), [-BR / 2, 0, 0]);
   for (const sz of [-1, 1]) {
-    b.put(P.METAL_LT, new THREE.CylinderGeometry(0.0034, 0.0034, 0.0022, 6), [-BR - 0.001, 0, sz * (L / 2 + 0.0085)], [0, 0, Math.PI / 2], 'none');
-    b.put(P.RUBBER, new THREE.BoxGeometry(0.0008, 0.0006, 0.0042), [-BR - 0.0022, 0, sz * (L / 2 + 0.0085)], undefined, 'none');
+    b.put(P.METAL_LT, new ENG.CylinderGeometry(0.0034, 0.0034, 0.0022, 6), [-BR - 0.001, 0, sz * (L / 2 + 0.0085)], [0, 0, Math.PI / 2], 'none');
+    b.put(P.RUBBER, new ENG.BoxGeometry(0.0008, 0.0006, 0.0042), [-BR - 0.0022, 0, sz * (L / 2 + 0.0085)], undefined, 'none');
   }
   if (hook) {
     // The bracket follows the receiver's 45° lower chamfer and hooks under it.
@@ -89,11 +89,11 @@ function housingGeometry(hook: boolean): THREE.BufferGeometry {
   const sz0 = DW / 2 + BEZEL + (L / 2 - DW / 2 - BEZEL) / 2;
   for (const sz of [-1, 1]) {
     for (const sy of [-1, 1]) {
-      b.put(P.METAL_LT, new THREE.CylinderGeometry(0.0021, 0.0021, 0.0014, 6), [FACE_X - 0.0005, sy * 0.012, sz * sz0], [0, 0, Math.PI / 2], 'none');
+      b.put(P.METAL_LT, new ENG.CylinderGeometry(0.0021, 0.0021, 0.0014, 6), [FACE_X - 0.0005, sy * 0.012, sz * sz0], [0, 0, Math.PI / 2], 'none');
     }
   }
   // A status pip under the label side (the gun's glow knob: it pops per shot).
-  b.put(P.GLOW, new THREE.BoxGeometry(0.0012, 0.0016, 0.006), [FACE_X - 0.0003, -DH / 2 - BEZEL - 0.0025, -DW / 2 + 0.012], undefined, 'none');
+  b.put(P.GLOW, new ENG.BoxGeometry(0.0012, 0.0016, 0.006), [FACE_X - 0.0003, -DH / 2 - BEZEL - 0.0025, -DW / 2 + 0.012], undefined, 'none');
   g = b.merge();
   g.name = `railgun-tracker-${key}`;
   g.userData.shared = true;
@@ -101,10 +101,10 @@ function housingGeometry(hook: boolean): THREE.BufferGeometry {
   return g;
 }
 
-let displayGeo: THREE.PlaneGeometry | null = null;
-function displayGeometry(): THREE.PlaneGeometry {
+let displayGeo: ENG.PlaneGeometry | null = null;
+function displayGeometry(): ENG.PlaneGeometry {
   if (!displayGeo) {
-    displayGeo = new THREE.PlaneGeometry(DW, DH);
+    displayGeo = new ENG.PlaneGeometry(DW, DH);
     displayGeo.rotateY(-Math.PI / 2); // faces −X, u runs toward +Z
     displayGeo.translate(DISPLAY_X, 0, 0);
     displayGeo.userData.shared = true;
@@ -160,7 +160,7 @@ function segPath(ctx: CanvasRenderingContext2D, mask: number, x: number, y: numb
   if (mask & 64) bar(ctx, l + g, mid, r - g, mid, t, slant, oy);
 }
 
-function hexCss(c: THREE.Color, k = 1): string {
+function hexCss(c: ENG.Color, k = 1): string {
   const f = (v: number) => Math.round(Math.max(0, Math.min(1, v * k)) * 255);
   return `rgb(${f(c.r)},${f(c.g)},${f(c.b)})`;
 }
@@ -179,14 +179,14 @@ export type TrackerOptions = {
 };
 
 export class TrackedCounter {
-  readonly group = new THREE.Group();
-  private readonly housing: THREE.Mesh;
-  private readonly display: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;
+  readonly group = new ENG.Group();
+  private readonly housing: ENG.Mesh;
+  private readonly display: ENG.Mesh<ENG.PlaneGeometry, ENG.MeshStandardMaterial>;
   private readonly cv: HTMLCanvasElement | null;
   private readonly ctx: CanvasRenderingContext2D | null;
-  private readonly tex: THREE.CanvasTexture | null;
-  private readonly lit = new THREE.Color();
-  private readonly ghost = new THREE.Color();
+  private readonly tex: ENG.CanvasTexture | null;
+  private readonly lit = new ENG.Color();
+  private readonly ghost = new ENG.Color();
   private readonly ownsMaterial: boolean;
   private readonly material: GunMaterial;
   private kills = -1;
@@ -208,7 +208,7 @@ export class TrackedCounter {
     this.group.visible = false;
     this.group.userData.strange = true;
 
-    this.housing = new THREE.Mesh(housingGeometry(!!opts.hook), opts.material);
+    this.housing = new ENG.Mesh(housingGeometry(!!opts.hook), opts.material);
     this.housing.name = 'railgun-tracker-housing';
     this.housing.userData.shared = true; // cached geometry; material is the gun's (or freed by dispose)
     this.group.add(this.housing);
@@ -219,17 +219,17 @@ export class TrackedCounter {
       this.cv.height = CH;
     }
     this.ctx = this.cv?.getContext('2d') ?? null;
-    this.tex = this.cv ? new THREE.CanvasTexture(this.cv) : null;
+    this.tex = this.cv ? new ENG.CanvasTexture(this.cv) : null;
     if (this.tex) {
-      this.tex.colorSpace = THREE.SRGBColorSpace;
+      this.tex.colorSpace = ENG.SRGBColorSpace;
       this.tex.anisotropy = 8;
       this.tex.generateMipmaps = true;
-      this.tex.minFilter = THREE.LinearMipmapLinearFilter;
+      this.tex.minFilter = ENG.LinearMipmapLinearFilter;
     }
     // Backlit LCD under glass: a dark glossy dielectric (it picks up the
     // arena's reflections like the rest of the gun) lit from behind by the
     // emissive map.
-    const mat = new THREE.MeshStandardMaterial({
+    const mat = new ENG.MeshStandardMaterial({
       color: 0x020304,
       roughness: 0.2,
       metalness: 0,
@@ -238,7 +238,7 @@ export class TrackedCounter {
       emissiveIntensity: LCD_K,
     });
     mat.name = 'railgun-tracker-lcd';
-    this.display = new THREE.Mesh(displayGeometry(), mat);
+    this.display = new ENG.Mesh(displayGeometry(), mat);
     this.display.name = 'railgun-tracker-lcd';
     this.display.userData.shared = true; // shared plane; material freed by dispose()
     this.display.onBeforeRender = () => this.tick();
@@ -248,8 +248,8 @@ export class TrackedCounter {
   // Digit colour: the finish's hot accent, lifted toward white so it reads on
   // the dark glass whatever the hue.
   setColor(accentHot: number) {
-    const c = new THREE.Color(accentHot);
-    this.lit.copy(c).lerp(new THREE.Color(1, 1, 1), 0.22);
+    const c = new ENG.Color(accentHot);
+    this.lit.copy(c).lerp(new ENG.Color(1, 1, 1), 0.22);
     this.ghost.copy(c);
     if (this.kills >= 0) this.draw(nowMs());
   }
@@ -391,7 +391,7 @@ export class TrackedCounter {
         // Soft glow under the lit bars, then the bars (whiter while flashing).
         ctx.shadowColor = glow;
         ctx.shadowBlur = 18;
-        ctx.fillStyle = hexCss(this.lit.clone().lerp(new THREE.Color(1, 1, 1), 0.5 * w));
+        ctx.fillStyle = hexCss(this.lit.clone().lerp(new ENG.Color(1, 1, 1), 0.5 * w));
         segPath(ctx, m, cx, dy, dw, dh);
         ctx.fill();
         ctx.restore();

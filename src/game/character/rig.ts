@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 
 // ── The arena combatant's skeleton ───────────────────────────────────────────
 //
@@ -9,7 +9,7 @@ import * as THREE from 'three';
 //   limbs:  +X rotation swings a hanging limb FORWARD; ±Z abducts; Y twists.
 //   elbow:  forearm +X flexes forward; knee: shin −X flexes back.
 //
-// The bones are FLAT children of the character root (not a THREE hierarchy):
+// The bones are FLAT children of the character root (not an engine hierarchy):
 // this module runs its own forward kinematics and writes each bone's
 // model-space matrix. That keeps IK trivial (every joint position is at hand)
 // and lets the gib system fling each bone independently (see gibs.ts).
@@ -164,18 +164,18 @@ export class Pose {
     this.t.set(o.t);
     return this;
   }
-  setQ(i: number, q: THREE.Quaternion): void {
+  setQ(i: number, q: ENG.Quaternion): void {
     const o = i * 4;
     this.q[o] = q.x;
     this.q[o + 1] = q.y;
     this.q[o + 2] = q.z;
     this.q[o + 3] = q.w;
   }
-  getQ(i: number, out: THREE.Quaternion): THREE.Quaternion {
+  getQ(i: number, out: ENG.Quaternion): ENG.Quaternion {
     const o = i * 4;
     return out.set(this.q[o], this.q[o + 1], this.q[o + 2], this.q[o + 3]);
   }
-  setEuler(i: number, x: number, y: number, z: number, order: THREE.EulerOrder = 'XYZ'): void {
+  setEuler(i: number, x: number, y: number, z: number, order: ENG.EulerOrder = 'XYZ'): void {
     _e.set(x, y, z, order);
     _q.setFromEuler(_e);
     this.setQ(i, _q);
@@ -238,20 +238,20 @@ export class Pose {
   }
 }
 
-const _e = new THREE.Euler();
-const _q = new THREE.Quaternion();
-const _q2 = new THREE.Quaternion();
-const _v = new THREE.Vector3();
-const _v2 = new THREE.Vector3();
-const _v3 = new THREE.Vector3();
-const _m = new THREE.Matrix4();
-const _s1 = new THREE.Vector3(1, 1, 1);
-const _sv = new THREE.Vector3();
+const _e = new ENG.Euler();
+const _q = new ENG.Quaternion();
+const _q2 = new ENG.Quaternion();
+const _v = new ENG.Vector3();
+const _v2 = new ENG.Vector3();
+const _v3 = new ENG.Vector3();
+const _m = new ENG.Matrix4();
+const _s1 = new ENG.Vector3(1, 1, 1);
+const _sv = new ENG.Vector3();
 
 // ── Rig instance: bones + skeleton + FK/IK ──────────────────────────────────
 export class Rig {
-  readonly bones: THREE.Bone[] = [];
-  readonly skeleton: THREE.Skeleton;
+  readonly bones: ENG.Bone[] = [];
+  readonly skeleton: ENG.Skeleton;
   readonly pose = new Pose();
   // Model-space results of the last FK pass.
   readonly mp = new Float32Array(BONE_COUNT * 3);
@@ -261,18 +261,18 @@ export class Rig {
   // Per-bone display scale (e.g. the crest shrinks to nothing under a hat).
   readonly boneScale = new Float32Array(BONE_COUNT).fill(1);
 
-  constructor(parent: THREE.Object3D) {
-    const inverses: THREE.Matrix4[] = [];
+  constructor(parent: ENG.Object3D) {
+    const inverses: ENG.Matrix4[] = [];
     for (let i = 0; i < BONE_COUNT; i++) {
-      const b = new THREE.Bone();
+      const b = new ENG.Bone();
       b.name = BONE_NAMES[i];
       b.matrixAutoUpdate = false;
       parent.add(b);
       this.bones.push(b);
       const r = REST_ABS[i];
-      inverses.push(new THREE.Matrix4().makeTranslation(-r[0], -r[1], -r[2]));
+      inverses.push(new ENG.Matrix4().makeTranslation(-r[0], -r[1], -r[2]));
     }
-    this.skeleton = new THREE.Skeleton(this.bones, inverses);
+    this.skeleton = new ENG.Skeleton(this.bones, inverses);
     this.solveFK();
     this.writeBones();
   }
@@ -329,17 +329,17 @@ export class Rig {
     }
   }
 
-  modelPos(i: number, out: THREE.Vector3): THREE.Vector3 {
+  modelPos(i: number, out: ENG.Vector3): ENG.Vector3 {
     return out.set(this.mp[i * 3], this.mp[i * 3 + 1], this.mp[i * 3 + 2]);
   }
-  modelQuat(i: number, out: THREE.Quaternion): THREE.Quaternion {
+  modelQuat(i: number, out: ENG.Quaternion): ENG.Quaternion {
     return out.set(this.mq[i * 4], this.mq[i * 4 + 1], this.mq[i * 4 + 2], this.mq[i * 4 + 3]);
   }
 
   // Give bone i the MODEL-space orientation `q` by solving its local rotation
   // against the parent's current model rotation (FK of the parent must be
   // current). Does not refresh descendants — call refresh() after.
-  setModelQuat(i: number, q: THREE.Quaternion): void {
+  setModelQuat(i: number, q: ENG.Quaternion): void {
     const par = PARENT[i];
     if (par < 0) {
       this.pose.setQ(i, q);
@@ -359,8 +359,8 @@ export class Rig {
     upper: number,
     lower: number,
     end: number,
-    target: THREE.Vector3,
-    pole: THREE.Vector3,
+    target: ENG.Vector3,
+    pole: ENG.Vector3,
     flexSign: number,
   ): number {
     const a = Math.abs(REST_LOCAL[lower][1]); // upper length (rest along -Y)
@@ -413,18 +413,18 @@ export class Rig {
   }
 }
 
-const _ikS = new THREE.Vector3();
-const _ikD = new THREE.Vector3();
-const _ikN = new THREE.Vector3();
-const _ikE = new THREE.Vector3();
-const _ikT = new THREE.Vector3();
-const _ikU = new THREE.Vector3();
-const _ikF = new THREE.Vector3();
-const _ikW = new THREE.Vector3();
-const _ikX = new THREE.Vector3();
-const _ikY = new THREE.Vector3();
-const _ikZ = new THREE.Vector3();
-const _ikQ = new THREE.Quaternion();
+const _ikS = new ENG.Vector3();
+const _ikD = new ENG.Vector3();
+const _ikN = new ENG.Vector3();
+const _ikE = new ENG.Vector3();
+const _ikT = new ENG.Vector3();
+const _ikU = new ENG.Vector3();
+const _ikF = new ENG.Vector3();
+const _ikW = new ENG.Vector3();
+const _ikX = new ENG.Vector3();
+const _ikY = new ENG.Vector3();
+const _ikZ = new ENG.Vector3();
+const _ikQ = new ENG.Quaternion();
 
 // Scratch exports for other character modules (avoid per-frame allocation).
 export const scratch = { v: _v2, v2: _v3 };

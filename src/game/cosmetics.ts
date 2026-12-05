@@ -1,4 +1,4 @@
-// Cosmetic catalog (THREE-free, shared client+server). Definitions live in code
+// Cosmetic catalog (engine-free, shared client+server). Definitions live in code
 // as a static manifest — the DB only ever stores unlocked IDs + the equipped
 // selection (see docs/progression.md §5). Everything here is purely visual:
 // nothing in this file may affect movement, hit detection, or weapon balance.

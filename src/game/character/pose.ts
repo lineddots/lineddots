@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import { B, BONE_COUNT, REST_ABS, Rig } from './rig';
 
 // ── PoseSpec: the animation layer's output, the solver's input ───────────────
@@ -23,12 +23,12 @@ export const SIDE_R = 1;
 
 export class PoseSpec {
   readonly r = new Float32Array(BONE_COUNT * 3);
-  readonly root = new THREE.Vector3();
-  readonly hips = new THREE.Vector3();
-  readonly hand = [new THREE.Vector3(), new THREE.Vector3()];
-  readonly elbow = [new THREE.Vector3(), new THREE.Vector3()];
-  readonly foot = [new THREE.Vector3(), new THREE.Vector3()];
-  readonly knee = [new THREE.Vector3(), new THREE.Vector3()];
+  readonly root = new ENG.Vector3();
+  readonly hips = new ENG.Vector3();
+  readonly hand = [new ENG.Vector3(), new ENG.Vector3()];
+  readonly elbow = [new ENG.Vector3(), new ENG.Vector3()];
+  readonly foot = [new ENG.Vector3(), new ENG.Vector3()];
+  readonly knee = [new ENG.Vector3(), new ENG.Vector3()];
   // 'chest': hand targets are rest-model coords riding the chest bone.
   // 'aim':   hand targets are offsets from the chest bone POSITION in the aim
   //          frame (model axes pitched by `aimPitch`) — the gun hold, which
@@ -37,11 +37,11 @@ export class PoseSpec {
   aimPitch = 0;
   // Optional hand orientation (overrides r[hand]); in the aim frame when
   // handSpace is 'aim', else model space.
-  readonly handQ = [new THREE.Quaternion(), new THREE.Quaternion()];
+  readonly handQ = [new ENG.Quaternion(), new ENG.Quaternion()];
   handQOn = [false, false];
   // Clip-authored hand orientation: euler (radians, YXZ) in the hand-space
   // frame (chest or aim). Wins over handQ / the local wrist bend.
-  readonly handE = [new THREE.Vector3(), new THREE.Vector3()];
+  readonly handE = [new ENG.Vector3(), new ENG.Vector3()];
   handEOn = [false, false];
 
   constructor() {
@@ -111,31 +111,31 @@ const LEG = [
   { upper: B.thighR, lower: B.shinR, end: B.footR },
 ] as const;
 
-const _e = new THREE.Euler();
-const _q = new THREE.Quaternion();
-const _qa = new THREE.Quaternion();
-const _qb = new THREE.Quaternion();
-const _qc = new THREE.Quaternion();
-const _v = new THREE.Vector3();
-const _va = new THREE.Vector3();
-const _vb = new THREE.Vector3();
-const _pole = new THREE.Vector3();
-const _chestP = new THREE.Vector3();
-const _chestQ = new THREE.Quaternion();
-const _hipsQ = new THREE.Quaternion();
-const _rootQ = new THREE.Quaternion();
-const CHEST_REST = new THREE.Vector3(...REST_ABS[B.chest]);
-const X_AXIS = new THREE.Vector3(1, 0, 0);
-const _qAim = new THREE.Quaternion();
-const _chestQi = new THREE.Quaternion();
-const _tgt = [new THREE.Vector3(), new THREE.Vector3()];
+const _e = new ENG.Euler();
+const _q = new ENG.Quaternion();
+const _qa = new ENG.Quaternion();
+const _qb = new ENG.Quaternion();
+const _qc = new ENG.Quaternion();
+const _v = new ENG.Vector3();
+const _va = new ENG.Vector3();
+const _vb = new ENG.Vector3();
+const _pole = new ENG.Vector3();
+const _chestP = new ENG.Vector3();
+const _chestQ = new ENG.Quaternion();
+const _hipsQ = new ENG.Quaternion();
+const _rootQ = new ENG.Quaternion();
+const CHEST_REST = new ENG.Vector3(...REST_ABS[B.chest]);
+const X_AXIS = new ENG.Vector3(1, 0, 0);
+const _qAim = new ENG.Quaternion();
+const _chestQi = new ENG.Quaternion();
+const _tgt = [new ENG.Vector3(), new ENG.Vector3()];
 
-function eulerQ(r: Float32Array, bone: number, out: THREE.Quaternion): THREE.Quaternion {
+function eulerQ(r: Float32Array, bone: number, out: ENG.Quaternion): ENG.Quaternion {
   _e.set(r[bone * 3], r[bone * 3 + 1], r[bone * 3 + 2], 'YXZ');
   return out.setFromEuler(_e);
 }
 
-function lerpR(a: Float32Array, b: Float32Array | null, w: number, bone: number, out: THREE.Quaternion) {
+function lerpR(a: Float32Array, b: Float32Array | null, w: number, bone: number, out: ENG.Quaternion) {
   eulerQ(a, bone, out);
   if (b && w > 0) {
     eulerQ(b, bone, _qc);
@@ -145,11 +145,11 @@ function lerpR(a: Float32Array, b: Float32Array | null, w: number, bone: number,
 }
 
 // Resolve a spec's wrist target to model space (after the central FK).
-function aimQ(spec: PoseSpec, out: THREE.Quaternion): THREE.Quaternion {
+function aimQ(spec: PoseSpec, out: ENG.Quaternion): ENG.Quaternion {
   return out.setFromAxisAngle(X_AXIS, spec.aimPitch);
 }
 
-function handTarget(spec: PoseSpec, side: number, out: THREE.Vector3): THREE.Vector3 {
+function handTarget(spec: PoseSpec, side: number, out: ENG.Vector3): ENG.Vector3 {
   out.copy(spec.hand[side]);
   if (spec.handSpace === 'chest') {
     out.sub(CHEST_REST).applyQuaternion(_chestQ).add(_chestP);
@@ -242,7 +242,7 @@ export function solvePose(rig: Rig, A: PoseSpec, Bspec: PoseSpec | null = null, 
   }
 }
 
-function handOrientation(rig: Rig, spec: PoseSpec, side: number, forearm: number, out: THREE.Quaternion) {
+function handOrientation(rig: Rig, spec: PoseSpec, side: number, forearm: number, out: ENG.Quaternion) {
   // Explicit orientations are expressed in the hand-space frame.
   const frame = spec.handSpace === 'aim' ? aimQ(spec, _qAim) : _chestQ;
   if (spec.handEOn[side]) {

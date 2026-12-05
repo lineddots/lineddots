@@ -1,4 +1,4 @@
-// THREE-free binary codec for the two HOT, high-rate game messages: the per-tick
+// engine-free binary codec for the two HOT, high-rate game messages: the per-tick
 // state snapshot (server→client) and the position upload (client→server). These
 // dominate the wire and the JSON.parse cost at 64Hz; everything else (join, kill,
 // meta, chat, vote…) stays JSON because it's rare and/or structural.

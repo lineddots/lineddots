@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import type { CustomGunBuild } from './types';
 import {
   BARREL_Y, GunRig, PAL, Parts, addGrip, bolts, cached, chamferBox, cylZ, extrude, fxMesh, hull, lathe, motes, mountPad, stations,
@@ -37,19 +37,19 @@ function q2(c: [number, number][], t: number): [number, number] {
 }
 // A band of the blade between spine (k = 0) and edge (k = 1), t0 → t1, as a
 // side-plane shape (shape x = u, y = v; extrude(..., 'side') maps x → −z).
-function bladeBand(k0: number, k1: number, t0: number, t1: number, n: number): THREE.Shape {
+function bladeBand(k0: number, k1: number, t0: number, t1: number, n: number): ENG.Shape {
   const at = (k: number, t: number) => {
     const s = q2(SPINE, t), e = q2(EDGE, t);
-    return new THREE.Vector2(s[0] + (e[0] - s[0]) * k, s[1] + (e[1] - s[1]) * k);
+    return new ENG.Vector2(s[0] + (e[0] - s[0]) * k, s[1] + (e[1] - s[1]) * k);
   };
-  const pts: THREE.Vector2[] = [];
+  const pts: ENG.Vector2[] = [];
   for (let i = 0; i <= n; i++) pts.push(at(k0, t0 + ((t1 - t0) * i) / n));
   for (let i = n; i >= 0; i--) pts.push(at(k1, t0 + ((t1 - t0) * i) / n));
-  return new THREE.Shape(pts);
+  return new ENG.Shape(pts);
 }
 // A gothic lancet (pointed arch) window, base centred on the origin.
-function lancet(w: number, h: number): THREE.Shape {
-  const s = new THREE.Shape();
+function lancet(w: number, h: number): ENG.Shape {
+  const s = new ENG.Shape();
   const r = w * 0.95;
   s.moveTo(-w / 2, 0);
   s.lineTo(w / 2, 0);
@@ -79,7 +79,7 @@ function halfW(z: number): number {
 // lancet arcade (face x −0.064, y −0.012, z −0.142 … +0.022).
 const MOUNT_FACE: V3 = [-0.064, -0.012, -0.06];
 
-function buildBody(lod: Lod): { geo: THREE.BufferGeometry; mount: TrackerMount } {
+function buildBody(lod: Lod): { geo: ENG.BufferGeometry; mount: TrackerMount } {
   const hi = lod === 'high';
   const SEG = hi ? 16 : 8;
   const p = new Parts();
@@ -126,7 +126,7 @@ function buildBody(lod: Lod): { geo: THREE.BufferGeometry; mount: TrackerMount }
     [0, -0.19, 0.44], [-0.012, 0.06, 0.435], [0.012, 0.06, 0.435]]), { ...STEEL, flat: true });
   if (hi) bolts(p, [[-0.021, 0.0, 0.44], [-0.021, -0.1, 0.44], [0.021, 0.0, 0.44], [0.021, -0.1, 0.44]], 0.004, '-x', SILVER);
   // Soul lantern: glass orb in a cage.
-  p.add(new THREE.SphereGeometry(0.03, hi ? 16 : 8, hi ? 12 : 6), { col: 0x000403, rough: 0.1, metal: 0, zone: Z.LANTERN, glow: 1, at: [0, 0.008, 0.215] });
+  p.add(new ENG.SphereGeometry(0.03, hi ? 16 : 8, hi ? 12 : 6), { col: 0x000403, rough: 0.1, metal: 0, zone: Z.LANTERN, glow: 1, at: [0, 0.008, 0.215] });
   for (let i = 0; i < (hi ? 6 : 3); i++) {
     const a = (i / (hi ? 6 : 3)) * Math.PI * 2;
     p.add(chamferBox(0.006, 0.006, 0.09, 0.002), { ...SILVER, at: [Math.cos(a) * 0.034, 0.008 + Math.sin(a) * 0.034, 0.215] });
@@ -182,9 +182,9 @@ function buildBody(lod: Lod): { geo: THREE.BufferGeometry; mount: TrackerMount }
   // Hood edge: a silver rim round the face opening.
   p.add(torusZ(0.042, 0.005, hi ? 5 : 3, hi ? 20 : 10), { ...SILVER, at: [0, BY + 0.008, -0.897], scale: [0.9, 1.1, 1] });
   // The void face (inset, pure black) and the eyes in it.
-  p.add(new THREE.SphereGeometry(0.032, hi ? 16 : 8, hi ? 10 : 6).scale(0.95, 1.15, 0.3), { col: 0x000000, rough: 1, metal: 0, zone: Z.VOID, at: [0, BY + 0.008, -0.896] });
+  p.add(new ENG.SphereGeometry(0.032, hi ? 16 : 8, hi ? 10 : 6).scale(0.95, 1.15, 0.3), { col: 0x000000, rough: 1, metal: 0, zone: Z.VOID, at: [0, BY + 0.008, -0.896] });
   for (const sx of [-1, 1]) {
-    p.add(new THREE.SphereGeometry(0.0055, 8, 6).scale(1.4, 0.7, 0.6), { col: 0x010403, rough: 0.3, metal: 0, zone: Z.EYE, glow: 1, at: [sx * 0.014, BY + 0.024, -0.905], rot: [0, 0, -sx * 0.25] });
+    p.add(new ENG.SphereGeometry(0.0055, 8, 6).scale(1.4, 0.7, 0.6), { col: 0x010403, rough: 0.3, metal: 0, zone: Z.EYE, glow: 1, at: [sx * 0.014, BY + 0.024, -0.905], rot: [0, 0, -sx * 0.25] });
   }
 
   // ── The scythe: spine (convex, thick) · body (damascus) · bevelled edge ·
@@ -304,7 +304,7 @@ const WISPS = /* glsl */ `
 
 // Cold flame along the cutting edge: a ribbon standing off the concave edge
 // toward the barrel (uv.x along the edge, uv.y outward), flowing back.
-function edgeFlameGeo(lod: Lod): THREE.BufferGeometry {
+function edgeFlameGeo(lod: Lod): ENG.BufferGeometry {
   return cached(`reaper-edge-${lod}`, () => {
     const n = lod === 'high' ? 24 : 10;
     const pos: number[] = [];
@@ -331,10 +331,10 @@ function edgeFlameGeo(lod: Lod): THREE.BufferGeometry {
         idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
       }
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    const g = new ENG.BufferGeometry();
+    g.setAttribute('position', new ENG.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new ENG.Float32BufferAttribute(uv, 2));
+    g.setAttribute('normal', new ENG.Float32BufferAttribute(nor, 3));
     g.setIndex(idx);
     g.userData.shared = true;
     return g;

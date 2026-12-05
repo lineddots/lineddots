@@ -1,4 +1,4 @@
-// Pure (THREE-free) arena network data — the single source of truth the GAME
+// Pure (engine-free) arena network data — the single source of truth the GAME
 // SERVER uses for spawns / out-of-bounds checks. It must stay importable from
 // `bespick/server/*` (Node, no DOM), so this file MUST NOT import three.js,
 // `map.ts`, `textures.ts`, or anything that touches `document`/`window`.

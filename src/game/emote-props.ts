@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import type { Character } from './character/character';
 import { clipTime, ease, evalProp, type Clip, type ClipProp, type PropKind } from './character/clip';
 import { fxFlags } from './fx/fx-settings';
@@ -21,15 +21,15 @@ import { fxFlags } from './fx/fx-settings';
 // every combatant (tagged userData.shared so Game.disposeScene() skips them);
 // a combatant only owns a few Object3D/Mesh wrappers. Purely visual.
 
-type Parts = { geo: Record<string, THREE.BufferGeometry>; mat: Record<string, THREE.MeshBasicMaterial> };
+type Parts = { geo: Record<string, ENG.BufferGeometry>; mat: Record<string, ENG.MeshBasicMaterial> };
 let parts: Parts | null = null;
 
 // HDR hard-light colours (toneMapped:false → the bloom pass picks them out).
-const L_COL = new THREE.Color(1.25, 2.1, 0.55);
-const SIGN_COL = new THREE.Color(0.55, 1.7, 2.2);
-const MIC_COL = new THREE.Color(0.9, 1.5, 2.2);
-const MIC_HEAD = new THREE.Color(1.8, 1.9, 2.1);
-const TEA_COL = new THREE.Color(2.0, 1.65, 1.1);
+const L_COL = new ENG.Color(1.25, 2.1, 0.55);
+const SIGN_COL = new ENG.Color(0.55, 1.7, 2.2);
+const MIC_COL = new ENG.Color(0.9, 1.5, 2.2);
+const MIC_HEAD = new ENG.Color(1.8, 1.9, 2.1);
+const TEA_COL = new ENG.Color(2.0, 1.65, 1.1);
 
 function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const cv = document.createElement('canvas');
@@ -38,9 +38,9 @@ function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContex
   return [cv, cv.getContext('2d')!];
 }
 
-function tex(cv: HTMLCanvasElement): THREE.CanvasTexture {
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
+function tex(cv: HTMLCanvasElement): ENG.CanvasTexture {
+  const t = new ENG.CanvasTexture(cv);
+  t.colorSpace = ENG.SRGBColorSpace;
   t.anisotropy = 4;
   return t;
 }
@@ -55,7 +55,7 @@ function scanlines(ctx: CanvasRenderingContext2D, w: number, h: number) {
 
 // The "L": a fat glowing stroke with a white-hot core. White on transparent;
 // the material colour tints it.
-function glyphTexture(): THREE.CanvasTexture {
+function glyphTexture(): ENG.CanvasTexture {
   const [cv, ctx] = canvas(256, 256);
   const path = () => {
     ctx.beginPath();
@@ -86,7 +86,7 @@ function glyphTexture(): THREE.CanvasTexture {
 }
 
 // The GG board: a translucent panel, bright frame, big "GG".
-function signTexture(): THREE.CanvasTexture {
+function signTexture(): ENG.CanvasTexture {
   const [cv, ctx] = canvas(512, 320);
   const r = 34;
   const box = (x: number, y: number, w: number, h: number) => {
@@ -113,8 +113,8 @@ function signTexture(): THREE.CanvasTexture {
   return tex(cv);
 }
 
-function hardLight(color: THREE.Color, opts: THREE.MeshBasicMaterialParameters = {}): THREE.MeshBasicMaterial {
-  return new THREE.MeshBasicMaterial({
+function hardLight(color: ENG.Color, opts: ENG.MeshBasicMaterialParameters = {}): ENG.MeshBasicMaterial {
+  return new ENG.MeshBasicMaterial({
     color,
     transparent: true,
     opacity: 0.92,
@@ -127,26 +127,26 @@ function hardLight(color: THREE.Color, opts: THREE.MeshBasicMaterialParameters =
 function getParts(): Parts {
   if (parts) return parts;
   // Planes face −Z (the character's forward) so text reads from the front.
-  const glyph = new THREE.PlaneGeometry(1, 1).rotateY(Math.PI);
-  const board = new THREE.PlaneGeometry(0.6, 0.375).rotateY(Math.PI).translate(0, 0.62, 0);
-  const stick = new THREE.BoxGeometry(0.026, 0.56, 0.026).translate(0, 0.2, 0);
-  const micBody = new THREE.CylinderGeometry(0.024, 0.016, 0.17, 12).translate(0, 0.04, 0);
-  const micBand = new THREE.CylinderGeometry(0.029, 0.029, 0.018, 12).translate(0, 0.13, 0);
-  const micHead = new THREE.SphereGeometry(0.043, 14, 10).translate(0, 0.165, 0);
+  const glyph = new ENG.PlaneGeometry(1, 1).rotateY(Math.PI);
+  const board = new ENG.PlaneGeometry(0.6, 0.375).rotateY(Math.PI).translate(0, 0.62, 0);
+  const stick = new ENG.BoxGeometry(0.026, 0.56, 0.026).translate(0, 0.2, 0);
+  const micBody = new ENG.CylinderGeometry(0.024, 0.016, 0.17, 12).translate(0, 0.04, 0);
+  const micBand = new ENG.CylinderGeometry(0.029, 0.029, 0.018, 12).translate(0, 0.13, 0);
+  const micHead = new ENG.SphereGeometry(0.043, 14, 10).translate(0, 0.165, 0);
   // Teacup: a lathed bowl (open top) + a half-torus handle.
   const prof = [
-    new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.034, 0.0),
-    new THREE.Vector2(0.04, 0.012),
-    new THREE.Vector2(0.05, 0.05),
-    new THREE.Vector2(0.056, 0.082),
-    new THREE.Vector2(0.052, 0.082),
+    new ENG.Vector2(0.0, 0.0),
+    new ENG.Vector2(0.034, 0.0),
+    new ENG.Vector2(0.04, 0.012),
+    new ENG.Vector2(0.05, 0.05),
+    new ENG.Vector2(0.056, 0.082),
+    new ENG.Vector2(0.052, 0.082),
   ];
-  const cup = new THREE.LatheGeometry(prof, 16);
-  const handle = new THREE.TorusGeometry(0.022, 0.006, 6, 10, Math.PI).rotateZ(-Math.PI / 2).translate(0.052, 0.045, 0);
-  const saucer = new THREE.CylinderGeometry(0.1, 0.06, 0.014, 20);
-  const glyphMat = hardLight(L_COL, { map: glyphTexture(), blending: THREE.AdditiveBlending, side: THREE.DoubleSide, opacity: 1 });
-  const signMat = hardLight(new THREE.Color(1.35, 1.35, 1.35), { map: signTexture(), side: THREE.DoubleSide, opacity: 1 });
+  const cup = new ENG.LatheGeometry(prof, 16);
+  const handle = new ENG.TorusGeometry(0.022, 0.006, 6, 10, Math.PI).rotateZ(-Math.PI / 2).translate(0.052, 0.045, 0);
+  const saucer = new ENG.CylinderGeometry(0.1, 0.06, 0.014, 20);
+  const glyphMat = hardLight(L_COL, { map: glyphTexture(), blending: ENG.AdditiveBlending, side: ENG.DoubleSide, opacity: 1 });
+  const signMat = hardLight(new ENG.Color(1.35, 1.35, 1.35), { map: signTexture(), side: ENG.DoubleSide, opacity: 1 });
   parts = {
     geo: { glyph, board, stick, micBody, micBand, micHead, cup, handle, saucer },
     mat: {
@@ -155,15 +155,15 @@ function getParts(): Parts {
       stick: hardLight(SIGN_COL),
       mic: hardLight(MIC_COL),
       micHead: hardLight(MIC_HEAD, { opacity: 0.85 }),
-      tea: hardLight(TEA_COL, { side: THREE.DoubleSide, opacity: 0.88 }),
+      tea: hardLight(TEA_COL, { side: ENG.DoubleSide, opacity: 0.88 }),
     },
   };
   return parts;
 }
 
-function mesh(geo: string, mat: string): THREE.Mesh {
+function mesh(geo: string, mat: string): ENG.Mesh {
   const p = getParts();
-  const m = new THREE.Mesh(p.geo[geo], p.mat[mat]);
+  const m = new ENG.Mesh(p.geo[geo], p.mat[mat]);
   m.castShadow = false;
   m.receiveShadow = false;
   m.userData.shared = true; // geometry + material belong to the module cache
@@ -173,8 +173,8 @@ function mesh(geo: string, mat: string): THREE.Mesh {
 
 // A fresh (cheap) instance of a prop: wrappers around the shared parts.
 // Origin = the grip / attachment point; the clip keys place it on the bone.
-function buildProp(kind: PropKind): THREE.Object3D {
-  const g = new THREE.Group();
+function buildProp(kind: PropKind): ENG.Object3D {
+  const g = new ENG.Group();
   switch (kind) {
     case 'glyphL':
       g.add(mesh('glyph', 'glyph'));
@@ -220,9 +220,9 @@ const _r = [0, 0, 0];
 
 export class EmoteProps {
   private clip: Clip | null = null;
-  private objs: THREE.Object3D[] = [];
+  private objs: ENG.Object3D[] = [];
   // Instances are kept per clip-prop so replaying an emote allocates nothing.
-  private readonly cache = new Map<ClipProp, THREE.Object3D>();
+  private readonly cache = new Map<ClipProp, ENG.Object3D>();
 
   constructor(private readonly character: Character) {}
 

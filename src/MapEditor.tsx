@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import * as ENG from '@lined/engine';
+import { OrbitControls } from '@lined/engine/addons/controls/OrbitControls.js';
 import {
   COMMUNITY_MAP_MAX_BOXES,
   COMMUNITY_MAP_MAX_EXTENT,
@@ -162,7 +162,7 @@ const BOX_COLORS: Record<string, number> = {
 };
 
 function fitEditorCamera(
-  camera: THREE.PerspectiveCamera,
+  camera: ENG.PerspectiveCamera,
   controls: OrbitControls,
   boxes: EditorBox[],
   mode: 'perspective' | 'top' | 'front',
@@ -180,7 +180,7 @@ function fitEditorCamera(
   const cy = (minY + maxY) / 2;
   const cz = (minZ + maxZ) / 2;
   const span = Math.max(12, maxX - minX, maxY - minY, maxZ - minZ);
-  const target = new THREE.Vector3(cx, cy, cz);
+  const target = new ENG.Vector3(cx, cy, cz);
   camera.up.set(0, 1, 0);
   if (mode === 'top') {
     camera.position.set(cx, maxY + span * 1.55, cz + 0.01);
@@ -198,10 +198,10 @@ function fitEditorCamera(
   controls.update();
 }
 
-function disposeChildren(group: THREE.Group) {
+function disposeChildren(group: ENG.Group) {
   for (const child of [...group.children]) {
     child.traverse((obj) => {
-      const mesh = obj as THREE.Mesh;
+      const mesh = obj as ENG.Mesh;
       mesh.geometry?.dispose();
       const mat = mesh.material;
       if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
@@ -211,8 +211,8 @@ function disposeChildren(group: THREE.Group) {
   }
 }
 
-function pickedObject(obj: THREE.Object3D): Selection | null {
-  let o: THREE.Object3D | null = obj;
+function pickedObject(obj: ENG.Object3D): Selection | null {
+  let o: ENG.Object3D | null = obj;
   while (o) {
     const kind = o.userData.kind;
     const id = o.userData.id;
@@ -238,11 +238,11 @@ function EditorViewport({
   fitTick: number;
 }) {
   const mountRef = useRef<HTMLDivElement>(null);
-  const sceneRef = useRef<THREE.Scene | null>(null);
-  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const sceneRef = useRef<ENG.Scene | null>(null);
+  const cameraRef = useRef<ENG.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
-  const boxGroupRef = useRef<THREE.Group | null>(null);
-  const spawnGroupRef = useRef<THREE.Group | null>(null);
+  const boxGroupRef = useRef<ENG.Group | null>(null);
+  const spawnGroupRef = useRef<ENG.Group | null>(null);
   const selectRef = useRef(onSelect);
   const boxesRef = useRef(boxes);
 
@@ -258,43 +258,43 @@ function EditorViewport({
   useEffect(() => {
     const el = mountRef.current;
     if (!el) return;
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    const renderer = new ENG.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.outputColorSpace = ENG.SRGBColorSpace;
+    renderer.toneMapping = ENG.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
     renderer.setClearColor(0x080d14, 1);
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.touchAction = 'none';
     el.appendChild(renderer.domElement);
 
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x080d14);
-    scene.fog = new THREE.Fog(0x080d14, 100, 280);
+    const scene = new ENG.Scene();
+    scene.background = new ENG.Color(0x080d14);
+    scene.fog = new ENG.Fog(0x080d14, 100, 280);
     sceneRef.current = scene;
 
-    const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 700);
+    const camera = new ENG.PerspectiveCamera(50, 1, 0.1, 700);
     camera.position.set(38, 32, 38);
     camera.lookAt(0, 4, 0);
     cameraRef.current = camera;
 
-    scene.add(new THREE.HemisphereLight(0xa8e6ff, 0x16202a, 2.35));
-    scene.add(new THREE.AmbientLight(0x6c8b9c, 0.28));
-    const key = new THREE.DirectionalLight(0xffffff, 2.4);
+    scene.add(new ENG.HemisphereLight(0xa8e6ff, 0x16202a, 2.35));
+    scene.add(new ENG.AmbientLight(0x6c8b9c, 0.28));
+    const key = new ENG.DirectionalLight(0xffffff, 2.4);
     key.position.set(40, 62, 24);
     scene.add(key);
-    const fill = new THREE.DirectionalLight(0x5ce1ff, 0.55);
+    const fill = new ENG.DirectionalLight(0x5ce1ff, 0.55);
     fill.position.set(-30, 20, -28);
     scene.add(fill);
 
-    const grid = new THREE.GridHelper(180, 90, 0x2f5968, 0x182630);
-    const gridMat = grid.material as THREE.Material;
+    const grid = new ENG.GridHelper(180, 90, 0x2f5968, 0x182630);
+    const gridMat = grid.material as ENG.Material;
     gridMat.transparent = true;
     gridMat.opacity = 0.5;
     scene.add(grid);
 
-    const boxGroup = new THREE.Group();
-    const spawnGroup = new THREE.Group();
+    const boxGroup = new ENG.Group();
+    const spawnGroup = new ENG.Group();
     boxGroupRef.current = boxGroup;
     spawnGroupRef.current = spawnGroup;
     scene.add(boxGroup);
@@ -311,8 +311,8 @@ function EditorViewport({
     controls.update();
     controlsRef.current = controls;
 
-    const raycaster = new THREE.Raycaster();
-    const ndc = new THREE.Vector2();
+    const raycaster = new ENG.Raycaster();
+    const ndc = new ENG.Vector2();
     let downX = 0;
     let downY = 0;
     const onPointerDown = (e: PointerEvent) => {
@@ -366,7 +366,7 @@ function EditorViewport({
       disposeChildren(boxGroup);
       disposeChildren(spawnGroup);
       grid.geometry.dispose();
-      (grid.material as THREE.Material).dispose();
+      (grid.material as ENG.Material).dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       renderer.domElement.remove();
@@ -393,8 +393,8 @@ function EditorViewport({
       const selectedBox = selected?.kind === 'box' && selected.id === b.id;
       const color = BOX_COLORS[b.tag] ?? 0x465563;
       const isCap = b.tag === 'cap' || b.tag === 'ceiling';
-      const geom = new THREE.BoxGeometry(size[0], size[1], size[2]);
-      const mat = new THREE.MeshStandardMaterial({
+      const geom = new ENG.BoxGeometry(size[0], size[1], size[2]);
+      const mat = new ENG.MeshStandardMaterial({
         color,
         roughness: 0.78,
         metalness: 0.08,
@@ -404,15 +404,15 @@ function EditorViewport({
         emissive: selectedBox ? 0x1a8fa3 : 0x000000,
         emissiveIntensity: selectedBox ? 0.42 : 0,
       });
-      const mesh = new THREE.Mesh(geom, mat);
+      const mesh = new ENG.Mesh(geom, mat);
       const center = boxCenter(b);
       mesh.position.set(center[0], center[1], center[2]);
       mesh.userData = { kind: 'box', id: b.id };
       mesh.receiveShadow = false;
       mesh.castShadow = false;
-      const edge = new THREE.LineSegments(
-        new THREE.EdgesGeometry(geom),
-        new THREE.LineBasicMaterial({
+      const edge = new ENG.LineSegments(
+        new ENG.EdgesGeometry(geom),
+        new ENG.LineBasicMaterial({
           color: selectedBox ? 0x67e8f9 : 0x0a1118,
           transparent: true,
           opacity: selectedBox ? 0.95 : 0.42,
@@ -425,30 +425,30 @@ function EditorViewport({
     for (const s of spawns) {
       const selectedSpawn = selected?.kind === 'spawn' && selected.id === s.id;
       const color = selectedSpawn ? 0xfbbf24 : 0x34d399;
-      const spawn = new THREE.Group();
+      const spawn = new ENG.Group();
       spawn.position.set(s.x, s.y, s.z);
       spawn.userData = { kind: 'spawn', id: s.id };
 
-      const cone = new THREE.Mesh(
-        new THREE.ConeGeometry(0.46, 1.1, 12),
-        new THREE.MeshBasicMaterial({ color, depthTest: false, depthWrite: false }),
+      const cone = new ENG.Mesh(
+        new ENG.ConeGeometry(0.46, 1.1, 12),
+        new ENG.MeshBasicMaterial({ color, depthTest: false, depthWrite: false }),
       );
       cone.position.y = 0.55;
       cone.renderOrder = 10;
       spawn.add(cone);
 
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(0.9, 0.06, 8, 28),
-        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false }),
+      const ring = new ENG.Mesh(
+        new ENG.TorusGeometry(0.9, 0.06, 8, 28),
+        new ENG.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false }),
       );
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.04;
       ring.renderOrder = 11;
       spawn.add(ring);
 
-      const beam = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.08, 0.08, 2.8, 8),
-        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.2, depthTest: false, depthWrite: false }),
+      const beam = new ENG.Mesh(
+        new ENG.CylinderGeometry(0.08, 0.08, 2.8, 8),
+        new ENG.MeshBasicMaterial({ color, transparent: true, opacity: 0.2, depthTest: false, depthWrite: false }),
       );
       beam.position.y = 1.4;
       beam.renderOrder = 9;

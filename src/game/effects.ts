@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import type { KillEffectStyle, SpawnEffectStyle } from './cosmetics';
 import {
   disposeFxContext,
@@ -28,10 +28,10 @@ import type { AABB } from './types';
 // ─────────────────────────────────────────────────────────────────────────
 
 const TWO_PI = Math.PI * 2;
-const Z_AXIS = new THREE.Vector3(0, 0, 1);
-const UP = new THREE.Vector3(0, 1, 0);
+const Z_AXIS = new ENG.Vector3(0, 0, 1);
+const UP = new ENG.Vector3(0, 1, 0);
 // Rings lie flat in the horizontal plane: the torus's +Z axis → world +Y.
-const FLAT = new THREE.Quaternion().setFromUnitVectors(Z_AXIS, UP);
+const FLAT = new ENG.Quaternion().setFromUnitVectors(Z_AXIS, UP);
 
 // Brightness gains on top of the style colours — additive cores go well past
 // 1.0 in linear space so a threshold bloom picks them out. Modest enough that
@@ -43,9 +43,9 @@ const MOTE_GAIN = 1.15;
 // The old per-frame `scale *= 1 + g·dt` at 60 fps equals e^{k·t} with this k.
 const growRate = (g: number) => 60 * Math.log(1 + g / 60);
 
-const tmpQ = new THREE.Quaternion();
-const tmpN = new THREE.Vector3();
-const tmpDirV = new THREE.Vector3();
+const tmpQ = new ENG.Quaternion();
+const tmpN = new ENG.Vector3();
+const tmpDirV = new ENG.Vector3();
 
 // ── Primitives ──────────────────────────────────────────────────────────────
 
@@ -99,26 +99,26 @@ function spray(pool: FxPool, x: number, y: number, z: number, color: number, o: 
 // swap the accent to amber. Budget: the bright part is gone in ≤ 0.15 s and
 // everything by ~0.6 s, so it never hangs over the crosshair line.
 
-const AMBER = new THREE.Color(1.0, 0.62, 0.12);
-const kTint = new THREE.Color(); // the burst's key colour (victim / style)
-const pendingTint = new THREE.Color();
-const kHot = new THREE.Color(); // key pushed toward white — flashes, cores
-const kAcc = new THREE.Color(); // accent: key, or amber on a headshot
-const kTmp = new THREE.Color();
-const kTmp2 = new THREE.Color();
-const kHsTmp = new THREE.Color();
-const kDir = new THREE.Vector3();
+const AMBER = new ENG.Color(1.0, 0.62, 0.12);
+const kTint = new ENG.Color(); // the burst's key colour (victim / style)
+const pendingTint = new ENG.Color();
+const kHot = new ENG.Color(); // key pushed toward white — flashes, cores
+const kAcc = new ENG.Color(); // accent: key, or amber on a headshot
+const kTmp = new ENG.Color();
+const kTmp2 = new ENG.Color();
+const kHsTmp = new ENG.Color();
+const kDir = new ENG.Vector3();
 let kIsHs = false; // the current burst is a headshot
 
 // Shared kill punctuation: a short world-light pop at the burst so the frag
 // lights up the surroundings for a beat (full-quality tier only).
-function killLight(ctx: FxContext, at: THREE.Vector3, color: THREE.Color, peak = 8) {
+function killLight(ctx: FxContext, at: ENG.Vector3, color: ENG.Color, peak = 8) {
   ctx.lights.pulse(1, at.x, at.y + 0.2, at.z, color.getHex(), peak, 0.12, 7);
 }
 
 // Camera-facing flash from the sprite pool. `shrink` < 0 grows over the life.
 function sprite(
-  ctx: FxContext, map: THREE.Texture, x: number, y: number, z: number,
+  ctx: FxContext, map: ENG.Texture, x: number, y: number, z: number,
   size: number, shrink: number, life: number, fadePow: number,
   color: number, gain: number, flicker: boolean,
 ): SpriteSlot {
@@ -127,9 +127,9 @@ function sprite(
 }
 
 function spriteC(
-  ctx: FxContext, map: THREE.Texture, x: number, y: number, z: number,
+  ctx: FxContext, map: ENG.Texture, x: number, y: number, z: number,
   size: number, shrink: number, life: number, fadePow: number,
-  c: THREE.Color, gain: number, flicker = false, delay = 0,
+  c: ENG.Color, gain: number, flicker = false, delay = 0,
 ): SpriteSlot {
   const s = ctx.sprites.alloc(map);
   s.sprite.position.set(x, y, z);
@@ -148,7 +148,7 @@ function spriteC(
 
 // Flat expanding ring (a torus in the horizontal plane). Seen from eye level
 // it reads as a horizontal scan line; from above as a shockwave.
-function ringC(pool: FxPool, x: number, y: number, z: number, c: THREE.Color, gain: number, r: number, thin: boolean, life: number, grow: number, fadePow: number, delay = 0) {
+function ringC(pool: FxPool, x: number, y: number, z: number, c: ENG.Color, gain: number, r: number, thin: boolean, life: number, grow: number, fadePow: number, delay = 0) {
   const p = pool.alloc(thin ? 'torusThin' : 'torus');
   if (!p) return;
   p.x = x; p.y = y; p.z = z;
@@ -162,7 +162,7 @@ function ringC(pool: FxPool, x: number, y: number, z: number, c: THREE.Color, ga
 }
 
 // Streaks flung from a point: `count` thin boxes aligned to their flight.
-function streaks(pool: FxPool, x: number, y: number, z: number, count: number, speed: number, speedR: number, upBias: number, gravity: number, drag: number, len: number, life: number, a: THREE.Color, b: THREE.Color, gain: number, delay = 0) {
+function streaks(pool: FxPool, x: number, y: number, z: number, count: number, speed: number, speedR: number, upBias: number, gravity: number, drag: number, len: number, life: number, a: ENG.Color, b: ENG.Color, gain: number, delay = 0) {
   const n = Math.max(3, Math.round(count * getFxQuality()));
   for (let i = 0; i < n; i++) {
     const p = pool.alloc('box');
@@ -189,7 +189,7 @@ function streaks(pool: FxPool, x: number, y: number, z: number, count: number, s
 }
 
 // Soft billboard motes.
-function motes(pool: FxPool, x: number, y: number, z: number, count: number, radial: number, radialR: number, up: number, upR: number, gravity: number, drag: number, size: number, life: number, c: THREE.Color, gain: number, delay = 0) {
+function motes(pool: FxPool, x: number, y: number, z: number, count: number, radial: number, radialR: number, up: number, upR: number, gravity: number, drag: number, size: number, life: number, c: ENG.Color, gain: number, delay = 0) {
   const n = Math.max(2, Math.round(count * getFxQuality()));
   for (let i = 0; i < n; i++) {
     const p = pool.alloc('mote');
@@ -211,7 +211,7 @@ function motes(pool: FxPool, x: number, y: number, z: number, count: number, rad
 }
 
 // Star glints scattered around a point, popping in over `spread` seconds.
-function glints(pool: FxPool, x: number, y: number, z: number, count: number, radius: number, spread: number, c: THREE.Color, gain: number, delay = 0) {
+function glints(pool: FxPool, x: number, y: number, z: number, count: number, radius: number, spread: number, c: ENG.Color, gain: number, delay = 0) {
   const n = Math.max(1, Math.round(count * getFxQuality()));
   for (let i = 0; i < n; i++) {
     const p = pool.alloc('glint');
@@ -232,14 +232,14 @@ function glints(pool: FxPool, x: number, y: number, z: number, count: number, ra
 // The frag flash: a soft glow in the victim's colour with a small hot star —
 // at most ~1.5 body widths and 80 ms (fairness: it must never white-out a
 // second enemy standing behind the victim).
-function fragFlash(ctx: FxContext, x: number, y: number, z: number, glow: THREE.Color, star: THREE.Color, delay = 0, scale = 1) {
+function fragFlash(ctx: FxContext, x: number, y: number, z: number, glow: ENG.Color, star: ENG.Color, delay = 0, scale = 1) {
   spriteC(ctx, glowTexture(), x, y, z, 0.75 * scale, -0.15, 0.08, 1.6, glow, 1.7, false, delay);
   spriteC(ctx, flashTexture(), x, y, z, 0.55 * scale, 0.25, 0.06, 1.5, star, 2.0, true, delay);
 }
 
 // A thin, bright, fast shockwave flat on the floor (textured annulus — no
 // thick torus "pool toy").
-function groundRing(pool: FxPool, x: number, y: number, z: number, c: THREE.Color, gain: number, r0: number, grow: number, life: number, fadePow: number, delay = 0) {
+function groundRing(pool: FxPool, x: number, y: number, z: number, c: ENG.Color, gain: number, r0: number, grow: number, life: number, fadePow: number, delay = 0) {
   const p = pool.alloc('ring');
   if (!p) return;
   p.x = x; p.y = y + 0.03; p.z = z;
@@ -255,7 +255,7 @@ function groundRing(pool: FxPool, x: number, y: number, z: number, c: THREE.Colo
 // Pulse (default): a FLOOR shockwave — a thin bright ring racing out across
 // the ground, a second echo, sparks skimming low along the floor (the chunks
 // skim with them — gibs.ts).
-function killPulse(ctx: FxContext, at: THREE.Vector3) {
+function killPulse(ctx: FxContext, at: ENG.Vector3) {
   const pool = ctx.pool;
   const fy = at.y - 0.88;
   fragFlash(ctx, at.x, at.y + 0.1, at.z, kTint, kHot);
@@ -283,7 +283,7 @@ function killPulse(ctx: FxContext, at: THREE.Vector3) {
 
 // Nova: a vertical PILLAR of light in the victim's colour punching up out
 // of the body (the chunks go straight up with it — gibs.ts).
-function killNova(ctx: FxContext, at: THREE.Vector3) {
+function killNova(ctx: FxContext, at: ENG.Vector3) {
   const pool = ctx.pool;
   const fy = at.y - 0.9;
   fragFlash(ctx, at.x, at.y + 0.2, at.z, kTint, kHot, 0, 0.9);
@@ -310,7 +310,7 @@ function killNova(ctx: FxContext, at: THREE.Vector3) {
 
 // Starburst: a radial star of light spikes fired outward that stop dead,
 // with glints popping at their tips.
-function killStarburst(ctx: FxContext, at: THREE.Vector3) {
+function killStarburst(ctx: FxContext, at: ENG.Vector3) {
   const pool = ctx.pool;
   const cy = at.y + 0.35;
   fragFlash(ctx, at.x, cy, at.z, kTint, kHot);
@@ -351,7 +351,7 @@ function killStarburst(ctx: FxContext, at: THREE.Vector3) {
 
 // Voxel: a blocky flash and an expanding square ring of glowing pixels (the
 // body itself becomes a pile of voxel cubes — gibs.ts).
-function killVoxel(ctx: FxContext, at: THREE.Vector3) {
+function killVoxel(ctx: FxContext, at: ENG.Vector3) {
   const pool = ctx.pool;
   const cy = at.y + 0.2;
   fragFlash(ctx, at.x, cy, at.z, kTint, kHot, 0, 0.85);
@@ -376,7 +376,7 @@ function killVoxel(ctx: FxContext, at: THREE.Vector3) {
 
 // Pyre: a tall column of fire, a thin ground fire ring and a spray of
 // short-lived embers (the body buckles, burns and crumbles — gibs.ts).
-function killEmber(ctx: FxContext, at: THREE.Vector3) {
+function killEmber(ctx: FxContext, at: ENG.Vector3) {
   const pool = ctx.pool;
   const core = kTmp.setRGB(1.0, 0.5, 0.12);
   const hot = kTmp2.setRGB(1.0, 0.8, 0.45);
@@ -398,7 +398,7 @@ function killEmber(ctx: FxContext, at: THREE.Vector3) {
 
 // Gibstorm: the meaty one — a hot shell and a dense spray of hot shards that
 // rains down hard.
-function killGibstorm(ctx: FxContext, at: THREE.Vector3) {
+function killGibstorm(ctx: FxContext, at: ENG.Vector3) {
   const pool = ctx.pool;
   const cy = at.y + 0.35;
   fragFlash(ctx, at.x, cy, at.z, kTint, kHot);
@@ -424,7 +424,7 @@ function killGibstorm(ctx: FxContext, at: THREE.Vector3) {
 // Singularity: a ring collapses inward to a point over the pull (the body
 // spirals in — gibs.ts), then the RELEASE: a small hard pop, a sharp violet
 // shockwave racing out and a floor ring.
-function killSingularity(ctx: FxContext, at: THREE.Vector3) {
+function killSingularity(ctx: FxContext, at: ENG.Vector3) {
   const pool = ctx.pool;
   const POP = FINISHER_TIMING.singularityPop;
   const cy = at.y + 0.38;
@@ -441,7 +441,7 @@ function killSingularity(ctx: FxContext, at: THREE.Vector3) {
 
 // Prism: a small white flash split into chromatic (R/G/B) shock rings,
 // rainbow spikes and rainbow motes.
-function killPrism(ctx: FxContext, at: THREE.Vector3) {
+function killPrism(ctx: FxContext, at: ENG.Vector3) {
   const pool = ctx.pool;
   const cy = at.y + 0.35;
   const white = kTmp.setRGB(1, 1, 1);
@@ -472,7 +472,7 @@ function killPrism(ctx: FxContext, at: THREE.Vector3) {
 
 // Derez: three horizontal scan rings sweep out from the body (at eye level
 // they read as bright scan lines) plus a short pixel spray.
-function killDerez(ctx: FxContext, at: THREE.Vector3) {
+function killDerez(ctx: FxContext, at: ENG.Vector3) {
   const pool = ctx.pool;
   fragFlash(ctx, at.x, at.y + 0.3, at.z, kTint, kHot, 0, 0.8);
   for (let k = 0; k < 3; k++) {
@@ -495,7 +495,7 @@ function killDerez(ctx: FxContext, at: THREE.Vector3) {
 
 // Glass Jaw: an icy star, a crisp ring and glints (the body freezes, cracks
 // and drops as shards that break on the floor — gibs.ts).
-function killShatter(ctx: FxContext, at: THREE.Vector3) {
+function killShatter(ctx: FxContext, at: ENG.Vector3) {
   const pool = ctx.pool;
   const cy = at.y + 0.35;
   const ice = kTmp.copy(kTint).lerp(kTmp2.setRGB(0.75, 0.9, 1), 0.6);
@@ -507,7 +507,7 @@ function killShatter(ctx: FxContext, at: THREE.Vector3) {
 
 // Party Foul: a pop (the victim's colour), two candy-coloured rings and
 // sparkles (the confetti cannon itself fires out of the body — gibs.ts).
-function killConfetti(ctx: FxContext, at: THREE.Vector3) {
+function killConfetti(ctx: FxContext, at: ENG.Vector3) {
   const pool = ctx.pool;
   const cy = at.y + 0.35;
   fragFlash(ctx, at.x, cy, at.z, kTint, kTmp.setRGB(1, 0.95, 0.9), 0, 0.9);
@@ -531,7 +531,7 @@ function killConfetti(ctx: FxContext, at: THREE.Vector3) {
 
 // Overload: blue-white arcs lash out from the collapsing body, then the
 // blast at ~0.18 s — a small flash and twin shells.
-function killOverload(ctx: FxContext, at: THREE.Vector3) {
+function killOverload(ctx: FxContext, at: ENG.Vector3) {
   const T = FINISHER_TIMING.overloadBlast;
   const cy = at.y + 0.2;
   const blue = kTmp.setRGB(0.55, 0.75, 1.0);
@@ -556,7 +556,7 @@ function killOverload(ctx: FxContext, at: THREE.Vector3) {
 
 // Vaporize: a flash-burn in the victim's colour and a heat shell (the body
 // chars to ash and the wind peels it away as a sheet — gibs.ts).
-function killVaporize(ctx: FxContext, at: THREE.Vector3) {
+function killVaporize(ctx: FxContext, at: ENG.Vector3) {
   const cy = at.y + 0.3;
   fragFlash(ctx, at.x, cy, at.z, kTint, kTmp.setRGB(1, 0.9, 0.75), 0, 0.85);
   const heat = kTmp2.setRGB(1, 0.42, 0.1);
@@ -566,7 +566,7 @@ function killVaporize(ctx: FxContext, at: THREE.Vector3) {
 
 // Headshot: one consistent amber beat at head height on every style — a
 // crisp ring, a star and a few amber sparks leaving the head.
-function headshotPop(ctx: FxContext, at: THREE.Vector3) {
+function headshotPop(ctx: FxContext, at: ENG.Vector3) {
   const hy = at.y + 0.72;
   spriteC(ctx, ringTexture(), at.x, hy, at.z, 0.22, -3.8, 0.24, 1.4, AMBER, 2.4);
   spriteC(ctx, flashTexture(), at.x, hy, at.z, 0.45, 0.3, 0.07, 1.5, kTmp2.setRGB(1, 0.85, 0.5), 2.4, true);
@@ -574,7 +574,7 @@ function headshotPop(ctx: FxContext, at: THREE.Vector3) {
 }
 
 // Amber on a headshot, else `c`.
-function kHs(c: THREE.Color): THREE.Color {
+function kHs(c: ENG.Color): ENG.Color {
   return kIsHs ? kHsTmp.copy(AMBER) : c;
 }
 
@@ -584,9 +584,9 @@ const STYLE_KEY: Partial<Record<KillEffectStyle, number>> = {
   derez: 0x39d8ff, shatter: 0xbfe6ff,
 };
 
-function setKillPalette(style: KillEffectStyle, headshot: boolean, tint: THREE.Color | number | null | undefined) {
+function setKillPalette(style: KillEffectStyle, headshot: boolean, tint: ENG.Color | number | null | undefined) {
   kIsHs = headshot;
-  if (tint instanceof THREE.Color) kTint.copy(tint);
+  if (tint instanceof ENG.Color) kTint.copy(tint);
   else if (typeof tint === 'number') kTint.setHex(tint);
   else kTint.setHex(STYLE_KEY[style] ?? 0x3fb4ff);
   // Keep the key saturated but never too dark to glow: lift its peak to 1.
@@ -605,11 +605,11 @@ function setKillPalette(style: KillEffectStyle, headshot: boolean, tint: THREE.C
 // the player spawning inside it must stay clearly visible. No thick floor
 // discs, no opaque slabs; all flush with the floor or thinner than a limb.
 
-const sHot = new THREE.Color();
-const sCol = new THREE.Color();
+const sHot = new ENG.Color();
+const sCol = new ENG.Color();
 
 // A thin horizontal ring that scans up the body from the feet to the head.
-function scanRing(pool: FxPool, at: THREE.Vector3, c: THREE.Color, gain: number, life: number, delay = 0) {
+function scanRing(pool: FxPool, at: ENG.Vector3, c: ENG.Color, gain: number, life: number, delay = 0) {
   const p = pool.alloc('torusThin');
   if (!p) return;
   p.x = at.x; p.y = at.y + 0.05; p.z = at.z;
@@ -623,7 +623,7 @@ function scanRing(pool: FxPool, at: THREE.Vector3, c: THREE.Color, gain: number,
 }
 
 // A hairline light column (much thinner than the body; see-through).
-function hairColumn(pool: FxPool, at: THREE.Vector3, c: THREE.Color, gain: number, life: number) {
+function hairColumn(pool: FxPool, at: ENG.Vector3, c: ENG.Color, gain: number, life: number) {
   const p = pool.alloc('column');
   if (!p) return;
   p.x = at.x; p.y = at.y + 1.3; p.z = at.z;
@@ -636,7 +636,7 @@ function hairColumn(pool: FxPool, at: THREE.Vector3, c: THREE.Color, gain: numbe
 
 // Teleport (default): thin floor rings, a scan ring up the body, a hairline
 // column and a few motes — gone in ~0.35 s.
-function spawnBeamIn(ctx: FxContext, at: THREE.Vector3, fp: boolean) {
+function spawnBeamIn(ctx: FxContext, at: ENG.Vector3, fp: boolean) {
   const pool = ctx.pool;
   sHot.setHex(0xa8f0ff);
   sCol.setHex(0x37a6ff);
@@ -649,7 +649,7 @@ function spawnBeamIn(ctx: FxContext, at: THREE.Vector3, fp: boolean) {
 }
 
 // Shockwave: a hard double thin ground ring racing out. Low + wide.
-function spawnRing(ctx: FxContext, at: THREE.Vector3) {
+function spawnRing(ctx: FxContext, at: ENG.Vector3) {
   const pool = ctx.pool;
   sHot.setHex(0xbfeaff);
   groundRing(pool, at.x, at.y, at.z, sHot, 2.4, 0.3, 9, 0.3, 1.3);
@@ -658,7 +658,7 @@ function spawnRing(ctx: FxContext, at: THREE.Vector3) {
 }
 
 // Cinder: a thin warm floor ring, a warm scan ring and rising embers.
-function spawnEmberIn(ctx: FxContext, at: THREE.Vector3, fp: boolean) {
+function spawnEmberIn(ctx: FxContext, at: ENG.Vector3, fp: boolean) {
   const pool = ctx.pool;
   sHot.setHex(0xffb15a);
   sCol.setHex(0xff7b3a);
@@ -669,7 +669,7 @@ function spawnEmberIn(ctx: FxContext, at: THREE.Vector3, fp: boolean) {
 }
 
 // Rift: a hairline violet tear that flares, with motes drawn inward.
-function spawnRift(ctx: FxContext, at: THREE.Vector3, fp: boolean) {
+function spawnRift(ctx: FxContext, at: ENG.Vector3, fp: boolean) {
   const pool = ctx.pool;
   sHot.setHex(0xe9d5ff);
   sCol.setHex(0xa855f7);
@@ -701,14 +701,14 @@ function spawnRift(ctx: FxContext, at: THREE.Vector3, fp: boolean) {
 
 // ── Weapon flashes ──────────────────────────────────────────────────────────
 
-const tmpMuzzle = new THREE.Vector3();
+const tmpMuzzle = new ENG.Vector3();
 
 // Muzzle discharge: a rail DISCHARGE, not a firearm — a crisp star flare that
 // flickers for two frames, a thin shock ring blown out along the beam, a few
 // short energy streaks jetting down the bore line, and a ≤ 60 ms light pulse.
 // For the local shot the first-person viewmodel carries its own flare on the
 // barrel, so here the world part moves to that real muzzle and stays small.
-function muzzleFlash(ctx: FxContext, at: THREE.Vector3, color: number, dir: THREE.Vector3 | undefined, ownShot: boolean) {
+function muzzleFlash(ctx: FxContext, at: ENG.Vector3, color: number, dir: ENG.Vector3 | undefined, ownShot: boolean) {
   let x = at.x, y = at.y, z = at.z;
   // Only the local player's own shot snaps to the viewmodel barrel (an enemy
   // firing from 1–2 m away used to have its flash drawn on your gun).
@@ -756,7 +756,7 @@ function muzzleFlash(ctx: FxContext, at: THREE.Vector3, color: number, dir: THRE
   ctx.lights.pulse(0, x, y, z, color, 3, 0.06, 4);
 }
 
-const tmpColor = new THREE.Color();
+const tmpColor = new ENG.Color();
 
 // World impact of a rail beam at `point` on a face with unit `normal`, the beam
 // travelling along unit `dir`: a white-hot star + soft bloom off the face, a
@@ -766,10 +766,10 @@ const tmpColor = new THREE.Color();
 // box, when given) and a short light pulse. Called by weapon.ts for every
 // beam that ends on the map (never for beams that stop on a player).
 export function spawnRailImpact(
-  scene: THREE.Scene,
-  point: THREE.Vector3,
-  normal: THREE.Vector3,
-  dir: THREE.Vector3,
+  scene: ENG.Scene,
+  point: ENG.Vector3,
+  normal: ENG.Vector3,
+  dir: ENG.Vector3,
   core: number,
   helix: number,
   faceBox?: AABB,
@@ -854,7 +854,7 @@ export function spawnRailImpact(
 // shader compile. Call once the scene is built (map + lights in), with the
 // camera you render with; it resolves when the driver has the programs
 // (parallel compile where supported). Leaves nothing visible behind.
-export async function prewarmFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): Promise<void> {
+export async function prewarmFx(renderer: ENG.WebGLRenderer, scene: ENG.Scene, camera: ENG.Camera): Promise<void> {
   const ctx = getFxContext(scene);
   const restore = ctx.prewarmBegin();
   // A parked storm unusual: additive + normal-blended point clouds and a
@@ -886,7 +886,7 @@ export class EffectsManager {
   // Tinted sparkle at a hit on a PLAYER (or a boost-jump contact): a handful
   // of fast motes plus a small flash. Optional `normal` biases the spray off
   // the surface. Fades fast and stays small so it never obscures the view.
-  spawnHitFlash(scene: THREE.Scene, at: THREE.Vector3, color = 0x99ddff, normal?: THREE.Vector3) {
+  spawnHitFlash(scene: ENG.Scene, at: ENG.Vector3, color = 0x99ddff, normal?: ENG.Vector3) {
     const ctx = getFxContext(scene);
     const pool = ctx.pool;
     const count = Math.max(3, Math.round(6 * getFxQuality()));
@@ -914,7 +914,7 @@ export class EffectsManager {
 
   // Muzzle flash at the gun muzzle on fire. `dir` (the beam direction, any
   // length) orients the discharge ring; without it the ring faces the camera.
-  spawnMuzzleFlash(scene: THREE.Scene, at: THREE.Vector3, color = 0x9fe8ff, dir?: THREE.Vector3, own = false) {
+  spawnMuzzleFlash(scene: ENG.Scene, at: ENG.Vector3, color = 0x9fe8ff, dir?: ENG.Vector3, own = false) {
     muzzleFlash(getFxContext(scene), at, color, dir, own);
   }
 
@@ -926,11 +926,11 @@ export class EffectsManager {
   // delayed, the kill event's victimPos is not); no body → the style's own
   // key colour at `at`.
   spawnKillBurst(
-    scene: THREE.Scene,
-    at: THREE.Vector3,
+    scene: ENG.Scene,
+    at: ENG.Vector3,
     headshot = false,
     style: KillEffectStyle = 'pulse',
-    tint?: THREE.Color | number | null,
+    tint?: ENG.Color | number | null,
   ) {
     if (tint === undefined || tint === null) {
       // No victim colour given: resolve next step() against the body that
@@ -951,7 +951,7 @@ export class EffectsManager {
     this.burstNow(scene, at, headshot, style, tint);
   }
 
-  private burstNow(scene: THREE.Scene, at: THREE.Vector3, headshot: boolean, style: KillEffectStyle, tint?: THREE.Color | number | null) {
+  private burstNow(scene: ENG.Scene, at: ENG.Vector3, headshot: boolean, style: KillEffectStyle, tint?: ENG.Color | number | null) {
     const ctx = getFxContext(scene);
     setKillPalette(style, headshot, tint);
     if (headshot) headshotPop(ctx, at);
@@ -977,13 +977,13 @@ export class EffectsManager {
   // Bursts waiting one frame for their victim's body (see spawnKillBurst).
   private readonly pending = Array.from({ length: 8 }, () => ({
     busy: false,
-    scene: null as THREE.Scene | null,
-    at: new THREE.Vector3(),
+    scene: null as ENG.Scene | null,
+    at: new ENG.Vector3(),
     headshot: false,
     style: 'pulse' as KillEffectStyle,
   }));
 
-  private flushPending(scene: THREE.Scene) {
+  private flushPending(scene: ENG.Scene) {
     for (const q of this.pending) {
       if (!q.busy || q.scene !== scene) continue;
       q.busy = false;
@@ -1001,7 +1001,7 @@ export class EffectsManager {
   // `firstPerson`: the LOCAL player's own spawn, seen from eye height inside
   // it — only the ground ring. The column/slab, torso flash and rising motes
   // all pass through the camera and fill the screen with translucent shapes.
-  spawnInBurst(scene: THREE.Scene, at: THREE.Vector3, style: SpawnEffectStyle = 'beam', firstPerson = false) {
+  spawnInBurst(scene: ENG.Scene, at: ENG.Vector3, style: SpawnEffectStyle = 'beam', firstPerson = false) {
     const ctx = getFxContext(scene);
     switch (style) {
       case 'ring': return spawnRing(ctx, at);
@@ -1012,7 +1012,7 @@ export class EffectsManager {
     }
   }
 
-  step(dt: number, scene: THREE.Scene) {
+  step(dt: number, scene: ENG.Scene) {
     this.flushPending(scene);
     const ctx = getFxContext(scene);
     ctx.managed = true;
@@ -1022,21 +1022,21 @@ export class EffectsManager {
   // Create the scene's FX context up front (its two permanent point lights
   // included), so the first frames compile every lit material with the final
   // light count instead of re-keying them all when the first effect appears.
-  warm(scene: THREE.Scene) {
+  warm(scene: ENG.Scene) {
     getFxContext(scene);
   }
 
   // Clears every live effect (map switch) but KEEPS the pooled GPU resources
   // and the point lights — removing the lights re-keys (recompiles) every lit
   // material on the next frame.
-  clear(scene: THREE.Scene) {
+  clear(scene: ENG.Scene) {
     for (const q of this.pending) if (q.scene === scene) { q.busy = false; q.scene = null; }
     peekFxContext(scene)?.clear();
   }
 
   // Clears every live effect and releases the scene's pooled GPU resources
   // (teardown).
-  dispose(scene: THREE.Scene) {
+  dispose(scene: ENG.Scene) {
     for (const q of this.pending) if (q.scene === scene) { q.busy = false; q.scene = null; }
     disposeFxContext(scene);
   }

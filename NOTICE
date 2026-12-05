@@ -24,6 +24,18 @@ Announcer voices — "kuon" pack (public/sounds/lined/announcer/kuon/)
 ────────────────────────────────────────────────────────────────────────────
 
 ────────────────────────────────────────────────────────────────────────────
+Rendering engine (vendor/lined-engine/)
+  Vendored from three.js 0.184.0 — https://threejs.org
+  Copyright 2010-2026 Three.js Authors. MIT licensed; see
+  vendor/lined-engine/LICENSE. Type declarations are from DefinitelyTyped's
+  @types/three (also MIT).
+  The vendored copy is renamed and rebranded (namespace, module paths, console
+  prefixes); its MIT copyright header and licence file are retained verbatim,
+  which the MIT licence requires. Regenerate it with
+  `node scripts/vendor-engine.mjs`.
+────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────
 UltimateAntiCheat (native/third_party/UltimateAntiCheat/)
   Copyright (c) AlSch092 — https://github.com/AlSch092/UltimateAntiCheat
   Licensed under the GNU Affero General Public License v3.0. This is the

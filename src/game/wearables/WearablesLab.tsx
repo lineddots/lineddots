@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import { CharacterLab, type LabDriver } from '../character/lab';
 import { CharacterAnimator } from '../character-anim';
 import { attachRailgun } from '../character/gun';
@@ -96,8 +96,8 @@ function wearablesDriver(params: URLSearchParams): LabDriver {
   const moving = Boolean(scen);
   type St = { anim: CharacterAnimator; gear: WornGear; t: number; dead: boolean };
   const st = new Map<Character, St>();
-  const pos = new THREE.Vector3();
-  const advance = (s: St, ch: Character, slot: THREE.Object3D, to: number) => {
+  const pos = new ENG.Vector3();
+  const advance = (s: St, ch: Character, slot: ENG.Object3D, to: number) => {
     while (s.t + STEP <= to + 1e-9) {
       s.t += STEP;
       if (scen) {

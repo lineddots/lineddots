@@ -1,6 +1,6 @@
-import * as THREE from 'three';
-import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
-import { TessellateModifier } from 'three/examples/jsm/modifiers/TessellateModifier.js';
+import * as ENG from '@lined/engine';
+import { ConvexGeometry } from '@lined/engine/addons/geometries/ConvexGeometry.js';
+import { TessellateModifier } from '@lined/engine/addons/modifiers/TessellateModifier.js';
 
 // ── Wearable authoring kit ───────────────────────────────────────────────────
 //
@@ -128,7 +128,7 @@ export function onHelm(phi: number, y: number, off: number): V3 {
 
 // Turn a geometry authored facing −Z (at the origin) to face outward at helmet
 // angle phi, then move it to `at`.
-export function faceOut(g: THREE.BufferGeometry, phi: number, at: V3, tilt = 0): THREE.BufferGeometry {
+export function faceOut(g: ENG.BufferGeometry, phi: number, at: V3, tilt = 0): ENG.BufferGeometry {
   if (tilt) g.rotateX(tilt);
   g.rotateY(phi + Math.PI);
   g.translate(at[0], at[1], at[2]);
@@ -144,9 +144,9 @@ export function visorZ(x: number, y = 1.655): number {
 
 // ── Primitive builders (all return fresh geometries) ─────────────────────────
 
-const v3 = (p: V3) => new THREE.Vector3(p[0], p[1], p[2]);
+const v3 = (p: V3) => new ENG.Vector3(p[0], p[1], p[2]);
 
-export function hull(pts: V3[]): THREE.BufferGeometry {
+export function hull(pts: V3[]): ENG.BufferGeometry {
   return new ConvexGeometry(pts.map(v3));
 }
 
@@ -165,7 +165,7 @@ export function ring(y: number, hx: number, hz: number, c: number, cx = 0, cz = 
   ];
 }
 
-export function loft(rings: ReadonlyArray<readonly number[]>, extra: V3[] = []): THREE.BufferGeometry {
+export function loft(rings: ReadonlyArray<readonly number[]>, extra: V3[] = []): ENG.BufferGeometry {
   const pts: V3[] = [];
   for (const r of rings) pts.push(...ring(r[0], r[1], r[2], r[3], r[4] ?? 0, r[5] ?? 0));
   pts.push(...extra);
@@ -173,7 +173,7 @@ export function loft(rings: ReadonlyArray<readonly number[]>, extra: V3[] = []):
 }
 
 // Fully chamfered box centred at (x, y, z).
-export function cbox(x: number, y: number, z: number, w: number, h: number, d: number, c = 0.004): THREE.BufferGeometry {
+export function cbox(x: number, y: number, z: number, w: number, h: number, d: number, c = 0.004): ENG.BufferGeometry {
   const hx = w / 2;
   const hy = h / 2;
   const hz = d / 2;
@@ -186,29 +186,29 @@ export function cbox(x: number, y: number, z: number, w: number, h: number, d: n
   ]);
 }
 
-export function ball(x: number, y: number, z: number, r: number, detail = 1, sy = 1): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(r, detail);
+export function ball(x: number, y: number, z: number, r: number, detail = 1, sy = 1): ENG.BufferGeometry {
+  const g = new ENG.IcosahedronGeometry(r, detail);
   g.scale(1, sy, 1);
   g.translate(x, y, z);
   return g;
 }
 
-export function octa(x: number, y: number, z: number, r: number, sy = 1.4): THREE.BufferGeometry {
-  const g = new THREE.OctahedronGeometry(r, 0);
+export function octa(x: number, y: number, z: number, r: number, sy = 1.4): ENG.BufferGeometry {
+  const g = new ENG.OctahedronGeometry(r, 0);
   g.scale(1, sy, 1);
   g.translate(x, y, z);
   return g;
 }
 
 // Cylinder / cone between two points.
-export function cyl(a: V3, b: V3, r0: number, r1: number, seg = 8, open = false): THREE.BufferGeometry {
+export function cyl(a: V3, b: V3, r0: number, r1: number, seg = 8, open = false): ENG.BufferGeometry {
   const A = v3(a);
   const Bv = v3(b);
-  const d = new THREE.Vector3().subVectors(Bv, A);
+  const d = new ENG.Vector3().subVectors(Bv, A);
   const len = d.length();
-  const g = new THREE.CylinderGeometry(r1, r0, len, seg, 1, open);
+  const g = new ENG.CylinderGeometry(r1, r0, len, seg, 1, open);
   g.translate(0, len / 2, 0);
-  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+  const q = new ENG.Quaternion().setFromUnitVectors(new ENG.Vector3(0, 1, 0), d.normalize());
   g.applyQuaternion(q);
   g.translate(A.x, A.y, A.z);
   return g;
@@ -227,29 +227,29 @@ export type RevolveOpts = {
   rmul?: (phi: number, t: number) => number;
   ydel?: (phi: number, t: number, r: number) => number;
 };
-export function revolve(profile: ReadonlyArray<readonly [number, number]>, seg: number, o: RevolveOpts = {}): THREE.BufferGeometry {
+export function revolve(profile: ReadonlyArray<readonly [number, number]>, seg: number, o: RevolveOpts = {}): ENG.BufferGeometry {
   const phi0 = o.phi0 ?? 0;
   const phiLen = o.phiLen ?? Math.PI * 2;
   const zs = o.zs ?? 1;
   const z0 = o.z0 ?? 0;
   const x0 = o.x0 ?? 0;
   const n = profile.length;
-  const grid: THREE.Vector3[][] = [];
+  const grid: ENG.Vector3[][] = [];
   for (let s = 0; s <= seg; s++) {
     const phi = phi0 + (phiLen * s) / seg;
     const sp = Math.sin(phi);
     const cp = Math.cos(phi);
-    const col: THREE.Vector3[] = [];
+    const col: ENG.Vector3[] = [];
     for (let i = 0; i < n; i++) {
       const t = n > 1 ? i / (n - 1) : 0;
       const r = profile[i][0] * (o.rmul ? o.rmul(phi, t) : 1);
       const y = profile[i][1] + (o.ydel ? o.ydel(phi, t, profile[i][0]) : 0);
-      col.push(new THREE.Vector3(x0 + r * sp, y, z0 + zs * r * cp));
+      col.push(new ENG.Vector3(x0 + r * sp, y, z0 + zs * r * cp));
     }
     grid.push(col);
   }
   const pos: number[] = [];
-  const push = (v: THREE.Vector3) => pos.push(v.x, v.y, v.z);
+  const push = (v: ENG.Vector3) => pos.push(v.x, v.y, v.z);
   for (let s = 0; s < seg; s++) {
     for (let i = 0; i < n - 1; i++) {
       const a = grid[s][i];
@@ -268,13 +268,13 @@ export function revolve(profile: ReadonlyArray<readonly [number, number]>, seg: 
       }
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const g = new ENG.BufferGeometry();
+  g.setAttribute('position', new ENG.Float32BufferAttribute(pos, 3));
   return g;
 }
 
 // A conformal helmet shell (the dome's own ellipse).
-export function shell(profile: ReadonlyArray<readonly [number, number]>, seg: number, o: RevolveOpts = {}): THREE.BufferGeometry {
+export function shell(profile: ReadonlyArray<readonly [number, number]>, seg: number, o: RevolveOpts = {}): ENG.BufferGeometry {
   return revolve(profile, seg, { zs: HELM_ZS, z0: HELM_Z0, ...o });
 }
 
@@ -286,33 +286,33 @@ export function sweep(
   rad: number | ((t: number) => number),
   sides: number,
   o: { sy?: number; caps?: boolean; up?: V3; smooth?: number } = {},
-): THREE.BufferGeometry {
+): ENG.BufferGeometry {
   let P = pts.map(v3);
   if (o.smooth && o.smooth > 1 && P.length > 2) {
-    const curve = new THREE.CatmullRomCurve3(P, false, 'centripetal');
+    const curve = new ENG.CatmullRomCurve3(P, false, 'centripetal');
     P = curve.getPoints((P.length - 1) * o.smooth);
   }
   const n = P.length;
   const sy = o.sy ?? 1;
-  const T: THREE.Vector3[] = [];
+  const T: ENG.Vector3[] = [];
   for (let i = 0; i < n; i++) {
     const a = P[Math.max(0, i - 1)];
     const b = P[Math.min(n - 1, i + 1)];
-    T.push(new THREE.Vector3().subVectors(b, a).normalize());
+    T.push(new ENG.Vector3().subVectors(b, a).normalize());
   }
-  let N = o.up ? v3(o.up) : new THREE.Vector3(0, 1, 0);
-  if (Math.abs(N.dot(T[0])) > 0.95) N = new THREE.Vector3(1, 0, 0);
+  let N = o.up ? v3(o.up) : new ENG.Vector3(0, 1, 0);
+  if (Math.abs(N.dot(T[0])) > 0.95) N = new ENG.Vector3(1, 0, 0);
   N.addScaledVector(T[0], -N.dot(T[0])).normalize();
-  const rings: THREE.Vector3[][] = [];
+  const rings: ENG.Vector3[][] = [];
   for (let i = 0; i < n; i++) {
     if (i > 0) {
       N.addScaledVector(T[i], -N.dot(T[i]));
       if (N.lengthSq() < 1e-10) N.set(1, 0, 0);
       N.normalize();
     }
-    const Bn = new THREE.Vector3().crossVectors(T[i], N).normalize();
+    const Bn = new ENG.Vector3().crossVectors(T[i], N).normalize();
     const r = typeof rad === 'number' ? rad : rad(n > 1 ? i / (n - 1) : 0);
-    const rr: THREE.Vector3[] = [];
+    const rr: ENG.Vector3[] = [];
     for (let k = 0; k < sides; k++) {
       const a = (k / sides) * Math.PI * 2;
       rr.push(
@@ -325,7 +325,7 @@ export function sweep(
     rings.push(rr);
   }
   const pos: number[] = [];
-  const push = (v: THREE.Vector3) => pos.push(v.x, v.y, v.z);
+  const push = (v: ENG.Vector3) => pos.push(v.x, v.y, v.z);
   for (let i = 0; i < n - 1; i++) {
     for (let k = 0; k < sides; k++) {
       const k2 = (k + 1) % sides;
@@ -349,8 +349,8 @@ export function sweep(
       }
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const g = new ENG.BufferGeometry();
+  g.setAttribute('position', new ENG.Float32BufferAttribute(pos, 3));
   return g;
 }
 
@@ -362,16 +362,16 @@ export function plate(
   nu: number,
   nv: number,
   thick = 0,
-): { top: THREE.BufferGeometry; bottom: THREE.BufferGeometry | null; rim: THREE.BufferGeometry | null } {
-  const G: THREE.Vector3[][] = [];
+): { top: ENG.BufferGeometry; bottom: ENG.BufferGeometry | null; rim: ENG.BufferGeometry | null } {
+  const G: ENG.Vector3[][] = [];
   for (let i = 0; i <= nu; i++) {
-    const row: THREE.Vector3[] = [];
+    const row: ENG.Vector3[] = [];
     for (let j = 0; j <= nv; j++) row.push(v3(fn(i / nu, j / nv)));
     G.push(row);
   }
-  const tri = (grid: THREE.Vector3[][]) => {
+  const tri = (grid: ENG.Vector3[][]) => {
     const pos: number[] = [];
-    const push = (v: THREE.Vector3) => pos.push(v.x, v.y, v.z);
+    const push = (v: ENG.Vector3) => pos.push(v.x, v.y, v.z);
     for (let i = 0; i < nu; i++) {
       for (let j = 0; j < nv; j++) {
         push(grid[i][j]);
@@ -382,30 +382,30 @@ export function plate(
         push(grid[i][j + 1]);
       }
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const g = new ENG.BufferGeometry();
+    g.setAttribute('position', new ENG.Float32BufferAttribute(pos, 3));
     return g;
   };
   const top = tri(G);
   if (thick <= 0) return { top, bottom: null, rim: null };
   // Per-vertex normals from the grid (central differences).
-  const B: THREE.Vector3[][] = [];
-  const du = new THREE.Vector3();
-  const dv = new THREE.Vector3();
+  const B: ENG.Vector3[][] = [];
+  const du = new ENG.Vector3();
+  const dv = new ENG.Vector3();
   for (let i = 0; i <= nu; i++) {
-    const row: THREE.Vector3[] = [];
+    const row: ENG.Vector3[] = [];
     for (let j = 0; j <= nv; j++) {
       du.subVectors(G[Math.min(nu, i + 1)][j], G[Math.max(0, i - 1)][j]);
       dv.subVectors(G[i][Math.min(nv, j + 1)], G[i][Math.max(0, j - 1)]);
-      const nrm = new THREE.Vector3().crossVectors(du, dv).normalize();
+      const nrm = new ENG.Vector3().crossVectors(du, dv).normalize();
       row.push(G[i][j].clone().addScaledVector(nrm, -thick));
     }
     B.push(row);
   }
   const bottom = tri(B);
   const pos: number[] = [];
-  const push = (v: THREE.Vector3) => pos.push(v.x, v.y, v.z);
-  const edge = (a: THREE.Vector3, b: THREE.Vector3, a2: THREE.Vector3, b2: THREE.Vector3) => {
+  const push = (v: ENG.Vector3) => pos.push(v.x, v.y, v.z);
+  const edge = (a: ENG.Vector3, b: ENG.Vector3, a2: ENG.Vector3, b2: ENG.Vector3) => {
     push(a);
     push(b);
     push(b2);
@@ -421,15 +421,15 @@ export function plate(
     edge(G[0][j], G[0][j + 1], B[0][j], B[0][j + 1]);
     edge(G[nu][j], G[nu][j + 1], B[nu][j], B[nu][j + 1]);
   }
-  const rim = new THREE.BufferGeometry();
-  rim.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const rim = new ENG.BufferGeometry();
+  rim.setAttribute('position', new ENG.Float32BufferAttribute(pos, 3));
   return { top, bottom, rim };
 }
 
 // Extrude a 2-D shape (in the XY plane) by `depth` along +Z, then
 // optionally tessellate so a later bend stays smooth.
-export function extrude(shape: THREE.Shape, depth: number, bevel = 0, curveSeg = 4, maxEdge = 0): THREE.BufferGeometry {
-  let g: THREE.BufferGeometry = new THREE.ExtrudeGeometry(shape, {
+export function extrude(shape: ENG.Shape, depth: number, bevel = 0, curveSeg = 4, maxEdge = 0): ENG.BufferGeometry {
+  let g: ENG.BufferGeometry = new ENG.ExtrudeGeometry(shape, {
     depth,
     bevelEnabled: bevel > 0,
     bevelThickness: bevel,
@@ -451,9 +451,9 @@ export function extrude(shape: THREE.Shape, depth: number, bevel = 0, curveSeg =
 }
 
 // Mutate every vertex (in place). Returns the geometry.
-export function deform(g: THREE.BufferGeometry, fn: (v: THREE.Vector3) => void): THREE.BufferGeometry {
-  const pos = g.getAttribute('position') as THREE.BufferAttribute;
-  const v = new THREE.Vector3();
+export function deform(g: ENG.BufferGeometry, fn: (v: ENG.Vector3) => void): ENG.BufferGeometry {
+  const pos = g.getAttribute('position') as ENG.BufferAttribute;
+  const v = new ENG.Vector3();
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i);
     fn(v);
@@ -464,32 +464,32 @@ export function deform(g: THREE.BufferGeometry, fn: (v: THREE.Vector3) => void):
 }
 
 // Rotate a geometry about a pivot (Euler XYZ).
-export function rot(g: THREE.BufferGeometry, x: number, y: number, z: number, pivot: V3 = [0, 0, 0]): THREE.BufferGeometry {
+export function rot(g: ENG.BufferGeometry, x: number, y: number, z: number, pivot: V3 = [0, 0, 0]): ENG.BufferGeometry {
   g.translate(-pivot[0], -pivot[1], -pivot[2]);
-  g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(x, y, z)));
+  g.applyMatrix4(new ENG.Matrix4().makeRotationFromEuler(new ENG.Euler(x, y, z)));
   g.translate(pivot[0], pivot[1], pivot[2]);
   return g;
 }
 
 // Orient a geometry authored along +Y (at the origin) to run from a→dir, placed at a.
-export function aim(g: THREE.BufferGeometry, at: V3, dir: V3, roll = 0): THREE.BufferGeometry {
+export function aim(g: ENG.BufferGeometry, at: V3, dir: V3, roll = 0): ENG.BufferGeometry {
   if (roll) g.rotateY(roll);
-  const d = new THREE.Vector3(dir[0], dir[1], dir[2]).normalize();
-  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d));
+  const d = new ENG.Vector3(dir[0], dir[1], dir[2]).normalize();
+  g.applyQuaternion(new ENG.Quaternion().setFromUnitVectors(new ENG.Vector3(0, 1, 0), d));
   g.translate(at[0], at[1], at[2]);
   return g;
 }
 
-const MIRROR_X = new THREE.Matrix4().makeScale(-1, 1, 1);
-export function mirrorX(g: THREE.BufferGeometry): THREE.BufferGeometry {
+const MIRROR_X = new ENG.Matrix4().makeScale(-1, 1, 1);
+export function mirrorX(g: ENG.BufferGeometry): ENG.BufferGeometry {
   // Winding doesn't matter: the wearables material is double-sided with
   // derivative (flat) normals.
   return (g.index ? g.toNonIndexed() : g.clone()).applyMatrix4(MIRROR_X);
 }
 
 // Star outline (for stars, sparkles, emblems).
-export function starShape(points: number, rOut: number, rIn: number): THREE.Shape {
-  const s = new THREE.Shape();
+export function starShape(points: number, rOut: number, rIn: number): ENG.Shape {
+  const s = new ENG.Shape();
   for (let i = 0; i < points * 2; i++) {
     const a = (i / (points * 2)) * Math.PI * 2 + Math.PI / 2;
     const r = i % 2 === 0 ? rOut : rIn;
@@ -504,7 +504,7 @@ export function starShape(points: number, rOut: number, rIn: number): THREE.Shap
 
 // ── The Kit ─────────────────────────────────────────────────────────────────
 
-type Part = { g: THREE.BufferGeometry; s: Surf };
+type Part = { g: ENG.BufferGeometry; s: Surf };
 
 export class Kit {
   readonly parts: Part[] = [];
@@ -516,13 +516,13 @@ export class Kit {
     return this.low ? Math.max(min, Math.round(n * 0.6)) : n;
   }
 
-  add(g: THREE.BufferGeometry | null | undefined, s: Surf): this {
+  add(g: ENG.BufferGeometry | null | undefined, s: Surf): this {
     if (g) this.parts.push({ g, s });
     return this;
   }
 
   // Add a geometry and its X-mirror (left/right pairs).
-  addLR(g: THREE.BufferGeometry, s: Surf): this {
+  addLR(g: ENG.BufferGeometry, s: Surf): this {
     this.add(g, s);
     this.add(mirrorX(g), s);
     return this;
@@ -545,7 +545,7 @@ export class Kit {
   mark(): number {
     return this.parts.length;
   }
-  xf(from: number, m: THREE.Matrix4): this {
+  xf(from: number, m: ENG.Matrix4): this {
     for (let i = from; i < this.parts.length; i++) this.parts[i].g.applyMatrix4(m);
     return this;
   }
@@ -557,19 +557,19 @@ export class Kit {
   }
 
   // Merge into one geometry, translated by −origin (socket-local).
-  build(origin: V3 = [0, 0, 0]): THREE.BufferGeometry {
+  build(origin: V3 = [0, 0, 0]): ENG.BufferGeometry {
     let total = 0;
-    const flat: { pos: THREE.BufferAttribute; s: Surf }[] = [];
+    const flat: { pos: ENG.BufferAttribute; s: Surf }[] = [];
     for (const p of this.parts) {
       const g = p.g.index ? p.g.toNonIndexed() : p.g;
-      const pos = g.getAttribute('position') as THREE.BufferAttribute;
+      const pos = g.getAttribute('position') as ENG.BufferAttribute;
       flat.push({ pos, s: p.s });
       total += pos.count;
     }
     const position = new Float32Array(total * 3);
     const color = new Float32Array(total * 3);
     const mat = new Float32Array(total * 4);
-    const c = new THREE.Color();
+    const c = new ENG.Color();
     let o = 0;
     for (const { pos, s } of flat) {
       c.setHex(s.c);
@@ -589,10 +589,10 @@ export class Kit {
     }
     for (const p of this.parts) p.g.dispose();
     this.parts.length = 0;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(position, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(color, 3));
-    g.setAttribute('aMat', new THREE.BufferAttribute(mat, 4));
+    const g = new ENG.BufferGeometry();
+    g.setAttribute('position', new ENG.BufferAttribute(position, 3));
+    g.setAttribute('color', new ENG.BufferAttribute(color, 3));
+    g.setAttribute('aMat', new ENG.BufferAttribute(mat, 4));
     g.computeVertexNormals();
     g.computeBoundingBox();
     g.computeBoundingSphere();
@@ -611,7 +611,7 @@ export function stringLights(k: Kit, path: V3[], opts: { closed?: boolean; droop
   const size = opts.size ?? 0.0105;
   const P = path.map(v3);
   if (closed) P.push(P[0].clone());
-  const curve = new THREE.CatmullRomCurve3(P, false, 'centripetal');
+  const curve = new ENG.CatmullRomCurve3(P, false, 'centripetal');
   const nb = opts.bulbs ?? 12;
   const pts: V3[] = [];
   const SUB = 4;

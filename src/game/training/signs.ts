@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import type { Vec3 } from '../types';
 
 // In-world text for the training range: canvas-texture sprites (always face
@@ -12,23 +12,23 @@ const FONT_DISPLAY = '"Chakra Petch", "Geist", system-ui, sans-serif';
 const FONT_BODY = '"Geist", system-ui, sans-serif';
 
 abstract class CanvasSprite {
-  readonly sprite: THREE.Sprite;
+  readonly sprite: ENG.Sprite;
   protected readonly canvas: HTMLCanvasElement;
   protected readonly ctx: CanvasRenderingContext2D;
-  private readonly tex: THREE.CanvasTexture;
-  private readonly mat: THREE.SpriteMaterial;
+  private readonly tex: ENG.CanvasTexture;
+  private readonly mat: ENG.SpriteMaterial;
   private disposed = false;
 
-  constructor(scene: THREE.Scene, at: Vec3, w: number, h: number, metresWide: number) {
+  constructor(scene: ENG.Scene, at: Vec3, w: number, h: number, metresWide: number) {
     this.canvas = document.createElement('canvas');
     this.canvas.width = w;
     this.canvas.height = h;
     this.ctx = this.canvas.getContext('2d')!;
-    this.tex = new THREE.CanvasTexture(this.canvas);
-    this.tex.colorSpace = THREE.SRGBColorSpace;
+    this.tex = new ENG.CanvasTexture(this.canvas);
+    this.tex.colorSpace = ENG.SRGBColorSpace;
     this.tex.anisotropy = 4;
-    this.mat = new THREE.SpriteMaterial({ map: this.tex, transparent: true, depthWrite: false, fog: false });
-    this.sprite = new THREE.Sprite(this.mat);
+    this.mat = new ENG.SpriteMaterial({ map: this.tex, transparent: true, depthWrite: false, fog: false });
+    this.sprite = new ENG.Sprite(this.mat);
     this.sprite.scale.set(metresWide, (metresWide * h) / w, 1);
     this.sprite.position.set(at.x, at.y, at.z);
     scene.add(this.sprite);
@@ -45,7 +45,7 @@ abstract class CanvasSprite {
     this.tex.needsUpdate = true;
   }
 
-  dispose(scene: THREE.Scene) {
+  dispose(scene: ENG.Scene) {
     this.disposed = true;
     scene.remove(this.sprite);
     this.tex.dispose();
@@ -57,7 +57,7 @@ abstract class CanvasSprite {
 export class PadSign extends CanvasSprite {
   private text: SignText;
 
-  constructor(scene: THREE.Scene, at: Vec3, text: SignText) {
+  constructor(scene: ENG.Scene, at: Vec3, text: SignText) {
     super(scene, at, 512, 256, 3.6);
     this.text = text;
     this.redraw();
@@ -110,7 +110,7 @@ export class PadSign extends CanvasSprite {
 
 // A short floating label ("20 m", "3").
 export class Label extends CanvasSprite {
-  constructor(scene: THREE.Scene, at: Vec3, private text: string, private color: string, metresWide = 1.6) {
+  constructor(scene: ENG.Scene, at: Vec3, private text: string, private color: string, metresWide = 1.6) {
     super(scene, at, 256, 128, metresWide);
     this.redraw();
   }

@@ -1,4 +1,4 @@
-// Editor document helpers for community maps. Pure data: no THREE, no DOM.
+// Editor document helpers for community maps. Pure data: no engine, no DOM.
 // The editor keeps boxes and spawns as stable, editable records; conversion to
 // the shipped CommunityMapSource happens at validation/save/playtest time.
 import {

@@ -1,5 +1,5 @@
 // Pure display helpers for item instances (names, tiers, Looks, prices).
-// THREE-free. Everything the tiles / panels / market need to read an instance.
+// engine-free. Everything the tiles / panels / market need to read an instance.
 import { itemDef, seasonOf } from '../game/items/catalog';
 import type { TradeGate } from './api';
 import {

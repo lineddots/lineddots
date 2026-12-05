@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import { fxFlags } from '../fx/fx-settings';
 import type { Surf, V3 } from './kit';
 import type { CapeSpec } from './spec';
@@ -27,10 +27,10 @@ const MAX_SIDE = 0.36; // |x| — the shoulder line
 
 export type Wind = { x: number; y: number; z: number };
 
-const _v = new THREE.Vector3();
+const _v = new ENG.Vector3();
 
 export class CapeSim {
-  readonly mesh: THREE.Mesh;
+  readonly mesh: ENG.Mesh;
   private readonly C: number;
   private readonly R: number;
   private readonly N: number;
@@ -44,16 +44,16 @@ export class CapeSim {
   private readonly nrm: Float32Array; // world normals per node
   private readonly ru: Float32Array; // render column u
   private readonly rv: Float32Array; // render row v
-  private readonly posAttr: THREE.BufferAttribute;
-  private readonly inv = new THREE.Matrix4();
-  private readonly W = new THREE.Matrix4();
+  private readonly posAttr: ENG.BufferAttribute;
+  private readonly inv = new ENG.Matrix4();
+  private readonly W = new ENG.Matrix4();
   private reset = true;
   private t = 0;
   private readonly origin: V3;
   private readonly topY: number;
   private readonly low: boolean;
 
-  constructor(spec: CapeSpec, origin: V3, low: boolean, material: THREE.Material) {
+  constructor(spec: CapeSpec, origin: V3, low: boolean, material: ENG.Material) {
     this.origin = origin;
     this.topY = spec.top[1];
     this.low = low;
@@ -126,7 +126,7 @@ export class CapeSim {
     const position = new Float32Array(nv * 3);
     const color = new Float32Array(nv * 3);
     const mat = new Float32Array(nv * 4);
-    const col = new THREE.Color();
+    const col = new ENG.Color();
     for (let r = 0; r < nr; r++) {
       for (let c = 0; c < nc; c++) {
         const s = cols[c].edge && spec.edge ? spec.edge.s : rows[r].s;
@@ -153,15 +153,15 @@ export class CapeSim {
         index.push(a, d2, e, a, e, b);
       }
     }
-    const geo = new THREE.BufferGeometry();
-    this.posAttr = new THREE.BufferAttribute(position, 3);
-    this.posAttr.setUsage(THREE.DynamicDrawUsage);
+    const geo = new ENG.BufferGeometry();
+    this.posAttr = new ENG.BufferAttribute(position, 3);
+    this.posAttr.setUsage(ENG.DynamicDrawUsage);
     geo.setAttribute('position', this.posAttr);
-    geo.setAttribute('color', new THREE.BufferAttribute(color, 3));
-    geo.setAttribute('aMat', new THREE.BufferAttribute(mat, 4));
+    geo.setAttribute('color', new ENG.BufferAttribute(color, 3));
+    geo.setAttribute('aMat', new ENG.BufferAttribute(mat, 4));
     geo.setIndex(index);
-    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -0.35, 0.15), 1.3);
-    this.mesh = new THREE.Mesh(geo, material);
+    geo.boundingSphere = new ENG.Sphere(new ENG.Vector3(0, -0.35, 0.15), 1.3);
+    this.mesh = new ENG.Mesh(geo, material);
     this.mesh.name = 'cape';
     this.mesh.castShadow = true;
     this.mesh.userData.shared = true; // freed by dispose(), not Game.disposeScene()
@@ -202,7 +202,7 @@ export class CapeSim {
   // `socket` = the back socket (world matrix must be current). `spheres` are
   // world-space leg colliders (x, y, z, r) × `nSph`. `active` false = frozen
   // (hidden / gibbed): skip the sim and reset on the next active frame.
-  update(dt: number, socket: THREE.Object3D, wind: Wind, spheres: Float32Array, nSph: number, active: boolean): void {
+  update(dt: number, socket: ENG.Object3D, wind: Wind, spheres: Float32Array, nSph: number, active: boolean): void {
     if (!active) {
       this.reset = true;
       return;

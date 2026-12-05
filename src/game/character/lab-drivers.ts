@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import { HATS, type EmoteKind } from '../cosmetics';
 import { WornHat } from '../hats';
 import { CharacterAnimator } from '../character-anim';
@@ -83,13 +83,13 @@ const STEP = 1 / 120;
 class Sim {
   anim: CharacterAnimator;
   private t = 0;
-  private readonly pos = new THREE.Vector3();
+  private readonly pos = new ENG.Vector3();
   private readonly s: Sample = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
   private dead = false;
   constructor(
     private ch: Character,
     private scen: Scenario,
-    private slot: THREE.Object3D,
+    private slot: ENG.Object3D,
   ) {
     this.anim = new CharacterAnimator(ch, { driveYaw: true, holdGun: true });
     attachRailgun(ch);

@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import type { CustomGunBuild } from './types';
 import {
   BARREL_Y, GunRig, PAL, Parts, addGrip, cached, chamferBox, cylZ, helix, lathe, motes, mountPad, stations, strips, surfaceMaterial, torusZ,
@@ -27,7 +27,7 @@ const GAUGE = { y: 0.103, z: -0.02, r: 0.03 };
 // valve tube (face x −0.066, y −0.018, z −0.142 … +0.022).
 const MOUNT_FACE: V3 = [-0.066, -0.018, -0.06];
 
-function buildBody(lod: Lod): { geo: THREE.BufferGeometry; mount: TrackerMount } {
+function buildBody(lod: Lod): { geo: ENG.BufferGeometry; mount: TrackerMount } {
   const hi = lod === 'high';
   const SEG = hi ? 18 : 8;
   const p = new Parts();
@@ -48,13 +48,13 @@ function buildBody(lod: Lod): { geo: THREE.BufferGeometry; mount: TrackerMount }
   if (hi) {
     for (const sx of [-1, 1]) {
       for (const [ry, rz] of [[0.07, 0.11], [0.07, -0.2], [-0.02, 0.11], [-0.02, -0.2], [0.07, -0.045], [-0.02, -0.045]] as const) {
-        p.add(new THREE.SphereGeometry(0.0045, 6, 4), { ...BRASS, at: [sx * 0.049, ry, rz] });
+        p.add(new ENG.SphereGeometry(0.0045, 6, 4), { ...BRASS, at: [sx * 0.049, ry, rz] });
       }
     }
   }
   // Brass pressure gauge on top (the charge readout): bezel, face, needle.
   p.add(lathe([[0, -0.008], [GAUGE.r + 0.006, -0.008], [GAUGE.r + 0.006, 0.008], [GAUGE.r, 0.01], [0, 0.01]], hi ? 24 : 10), { ...BRASS, at: [0, GAUGE.y - 0.012, GAUGE.z], rot: [-Math.PI / 2, 0, 0] });
-  p.add(new THREE.CircleGeometry(GAUGE.r, hi ? 24 : 10), { col: 0xefe6cf, rough: 0.4, metal: 0, zone: Z.GAUGE, at: [0, GAUGE.y - 0.001, GAUGE.z], rot: [-Math.PI / 2, 0, 0] });
+  p.add(new ENG.CircleGeometry(GAUGE.r, hi ? 24 : 10), { col: 0xefe6cf, rough: 0.4, metal: 0, zone: Z.GAUGE, at: [0, GAUGE.y - 0.001, GAUGE.z], rot: [-Math.PI / 2, 0, 0] });
   p.add(chamferBox(0.004, 0.003, GAUGE.r * 0.85, 0.001), { col: 0xb01818, rough: 0.4, metal: 0.2, zone: Z.NEEDLE, at: [0, GAUGE.y + 0.002, GAUGE.z - GAUGE.r * 0.38] });
   // Valve tubes along each flank: glass envelope + glowing filament.
   for (const sx of [-1, 1]) {
@@ -99,7 +99,7 @@ function buildBody(lod: Lod): { geo: THREE.BufferGeometry; mount: TrackerMount }
   p.add(torusZ(0.043, 0.014, hi ? 10 : 6, hi ? 28 : 12), { ...COPPER, zone: Z.TORUS, glow: 1, at: [0, BARREL_Y, -0.76] });
   for (const sx of [-1, 1]) {
     p.add(chamferBox(0.008, 0.01, 0.13, 0.003), { ...BRASS, at: [sx * 0.03, BARREL_Y, -0.845], rot: [0, sx * 0.12, 0] });
-    p.add(new THREE.SphereGeometry(0.011, hi ? 12 : 6, hi ? 8 : 4), { ...COPPER, zone: Z.TORUS, glow: 1, at: [sx * 0.022, BARREL_Y, -0.912] });
+    p.add(new ENG.SphereGeometry(0.011, hi ? 12 : 6, hi ? 8 : 4), { ...COPPER, zone: Z.TORUS, glow: 1, at: [sx * 0.022, BARREL_Y, -0.912] });
   }
   return { geo: p.merge(`tesla-${lod}`), mount };
 }

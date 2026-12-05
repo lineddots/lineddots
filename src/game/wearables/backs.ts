@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import {
   GOLD,
   GOLD_DARK,
@@ -31,9 +31,9 @@ import type { CapeSpec, WearSpec } from './spec';
 // pack (their front at z ≥ 0.196) and stay behind the pauldrons.
 
 const PI = Math.PI;
-const M = new THREE.Matrix4();
+const M = new ENG.Matrix4();
 const place = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, s = 1) =>
-  M.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(s, s, s));
+  M.compose(new ENG.Vector3(x, y, z), new ENG.Quaternion().setFromEuler(new ENG.Euler(rx, ry, rz)), new ENG.Vector3(s, s, s));
 
 // Silhouette cap (fairness): wings are authored spread, then scaled in toward
 // the spine and swept back so every back item stays within ~0.35 m past the
@@ -41,11 +41,11 @@ const place = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, s = 1) =
 // Scales the parts added since `from` about `pivot` (lateral sx, vertical sy)
 // and folds them back by `fold` rad (right side; mirrored after).
 function foldWing(k: Kit, from: number, pivot: V3, sx: number, sy: number, fold: number, sz = 1) {
-  const m = new THREE.Matrix4()
+  const m = new ENG.Matrix4()
     .makeTranslation(pivot[0], pivot[1], pivot[2])
-    .multiply(new THREE.Matrix4().makeRotationY(-fold))
-    .multiply(new THREE.Matrix4().makeScale(sx, sy, sz))
-    .multiply(new THREE.Matrix4().makeTranslation(-pivot[0], -pivot[1], -pivot[2]));
+    .multiply(new ENG.Matrix4().makeRotationY(-fold))
+    .multiply(new ENG.Matrix4().makeScale(sx, sy, sz))
+    .multiply(new ENG.Matrix4().makeTranslation(-pivot[0], -pivot[1], -pivot[2]));
   k.xf(from, m);
 }
 
@@ -131,11 +131,11 @@ export const BACK_SPECS: Record<string, WearSpec> = {
   'back.quiver': {
     build(k) {
       const leather = paint(0x6b4424, 0.72, 0.05);
-      const A = new THREE.Vector3(-0.13, 1.08, 0.258);
-      const B = new THREE.Vector3(0.12, 1.56, 0.264);
+      const A = new ENG.Vector3(-0.13, 1.08, 0.258);
+      const B = new ENG.Vector3(0.12, 1.56, 0.264);
       const d = B.clone().sub(A).normalize();
       const at = (t: number) => A.clone().lerp(B, t);
-      const v = (p: THREE.Vector3): V3 => [p.x, p.y, p.z];
+      const v = (p: ENG.Vector3): V3 => [p.x, p.y, p.z];
       const seg = k.seg(12, 8);
       k.add(cyl(v(A), v(B), 0.046, 0.052, seg), leather);
       k.add(cyl(v(at(-0.02)), v(at(0.05)), 0.05, 0.05, seg), GUNMETAL);
@@ -145,8 +145,8 @@ export const BACK_SPECS: Record<string, WearSpec> = {
       k.add(cbox(-0.02, 1.28, 0.205, 0.05, 0.03, 0.03, 0.006), GUNMETAL);
       k.add(cbox(0.04, 1.4, 0.205, 0.05, 0.03, 0.03, 0.006), GUNMETAL);
       // Slugs.
-      const side = new THREE.Vector3(-d.y, d.x, 0).normalize();
-      const back = new THREE.Vector3(0, 0, 1);
+      const side = new ENG.Vector3(-d.y, d.x, 0).normalize();
+      const back = new ENG.Vector3(0, 0, 1);
       const offs: [number, number][] = [
         [0, 0],
         [0.022, 0.01],
@@ -159,7 +159,7 @@ export const BACK_SPECS: Record<string, WearSpec> = {
         const tip = base.clone().addScaledVector(d, 0.1 + (i % 2) * 0.02);
         k.add(cyl(v(base), v(tip), 0.0065, 0.0065, 6), STEEL);
         const g = octa(0, 0, 0, 0.011, 1.8);
-        g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d));
+        g.applyQuaternion(new ENG.Quaternion().setFromUnitVectors(new ENG.Vector3(0, 1, 0), d));
         g.translate(tip.x + d.x * 0.012, tip.y + d.y * 0.012, tip.z + d.z * 0.012);
         k.add(g, hardLight(0xffffff, 1.8, 1));
       });
@@ -265,9 +265,9 @@ export const BACK_SPECS: Record<string, WearSpec> = {
       saya(0.905, 0.93, GOLD, 0.0178);
       // Sageo cord loop.
       k.add(sweep([[0.02, 0.6, 0], [0.05, 0.55, 0.006], [0.045, 0.49, 0.01], [0.022, 0.5, 0.004]], 0.004, 4, { smooth: 2 }), accent(0xdddddd, 0.7, 0));
-      const d = new THREE.Vector3(0.56, 0.826, 0.03).normalize();
-      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
-      k.xf(m0, M.compose(new THREE.Vector3(-0.2, 1.02, 0.232), q, new THREE.Vector3(1, 1, 1)));
+      const d = new ENG.Vector3(0.56, 0.826, 0.03).normalize();
+      const q = new ENG.Quaternion().setFromUnitVectors(new ENG.Vector3(0, 1, 0), d);
+      k.xf(m0, M.compose(new ENG.Vector3(-0.2, 1.02, 0.232), q, new ENG.Vector3(1, 1, 1)));
       // Straps to the pack.
       k.add(cbox(0, 0, 0, 0.026, 0.1, 0.008, 0.002).rotateZ(0.6).translate(-0.032, 1.268, 0.25), LEATHER);
       k.add(cbox(0, 0, 0, 0.026, 0.1, 0.008, 0.002).rotateZ(0.6).translate(0.075, 1.425, 0.25), LEATHER);
@@ -277,15 +277,15 @@ export const BACK_SPECS: Record<string, WearSpec> = {
   // Kite Shield — emblazoned in your colour: steel rim, cream chevron, boss.
   'back.shield': {
     build(k) {
-      const s = new THREE.Shape();
+      const s = new ENG.Shape();
       s.moveTo(-0.17, 0.22);
       s.quadraticCurveTo(0, 0.25, 0.17, 0.22);
       s.quadraticCurveTo(0.17, 0.05, 0.13, -0.08);
       s.quadraticCurveTo(0.07, -0.22, 0, -0.29);
       s.quadraticCurveTo(-0.07, -0.22, -0.13, -0.08);
       s.quadraticCurveTo(-0.17, 0.05, -0.17, 0.22);
-      const bend = (g: THREE.BufferGeometry, dz = 0) => {
-        const pos = g.getAttribute('position') as THREE.BufferAttribute;
+      const bend = (g: ENG.BufferGeometry, dz = 0) => {
+        const pos = g.getAttribute('position') as ENG.BufferAttribute;
         for (let i = 0; i < pos.count; i++) {
           const x = pos.getX(i);
           pos.setXYZ(i, x, pos.getY(i) + 1.24, pos.getZ(i) + 0.248 - 2.2 * x * x + dz);
@@ -295,7 +295,7 @@ export const BACK_SPECS: Record<string, WearSpec> = {
       k.add(bend(extrude(s, 0.018, 0.005, k.low ? 4 : 6, 0.05)), accent(0xd8d8d8, 0.38, 0.15));
       const rim = s.getPoints(k.low ? 4 : 6).map((p) => [p.x, p.y, 0.0145] as V3);
       k.add(bend(sweep(rim, 0.0075, 4, { caps: false })), STEEL);
-      const chev = new THREE.Shape();
+      const chev = new ENG.Shape();
       chev.moveTo(-0.15, -0.04);
       chev.lineTo(0, 0.1);
       chev.lineTo(0.15, -0.04);
@@ -336,8 +336,8 @@ export const BACK_SPECS: Record<string, WearSpec> = {
         const b = rimPts[(i + 1) % rimPts.length];
         pos.push(...C, ...a, ...b);
       }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const g = new ENG.BufferGeometry();
+      g.setAttribute('position', new ENG.Float32BufferAttribute(pos, 3));
       k.add(g, mem);
       k.add(sweep([R0, E, W], (t) => 0.016 - 0.006 * t, 6, { smooth: 2 }), boneS);
       for (const f of F) k.add(sweep([W, lerp(W, f, 0.5), f], (t) => 0.008 - 0.005 * t, 5), boneS);
@@ -352,7 +352,7 @@ export const BACK_SPECS: Record<string, WearSpec> = {
   'back.guitar': {
     build(k) {
       const m0 = k.mark();
-      const body = new THREE.Shape();
+      const body = new ENG.Shape();
       body.moveTo(-0.03, 0.02);
       body.lineTo(-0.2, -0.29);
       body.lineTo(-0.14, -0.32);
@@ -362,7 +362,7 @@ export const BACK_SPECS: Record<string, WearSpec> = {
       body.lineTo(0.03, 0.02);
       body.closePath();
       k.add(extrude(body, 0.032, 0.004, 2), accent(0xe2e2e2, 0.22, 0.25));
-      const guard = new THREE.Shape();
+      const guard = new ENG.Shape();
       guard.moveTo(-0.028, 0.0);
       guard.lineTo(-0.12, -0.18);
       guard.lineTo(-0.08, -0.19);
@@ -374,7 +374,7 @@ export const BACK_SPECS: Record<string, WearSpec> = {
       k.add(gg, surf(0xf2efe8, 0.4, 0.05));
       k.add(cbox(0, 0.2, 0.0, 0.042, 0.42, 0.02, 0.004), surf(0x6a4428, 0.6, 0.05));
       k.add(cbox(0, 0.22, 0.011, 0.038, 0.38, 0.004, 0.001), surf(0x1c140e, 0.6, 0.05));
-      const head = new THREE.Shape();
+      const head = new ENG.Shape();
       head.moveTo(-0.024, 0);
       head.lineTo(-0.045, 0.1);
       head.lineTo(0, 0.08);
@@ -427,16 +427,16 @@ export const BACK_SPECS: Record<string, WearSpec> = {
       const m0 = k.mark();
       const feather = surf(0xf6f2ea, 0.62, 0.02, { e: 0.16 });
       const featherB = surf(0xe4ddcf, 0.64, 0.02, { e: 0.1 });
-      const arm = new THREE.CatmullRomCurve3(
-        [new THREE.Vector3(0.05, 1.38, 0.214), new THREE.Vector3(0.17, 1.55, 0.25), new THREE.Vector3(0.3, 1.66, 0.29), new THREE.Vector3(0.43, 1.64, 0.31)],
+      const arm = new ENG.CatmullRomCurve3(
+        [new ENG.Vector3(0.05, 1.38, 0.214), new ENG.Vector3(0.17, 1.55, 0.25), new ENG.Vector3(0.3, 1.66, 0.29), new ENG.Vector3(0.43, 1.64, 0.31)],
         false,
         'centripetal',
       );
       k.add(sweep(arm.getPoints(10).map((p) => [p.x, p.y, p.z] as V3), (t) => 0.024 - 0.012 * t, 6), feather);
       k.add(sweep(arm.getPoints(10).map((p) => [p.x, p.y + 0.012, p.z + 0.012] as V3), (t) => 0.007 - 0.003 * t, 4), GOLD);
       // A broad feather: rounded tip, raised quill.
-      const addFeather = (root: THREE.Vector3, dir: THREE.Vector3, L: number, w: number, dz: number, s: Surf) => {
-        const side = new THREE.Vector3(-dir.y, dir.x, 0).normalize();
+      const addFeather = (root: ENG.Vector3, dir: ENG.Vector3, L: number, w: number, dz: number, s: Surf) => {
+        const side = new ENG.Vector3(-dir.y, dir.x, 0).normalize();
         const p = (f: number, sw: number, z: number): V3 => {
           const q = root.clone().addScaledVector(dir, L * f).addScaledVector(side, sw);
           return [q.x, q.y, q.z + dz + z];
@@ -449,7 +449,7 @@ export const BACK_SPECS: Record<string, WearSpec> = {
         const t = 0.12 + (0.88 * i) / (n - 1);
         const root = arm.getPoint(t);
         const a = 0.05 + 0.75 * t * t;
-        const dir = new THREE.Vector3(Math.sin(a), -Math.cos(a), 0);
+        const dir = new ENG.Vector3(Math.sin(a), -Math.cos(a), 0);
         const L = 0.2 + 0.24 * Math.sin(Math.min(1, t * 1.15) * PI * 0.6);
         addFeather(root, dir, L, 0.034, 0.004 + i * 0.0018, i % 2 ? featherB : feather);
       }
@@ -458,7 +458,7 @@ export const BACK_SPECS: Record<string, WearSpec> = {
       for (let i = 0; i < nc; i++) {
         const t = 0.15 + (0.8 * i) / (nc - 1);
         const root = arm.getPoint(t);
-        const dir = new THREE.Vector3(0.25 + 0.4 * t, -1, 0).normalize();
+        const dir = new ENG.Vector3(0.25 + 0.4 * t, -1, 0).normalize();
         addFeather(root, dir, 0.1, 0.03, 0.028, feather);
       }
       foldWing(k, m0, [0.05, 1.38, 0.214], 0.58, 0.85, 0.35, 0.6);
@@ -479,9 +479,9 @@ export const BACK_SPECS: Record<string, WearSpec> = {
       const angles = [0.95, 1.2, 1.45, 1.7, 1.95];
       const lens = [0.5, 0.46, 0.4, 0.33, 0.25];
       angles.forEach((a, i) => {
-        const base = new THREE.Vector3(0.1 + i * 0.012, 1.44 - i * 0.03, 0.25);
-        const dir = new THREE.Vector3(Math.sin(a), Math.cos(a) + 0.25, 0.1).normalize();
-        const side = new THREE.Vector3(-dir.y, dir.x, 0).normalize();
+        const base = new ENG.Vector3(0.1 + i * 0.012, 1.44 - i * 0.03, 0.25);
+        const dir = new ENG.Vector3(Math.sin(a), Math.cos(a) + 0.25, 0.1).normalize();
+        const side = new ENG.Vector3(-dir.y, dir.x, 0).normalize();
         const r0 = base.clone().addScaledVector(dir, 0.04);
         const L = lens[i];
         const w0 = 0.045;

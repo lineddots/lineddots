@@ -19,7 +19,9 @@
     "noUncheckedSideEffectImports": true,
 
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@lined/engine": ["./vendor/lined-engine/types/index.d.ts"],
+      "@lined/engine/addons/*": ["./vendor/lined-engine/types/examples/jsm/*"]
     }
   },
   "include": ["src", "vite.config.ts"]

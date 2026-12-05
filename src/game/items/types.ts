@@ -1,4 +1,4 @@
-// Inventory & economy v3 — shared types (THREE-free; client + server).
+// Inventory & economy v3 — shared types (engine-free; client + server).
 // Spec: docs/economy.md. Nothing here may affect gameplay.
 
 export type Tier = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'relic' | 'unobtainable';

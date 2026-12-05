@@ -1,4 +1,4 @@
-// Bot navigation — THREE-free (the headless bot sim imports it too).
+// Bot navigation — engine-free (the headless bot sim imports it too).
 //
 // Every arena is a list of axis-aligned boxes, so the nav graph is built
 // straight from them the first time bots play a map (cached per map):

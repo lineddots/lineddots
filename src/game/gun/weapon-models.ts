@@ -1,5 +1,5 @@
-import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import * as ENG from '@lined/engine';
+import { mergeGeometries } from '@lined/engine/addons/utils/BufferGeometryUtils.js';
 import type { GunId } from '../constants';
 import type { RailgunFinish } from '../cosmetics';
 import { localRail, nowMs } from '../fx/rail-state';
@@ -32,27 +32,27 @@ type Bucket = 'body' | 'metal' | 'steel' | 'dark' | 'accent' | 'glass' | 'shell'
 const BUCKETS: readonly Bucket[] = ['body', 'metal', 'steel', 'dark', 'accent', 'glass', 'shell', 'wood'];
 
 type V3 = [number, number, number];
-type Shape = { geo: THREE.BufferGeometry; at: V3; rot?: V3 };
+type Shape = { geo: ENG.BufferGeometry; at: V3; rot?: V3 };
 type Parts = Record<Bucket, Shape[]>;
 type GunPlan = { parts: Parts; muzzle: V3; accent: number; packageScale?: number };
 
 class Plan {
   readonly parts: Parts = { body: [], metal: [], steel: [], dark: [], accent: [], glass: [], shell: [], wood: [] };
 
-  add(bucket: Bucket, geo: THREE.BufferGeometry, at: V3, rot?: V3): this {
+  add(bucket: Bucket, geo: ENG.BufferGeometry, at: V3, rot?: V3): this {
     this.parts[bucket].push({ geo, at, rot });
     return this;
   }
 
   // The same part on both flanks (±X), including the tilt about Y / Z.
-  addBoth(bucket: Bucket, geo: THREE.BufferGeometry, at: V3, rot?: V3): this {
+  addBoth(bucket: Bucket, geo: ENG.BufferGeometry, at: V3, rot?: V3): this {
     this.add(bucket, geo, at, rot);
     return this.add(bucket, geo, [-at[0], at[1], at[2]], rot ? [rot[0], -rot[1], -rot[2]] : undefined);
   }
 }
 
 // A part set that only shows on the detailed build (rail / sights / ribs).
-function detail(p: Plan, bucket: Bucket, hi: boolean, geo: THREE.BufferGeometry, at: V3, rot?: V3): void {
+function detail(p: Plan, bucket: Bucket, hi: boolean, geo: ENG.BufferGeometry, at: V3, rot?: V3): void {
   if (hi) p.add(bucket, geo, at, rot);
 }
 
@@ -74,15 +74,15 @@ function bolts(p: Plan, bucket: Bucket, at: V3[], r: number, axis: 'x' | '-x' | 
   for (const a of at) p.add(bucket, boltGeo(r, axis), a);
 }
 
-const AXIS_X = new THREE.Vector3(1, 0, 0);
-const AXIS_Y = new THREE.Vector3(0, 1, 0);
-const AXIS_Z = new THREE.Vector3(0, 0, 1);
+const AXIS_X = new ENG.Vector3(1, 0, 0);
+const AXIS_Y = new ENG.Vector3(0, 1, 0);
+const AXIS_Z = new ENG.Vector3(0, 0, 1);
 
 // A part sitting in a tilted parent's local frame: `offset` is rotated the same
 // way laid() rotates a part (X then Y then Z) and added to the parent's `at`,
 // so grip / magazine / foregrip detail stays glued to the tilted part.
 function inFrame(at: V3, rot: V3, offset: V3): { at: V3; rot: V3 } {
-  const v = new THREE.Vector3(offset[0], offset[1], offset[2]);
+  const v = new ENG.Vector3(offset[0], offset[1], offset[2]);
   v.applyAxisAngle(AXIS_X, rot[0]).applyAxisAngle(AXIS_Y, rot[1]).applyAxisAngle(AXIS_Z, rot[2]);
   return { at: [at[0] + v.x, at[1] + v.y, at[2] + v.z], rot };
 }
@@ -104,7 +104,7 @@ function triggerBlade(p: Plan, z: number, y: number): void {
 // The source is CLONED: addBoth() hands the same geometry in twice (it is
 // placed on both flanks), so transforming in place would move the second copy
 // twice as far.
-function laid(s: Shape): THREE.BufferGeometry {
+function laid(s: Shape): ENG.BufferGeometry {
   let g = s.geo.clone();
   if (g.index) {
     const flat = g.toNonIndexed();
@@ -124,11 +124,11 @@ function laid(s: Shape): THREE.BufferGeometry {
   return g;
 }
 
-const geoCache = new Map<string, Partial<Record<Bucket, THREE.BufferGeometry>>>();
+const geoCache = new Map<string, Partial<Record<Bucket, ENG.BufferGeometry>>>();
 
 // One merged geometry per bucket, built once per gun and shared (userData.shared:
 // never dispose it).
-function bucketGeometries(key: string, parts: Parts): Partial<Record<Bucket, THREE.BufferGeometry>> {
+function bucketGeometries(key: string, parts: Parts): Partial<Record<Bucket, ENG.BufferGeometry>> {
   let out = geoCache.get(key);
   if (out) return out;
   out = {};
@@ -154,36 +154,36 @@ function bucketGeometries(key: string, parts: Parts): Partial<Record<Bucket, THR
 // receiver carries a little self-light to keep its facets readable — the same
 // trick the blade prop uses (item-model.ts).
 type Mats = {
-  body: THREE.MeshStandardMaterial;
-  metal: THREE.MeshStandardMaterial;
-  steel: THREE.MeshStandardMaterial;
-  dark: THREE.MeshStandardMaterial;
-  accent: THREE.MeshBasicMaterial; // energy parts: MeshBasic so the glow knob reads
-  glass: THREE.MeshBasicMaterial;
-  shell: THREE.MeshStandardMaterial;
-  wood: THREE.MeshStandardMaterial;
+  body: ENG.MeshStandardMaterial;
+  metal: ENG.MeshStandardMaterial;
+  steel: ENG.MeshStandardMaterial;
+  dark: ENG.MeshStandardMaterial;
+  accent: ENG.MeshBasicMaterial; // energy parts: MeshBasic so the glow knob reads
+  glass: ENG.MeshBasicMaterial;
+  shell: ENG.MeshStandardMaterial;
+  wood: ENG.MeshStandardMaterial;
 };
 
 const ACCENT_REST = 1.1; // under the bloom threshold (1.5)
 
 function makeMats(accent: number): Mats {
   return {
-    body: new THREE.MeshStandardMaterial({
+    body: new ENG.MeshStandardMaterial({
       color: 0x3a4759, roughness: 0.55, metalness: 0.34, emissive: 0x121b26, emissiveIntensity: 1.3,
     }),
-    metal: new THREE.MeshStandardMaterial({
+    metal: new ENG.MeshStandardMaterial({
       color: 0x93a2b4, roughness: 0.4, metalness: 0.68, emissive: 0x16202c, emissiveIntensity: 1,
     }),
     // Polished machined steel: pins, screws, bolt bodies, crowns. Brighter and
     // cooler than `metal` so small parts read against the flat receiver.
-    steel: new THREE.MeshStandardMaterial({
+    steel: new ENG.MeshStandardMaterial({
       color: 0xd4e0ec, roughness: 0.28, metalness: 0.52, emissive: 0x26333f, emissiveIntensity: 1.15,
     }),
-    dark: new THREE.MeshStandardMaterial({ color: 0x232b36, roughness: 0.8, metalness: 0.16 }),
-    accent: new THREE.MeshBasicMaterial({ color: accent, toneMapped: false }),
-    glass: new THREE.MeshBasicMaterial({ color: 0x9fdcff, toneMapped: false }),
-    shell: new THREE.MeshStandardMaterial({ color: 0x8a2f1c, roughness: 0.55, metalness: 0.35 }),
-    wood: new THREE.MeshStandardMaterial({ color: 0x5d3a22, roughness: 0.6, metalness: 0.08 }),
+    dark: new ENG.MeshStandardMaterial({ color: 0x232b36, roughness: 0.8, metalness: 0.16 }),
+    accent: new ENG.MeshBasicMaterial({ color: accent, toneMapped: false }),
+    glass: new ENG.MeshBasicMaterial({ color: 0x9fdcff, toneMapped: false }),
+    shell: new ENG.MeshStandardMaterial({ color: 0x8a2f1c, roughness: 0.55, metalness: 0.35 }),
+    wood: new ENG.MeshStandardMaterial({ color: 0x5d3a22, roughness: 0.6, metalness: 0.08 }),
   };
 }
 
@@ -583,12 +583,12 @@ export function buildWeaponModel(gun: GunId, opts: { lod?: RailgunLod } = {}): R
   const mats = makeMats(spec.accent);
   setAccent(mats, spec.accent, ACCENT_REST);
 
-  const group = new THREE.Group();
+  const group = new ENG.Group();
   group.name = `weapon-${gun}`;
-  const body = new THREE.Group();
+  const body = new ENG.Group();
   body.scale.setScalar(spec.packageScale ?? 1);
   group.add(body);
-  const bucketMat: Record<Bucket, THREE.Material> = {
+  const bucketMat: Record<Bucket, ENG.Material> = {
     body: mats.body,
     metal: mats.metal,
     steel: mats.steel,
@@ -601,12 +601,12 @@ export function buildWeaponModel(gun: GunId, opts: { lod?: RailgunLod } = {}): R
   for (const bucket of BUCKETS) {
     const geo = geos[bucket];
     if (!geo) continue;
-    const mesh = new THREE.Mesh(geo, bucketMat[bucket]);
+    const mesh = new ENG.Mesh(geo, bucketMat[bucket]);
     mesh.name = `${key}-${bucket}`;
     body.add(mesh);
   }
 
-  const muzzle = new THREE.Object3D();
+  const muzzle = new ENG.Object3D();
   muzzle.name = `${key}-muzzle`;
   muzzle.position.set(spec.muzzle[0], spec.muzzle[1], spec.muzzle[2]);
   body.add(muzzle);
@@ -617,14 +617,14 @@ export function buildWeaponModel(gun: GunId, opts: { lod?: RailgunLod } = {}): R
   // gun on fire. These parts are MeshBasic (so no shader extras), so instead
   // expose a standard-material stand-in whose emissiveIntensity it can drive…
   // and route that knob onto the accent parts' brightness below.
-  const glow = new THREE.MeshStandardMaterial();
+  const glow = new ENG.MeshStandardMaterial();
   const setGlow = (k: number) => setAccent(mats, spec.accent, k);
 
   // Mirror the Game's emissiveIntensity drive onto the unlit accent parts (the
   // visible energy strips/cells). `glow.emissiveIntensity` is written every
   // frame by the render loop, so a per-frame hook is the cheap way to follow it.
   const tick = makeTicker(() => {
-    const parent = group.parent as (THREE.Object3D & { isCamera?: boolean }) | null;
+    const parent = group.parent as (ENG.Object3D & { isCamera?: boolean }) | null;
     if (parent?.isCamera) {
       localRail.muzzle = muzzle;
       localRail.muzzleSeenMs = nowMs();

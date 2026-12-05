@@ -1,5 +1,5 @@
-import * as THREE from 'three';
-import { TessellateModifier } from 'three/examples/jsm/modifiers/TessellateModifier.js';
+import * as ENG from '@lined/engine';
+import { TessellateModifier } from '@lined/engine/addons/modifiers/TessellateModifier.js';
 import {
   CHROME,
   GOLD,
@@ -88,8 +88,8 @@ function strapUnder(from: V3, y = 1.563): V3[] {
 
 
 // Bend a flat (XY) plate onto the face: z follows a curved mask surface.
-function bendMask(g: THREE.BufferGeometry, cy: number, dz = 0): THREE.BufferGeometry {
-  const pos = g.getAttribute('position') as THREE.BufferAttribute;
+function bendMask(g: ENG.BufferGeometry, cy: number, dz = 0): ENG.BufferGeometry {
+  const pos = g.getAttribute('position') as ENG.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const y = pos.getY(i);
@@ -106,7 +106,7 @@ export const FACE_SPECS: Record<string, WearSpec> = {
   'face.aviators': {
     build(k) {
       const m0 = k.mark();
-      const lens = new THREE.Shape();
+      const lens = new ENG.Shape();
       lens.moveTo(-0.028, 0.013);
       lens.quadraticCurveTo(0.0, 0.019, 0.03, 0.015);
       lens.quadraticCurveTo(0.036, 0.002, 0.027, -0.011);
@@ -347,8 +347,8 @@ export const FACE_SPECS: Record<string, WearSpec> = {
       k.add(sweep(loop, 0.0055, 4, { caps: false }), rubberDark);
       // Filters.
       const m0 = k.mark();
-      const d = new THREE.Vector3(0.55, -0.42, -0.72).normalize();
-      const c = new THREE.Vector3(0.088, 1.566, -0.158);
+      const d = new ENG.Vector3(0.55, -0.42, -0.72).normalize();
+      const c = new ENG.Vector3(0.088, 1.566, -0.158);
       const p0 = c.clone().addScaledVector(d, -0.012);
       const p1 = c.clone().addScaledVector(d, 0.04);
       const p2 = c.clone().addScaledVector(d, 0.05);
@@ -375,14 +375,14 @@ export const FACE_SPECS: Record<string, WearSpec> = {
     build(k) {
       const shellS = paint(0xe9e3d1, 0.55, 0.05);
       const red = surf(0xc2262e, 0.55, 0.05);
-      const s = new THREE.Shape();
+      const s = new ENG.Shape();
       s.moveTo(0, 0.1);
       s.bezierCurveTo(0.07, 0.1, 0.104, 0.06, 0.102, 0.0);
       s.bezierCurveTo(0.1, -0.06, 0.07, -0.098, 0.0, -0.098);
       s.bezierCurveTo(-0.07, -0.098, -0.1, -0.06, -0.102, 0.0);
       s.bezierCurveTo(-0.104, 0.06, -0.07, 0.1, 0, 0.1);
       const eye = (cx: number) => {
-        const h = new THREE.Path();
+        const h = new ENG.Path();
         h.absellipse(cx, 0.026, 0.029, 0.0155, 0, PI * 2, cx > 0, 0);
         return h;
       };
@@ -400,11 +400,11 @@ export const FACE_SPECS: Record<string, WearSpec> = {
         [0, 0.078],
       ];
       for (const [x, y] of holes) {
-        const h = new THREE.Path();
+        const h = new ENG.Path();
         h.absarc(x, y, 0.0048, 0, PI * 2, true);
         s.holes.push(h);
       }
-      let g: THREE.BufferGeometry = new THREE.ExtrudeGeometry(s, { depth: 0.008, bevelEnabled: false, curveSegments: k.low ? 4 : 5 });
+      let g: ENG.BufferGeometry = new ENG.ExtrudeGeometry(s, { depth: 0.008, bevelEnabled: false, curveSegments: k.low ? 4 : 5 });
       g.deleteAttribute('uv');
       g.deleteAttribute('normal');
       const t = new TessellateModifier(k.low ? 0.06 : 0.042, 3).modify(g);
@@ -414,7 +414,7 @@ export const FACE_SPECS: Record<string, WearSpec> = {
       k.add(bendMask(g, 1.63), shellS);
       // Red chevrons (forehead + cheeks).
       const chev = (x: number, y: number, flip: number) => {
-        const c = new THREE.Shape();
+        const c = new ENG.Shape();
         c.moveTo(x - 0.018, y + 0.008 * flip);
         c.lineTo(x, y - 0.006 * flip);
         c.lineTo(x + 0.018, y + 0.008 * flip);
@@ -422,7 +422,7 @@ export const FACE_SPECS: Record<string, WearSpec> = {
         c.lineTo(x, y - 0.012 * flip);
         c.lineTo(x - 0.018, y + 0.002 * flip);
         c.closePath();
-        k.add(bendMask(new THREE.ExtrudeGeometry(c, { depth: 0.002, bevelEnabled: false }), 1.63, -0.006), red);
+        k.add(bendMask(new ENG.ExtrudeGeometry(c, { depth: 0.002, bevelEnabled: false }), 1.63, -0.006), red);
       };
       // Eye holes rimmed in hard light (your colour) — the visor read survives the mask.
       for (const ex of [0.045, -0.045]) {
@@ -481,7 +481,7 @@ export const FACE_SPECS: Record<string, WearSpec> = {
       // Data glyphs.
       for (let i = 0; i < 3; i++) k.add(cbox(-0.02 + i * 0.004, -0.013 + 0.0, -0.0005, 0.0025, 0.004 + i * 0.002, 0.001, 0.0002), holo(1.6));
       k.add(plate((u, v) => [(u - 0.5) * W * 2, (v - 0.5) * H * 2, 0.0012] as V3, 1, 1).top, hardLight(0x3dff8c, 0.3));
-      k.xf(m0, new THREE.Matrix4().makeRotationY(phi + PI).multiply(new THREE.Matrix4().makeScale(1.45, 1.45, 1)).setPosition(at[0], at[1], at[2]));
+      k.xf(m0, new ENG.Matrix4().makeRotationY(phi + PI).multiply(new ENG.Matrix4().makeScale(1.45, 1.45, 1)).setPosition(at[0], at[1], at[2]));
       // Scan line across the visor.
       const pts: V3[] = [];
       for (let i = 0; i <= 10; i++) {

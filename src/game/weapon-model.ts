@@ -1,5 +1,5 @@
-import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import * as ENG from '@lined/engine';
+import { mergeGeometries } from '@lined/engine/addons/utils/BufferGeometryUtils.js';
 import type { RailgunFinish } from './cosmetics';
 import type { CustomGunBuild } from './gun/custom/types';
 import { SheenOverlay, festiveKit } from './gun/gun-extras';
@@ -66,15 +66,15 @@ const EXTERNAL_LAPSE_MS = 600;
 export type RailgunLod = GunLod;
 
 export type RailgunModel = {
-  group: THREE.Group;
-  muzzle: THREE.Object3D; // barrel-tip marker (beam origin)
+  group: ENG.Group;
+  muzzle: ENG.Object3D; // barrel-tip marker (beam origin)
   // The gun's material. Its emissive (accent-hot × emissiveIntensity) lights
   // the status strips + emitter ring: the Game pops the intensity on fire /
   // kill and eases it back to 0.8.
-  glow: THREE.MeshStandardMaterial;
+  glow: ENG.MeshStandardMaterial;
   // Additive discharge flare seated on the muzzle, hidden at rest. The first-
   // person viewmodel drives it (visible + opacity 1→0 + scale 1→1.9) per shot.
-  muzzleFlash: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  muzzleFlash: ENG.Mesh<ENG.BufferGeometry, ENG.MeshBasicMaterial>;
   // The custom-model key this gun was built from (finish.model), or null for the
   // standard gun. A finish with a DIFFERENT model needs a rebuild (setFinish only
   // recolours): compare with `finish.model ?? null` and rebuild when they differ.
@@ -118,9 +118,9 @@ export type BuildRailgunOptions = {
 
 // ── Coil driver ─────────────────────────────────────────────────────────────
 
-const tmpA = new THREE.Color();
-const WHITE = new THREE.Color(1, 1, 1);
-const tmpB = new THREE.Color();
+const tmpA = new ENG.Color();
+const WHITE = new ENG.Color(1, 1, 1);
+const tmpB = new ENG.Color();
 
 // Animates the coils, core, capacitor and charge windows from the rail charge.
 // Time-based (performance.now) so the flash/glint look identical at any frame
@@ -219,7 +219,7 @@ class CoilDriver {
 
 // ── Builder ─────────────────────────────────────────────────────────────────
 
-let flareGeo: THREE.BufferGeometry | null = null;
+let flareGeo: ENG.BufferGeometry | null = null;
 
 // Canonical railgun (see the convention above). `finish` (a railgun-finish
 // cosmetic's colours + pattern) recolours it; omitted = stock.
@@ -230,15 +230,15 @@ export function buildRailgun(finish?: RailgunFinish, opts: BuildRailgunOptions =
   // key falls back to the standard gun.
   const custom = customGun(f.model);
   if (custom) return buildCustomRailgun(custom, f, lod);
-  const group = new THREE.Group();
+  const group = new ENG.Group();
   group.name = 'railgun';
 
   const material = new GunMaterial(f, { lod });
-  const mesh = new THREE.Mesh(railgunGeometry(lod), material);
+  const mesh = new ENG.Mesh(railgunGeometry(lod), material);
   mesh.name = 'railgun-body';
   group.add(mesh);
 
-  const muzzle = new THREE.Object3D();
+  const muzzle = new ENG.Object3D();
   muzzle.position.set(0, BARREL_Y, MUZZLE_Z);
   group.add(muzzle);
 
@@ -254,7 +254,7 @@ export function buildRailgun(finish?: RailgunFinish, opts: BuildRailgunOptions =
   driver.update(nowMs(), false);
   mesh.frustumCulled = lod === 'low'; // the hook must run even when off-frame
   mesh.onBeforeRender = () => {
-    const parent = group.parent as (THREE.Object3D & { isCamera?: boolean }) | null;
+    const parent = group.parent as (ENG.Object3D & { isCamera?: boolean }) | null;
     const isViewmodel = !!parent?.isCamera;
     const now = nowMs();
     if (isViewmodel) {
@@ -304,8 +304,8 @@ export function buildRailgun(finish?: RailgunFinish, opts: BuildRailgunOptions =
 // The quality overlays shared by the standard and custom builds. The Tracked
 // counter is built on first use (most guns never show one).
 function buildExtras(
-  group: THREE.Group,
-  sources: THREE.Mesh[],
+  group: ENG.Group,
+  sources: ENG.Mesh[],
   lod: RailgunLod,
   accentHot: number,
   makeCounter: () => TrackedCounter,
@@ -314,7 +314,7 @@ function buildExtras(
   let counter: TrackedCounter | null = null;
   let hot = accentHot;
   let low = false;
-  let festive: THREE.Mesh | null = null;
+  let festive: ENG.Mesh | null = null;
   let streak = 0;
   return {
     get streak() { return streak; },
@@ -366,23 +366,23 @@ function buildExtras(
 // Discharge flare: a camera-facing-ish star (disc across the bore) plus two
 // crossed streak planes blown forward along the barrel. Additive, unlit, no
 // depth write — reads as a burst of energy, never as a solid ball.
-export function makeMuzzleFlash(f: RailgunFinish): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
+export function makeMuzzleFlash(f: RailgunFinish): ENG.Mesh<ENG.BufferGeometry, ENG.MeshBasicMaterial> {
   flareGeo ??= buildFlareGeometry();
-  const muzzleFlash = new THREE.Mesh(
+  const muzzleFlash = new ENG.Mesh(
     flareGeo,
-    new THREE.MeshBasicMaterial({
+    new ENG.MeshBasicMaterial({
       // Bright enough to bloom hard on the first frames; the Game fades the
       // opacity to 0 over ~100 ms.
       color: flareColor(f.accentHot),
       map: flashTexture(),
       transparent: true,
       opacity: 0,
-      blending: THREE.AdditiveBlending,
+      blending: ENG.AdditiveBlending,
       depthWrite: false,
       // Drawn over the shroud (the flare engulfs the muzzle, never hides
       // behind it); it lives ~100 ms.
       depthTest: false,
-      side: THREE.DoubleSide,
+      side: ENG.DoubleSide,
       toneMapped: false,
     }),
   );
@@ -398,17 +398,17 @@ export function makeMuzzleFlash(f: RailgunFinish): THREE.Mesh<THREE.BufferGeomet
 // RailgunModel surface as the standard gun, so the Game code is unchanged.
 function buildCustomRailgun(build: CustomGunBuild, f: RailgunFinish, lod: RailgunLod): RailgunModel {
   const inst: CustomGunInstance = build({ lod, finish: f });
-  const group = new THREE.Group();
+  const group = new ENG.Group();
   group.name = 'railgun';
   group.add(inst.group);
   const muzzle = inst.muzzle;
   const muzzleFlash = makeMuzzleFlash(f);
   muzzle.add(muzzleFlash);
-  const glow = new THREE.MeshStandardMaterial(); // never drawn: the Game's glow knob has nothing to pop here
+  const glow = new ENG.MeshStandardMaterial(); // never drawn: the Game's glow knob has nothing to pop here
   const driver = new CoilDriver(null);
-  const meshes: THREE.Mesh[] = [];
+  const meshes: ENG.Mesh[] = [];
   inst.group.traverse((o) => {
-    if ((o as THREE.Mesh).isMesh && meshes.length < 24) meshes.push(o as THREE.Mesh);
+    if ((o as ENG.Mesh).isMesh && meshes.length < 24) meshes.push(o as ENG.Mesh);
   });
   // A custom model seats the counter where it says (trackerMount), else on the
   // standard gun's mount; the housing gets its own surface in the finish.
@@ -423,7 +423,7 @@ function buildCustomRailgun(build: CustomGunBuild, f: RailgunFinish, lod: Railgu
   let last = nowMs();
   group.add(
     makeTicker(() => {
-      const parent = group.parent as (THREE.Object3D & { isCamera?: boolean }) | null;
+      const parent = group.parent as (ENG.Object3D & { isCamera?: boolean }) | null;
       const isViewmodel = !!parent?.isCamera;
       const now = nowMs();
       if (isViewmodel) {
@@ -501,16 +501,16 @@ export function buildThirdPersonRailgun(finish?: RailgunFinish): RailgunModel {
   return buildRailgun(finish, { lod: 'low' });
 }
 
-function flareColor(accentHot: number): THREE.Color {
-  return new THREE.Color(accentHot).lerp(new THREE.Color(0xffffff), 0.3).multiplyScalar(2.4);
+function flareColor(accentHot: number): ENG.Color {
+  return new ENG.Color(accentHot).lerp(new ENG.Color(0xffffff), 0.3).multiplyScalar(2.4);
 }
 
 // Discharge flare mesh: one disc facing along the bore (the star) + two crossed
 // planes stretched forward (the streaks). All share the flash texture's UVs.
 // Shared by every gun (userData.shared).
-function buildFlareGeometry(): THREE.BufferGeometry {
-  const disc = new THREE.PlaneGeometry(0.3, 0.3);
-  const jetA = new THREE.PlaneGeometry(0.09, 0.42);
+function buildFlareGeometry(): ENG.BufferGeometry {
+  const disc = new ENG.PlaneGeometry(0.3, 0.3);
+  const jetA = new ENG.PlaneGeometry(0.09, 0.42);
   jetA.rotateX(-Math.PI / 2); // lie along Z
   jetA.translate(0, 0, -0.16);
   const jetB = jetA.clone();

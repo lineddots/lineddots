@@ -1,6 +1,6 @@
-import * as THREE from 'three';
-import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import * as ENG from '@lined/engine';
+import { ConvexGeometry } from '@lined/engine/addons/geometries/ConvexGeometry.js';
+import { mergeGeometries } from '@lined/engine/addons/utils/BufferGeometryUtils.js';
 import type { RailgunFinish } from '../../cosmetics';
 import { BARREL_Y, MUZZLE_Z } from '../gun-geometry';
 import type { CustomGunInstance, CustomGunState } from './types';
@@ -51,11 +51,11 @@ export type Drive = {
   uCalm: { value: number }; // 1 = reduced effects
   uDensity: { value: number }; // particle density (1 high, lower on low spec / LOD)
   uPx: { value: number }; // point-size scale (px per unit at depth 1)
-  uA: { value: THREE.Color }; // accent
-  uB: { value: THREE.Color }; // accent hot
-  uC: { value: THREE.Color }; // body
-  uM: { value: THREE.Color }; // metal
-  uL: { value: THREE.Color }; // metal light
+  uA: { value: ENG.Color }; // accent
+  uB: { value: ENG.Color }; // accent hot
+  uC: { value: ENG.Color }; // body
+  uM: { value: ENG.Color }; // metal
+  uL: { value: ENG.Color }; // metal light
 };
 
 export function makeDrive(f: RailgunFinish): Drive {
@@ -69,11 +69,11 @@ export function makeDrive(f: RailgunFinish): Drive {
     uCalm: { value: 0 },
     uDensity: { value: 1 },
     uPx: { value: 500 },
-    uA: { value: new THREE.Color() },
-    uB: { value: new THREE.Color() },
-    uC: { value: new THREE.Color() },
-    uM: { value: new THREE.Color() },
-    uL: { value: new THREE.Color() },
+    uA: { value: new ENG.Color() },
+    uB: { value: new ENG.Color() },
+    uC: { value: new ENG.Color() },
+    uM: { value: new ENG.Color() },
+    uL: { value: new ENG.Color() },
   };
   applyFinish(d, f);
   return d;
@@ -157,16 +157,16 @@ mat3 cgRotZ(float a) { float c = cos(a), s = sin(a); return mat3(c, s, 0, -s, c,
 // ── Geometry primitives ─────────────────────────────────────────────────────
 
 // Box with every edge chamfered by c (convex hull of the 24 cut corners).
-export function chamferBox(w: number, h: number, d: number, c: number): THREE.BufferGeometry {
+export function chamferBox(w: number, h: number, d: number, c: number): ENG.BufferGeometry {
   const x = w / 2, y = h / 2, z = d / 2;
-  const pts: THREE.Vector3[] = [];
+  const pts: ENG.Vector3[] = [];
   for (const sx of [-1, 1]) {
     for (const sy of [-1, 1]) {
       for (const sz of [-1, 1]) {
         pts.push(
-          new THREE.Vector3(sx * x, sy * (y - c), sz * (z - c)),
-          new THREE.Vector3(sx * (x - c), sy * y, sz * (z - c)),
-          new THREE.Vector3(sx * (x - c), sy * (y - c), sz * z),
+          new ENG.Vector3(sx * x, sy * (y - c), sz * (z - c)),
+          new ENG.Vector3(sx * (x - c), sy * y, sz * (z - c)),
+          new ENG.Vector3(sx * (x - c), sy * (y - c), sz * z),
         );
       }
     }
@@ -175,13 +175,13 @@ export function chamferBox(w: number, h: number, d: number, c: number): THREE.Bu
 }
 
 // Hull through chamfered rectangles along Z: [z, width, height, yCentre].
-export function stations(st: Array<[number, number, number, number]>, c: number): THREE.BufferGeometry {
-  const pts: THREE.Vector3[] = [];
+export function stations(st: Array<[number, number, number, number]>, c: number): ENG.BufferGeometry {
+  const pts: ENG.Vector3[] = [];
   for (const [z, w, h, yc] of st) {
     const x = w / 2, y = h / 2;
     for (const sx of [-1, 1]) {
       for (const sy of [-1, 1]) {
-        pts.push(new THREE.Vector3(sx * x, yc + sy * (y - c), z), new THREE.Vector3(sx * (x - c), yc + sy * y, z));
+        pts.push(new ENG.Vector3(sx * x, yc + sy * (y - c), z), new ENG.Vector3(sx * (x - c), yc + sy * y, z));
       }
     }
   }
@@ -189,41 +189,41 @@ export function stations(st: Array<[number, number, number, number]>, c: number)
 }
 
 // Convex hull of arbitrary points.
-export function hull(pts: V3[]): THREE.BufferGeometry {
-  return new ConvexGeometry(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
+export function hull(pts: V3[]): ENG.BufferGeometry {
+  return new ConvexGeometry(pts.map((p) => new ENG.Vector3(p[0], p[1], p[2])));
 }
 
 // Surface of revolution about the Z axis from [radius, z] pairs (z increasing
 // for an outward-facing side), centred on (0, y).
-export function lathe(profile: Array<[number, number]>, seg: number, phase = 0): THREE.BufferGeometry {
-  const g = new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z)), seg, phase);
+export function lathe(profile: Array<[number, number]>, seg: number, phase = 0): ENG.BufferGeometry {
+  const g = new ENG.LatheGeometry(profile.map(([r, z]) => new ENG.Vector2(r, z)), seg, phase);
   g.rotateX(Math.PI / 2);
   return g;
 }
 
 // Cylinder whose axis is Z (length along Z).
-export function cylZ(r0: number, r1: number, len: number, seg: number, open = false): THREE.BufferGeometry {
-  const g = new THREE.CylinderGeometry(r1, r0, len, seg, 1, open);
+export function cylZ(r0: number, r1: number, len: number, seg: number, open = false): ENG.BufferGeometry {
+  const g = new ENG.CylinderGeometry(r1, r0, len, seg, 1, open);
   g.rotateX(-Math.PI / 2); // +Y (top, r1) → −Z
   return g;
 }
 
 // Torus around the Z axis.
-export function torusZ(r: number, tube: number, radial: number, tubular: number, arc = Math.PI * 2): THREE.BufferGeometry {
-  return new THREE.TorusGeometry(r, tube, radial, tubular, arc);
+export function torusZ(r: number, tube: number, radial: number, tubular: number, arc = Math.PI * 2): ENG.BufferGeometry {
+  return new ENG.TorusGeometry(r, tube, radial, tubular, arc);
 }
 
 // Flat profile (x = along the part, y = up) extruded by `depth` (along X in
 // model space after `plane`): 'side' puts the shape in the YZ plane (a blade
 // seen from the side, thickness across X); 'top' in the XZ plane.
 export function extrude(
-  shape: THREE.Shape,
+  shape: ENG.Shape,
   depth: number,
   plane: 'side' | 'top',
   bevel = 0,
   curveSegments = 8,
-): THREE.BufferGeometry {
-  const g = new THREE.ExtrudeGeometry(shape, {
+): ENG.BufferGeometry {
+  const g = new ENG.ExtrudeGeometry(shape, {
     depth,
     bevelEnabled: bevel > 0,
     bevelThickness: bevel,
@@ -238,31 +238,31 @@ export function extrude(
 }
 
 // Tube along a CatmullRom through points.
-export function tube(pts: V3[], r: number, seg: number, radial: number, closed = false): THREE.BufferGeometry {
-  const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])), closed);
-  return new THREE.TubeGeometry(curve, seg, r, radial, closed);
+export function tube(pts: V3[], r: number, seg: number, radial: number, closed = false): ENG.BufferGeometry {
+  const curve = new ENG.CatmullRomCurve3(pts.map((p) => new ENG.Vector3(p[0], p[1], p[2])), closed);
+  return new ENG.TubeGeometry(curve, seg, r, radial, closed);
 }
 
 // Helical coil (wire wound around the Z axis) from z0 to z1.
-export function helix(radius: number, wire: number, z0: number, z1: number, turns: number, radial: number, perTurn = 12): THREE.BufferGeometry {
+export function helix(radius: number, wire: number, z0: number, z1: number, turns: number, radial: number, perTurn = 12): ENG.BufferGeometry {
   const n = Math.max(8, Math.round(turns * perTurn));
-  const pts: THREE.Vector3[] = [];
+  const pts: ENG.Vector3[] = [];
   for (let i = 0; i <= n; i++) {
     const t = i / n;
     const a = t * turns * Math.PI * 2;
-    pts.push(new THREE.Vector3(Math.cos(a) * radius, Math.sin(a) * radius, z0 + (z1 - z0) * t));
+    pts.push(new ENG.Vector3(Math.cos(a) * radius, Math.sin(a) * radius, z0 + (z1 - z0) * t));
   }
-  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, wire, radial, false);
+  return new ENG.TubeGeometry(new ENG.CatmullRomCurve3(pts), n, wire, radial, false);
 }
 
 // Tube along a CatmullRom whose radius eases r0 → r1 from the first point to
 // the last (horns, talons, claws, tapering spars). Normals stay the tube's.
-export function taperTube(pts: V3[], r0: number, r1: number, seg: number, radial: number, ease = 1): THREE.BufferGeometry {
-  const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
-  const g = new THREE.TubeGeometry(curve, seg, 1, radial, false);
-  const pos = g.attributes.position as THREE.BufferAttribute;
-  const c = new THREE.Vector3();
-  const v = new THREE.Vector3();
+export function taperTube(pts: V3[], r0: number, r1: number, seg: number, radial: number, ease = 1): ENG.BufferGeometry {
+  const curve = new ENG.CatmullRomCurve3(pts.map((p) => new ENG.Vector3(p[0], p[1], p[2])));
+  const g = new ENG.TubeGeometry(curve, seg, 1, radial, false);
+  const pos = g.attributes.position as ENG.BufferAttribute;
+  const c = new ENG.Vector3();
+  const v = new ENG.Vector3();
   for (let i = 0; i <= seg; i++) {
     curve.getPointAt(i / seg, c);
     const r = r0 + (r1 - r0) * Math.pow(i / seg, ease);
@@ -277,9 +277,9 @@ export function taperTube(pts: V3[], r0: number, r1: number, seg: number, radial
 
 // Twist a geometry about the axis (0, y0, *) by `rate` radians per unit of z
 // (a sceptre's twisted flutes, a drill-cut barrel). In place; returns it.
-export function twistZ(g: THREE.BufferGeometry, rate: number, y0 = 0): THREE.BufferGeometry {
-  const pos = g.attributes.position as THREE.BufferAttribute;
-  const nor = g.attributes.normal as THREE.BufferAttribute | undefined;
+export function twistZ(g: ENG.BufferGeometry, rate: number, y0 = 0): ENG.BufferGeometry {
+  const pos = g.attributes.position as ENG.BufferAttribute;
+  const nor = g.attributes.normal as ENG.BufferAttribute | undefined;
   for (let i = 0; i < pos.count; i++) {
     const a = pos.getZ(i) * rate;
     const c = Math.cos(a), s = Math.sin(a);
@@ -295,9 +295,9 @@ export function twistZ(g: THREE.BufferGeometry, rate: number, y0 = 0): THREE.Buf
 
 // Hex-head fastener (bolt head + washer) whose axis points along `axis`
 // (outward from the surface it sits on). Tiny: high LOD only.
-export function boltGeo(r: number, axis: 'x' | '-x' | 'y' | 'z' | '-z'): THREE.BufferGeometry {
-  const head = new THREE.CylinderGeometry(r, r, r * 0.9, 6).translate(0, r * 0.65, 0);
-  const washer = new THREE.CylinderGeometry(r * 1.35, r * 1.35, r * 0.35, 8).translate(0, r * 0.18, 0);
+export function boltGeo(r: number, axis: 'x' | '-x' | 'y' | 'z' | '-z'): ENG.BufferGeometry {
+  const head = new ENG.CylinderGeometry(r, r, r * 0.9, 6).translate(0, r * 0.65, 0);
+  const washer = new ENG.CylinderGeometry(r * 1.35, r * 1.35, r * 0.35, 8).translate(0, r * 0.18, 0);
   const g = mergeGeometries([head.toNonIndexed(), washer.toNonIndexed()], false) ?? head;
   head.dispose();
   washer.dispose();
@@ -359,17 +359,17 @@ export type PartOpts = {
   mirrorX?: boolean; // reflect across X = 0 after placing
 };
 
-const tmpM = new THREE.Matrix4();
-const tmpQ = new THREE.Quaternion();
-const tmpE = new THREE.Euler();
-const tmpP = new THREE.Vector3();
-const tmpS = new THREE.Vector3();
-const tmpC = new THREE.Color();
+const tmpM = new ENG.Matrix4();
+const tmpQ = new ENG.Quaternion();
+const tmpE = new ENG.Euler();
+const tmpP = new ENG.Vector3();
+const tmpS = new ENG.Vector3();
+const tmpC = new ENG.Color();
 
 export class Parts {
-  readonly list: THREE.BufferGeometry[] = [];
+  readonly list: ENG.BufferGeometry[] = [];
 
-  add(geo: THREE.BufferGeometry, o: PartOpts = {}): this {
+  add(geo: ENG.BufferGeometry, o: PartOpts = {}): this {
     const g = geo.index ? geo.toNonIndexed() : geo;
     if (g !== geo) geo.dispose();
     for (const name of Object.keys(g.attributes)) {
@@ -393,8 +393,8 @@ export class Parts {
       surf[i * 4 + 2] = o.glow ?? 0;
       surf[i * 4 + 3] = w;
     }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.setAttribute('surf', new THREE.BufferAttribute(surf, 4));
+    g.setAttribute('color', new ENG.BufferAttribute(col, 3));
+    g.setAttribute('surf', new ENG.BufferAttribute(surf, 4));
     const s = o.scale;
     if (typeof s === 'number') tmpS.setScalar(s);
     else if (s) tmpS.set(s[0], s[1], s[2]);
@@ -410,13 +410,13 @@ export class Parts {
   }
 
   // Add a part and its mirror across X = 0 (`make` is called twice).
-  mirror(make: () => THREE.BufferGeometry, o: PartOpts): this {
+  mirror(make: () => ENG.BufferGeometry, o: PartOpts): this {
     this.add(make(), o);
     return this.add(make(), { ...o, mirrorX: true });
   }
 
-  merge(name: string): THREE.BufferGeometry {
-    const merged = mergeGeometries(this.list, false) ?? new THREE.BufferGeometry();
+  merge(name: string): ENG.BufferGeometry {
+    const merged = mergeGeometries(this.list, false) ?? new ENG.BufferGeometry();
     for (const g of this.list) g.dispose();
     this.list.length = 0;
     merged.computeBoundingSphere();
@@ -427,9 +427,9 @@ export class Parts {
   }
 }
 
-function flipWinding(g: THREE.BufferGeometry) {
+function flipWinding(g: ENG.BufferGeometry) {
   for (const name of Object.keys(g.attributes)) {
-    const a = g.attributes[name] as THREE.BufferAttribute;
+    const a = g.attributes[name] as ENG.BufferAttribute;
     const n = a.itemSize;
     const arr = a.array as Float32Array;
     for (let i = 0; i < a.count; i += 3) {
@@ -481,11 +481,11 @@ export type SurfaceOpts = {
   vert?: string;
   vertPars?: string;
   envIntensity?: number;
-  side?: THREE.Side;
+  side?: ENG.Side;
 };
 
-export function surfaceMaterial(drive: Drive, o: SurfaceOpts): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, side: o.side ?? THREE.FrontSide });
+export function surfaceMaterial(drive: Drive, o: SurfaceOpts): ENG.MeshStandardMaterial {
+  const m = new ENG.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, side: o.side ?? ENG.FrontSide });
   m.name = `customgun-${o.key}`;
   m.envMapIntensity = o.envIntensity ?? 1;
   m.onBeforeCompile = (s) => {
@@ -545,12 +545,12 @@ export function surfaceMaterial(drive: Drive, o: SurfaceOpts): THREE.MeshStandar
 
 // ── VFX: GPU-animated points ────────────────────────────────────────────────
 
-const pxSize = new THREE.Vector2();
+const pxSize = new ENG.Vector2();
 // Motes are sized in model units: keep uPx = px per unit at depth 1.
 export function pxHook(drive: Drive) {
-  return (renderer: THREE.WebGLRenderer, _s: THREE.Scene, camera: THREE.Camera) => {
+  return (renderer: ENG.WebGLRenderer, _s: ENG.Scene, camera: ENG.Camera) => {
     renderer.getDrawingBufferSize(pxSize);
-    const cam = camera as THREE.PerspectiveCamera;
+    const cam = camera as ENG.PerspectiveCamera;
     const rt = renderer.getRenderTarget();
     const h = rt ? rt.height : pxSize.y;
     drive.uPx.value = h * cam.projectionMatrix.elements[5] * 0.5;
@@ -567,19 +567,19 @@ export type MotesOpts = {
   pars?: string;
   soft?: number; // falloff (higher = tighter core)
   star?: boolean; // four-point glint instead of a round mote
-  blending?: THREE.Blending;
+  blending?: ENG.Blending;
 };
 
-export function motes(drive: Drive, o: MotesOpts): THREE.Mesh {
+export function motes(drive: Drive, o: MotesOpts): ENG.Mesh {
   // Camera-facing quads (4 vertices per mote, one draw). Quads rather than
-  // THREE.Points: point sprites drawn after triangles in the same pass hit a
+  // ENG.Points: point sprites drawn after triangles in the same pass hit a
   // driver bug on ANGLE/Metal (a stray HDR pixel that bloom smears into a
   // white block), and quads have no point-size limits.
   const geo = cached(`motes:${o.key}:${o.count}`, () => {
     const r = rng(o.count * 7919 + o.key.length * 131 + o.key.charCodeAt(0));
-    const g = new THREE.BufferGeometry();
+    const g = new ENG.BufferGeometry();
     const n = o.count * 4;
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    g.setAttribute('position', new ENG.BufferAttribute(new Float32Array(n * 3), 3));
     const seed = new Float32Array(n * 4);
     const corner = new Float32Array(n * 2);
     const idx: number[] = [];
@@ -594,14 +594,14 @@ export function motes(drive: Drive, o: MotesOpts): THREE.Mesh {
       const b = i * 4;
       idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
     }
-    g.setAttribute('seed', new THREE.BufferAttribute(seed, 4));
-    g.setAttribute('corner', new THREE.BufferAttribute(corner, 2));
+    g.setAttribute('seed', new ENG.BufferAttribute(seed, 4));
+    g.setAttribute('corner', new ENG.BufferAttribute(corner, 2));
     g.setIndex(idx);
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, -0.3), 1.2);
+    g.boundingSphere = new ENG.Sphere(new ENG.Vector3(0, 0, -0.3), 1.2);
     g.userData.shared = true;
     return g;
   });
-  const m = new THREE.ShaderMaterial({
+  const m = new ENG.ShaderMaterial({
     uniforms: { ...drive },
     vertexShader: /* glsl */ `
       ${DRIVE_GLSL}
@@ -646,11 +646,11 @@ export function motes(drive: Drive, o: MotesOpts): THREE.Mesh {
     `,
     transparent: true,
     depthWrite: false,
-    blending: o.blending ?? THREE.AdditiveBlending,
+    blending: o.blending ?? ENG.AdditiveBlending,
     toneMapped: false,
   });
   m.name = `customgun-${o.key}-motes`;
-  const mesh = new THREE.Mesh(geo, m);
+  const mesh = new ENG.Mesh(geo, m);
   mesh.name = `${o.key}-motes`;
   mesh.frustumCulled = false;
   mesh.renderOrder = 3;
@@ -673,15 +673,15 @@ export type StripsOpts = {
   pars?: string;
   // Fragment cross-section falloff (higher = thinner core).
   core?: number;
-  blending?: THREE.Blending;
+  blending?: ENG.Blending;
 };
 
-export function strips(drive: Drive, o: StripsOpts): THREE.Mesh {
+export function strips(drive: Drive, o: StripsOpts): ENG.Mesh {
   const geo = cached(`strips:${o.key}:${o.count}:${o.segs}`, () => {
     const r = rng(o.count * 31 + o.segs * 17 + o.key.charCodeAt(0));
     const verts = o.count * (o.segs + 1) * 2;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts * 3), 3));
+    const g = new ENG.BufferGeometry();
+    g.setAttribute('position', new ENG.BufferAttribute(new Float32Array(verts * 3), 3));
     const arc = new Float32Array(verts * 3);
     const rnd = new Float32Array(verts * 4);
     const idx: number[] = [];
@@ -702,14 +702,14 @@ export function strips(drive: Drive, o: StripsOpts): THREE.Mesh {
         }
       }
     }
-    g.setAttribute('arc', new THREE.BufferAttribute(arc, 3));
-    g.setAttribute('rnd', new THREE.BufferAttribute(rnd, 4));
+    g.setAttribute('arc', new ENG.BufferAttribute(arc, 3));
+    g.setAttribute('rnd', new ENG.BufferAttribute(rnd, 4));
     g.setIndex(idx);
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, -0.3), 1.2);
+    g.boundingSphere = new ENG.Sphere(new ENG.Vector3(0, 0, -0.3), 1.2);
     g.userData.shared = true;
     return g;
   });
-  const m = new THREE.ShaderMaterial({
+  const m = new ENG.ShaderMaterial({
     uniforms: { ...drive },
     vertexShader: /* glsl */ `
       ${DRIVE_GLSL}
@@ -754,12 +754,12 @@ export function strips(drive: Drive, o: StripsOpts): THREE.Mesh {
     `,
     transparent: true,
     depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: o.blending ?? THREE.AdditiveBlending,
+    side: ENG.DoubleSide,
+    blending: o.blending ?? ENG.AdditiveBlending,
     toneMapped: false,
   });
   m.name = `customgun-${o.key}-strips`;
-  const mesh = new THREE.Mesh(geo, m);
+  const mesh = new ENG.Mesh(geo, m);
   mesh.name = `${o.key}-strips`;
   mesh.frustumCulled = false;
   mesh.renderOrder = 3;
@@ -770,10 +770,10 @@ export function strips(drive: Drive, o: StripsOpts): THREE.Mesh {
 
 // ── VFX: billboards and shaded effect meshes ───────────────────────────────
 
-let quadGeo: THREE.PlaneGeometry | null = null;
-function quad(): THREE.PlaneGeometry {
+let quadGeo: ENG.PlaneGeometry | null = null;
+function quad(): ENG.PlaneGeometry {
   if (!quadGeo) {
-    quadGeo = new THREE.PlaneGeometry(2, 2);
+    quadGeo = new ENG.PlaneGeometry(2, 2);
     quadGeo.userData.shared = true;
   }
   return quadGeo;
@@ -791,9 +791,9 @@ export type BillboardOpts = {
   depthTest?: boolean;
 };
 
-export function billboard(drive: Drive, o: BillboardOpts): THREE.Mesh {
-  const m = new THREE.ShaderMaterial({
-    uniforms: { ...drive, uSize: { value: o.size }, uAt: { value: new THREE.Vector3(o.at[0], o.at[1], o.at[2]) } },
+export function billboard(drive: Drive, o: BillboardOpts): ENG.Mesh {
+  const m = new ENG.ShaderMaterial({
+    uniforms: { ...drive, uSize: { value: o.size }, uAt: { value: new ENG.Vector3(o.at[0], o.at[1], o.at[2]) } },
     vertexShader: /* glsl */ `
       uniform float uSize;
       varying vec2 vQ;
@@ -825,11 +825,11 @@ export function billboard(drive: Drive, o: BillboardOpts): THREE.Mesh {
     depthTest: o.depthTest ?? true,
     toneMapped: false,
     ...(o.premultiplied
-      ? { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }
-      : { blending: THREE.AdditiveBlending }),
+      ? { blending: ENG.CustomBlending, blendSrc: ENG.OneFactor, blendDst: ENG.OneMinusSrcAlphaFactor }
+      : { blending: ENG.AdditiveBlending }),
   });
   m.name = `customgun-${o.key}-bb`;
-  const mesh = new THREE.Mesh(quad(), m);
+  const mesh = new ENG.Mesh(quad(), m);
   mesh.name = `${o.key}-billboard`;
   mesh.position.set(o.at[0], o.at[1], o.at[2]);
   mesh.frustumCulled = false;
@@ -847,15 +847,15 @@ export type FxMeshOpts = {
   frag: string; // writes col (linear) + a; in scope vUv, vP (rest object pos), vV (view dir), vN (view normal)
   pars?: string;
   premultiplied?: boolean;
-  side?: THREE.Side;
+  side?: ENG.Side;
   depthWrite?: boolean;
 };
 
 // An effect-shaded mesh (discs, flames, hard light, auras) on given geometry.
-export function fxMesh(drive: Drive, geo: THREE.BufferGeometry, o: FxMeshOpts): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
+export function fxMesh(drive: Drive, geo: ENG.BufferGeometry, o: FxMeshOpts): ENG.Mesh<ENG.BufferGeometry, ENG.ShaderMaterial> {
   // Mesh-local → gun space (for the bloom cap); refreshed before each draw.
-  const meshToGun = { value: new THREE.Matrix4() };
-  const m = new THREE.ShaderMaterial({
+  const meshToGun = { value: new ENG.Matrix4() };
+  const m = new ENG.ShaderMaterial({
     uniforms: { ...drive, uMeshToGun: meshToGun },
     vertexShader: /* glsl */ `
       ${DRIVE_GLSL}
@@ -899,14 +899,14 @@ export function fxMesh(drive: Drive, geo: THREE.BufferGeometry, o: FxMeshOpts): 
     `,
     transparent: true,
     depthWrite: o.depthWrite ?? false,
-    side: o.side ?? THREE.DoubleSide,
+    side: o.side ?? ENG.DoubleSide,
     toneMapped: false,
     ...(o.premultiplied
-      ? { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }
-      : { blending: THREE.AdditiveBlending }),
+      ? { blending: ENG.CustomBlending, blendSrc: ENG.OneFactor, blendDst: ENG.OneMinusSrcAlphaFactor }
+      : { blending: ENG.AdditiveBlending }),
   });
   m.name = `customgun-${o.key}-fx`;
-  const mesh = new THREE.Mesh(geo, m);
+  const mesh = new ENG.Mesh(geo, m);
   // The fx meshes sit directly under the gun group: their local matrix is the
   // mesh → gun transform (identity for most; the disc is placed/rotated).
   mesh.onBeforeRender = () => meshToGun.value.copy(mesh.matrix);
@@ -923,10 +923,10 @@ export function fxMesh(drive: Drive, geo: THREE.BufferGeometry, o: FxMeshOpts): 
 const STREAK_FULL = 10; // a 10-streak = full streak intensity
 
 export class GunRig {
-  readonly group = new THREE.Group();
-  readonly muzzle = new THREE.Object3D();
+  readonly group = new ENG.Group();
+  readonly muzzle = new ENG.Object3D();
   readonly drive: Drive;
-  private readonly materials: THREE.Material[] = [];
+  private readonly materials: ENG.Material[] = [];
   private prevFiring = 0;
   // Where the Tracked kill-counter module seats (see mountPad).
   trackerMount: TrackerMount | undefined;
@@ -945,7 +945,7 @@ export class GunRig {
   }
 
   // Add a mesh/points and own its material (freed on dispose).
-  add<T extends THREE.Mesh | THREE.Points>(obj: T): T {
+  add<T extends ENG.Mesh | ENG.Points>(obj: T): T {
     const mat = obj.material;
     if (Array.isArray(mat)) this.materials.push(...mat);
     else this.materials.push(mat);
@@ -958,8 +958,8 @@ export class GunRig {
   }
 
   // Body mesh (lit, the silhouette): shared geometry, per-gun material.
-  body(geo: THREE.BufferGeometry, mat: THREE.Material): THREE.Mesh {
-    const mesh = this.add(new THREE.Mesh(geo, mat));
+  body(geo: ENG.BufferGeometry, mat: ENG.Material): ENG.Mesh {
+    const mesh = this.add(new ENG.Mesh(geo, mat));
     mesh.name = `${this.key}-body`;
     mesh.frustumCulled = this.lod === 'low';
     mesh.castShadow = this.lod === 'low';
@@ -1064,6 +1064,6 @@ export function addGrip(p: Parts, o: { grip: PartOpts; guard: PartOpts; hi: bool
 }
 
 // Triangle count of a geometry (indexed or not).
-export function triCount(g: THREE.BufferGeometry): number {
+export function triCount(g: ENG.BufferGeometry): number {
   return (g.index ? g.index.count : g.attributes.position.count) / 3;
 }

@@ -1,5 +1,5 @@
 // Touch-control maths, shared by the input manager and the on-screen pad.
-// DOM-free (and THREE-free) so it can be checked headlessly.
+// DOM-free (and engine-free) so it can be checked headlessly.
 //
 // The stick is quantized to the same four booleans the keyboard produces, so a
 // touch player has exactly the keyboard's movement model — no analog speed

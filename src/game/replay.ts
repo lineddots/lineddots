@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import { RemotePlayer } from './remote-player';
 import type { BotModel } from './bots';
 import type { RemotePlayerSnapshot } from './net';
@@ -35,8 +35,8 @@ export type {
 
 // ── Play of the Match: record the match, pick the best moment, replay it ──────
 //
-// The recorder is pure data (no THREE / Game coupling) so it stays cheap and
-// testable; the player (ReplayPlayer) owns the THREE actors + cinematic camera
+// The recorder is pure data (no engine / Game coupling) so it stays cheap and
+// testable; the player (ReplayPlayer) owns the engine actors + cinematic camera
 // and is driven by Game each frame while the clip plays. Everything is captured
 // CLIENT-SIDE from data the client already has every frame, so it works both
 // offline-vs-bots and online with no server changes.
@@ -290,8 +290,8 @@ function labelFor(kills: ReplayKill[]): { label: string; subLabel?: string } {
 // ── Playback ─────────────────────────────────────────────────────────────────
 
 export type ReplayDeps = {
-  scene: THREE.Scene;
-  camera: THREE.PerspectiveCamera;
+  scene: ENG.Scene;
+  camera: ENG.PerspectiveCamera;
   botModel: BotModel | null;
   // `shooterId` = the replay actor who fired; `star` = it's the POV star's own
   // shot (the host can start that beam at the first-person gun's muzzle).
@@ -312,11 +312,11 @@ export type ReplayDeps = {
   releaseActor?: (actor: RemotePlayer) => void;
   // `finisher` is the killer's recorded finisher (from their looks; the caller's
   // `finisherFor` covers profiles recorded without looks).
-  spawnKillEffect: (at: THREE.Vector3, headshot: boolean, killerId: string, finisher: KillEffectStyle) => void;
+  spawnKillEffect: (at: ENG.Vector3, headshot: boolean, killerId: string, finisher: KillEffectStyle) => void;
   // Fallback finisher lookup for a killer whose profile has no finisher Look.
   finisherFor?: (killerId: string) => KillEffectStyle;
   // A (re)spawn: the actor's own spawn-in effect (their equipped spawn id).
-  spawnIn?: (at: THREE.Vector3, spawnEffectId: string) => void;
+  spawnIn?: (at: ENG.Vector3, spawnEffectId: string) => void;
   reducedEffects: () => boolean;
   // Fired when the POV star (whose eyes we're in) scores a kill in the clip, so
   // the HUD can flash a hit-marker over the crosshair. `chain` = the star's
@@ -426,7 +426,7 @@ export class ReplayPlayer {
   // each one — see AIM_LOCK_SEC.
   private starShots: { t: number; yaw: number; pitch: number }[] = [];
   private lastStarShotT = -1e9; // match-time of the star's latest shot (coil recharge)
-  private camPos = new THREE.Vector3();
+  private camPos = new ENG.Vector3();
   private camYaw = 0;
   private camPitch = 0;
   private tmpPose: Record<string, ReplayPose> = {};
@@ -711,7 +711,7 @@ export class ReplayPlayer {
       // spawn-in effect (cosmetic; first sight / a seek never triggers it).
       const was = this.wasVisible.get(id);
       if (advancing && was === false && pose.visible) {
-        this.deps.spawnIn?.(new THREE.Vector3(pose.x, pose.y, pose.z), actor.equippedSpawnEffect);
+        this.deps.spawnIn?.(new ENG.Vector3(pose.x, pose.y, pose.z), actor.equippedSpawnEffect);
       }
       this.wasVisible.set(id, pose.visible);
       actor.snap(pose, dt);
@@ -777,7 +777,7 @@ export class ReplayPlayer {
       const isStarKill = k.killerId === this.clip.starId;
       const chain = isStarKill ? this.chainOf(idx) : 1;
       if (vp) {
-        const at = new THREE.Vector3(vp.x, vp.y + 0.9, vp.z);
+        const at = new ENG.Vector3(vp.x, vp.y + 0.9, vp.z);
         this.deps.spawnKillEffect(at, k.headshot, k.killerId, finisher);
         this.deps.sfx?.kill({ x: at.x, y: at.y, z: at.z }, k, finisher, isStarKill, chain);
       }
@@ -966,7 +966,7 @@ const ZERO_POSE: ReplayPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, visible: fal
 // A replay body for `profile`, dressed (hat, gun, colours — one seeding apply)
 // and hidden. Exported so a host can build bodies ahead of time, off the death
 // frame, and hand them in through ReplayDeps.acquireActor.
-export function buildReplayActor(profile: ReplayActorProfile, scene: THREE.Scene, botModel: BotModel | null): RemotePlayer {
+export function buildReplayActor(profile: ReplayActorProfile, scene: ENG.Scene, botModel: BotModel | null): RemotePlayer {
   const actor = new RemotePlayer(profile.id, profile.name, scene, botModel);
   actor.apply(seedSnapshot(profile, ZERO_POSE), 0);
   actor.group.visible = false;

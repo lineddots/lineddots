@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import type * as ENG from '@lined/engine';
 
 // ─────────────────────────────────────────────────────────────────────────
 // The LOCAL player's rail state, shared between the weapon (weapon.ts, which
@@ -23,7 +23,7 @@ export const localRail = {
   charge: 1,
   shots: 0,
   owner: null as object | null,
-  muzzle: null as THREE.Object3D | null,
+  muzzle: null as ENG.Object3D | null,
   muzzleSeenMs: -1e9,
 };
 
@@ -37,7 +37,7 @@ export function nowMs(): number {
 
 // World position of the live first-person muzzle into `out`, or false when no
 // viewmodel has rendered recently (third person, killcam, hidden gun, tests).
-export function liveViewmodelMuzzle(out: THREE.Vector3): boolean {
+export function liveViewmodelMuzzle(out: ENG.Vector3): boolean {
   const m = localRail.muzzle;
   if (!m || nowMs() - localRail.muzzleSeenMs > MUZZLE_FRESH_MS) return false;
   m.updateWorldMatrix(true, false);

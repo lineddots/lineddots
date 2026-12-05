@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import { fxFlags } from './fx-settings';
 import { lightningPath, RibbonBatch } from './ribbon';
 import { CELL, unusualAtlas } from './unusual-atlas';
@@ -75,11 +75,11 @@ const RING_R = 0.72;
 const ARCS = 3;
 
 export class TauntAura {
-  readonly group = new THREE.Group();
+  readonly group = new ENG.Group();
   private readonly style: Style;
   private readonly f: Field;
   private readonly rib: RibbonBatch;
-  private readonly u: SharedUniforms & Record<string, THREE.IUniform>;
+  private readonly u: SharedUniforms & Record<string, ENG.IUniform>;
   private t = 0;
   private env = 0; // fade envelope 0…1
   private on = false;
@@ -96,7 +96,7 @@ export class TauntAura {
     this.style = STYLES[kind];
     this.group.name = 'taunt-aura';
     this.group.visible = false;
-    this.u = THREE.UniformsUtils.merge([THREE.UniformsLib.fog]) as SharedUniforms & Record<string, THREE.IUniform>;
+    this.u = ENG.UniformsUtils.merge([ENG.UniformsLib.fog]) as SharedUniforms & Record<string, ENG.IUniform>;
     this.u.uAtlas = { value: unusualAtlas() };
     this.u.uViewH = { value: 900 };
     this.u.uMinPx = { value: 1.5 };
@@ -121,7 +121,7 @@ export class TauntAura {
       const ce = camera.matrixWorld.elements;
       const e = this.group.matrixWorld.elements;
       const d = Math.max(0.5, Math.hypot(ce[12] - e[12], ce[13] - (e[13] + 1), ce[14] - e[14]));
-      const p11 = (camera as THREE.PerspectiveCamera).projectionMatrix.elements[5];
+      const p11 = (camera as ENG.PerspectiveCamera).projectionMatrix.elements[5];
       const ppm = (p11 * vh * 0.5) / d;
       this.u.uViewH.value = vh;
       // Whole-body scale: gains fall with distance like the crowns' (a far

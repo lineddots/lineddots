@@ -1,7 +1,7 @@
-import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import * as ENG from '@lined/engine';
+import { RoomEnvironment } from '@lined/engine/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from '@lined/engine/addons/geometries/RoundedBoxGeometry.js';
+import { Reflector } from '@lined/engine/addons/objects/Reflector.js';
 import { WornHat } from './hats';
 import { emoteById } from './cosmetics';
 import { CharacterAnimator } from './character-anim';
@@ -65,30 +65,30 @@ export type PodiumOptions = {
 const nextTask = () => new Promise<void>((r) => setTimeout(r, 0));
 
 type Performer = {
-  group: THREE.Group; // outer group on the plinth (position + facing)
+  group: ENG.Group; // outer group on the plinth (position + facing)
   character: Character;
   anim: CharacterAnimator;
   hat: WornHat | null;
   gear: GearLike | null;
-  gun: THREE.Group | null;
-  plate: THREE.Sprite;
+  gun: ENG.Group | null;
+  plate: ENG.Sprite;
   plateA: number; // eased 0..1 fade-in
   plateAt: number; // seconds after which the plate fades in
   x: number; // world x of the plinth
 };
 
-type Stage = { group: THREE.Group; y: number; delay: number; used: boolean };
+type Stage = { group: ENG.Group; y: number; delay: number; used: boolean };
 
 // Additive light-shaft material: brightest toward the apex, soft edges via a
 // view-angle falloff. Cheap stand-in for volumetric god rays.
 function rayMaterial(color: number, strength: number) {
-  return new THREE.ShaderMaterial({
+  return new ENG.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
+    blending: ENG.AdditiveBlending,
+    side: ENG.DoubleSide,
     fog: false,
-    uniforms: { uColor: { value: new THREE.Color(color) }, uK: { value: strength } },
+    uniforms: { uColor: { value: new ENG.Color(color) }, uK: { value: strength } },
     vertexShader: /* glsl */ `
       varying vec3 vN; varying vec3 vV; varying float vH;
       void main() {
@@ -110,9 +110,9 @@ function rayMaterial(color: number, strength: number) {
 }
 
 export class PodiumScene {
-  private renderer: THREE.WebGLRenderer;
-  private scene = new THREE.Scene();
-  private camera: THREE.PerspectiveCamera;
+  private renderer: ENG.WebGLRenderer;
+  private scene = new ENG.Scene();
+  private camera: ENG.PerspectiveCamera;
   private chars: Performer[] = [];
   private raf: number | null = null;
   private clock = { last: 0 };
@@ -134,12 +134,12 @@ export class PodiumScene {
   private readonly reduced: boolean;
   // Per place: the plinth stage group (rises into place; unused places hide).
   private readonly stages: Stage[] = [];
-  private readonly numerals: Array<{ mat: THREE.MeshStandardMaterial }> = [];
-  private readonly rays: THREE.Mesh[] = [];
-  private readonly rings: THREE.Mesh[] = [];
-  private motes: { pts: THREE.Points; seeds: Float32Array } | null = null;
+  private readonly numerals: Array<{ mat: ENG.MeshStandardMaterial }> = [];
+  private readonly rays: ENG.Mesh[] = [];
+  private readonly rings: ENG.Mesh[] = [];
+  private motes: { pts: ENG.Points; seeds: Float32Array } | null = null;
   private confetti: {
-    mesh: THREE.InstancedMesh;
+    mesh: ENG.InstancedMesh;
     pos: Float32Array;
     vel: Float32Array;
     rot: Float32Array;
@@ -148,8 +148,8 @@ export class PodiumScene {
     life: Float32Array; // seconds since launch; -2 = waiting, -1 = finished
     n: number;
   } | null = null;
-  private readonly dummy = new THREE.Object3D();
-  private readonly lookAt = new THREE.Vector3(0, 2.14, 0);
+  private readonly dummy = new ENG.Object3D();
+  private readonly lookAt = new ENG.Vector3(0, 2.14, 0);
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -157,18 +157,18 @@ export class PodiumScene {
   ) {
     this.low = !!opts.lowSpec;
     this.reduced = !!opts.reducedEffects;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.low, alpha: true });
+    this.renderer = new ENG.WebGLRenderer({ canvas, antialias: !this.low, alpha: true });
     this.renderer.setPixelRatio(this.low ? 1 : Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = ENG.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.0;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = ENG.PCFShadowMap;
     // Plinths rise out of the step: clip anything below it (skipped when motion is off).
-    if (!this.reduced) this.renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.02)];
-    this.camera = new THREE.PerspectiveCamera(38, this.aspect(), 0.1, 100);
+    if (!this.reduced) this.renderer.clippingPlanes = [new ENG.Plane(new ENG.Vector3(0, 1, 0), 0.02)];
+    this.camera = new ENG.PerspectiveCamera(38, this.aspect(), 0.1, 100);
     this.resize();
     this.scene.background = null;
-    this.scene.fog = new THREE.FogExp2(0x0a101c, 0.05);
+    this.scene.fog = new ENG.FogExp2(0x0a101c, 0.05);
     this.onFirstFrame = opts.onFirstFrame ?? null;
     this.built = this.build();
   }
@@ -178,7 +178,7 @@ export class PodiumScene {
     await nextTask();
     if (this.disposed) return;
     // Image-based fill so brushed metal and painted armour read as materials.
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const pmrem = new ENG.PMREMGenerator(this.renderer);
     const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environment = env;
     this.scene.environmentIntensity = 0.5;
@@ -218,8 +218,8 @@ export class PodiumScene {
   // ── Lighting ───────────────────────────────────────────────────────────────
   private buildLights() {
     const s = this.scene;
-    s.add(new THREE.HemisphereLight(0xa9bddc, 0x141822, 0.5));
-    const key = new THREE.DirectionalLight(0xfff0d8, 1.5);
+    s.add(new ENG.HemisphereLight(0xa9bddc, 0x141822, 0.5));
+    const key = new ENG.DirectionalLight(0xfff0d8, 1.5);
     key.position.set(2.5, 6, 5);
     key.castShadow = true;
     const ms = this.low ? 512 : 1024;
@@ -235,15 +235,15 @@ export class PodiumScene {
     key.shadow.normalBias = 0.02;
     s.add(key);
     // Cool cyan rim from back-left, violet from back-right: edge separation.
-    const rimL = new THREE.DirectionalLight(0x38bdf8, 1.5);
+    const rimL = new ENG.DirectionalLight(0x38bdf8, 1.5);
     rimL.position.set(-5, 4, -3);
     s.add(rimL);
-    const rimR = new THREE.DirectionalLight(0xa78bfa, 1.0);
+    const rimR = new ENG.DirectionalLight(0xa78bfa, 1.0);
     rimR.position.set(5, 3, -3);
     s.add(rimR);
     // Soft champion spot + a lighter per-winner spot in each medal colour.
     const mk = (color: number, intensity: number, x: number, h: number, angle: number) => {
-      const spot = new THREE.SpotLight(color, intensity, 16, angle, 0.85, 1.2);
+      const spot = new ENG.SpotLight(color, intensity, 16, angle, 0.85, 1.2);
       spot.position.set(x * 0.6, 7, 3.2);
       spot.target.position.set(x, h + 1.4, 0);
       s.add(spot, spot.target);
@@ -254,7 +254,7 @@ export class PodiumScene {
       mk(0xffc79a, 2.4, SLOTS[2].x, SLOTS[2].h, Math.PI / 9);
     }
     // A back-rim so dark hats / silhouettes pop against the wall.
-    const back = new THREE.DirectionalLight(0xa9c4ff, 1.1);
+    const back = new ENG.DirectionalLight(0xa9c4ff, 1.1);
     back.position.set(0, 5, -6);
     s.add(back);
   }
@@ -263,37 +263,37 @@ export class PodiumScene {
   private buildBackdrop() {
     const s = this.scene;
     const wallTex = arenaWall(7);
-    const wallGeo = new THREE.PlaneGeometry(34, 12.75);
-    const wallMat = new THREE.MeshBasicMaterial({ map: wallTex, fog: false, toneMapped: false });
-    const wall = new THREE.Mesh(wallGeo, wallMat);
+    const wallGeo = new ENG.PlaneGeometry(34, 12.75);
+    const wallMat = new ENG.MeshBasicMaterial({ map: wallTex, fog: false, toneMapped: false });
+    const wall = new ENG.Mesh(wallGeo, wallMat);
     wall.position.set(0, 4.6, -7);
     s.add(wall);
     this.owned.push(wallTex, wallGeo, wallMat);
 
     // Vertical light bars on a shallow arc: parallax depth when the camera drifts.
-    const barGeo = new THREE.BoxGeometry(0.1, 1, 0.1);
-    const cyan = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x38bdf8).multiplyScalar(0.34), fog: false });
-    const violet = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xa78bfa).multiplyScalar(0.3), fog: false });
-    const gold = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd24a).multiplyScalar(0.55), fog: false });
+    const barGeo = new ENG.BoxGeometry(0.1, 1, 0.1);
+    const cyan = new ENG.MeshBasicMaterial({ color: new ENG.Color(0x38bdf8).multiplyScalar(0.34), fog: false });
+    const violet = new ENG.MeshBasicMaterial({ color: new ENG.Color(0xa78bfa).multiplyScalar(0.3), fog: false });
+    const gold = new ENG.MeshBasicMaterial({ color: new ENG.Color(0xffd24a).multiplyScalar(0.55), fog: false });
     this.owned.push(barGeo, cyan, violet, gold);
     const xs = [-9.5, -7.6, -5.9, -4.3, 4.3, 5.9, 7.6, 9.5];
     xs.forEach((x, i) => {
       const hgt = [5.6, 4.2, 6.4, 3.4][i % 4];
-      const bar = new THREE.Mesh(barGeo, i % 3 === 2 ? violet : cyan);
+      const bar = new ENG.Mesh(barGeo, i % 3 === 2 ? violet : cyan);
       bar.scale.y = hgt;
       bar.position.set(x, hgt / 2 + 0.1, -5.6 - Math.abs(x) * 0.06);
       s.add(bar);
     });
     // Slow rotating arcs behind the champion: a halo that reads as depth.
-    const arcs: Array<[number, number, number, THREE.Material, number, number]> = [
+    const arcs: Array<[number, number, number, ENG.Material, number, number]> = [
       [2.9, 0.022, Math.PI * 1.25, gold, 0.11, 0],
       [3.3, 0.014, Math.PI * 0.9, cyan, -0.08, 2.1],
       [3.7, 0.01, Math.PI * 0.6, violet, 0.05, 4.2],
     ];
     for (const [r, tube, arc, mat, spd, rot0] of arcs) {
-      const g = new THREE.TorusGeometry(r, tube, 6, 96, arc);
+      const g = new ENG.TorusGeometry(r, tube, 6, 96, arc);
       this.owned.push(g);
-      const m = new THREE.Mesh(g, mat);
+      const m = new ENG.Mesh(g, mat);
       m.position.set(0, 2.55, -4.6);
       m.rotation.z = rot0;
       m.userData.spd = spd;
@@ -302,15 +302,15 @@ export class PodiumScene {
     }
     // Warm glow behind the champion.
     const glowTex = radialGlow(256, PODIUM_GLOW_STOPS);
-    const glowMat = new THREE.SpriteMaterial({
+    const glowMat = new ENG.SpriteMaterial({
       map: glowTex,
-      blending: THREE.AdditiveBlending,
+      blending: ENG.AdditiveBlending,
       depthWrite: false,
       transparent: true,
       opacity: 0.32,
       fog: false,
     });
-    const glow = new THREE.Sprite(glowMat);
+    const glow = new ENG.Sprite(glowMat);
     glow.scale.set(8.5, 6.5, 1);
     glow.position.set(0, 2.5, -4.2);
     s.add(glow);
@@ -322,7 +322,7 @@ export class PodiumScene {
     const s = this.scene;
     const floorTex = stageFloor(11);
     floorTex.repeat.set(4, 4);
-    const floorGeo = new THREE.CircleGeometry(14, 72);
+    const floorGeo = new ENG.CircleGeometry(14, 72);
     this.owned.push(floorTex, floorGeo);
     if (!this.low) {
       // Mirror pass under a translucent glossy tile layer = soft, glossy reflection.
@@ -331,15 +331,15 @@ export class PodiumScene {
       const refl = new Reflector(floorGeo, {
         textureWidth: w,
         textureHeight: h,
-        color: new THREE.Color(0x9aa4b5),
+        color: new ENG.Color(0x9aa4b5),
         clipBias: 0.003,
       });
       refl.rotation.x = -Math.PI / 2;
       refl.position.y = -0.004;
       s.add(refl);
       this.reflector = refl;
-      this.owned.push(refl.material as THREE.Material, refl.getRenderTarget());
-      const tiles = new THREE.MeshStandardMaterial({
+      this.owned.push(refl.material as ENG.Material, refl.getRenderTarget());
+      const tiles = new ENG.MeshStandardMaterial({
         map: floorTex,
         color: 0xffffff,
         roughness: 0.4,
@@ -348,14 +348,14 @@ export class PodiumScene {
         opacity: 0.78,
         fog: true,
       });
-      const floor = new THREE.Mesh(floorGeo, tiles);
+      const floor = new ENG.Mesh(floorGeo, tiles);
       floor.rotation.x = -Math.PI / 2;
       floor.receiveShadow = true;
       s.add(floor);
       this.owned.push(tiles);
     } else {
-      const mat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.32, metalness: 0.55 });
-      const floor = new THREE.Mesh(floorGeo, mat);
+      const mat = new ENG.MeshStandardMaterial({ map: floorTex, roughness: 0.32, metalness: 0.55 });
+      const floor = new ENG.Mesh(floorGeo, mat);
       floor.rotation.x = -Math.PI / 2;
       floor.receiveShadow = true;
       s.add(floor);
@@ -366,15 +366,15 @@ export class PodiumScene {
     const marble = darkMarble(3);
     marble.repeat.set(3, 1);
     const stepGeo = new RoundedBoxGeometry(6.8, STEP_H, 2.45, 3, 0.05);
-    const stepMat = new THREE.MeshStandardMaterial({ map: marble, roughness: 0.28, metalness: 0.35 });
-    const step = new THREE.Mesh(stepGeo, stepMat);
+    const stepMat = new ENG.MeshStandardMaterial({ map: marble, roughness: 0.28, metalness: 0.35 });
+    const step = new ENG.Mesh(stepGeo, stepMat);
     step.position.set(0, STEP_H / 2, 0);
     step.receiveShadow = true;
     step.castShadow = true;
     s.add(step);
-    const lipGeo = new THREE.BoxGeometry(6.6, 0.018, 0.02);
-    const lipMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x38bdf8).multiplyScalar(0.9), toneMapped: false });
-    const lip = new THREE.Mesh(lipGeo, lipMat);
+    const lipGeo = new ENG.BoxGeometry(6.6, 0.018, 0.02);
+    const lipMat = new ENG.MeshBasicMaterial({ color: new ENG.Color(0x38bdf8).multiplyScalar(0.9), toneMapped: false });
+    const lip = new ENG.Mesh(lipGeo, lipMat);
     lip.position.set(0, STEP_H * 0.55, 1.232);
     s.add(lip);
     this.owned.push(marble, stepGeo, stepMat, lipGeo, lipMat);
@@ -383,7 +383,7 @@ export class PodiumScene {
   // ── Plinths ───────────────────────────────────────────────────────────────
   private buildPlinths() {
     const bodyTex = brushedMetal('#262f3d', 21, { frame: true });
-    const bodyMat = new THREE.MeshStandardMaterial({
+    const bodyMat = new ENG.MeshStandardMaterial({
       map: bodyTex,
       bumpMap: bodyTex,
       bumpScale: 0.7,
@@ -396,13 +396,13 @@ export class PodiumScene {
     const stageIdx = [0, 1, 2];
     for (const i of stageIdx) {
       const { x, h } = SLOTS[i];
-      const medal = new THREE.Color(MEDAL[i]);
-      const group = new THREE.Group();
+      const medal = new ENG.Color(MEDAL[i]);
+      const group = new ENG.Group();
       group.position.set(x, STEP_H, 0);
       this.scene.add(group);
 
       const bodyGeo = new RoundedBoxGeometry(1.3, h - 0.03, 1.3, 3, 0.045);
-      const body = new THREE.Mesh(bodyGeo, bodyMat);
+      const body = new ENG.Mesh(bodyGeo, bodyMat);
       body.position.y = (h - 0.03) / 2;
       body.castShadow = true;
       body.receiveShadow = true;
@@ -410,7 +410,7 @@ export class PodiumScene {
 
       // Brushed medal-metal cap, slightly proud of the body.
       const capTex = brushedMetal(MEDAL_BASE[i], 40 + i, { streak: 0.16 });
-      const capMat = new THREE.MeshStandardMaterial({
+      const capMat = new ENG.MeshStandardMaterial({
         map: capTex,
         bumpMap: capTex,
         bumpScale: 0.5,
@@ -419,25 +419,25 @@ export class PodiumScene {
         metalness: 0.92,
       });
       const capGeo = new RoundedBoxGeometry(1.38, 0.07, 1.38, 3, 0.03);
-      const cap = new THREE.Mesh(capGeo, capMat);
+      const cap = new ENG.Mesh(capGeo, capMat);
       cap.position.y = h - 0.035;
       cap.castShadow = true;
       cap.receiveShadow = true;
       group.add(cap);
 
       // Emissive trim rings: under the cap, and a low collar.
-      const trimMat = new THREE.MeshBasicMaterial({ color: medal.clone().multiplyScalar(1.05), toneMapped: false });
-      const trimGeo = new THREE.BoxGeometry(1.325, 0.022, 1.325);
-      const trim = new THREE.Mesh(trimGeo, trimMat);
+      const trimMat = new ENG.MeshBasicMaterial({ color: medal.clone().multiplyScalar(1.05), toneMapped: false });
+      const trimGeo = new ENG.BoxGeometry(1.325, 0.022, 1.325);
+      const trim = new ENG.Mesh(trimGeo, trimMat);
       trim.position.y = h - 0.1;
       group.add(trim);
-      const collarMat = new THREE.MeshBasicMaterial({ color: medal.clone().multiplyScalar(0.4), toneMapped: false });
-      const collar = new THREE.Mesh(trimGeo, collarMat);
+      const collarMat = new ENG.MeshBasicMaterial({ color: medal.clone().multiplyScalar(0.4), toneMapped: false });
+      const collar = new ENG.Mesh(trimGeo, collarMat);
       collar.position.y = 0.09;
       group.add(collar);
 
       // Engraved, glowing place numeral on the front face.
-      const nMat = new THREE.MeshStandardMaterial({
+      const nMat = new ENG.MeshStandardMaterial({
         transparent: true,
         color: 0xffffff,
         emissive: 0xffffff,
@@ -447,25 +447,25 @@ export class PodiumScene {
         fog: false,
       });
       const nSize = 0.34;
-      const nGeo = new THREE.PlaneGeometry(nSize, nSize);
-      const num = new THREE.Mesh(nGeo, nMat);
+      const nGeo = new ENG.PlaneGeometry(nSize, nSize);
+      const num = new ENG.Mesh(nGeo, nMat);
       num.position.set(0, (h - 0.14 + 0.1) / 2 - 0.02, 0.652);
       group.add(num);
       this.numerals[i] = { mat: nMat };
 
       // Coloured under-glow pool on the step around the plinth.
-      const poolMat = new THREE.MeshBasicMaterial({
+      const poolMat = new ENG.MeshBasicMaterial({
         map: glowTex,
         color: medal.clone().multiplyScalar(i === 0 ? 1 : 0.7),
         transparent: true,
         opacity: 0.55,
-        blending: THREE.AdditiveBlending,
+        blending: ENG.AdditiveBlending,
         depthWrite: false,
         toneMapped: false,
         fog: false,
       });
-      const poolGeo = new THREE.PlaneGeometry(3.3, 3.3);
-      const pool = new THREE.Mesh(poolGeo, poolMat);
+      const poolGeo = new ENG.PlaneGeometry(3.3, 3.3);
+      const pool = new ENG.Mesh(poolGeo, poolMat);
       pool.rotation.x = -Math.PI / 2;
       pool.position.y = 0.006;
       group.add(pool);
@@ -479,7 +479,7 @@ export class PodiumScene {
   private applyNumerals() {
     this.numerals.forEach((n, i) => {
       const old = [n.mat.map, n.mat.emissiveMap];
-      const t = numeralPlate(i + 1, '#' + new THREE.Color(MEDAL[i]).getHexString());
+      const t = numeralPlate(i + 1, '#' + new ENG.Color(MEDAL[i]).getHexString());
       n.mat.map = t.map;
       n.mat.emissiveMap = t.emissive;
       n.mat.needsUpdate = true;
@@ -499,9 +499,9 @@ export class PodiumScene {
     ];
     if (!this.low) {
       rayDefs.forEach(([col, r, k], i) => {
-        const g = new THREE.ConeGeometry(r, 7, 40, 1, true);
+        const g = new ENG.ConeGeometry(r, 7, 40, 1, true);
         const m = rayMaterial(col, k * 3.2);
-        const cone = new THREE.Mesh(g, m);
+        const cone = new ENG.Mesh(g, m);
         cone.position.set(SLOTS[i].x, 3.5 + STEP_H, 0);
         s.add(cone);
         this.owned.push(g, m);
@@ -520,20 +520,20 @@ export class PodiumScene {
       seeds[i * 3 + 1] = 0.05 + Math.random() * 0.12;
       seeds[i * 3 + 2] = 0.2 + Math.random() * 0.4;
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const geo = new ENG.BufferGeometry();
+    geo.setAttribute('position', new ENG.BufferAttribute(pos, 3));
     const dotTex = radialGlow(64);
-    const mat = new THREE.PointsMaterial({
+    const mat = new ENG.PointsMaterial({
       map: dotTex,
       color: 0xffe9b8,
       size: 0.075,
       transparent: true,
       opacity: 0.55,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: ENG.AdditiveBlending,
       fog: false,
     });
-    const pts = new THREE.Points(geo, mat);
+    const pts = new ENG.Points(geo, mat);
     pts.frustumCulled = false;
     s.add(pts);
     this.motes = { pts, seeds };
@@ -542,14 +542,14 @@ export class PodiumScene {
     // Confetti: two volleys, instanced flat pieces with tumbling physics.
     if (!this.reduced) {
       const cn = this.low ? 60 : 170;
-      const cg = new THREE.PlaneGeometry(0.07, 0.11);
-      const cm = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false, fog: false });
-      const mesh = new THREE.InstancedMesh(cg, cm, cn);
+      const cg = new ENG.PlaneGeometry(0.07, 0.11);
+      const cm = new ENG.MeshBasicMaterial({ side: ENG.DoubleSide, toneMapped: false, fog: false });
+      const mesh = new ENG.InstancedMesh(cg, cm, cn);
       mesh.frustumCulled = false;
-      const palette = [0xffd24a, 0xfff2b8, 0x38bdf8, 0xa78bfa, 0xf472b6, 0xffffff, 0x34d399].map((c) => new THREE.Color(c));
-      const c = new THREE.Color();
+      const palette = [0xffd24a, 0xfff2b8, 0x38bdf8, 0xa78bfa, 0xf472b6, 0xffffff, 0x34d399].map((c) => new ENG.Color(c));
+      const c = new ENG.Color();
       for (let i = 0; i < cn; i++) mesh.setColorAt(i, c.copy(palette[i % palette.length]).multiplyScalar(0.85));
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.instanceMatrix.setUsage(ENG.DynamicDrawUsage);
       this.dummy.scale.setScalar(0);
       this.dummy.updateMatrix();
       for (let i = 0; i < cn; i++) mesh.setMatrixAt(i, this.dummy.matrix);
@@ -603,7 +603,7 @@ export class PodiumScene {
   // ── Camera ────────────────────────────────────────────────────────────────
   // Distance that fits the whole staging (plinths + name plates) at any aspect.
   private fitDistance(): number {
-    const tanHalf = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const tanHalf = Math.tan(ENG.MathUtils.degToRad(this.camera.fov / 2));
     const a = this.camera.aspect;
     const halfH = 2.34; // ~ floor to the top of the champion's plate
     const halfW = 3.2;
@@ -653,7 +653,7 @@ export class PodiumScene {
       // neither the build nor a first-draw shader compile lands on one frame.
       if (this.chars.length > 0) await nextTask();
       if (this.disposed || gen !== this.gen) return;
-      const group = new THREE.Group();
+      const group = new ENG.Group();
       group.position.set(0, slot.h, 0);
       group.rotation.y = Math.PI; // the combatant faces -Z; turn to face the camera (+Z)
 
@@ -681,10 +681,10 @@ export class PodiumScene {
         void hat.setHat(w.hatId);
       }
 
-      const accent = '#' + new THREE.Color(MEDAL[idx]).getHexString();
+      const accent = '#' + new ENG.Color(MEDAL[idx]).getHexString();
       const plateTex = namePlate({ name: w.name, place: w.place, score: w.score, accent, you: !!w.you });
-      const plate = new THREE.Sprite(
-        new THREE.SpriteMaterial({ map: plateTex, transparent: true, toneMapped: false, fog: false, opacity: this.reduced ? 1 : 0 }),
+      const plate = new ENG.Sprite(
+        new ENG.SpriteMaterial({ map: plateTex, transparent: true, toneMapped: false, fog: false, opacity: this.reduced ? 1 : 0 }),
       );
       plate.scale.set(1.7, 0.595, 1);
       // Clear of overhead arms and hops (cheer jumps ~0.3 m with arms up).
@@ -706,7 +706,7 @@ export class PodiumScene {
   // Compile every program `obj` (the scene, or a performer about to join it)
   // will draw with, off the main thread: the main pass, plus the mirror pass
   // (it draws into its own half-float target, which needs other variants).
-  private compileFor(obj: THREE.Object3D): Promise<unknown> {
+  private compileFor(obj: ENG.Object3D): Promise<unknown> {
     const r = this.renderer;
     const compile = () => (obj === this.scene ? r.compileAsync(this.scene, this.camera) : r.compileAsync(obj, this.camera, this.scene));
     const jobs: Promise<unknown>[] = [compile()];
@@ -777,7 +777,7 @@ export class PodiumScene {
       c.hat?.update(dt);
       c.gear?.update(dt);
       if (this.t > c.plateAt) c.plateA += (1 - c.plateA) * kPlate;
-      const m = c.plate.material as THREE.SpriteMaterial;
+      const m = c.plate.material as ENG.SpriteMaterial;
       m.opacity = c.plateA;
       c.plate.position.y = 2.74 + (1 - c.plateA) * -0.25;
       // Layout-aware: plates shrink in small frames so neighbours never touch
@@ -785,11 +785,11 @@ export class PodiumScene {
       // and are clamped inside the visible width.
       const asp = this.camera.aspect;
       const base = asp < 2.6 ? 1.6 : 1.88;
-      const pk = THREE.MathUtils.clamp(1 + (1.7 - asp) * 0.35, 1, 1.25);
+      const pk = ENG.MathUtils.clamp(1 + (1.7 - asp) * 0.35, 1, 1.25);
       const w = base * pk;
       c.plate.scale.set(w, w * 0.35, 1);
-      const vw = this.camera.position.length() * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * asp - 0.08;
-      const wx = THREE.MathUtils.clamp(c.x, -vw + w / 2, vw - w / 2) - c.x; // desired world offset
+      const vw = this.camera.position.length() * Math.tan(ENG.MathUtils.degToRad(this.camera.fov / 2)) * asp - 0.08;
+      const wx = ENG.MathUtils.clamp(c.x, -vw + w / 2, vw - w / 2) - c.x; // desired world offset
       c.plate.position.x = -wx; // the performer group is turned 180 degrees
     }
     this.placeCamera(dt);
@@ -807,7 +807,7 @@ export class PodiumScene {
   private updateMotes(dt: number) {
     const m = this.motes;
     if (!m) return;
-    const attr = m.pts.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const attr = m.pts.geometry.getAttribute('position') as ENG.BufferAttribute;
     const p = attr.array as Float32Array;
     const n = p.length / 3;
     for (let i = 0; i < n; i++) {

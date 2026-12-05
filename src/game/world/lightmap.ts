@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import type { AABB } from '../types';
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -68,7 +68,7 @@ export type LmFace = {
 };
 
 export type Lightmap = {
-  texture: THREE.DataTexture;
+  texture: ENG.DataTexture;
   width: number;
   height: number;
   faces: LmFace[];
@@ -648,13 +648,13 @@ export function bakeLightmap(boxes: AABB[], bounds: AABB, drawn: boolean[], cfg:
     }
   }
 
-  const texture = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.UnsignedByteType);
-  texture.colorSpace = THREE.NoColorSpace;
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearFilter;
+  const texture = new ENG.DataTexture(data, W, H, ENG.RGBAFormat, ENG.UnsignedByteType);
+  texture.colorSpace = ENG.NoColorSpace;
+  texture.magFilter = ENG.LinearFilter;
+  texture.minFilter = ENG.LinearFilter;
   texture.generateMipmaps = false;
-  texture.wrapS = THREE.ClampToEdgeWrapping;
-  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.wrapS = ENG.ClampToEdgeWrapping;
+  texture.wrapT = ENG.ClampToEdgeWrapping;
   texture.channel = 1;
   texture.needsUpdate = true;
 

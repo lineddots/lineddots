@@ -1,5 +1,5 @@
-import * as THREE from 'three';
-import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
+import * as ENG from '@lined/engine';
+import { ConvexGeometry } from '@lined/engine/addons/geometries/ConvexGeometry.js';
 import { B, BONE_COUNT, REST_ABS } from './rig';
 
 // ── The arena combatant's body, built in code ────────────────────────────────
@@ -40,7 +40,7 @@ const S = {
   light: { color: 0x0c0c0c, tint: 0, rough: 0.3, metal: 0.0, emit: 0.7, edges: false },
 } satisfies Record<string, Surface>;
 
-type Part = { bone: number; geo: THREE.BufferGeometry; s: Surface };
+type Part = { bone: number; geo: ENG.BufferGeometry; s: Surface };
 
 // ── Geometry helpers ─────────────────────────────────────────────────────────
 
@@ -62,12 +62,12 @@ function ring(y: number, hx: number, hz: number, c: number, cx = 0, cz = 0): V3[
 // Vertical-axis ring as above but lying in an arbitrary plane isn't needed —
 // limbs are built along Y at rest.
 
-function hull(pts: V3[]): THREE.BufferGeometry {
-  return new ConvexGeometry(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
+function hull(pts: V3[]): ENG.BufferGeometry {
+  return new ConvexGeometry(pts.map((p) => new ENG.Vector3(p[0], p[1], p[2])));
 }
 
 // Lofted chamfered block through a list of rings [y, hx, hz, c, cx?, cz?].
-function loft(rings: ReadonlyArray<readonly number[]>, extra: V3[] = []): THREE.BufferGeometry {
+function loft(rings: ReadonlyArray<readonly number[]>, extra: V3[] = []): ENG.BufferGeometry {
   const pts: V3[] = [];
   for (const r of rings) pts.push(...ring(r[0], r[1], r[2], r[3], r[4] ?? 0, r[5] ?? 0));
   pts.push(...extra);
@@ -75,7 +75,7 @@ function loft(rings: ReadonlyArray<readonly number[]>, extra: V3[] = []): THREE.
 }
 
 // Fully chamfered box centred at (x,y,z).
-function cbox(x: number, y: number, z: number, w: number, h: number, d: number, c: number): THREE.BufferGeometry {
+function cbox(x: number, y: number, z: number, w: number, h: number, d: number, c: number): ENG.BufferGeometry {
   const hx = w / 2;
   const hy = h / 2;
   const hz = d / 2;
@@ -89,16 +89,16 @@ function cbox(x: number, y: number, z: number, w: number, h: number, d: number, 
 }
 
 // Smooth tapered tube (under-suit limb), elliptical by zScale, from y0 down to y1.
-function tube(x: number, z: number, y0: number, y1: number, r0: number, r1: number, zScale = 1, seg = 10): THREE.BufferGeometry {
+function tube(x: number, z: number, y0: number, y1: number, r0: number, r1: number, zScale = 1, seg = 10): ENG.BufferGeometry {
   const h = Math.abs(y0 - y1);
-  const g = new THREE.CylinderGeometry(r0, r1, h, seg, 1, false);
+  const g = new ENG.CylinderGeometry(r0, r1, h, seg, 1, false);
   g.scale(1, 1, zScale);
   g.translate(x, (y0 + y1) / 2, z);
   return g;
 }
 
-function ball(x: number, y: number, z: number, r: number, sy = 1): THREE.BufferGeometry {
-  const g = new THREE.SphereGeometry(r, 10, 7);
+function ball(x: number, y: number, z: number, r: number, sy = 1): ENG.BufferGeometry {
+  const g = new ENG.SphereGeometry(r, 10, 7);
   g.scale(1, sy, 1);
   g.translate(x, y, z);
   return g;
@@ -106,9 +106,9 @@ function ball(x: number, y: number, z: number, r: number, sy = 1): THREE.BufferG
 
 // Lathe from [radius, y] pairs, around the Y axis. phi = 0 points at +Z (the
 // character's back); the front (−Z) is phi = π.
-function lathe(profile: ReadonlyArray<readonly [number, number]>, seg: number, phiStart = 0, phiLen = Math.PI * 2): THREE.BufferGeometry {
-  return new THREE.LatheGeometry(
-    profile.map(([r, y]) => new THREE.Vector2(r, y)),
+function lathe(profile: ReadonlyArray<readonly [number, number]>, seg: number, phiStart = 0, phiLen = Math.PI * 2): ENG.BufferGeometry {
+  return new ENG.LatheGeometry(
+    profile.map(([r, y]) => new ENG.Vector2(r, y)),
     seg,
     phiStart,
     phiLen,
@@ -116,20 +116,20 @@ function lathe(profile: ReadonlyArray<readonly [number, number]>, seg: number, p
 }
 
 // Facet a geometry (flat normals) — hard-surface armour reads crisper.
-function facet(g: THREE.BufferGeometry): THREE.BufferGeometry {
+function facet(g: ENG.BufferGeometry): ENG.BufferGeometry {
   const n = g.index ? g.toNonIndexed() : g;
   n.deleteAttribute('normal');
   n.computeVertexNormals();
   return n;
 }
 
-const mirrorX = new THREE.Matrix4().makeScale(-1, 1, 1);
+const mirrorX = new ENG.Matrix4().makeScale(-1, 1, 1);
 
 // Mirror a right-side geometry to the left (flips winding back to CCW).
-function mirror(g: THREE.BufferGeometry): THREE.BufferGeometry {
+function mirror(g: ENG.BufferGeometry): ENG.BufferGeometry {
   const m = (g.index ? g.toNonIndexed() : g.clone()).applyMatrix4(mirrorX);
-  const pos = m.getAttribute('position') as THREE.BufferAttribute;
-  const nor = m.getAttribute('normal') as THREE.BufferAttribute | undefined;
+  const pos = m.getAttribute('position') as ENG.BufferAttribute;
+  const nor = m.getAttribute('normal') as ENG.BufferAttribute | undefined;
   for (let i = 0; i < pos.count; i += 3) {
     // swap vertex 1 and 2 of each triangle
     for (const attr of [pos, nor]) {
@@ -148,9 +148,9 @@ function mirror(g: THREE.BufferGeometry): THREE.BufferGeometry {
 
 function buildParts(): Part[] {
   const parts: Part[] = [];
-  const add = (bone: number, geo: THREE.BufferGeometry, s: Surface) => parts.push({ bone, geo, s });
+  const add = (bone: number, geo: ENG.BufferGeometry, s: Surface) => parts.push({ bone, geo, s });
   // Right-side pieces are authored once and mirrored for the left.
-  const addLR = (boneR: number, boneL: number, geo: THREE.BufferGeometry, s: Surface) => {
+  const addLR = (boneR: number, boneL: number, geo: ENG.BufferGeometry, s: Surface) => {
     add(boneR, geo, s);
     add(boneL, mirror(geo), s);
   };
@@ -351,12 +351,12 @@ function buildParts(): Part[] {
     [-0.017, 1.733, 0.155], [0.017, 1.733, 0.155],
   ]), S.trimLight);
   // Ear pods with a glowing core.
-  const pod = new THREE.CylinderGeometry(0.043, 0.047, 0.03, 10);
+  const pod = new ENG.CylinderGeometry(0.043, 0.047, 0.03, 10);
   pod.rotateZ(Math.PI / 2);
   pod.translate(0.143, 1.632, 0.012);
   add(B.head, facet(pod), S.trim);
   add(B.head, facet(mirror(pod)), S.trim);
-  const podLight = new THREE.CylinderGeometry(0.017, 0.017, 0.012, 8);
+  const podLight = new ENG.CylinderGeometry(0.017, 0.017, 0.012, 8);
   podLight.rotateZ(Math.PI / 2);
   podLight.translate(0.159, 1.632, 0.012);
   add(B.head, podLight, S.light);
@@ -488,7 +488,7 @@ function buildParts(): Part[] {
 // ── Merge into one skinned geometry (cached, shared by every character) ─────
 
 export type BodyGeometry = {
-  geometry: THREE.BufferGeometry;
+  geometry: ENG.BufferGeometry;
   // Per-bone centre of mass of its rigid chunk, in rest model space (gibs spin
   // each chunk about this point). NaN-free: bones without geometry get the
   // bone's rest position.
@@ -508,25 +508,25 @@ let cached: BodyGeometry | null = null;
 // splits and smooth-shaded surfaces stay soft, so the bevel highlight traces
 // the machined plate edges only — never the triangulation.
 const HARD_COS = Math.cos((18 * Math.PI) / 180);
-function hardEdges(pos: THREE.BufferAttribute, nor: THREE.BufferAttribute, out: Float32Array, o: number): void {
+function hardEdges(pos: ENG.BufferAttribute, nor: ENG.BufferAttribute, out: Float32Array, o: number): void {
   const tris = pos.count / 3;
   const key = (i: number) =>
     `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`;
-  const fn: THREE.Vector3[] = [];
+  const fn: ENG.Vector3[] = [];
   const smooth: boolean[] = [];
-  const a = new THREE.Vector3();
-  const b = new THREE.Vector3();
-  const c = new THREE.Vector3();
+  const a = new ENG.Vector3();
+  const b = new ENG.Vector3();
+  const c = new ENG.Vector3();
   for (let t = 0; t < tris; t++) {
     a.fromBufferAttribute(pos, t * 3);
     b.fromBufferAttribute(pos, t * 3 + 1);
     c.fromBufferAttribute(pos, t * 3 + 2);
-    const n = new THREE.Vector3().subVectors(c, b).cross(new THREE.Vector3().subVectors(a, b)).normalize();
+    const n = new ENG.Vector3().subVectors(c, b).cross(new ENG.Vector3().subVectors(a, b)).normalize();
     fn.push(n);
     // A triangle whose vertex normals disagree is smooth-shaded: no creases.
-    const n0 = new THREE.Vector3().fromBufferAttribute(nor, t * 3);
-    const n1 = new THREE.Vector3().fromBufferAttribute(nor, t * 3 + 1);
-    const n2 = new THREE.Vector3().fromBufferAttribute(nor, t * 3 + 2);
+    const n0 = new ENG.Vector3().fromBufferAttribute(nor, t * 3);
+    const n1 = new ENG.Vector3().fromBufferAttribute(nor, t * 3 + 1);
+    const n2 = new ENG.Vector3().fromBufferAttribute(nor, t * 3 + 2);
     smooth.push(n0.dot(n1) < 0.999 || n0.dot(n2) < 0.999);
   }
   const edgeMap = new Map<string, number[]>();
@@ -561,12 +561,12 @@ export function getBodyGeometry(): BodyGeometry {
   if (cached) return cached;
   const parts = buildParts();
   let total = 0;
-  const flat: { p: Part; pos: THREE.BufferAttribute; nor: THREE.BufferAttribute }[] = [];
+  const flat: { p: Part; pos: ENG.BufferAttribute; nor: ENG.BufferAttribute }[] = [];
   for (const p of parts) {
     const g = p.geo.index ? p.geo.toNonIndexed() : p.geo;
     if (!g.getAttribute('normal')) g.computeVertexNormals();
-    const pos = g.getAttribute('position') as THREE.BufferAttribute;
-    const nor = g.getAttribute('normal') as THREE.BufferAttribute;
+    const pos = g.getAttribute('position') as ENG.BufferAttribute;
+    const nor = g.getAttribute('normal') as ENG.BufferAttribute;
     flat.push({ p, pos, nor });
     total += pos.count;
   }
@@ -579,7 +579,7 @@ export function getBodyGeometry(): BodyGeometry {
   const skinWeight = new Float32Array(total * 4);
   const comSum = new Float64Array(BONE_COUNT * 3);
   const comN = new Float64Array(BONE_COUNT);
-  const c = new THREE.Color();
+  const c = new ENG.Color();
   let o = 0;
   for (const { p, pos, nor } of flat) {
     c.setHex(p.s.color); // sRGB hex → linear working colour
@@ -610,17 +610,17 @@ export function getBodyGeometry(): BodyGeometry {
       comN[p.bone] += 1;
     }
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-  geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-  geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
-  geometry.setAttribute('aMat', new THREE.BufferAttribute(mat, 4));
-  geometry.setAttribute('aEdge', new THREE.BufferAttribute(edge, 3));
-  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndex, 4));
-  geometry.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeight, 4));
+  const geometry = new ENG.BufferGeometry();
+  geometry.setAttribute('position', new ENG.BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new ENG.BufferAttribute(normal, 3));
+  geometry.setAttribute('color', new ENG.BufferAttribute(color, 3));
+  geometry.setAttribute('aMat', new ENG.BufferAttribute(mat, 4));
+  geometry.setAttribute('aEdge', new ENG.BufferAttribute(edge, 3));
+  geometry.setAttribute('skinIndex', new ENG.Uint16BufferAttribute(skinIndex, 4));
+  geometry.setAttribute('skinWeight', new ENG.BufferAttribute(skinWeight, 4));
   // Generous static bounds (animation + emotes stay well inside).
-  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.0, 0), 1.6);
-  geometry.boundingBox = new THREE.Box3(new THREE.Vector3(-1.2, -0.2, -1.2), new THREE.Vector3(1.2, 2.6, 1.2));
+  geometry.boundingSphere = new ENG.Sphere(new ENG.Vector3(0, 1.0, 0), 1.6);
+  geometry.boundingBox = new ENG.Box3(new ENG.Vector3(-1.2, -0.2, -1.2), new ENG.Vector3(1.2, 2.6, 1.2));
 
   const com = new Float32Array(BONE_COUNT * 3);
   const radius = new Float32Array(BONE_COUNT);
@@ -663,14 +663,14 @@ export function getBodyGeometry(): BodyGeometry {
 //     crawling overload veins and per-chunk rainbow seams.
 
 export type CharacterUniforms = {
-  uPlayer: { value: THREE.Color };
-  uVisorCore: { value: THREE.Color };
-  uVisorEdge: { value: THREE.Color };
-  uRim: { value: THREE.Color };
+  uPlayer: { value: ENG.Color };
+  uVisorCore: { value: ENG.Color };
+  uVisorEdge: { value: ENG.Color };
+  uRim: { value: ENG.Color };
   uLift: { value: number };
   uRimStr: { value: number };
   uGlow: { value: number };
-  uGlowCol: { value: THREE.Color };
+  uGlowCol: { value: ENG.Color };
   uBurn: { value: number };
   // ── Finisher looks (death animations, gibs.ts). All zero / off when alive. ──
   uFxTime: { value: number }; // seconds since the death began (animated noise)
@@ -680,32 +680,32 @@ export type CharacterUniforms = {
   // (+ top first, − bottom first; 0 = pure noise).
   uDissolve: { value: number };
   uDissolveH: { value: number };
-  uEdgeCol: { value: THREE.Color };
+  uEdgeCol: { value: ENG.Color };
   uAsh: { value: number }; // flash-burnt ash: near-black, cracks glow uEdgeCol
   uCharLine: { value: number }; // pyre: char front height (m, rest space); < −1 = off
   uCrystal: { value: number }; // glassy crystal armour (shatter)
-  uCrystalCol: { value: THREE.Color };
+  uCrystalCol: { value: ENG.Color };
   // Derez: x = band height (0 = off), y = slide progress 0..1.
-  uBands: { value: THREE.Vector2 };
-  uBandDir: { value: THREE.Vector3 }; // slide axis (mesh-local = the body's parent space)
+  uBands: { value: ENG.Vector2 };
+  uBandDir: { value: ENG.Vector3 }; // slide axis (mesh-local = the body's parent space)
   uBandT: { value: Float32Array }; // per-band blink-out time (s)
   uBandO: { value: Float32Array }; // per-band signed slide distance (m)
   uArc: { value: number }; // overload: crawling surface lightning
-  uArcCol: { value: THREE.Color };
+  uArcCol: { value: ENG.Color };
   uRainbow: { value: number }; // prism: per-chunk rainbow seam glow
-  uFlash: { value: THREE.Color }; // whole-body emissive flash (the frag's white-hot beat)
+  uFlash: { value: ENG.Color }; // whole-body emissive flash (the frag's white-hot beat)
   // Fairness: after 0.5 s nothing on a dying body glows above this world
   // height (the victim's knee), so no emissive debris hangs on the crosshair line.
   uKneeY: { value: number };
   // Directional dissolve (vaporize's ash sheet): xyz = wind in rest model
   // space, w = weight of the directional term vs noise (0 = off).
-  uDissolveDir: { value: THREE.Vector4 };
+  uDissolveDir: { value: ENG.Vector4 };
   // ── Dye (dyes.ts). x = pattern (0 = plain uPlayer tint), y = speed, z = scale.
-  uDyeP: { value: THREE.Vector4 };
-  uDyeF: { value: THREE.Vector2 }; // finish override (roughness, metalness); −1 = keep
-  uDyeA: { value: THREE.Color };
-  uDyeB: { value: THREE.Color };
-  uDyeC: { value: THREE.Color };
+  uDyeP: { value: ENG.Vector4 };
+  uDyeF: { value: ENG.Vector2 }; // finish override (roughness, metalness); −1 = keep
+  uDyeA: { value: ENG.Color };
+  uDyeB: { value: ENG.Color };
+  uDyeC: { value: ENG.Color };
   uDyeTime: { value: number }; // SHARED by every character (DYE_TIME)
   uDyeCalm: { value: number }; // SHARED (DYE_CALM): 1 = reduced effects — slow, no flicker
 };
@@ -767,7 +767,7 @@ float igNoise(vec3 x) {
 
 // Defined once at module scope so every character material hashes to the same
 // compiled program (three keys custom programs on onBeforeCompile's source).
-function injectCharacterShader(this: THREE.MeshPhysicalMaterial, shader: THREE.WebGLProgramParametersWithUniforms) {
+function injectCharacterShader(this: ENG.MeshPhysicalMaterial, shader: ENG.WebGLProgramParametersWithUniforms) {
   const u = (this.userData as { charUniforms: CharacterUniforms }).charUniforms;
   Object.assign(shader.uniforms, u);
   shader.vertexShader = shader.vertexShader
@@ -1087,45 +1087,45 @@ function injectCharacterShader(this: THREE.MeshPhysicalMaterial, shader: THREE.W
     );
 }
 
-export function createCharacterMaterial(): { material: THREE.MeshPhysicalMaterial; uniforms: CharacterUniforms } {
+export function createCharacterMaterial(): { material: ENG.MeshPhysicalMaterial; uniforms: CharacterUniforms } {
   const uniforms: CharacterUniforms = {
-    uPlayer: { value: new THREE.Color(1, 0.4, 0.2) },
-    uVisorCore: { value: new THREE.Color(1, 0.9, 0.8) },
-    uVisorEdge: { value: new THREE.Color(1, 0.5, 0.3) },
-    uRim: { value: new THREE.Color(1, 0.5, 0.3) },
+    uPlayer: { value: new ENG.Color(1, 0.4, 0.2) },
+    uVisorCore: { value: new ENG.Color(1, 0.9, 0.8) },
+    uVisorEdge: { value: new ENG.Color(1, 0.5, 0.3) },
+    uRim: { value: new ENG.Color(1, 0.5, 0.3) },
     uLift: { value: 0.2 },
     uRimStr: { value: 1 },
     uGlow: { value: 0 },
-    uGlowCol: { value: new THREE.Color(1, 1, 1) },
+    uGlowCol: { value: new ENG.Color(1, 1, 1) },
     uBurn: { value: 0 },
     uFxTime: { value: 0 },
     uFxCalm: { value: 0 },
     uDissolve: { value: 0 },
     uDissolveH: { value: 0 },
-    uEdgeCol: { value: new THREE.Color(0, 0, 0) },
+    uEdgeCol: { value: new ENG.Color(0, 0, 0) },
     uAsh: { value: 0 },
     uCharLine: { value: -2 },
     uCrystal: { value: 0 },
-    uCrystalCol: { value: new THREE.Color(0.8, 0.9, 1) },
-    uBands: { value: new THREE.Vector2(0, 0) },
-    uBandDir: { value: new THREE.Vector3(1, 0, 0) },
+    uCrystalCol: { value: new ENG.Color(0.8, 0.9, 1) },
+    uBands: { value: new ENG.Vector2(0, 0) },
+    uBandDir: { value: new ENG.Vector3(1, 0, 0) },
     uBandT: { value: new Float32Array(DEREZ_BANDS) },
     uBandO: { value: new Float32Array(DEREZ_BANDS) },
     uArc: { value: 0 },
-    uArcCol: { value: new THREE.Color(0.6, 0.8, 1) },
+    uArcCol: { value: new ENG.Color(0.6, 0.8, 1) },
     uRainbow: { value: 0 },
-    uFlash: { value: new THREE.Color(0, 0, 0) },
+    uFlash: { value: new ENG.Color(0, 0, 0) },
     uKneeY: { value: -1e4 },
-    uDissolveDir: { value: new THREE.Vector4(0, 0, 0, 0) },
-    uDyeP: { value: new THREE.Vector4(0, 1, 1, 0) },
-    uDyeF: { value: new THREE.Vector2(-1, -1) },
-    uDyeA: { value: new THREE.Color(1, 1, 1) },
-    uDyeB: { value: new THREE.Color(1, 1, 1) },
-    uDyeC: { value: new THREE.Color(1, 1, 1) },
+    uDissolveDir: { value: new ENG.Vector4(0, 0, 0, 0) },
+    uDyeP: { value: new ENG.Vector4(0, 1, 1, 0) },
+    uDyeF: { value: new ENG.Vector2(-1, -1) },
+    uDyeA: { value: new ENG.Color(1, 1, 1) },
+    uDyeB: { value: new ENG.Color(1, 1, 1) },
+    uDyeC: { value: new ENG.Color(1, 1, 1) },
     uDyeTime: DYE_TIME,
     uDyeCalm: DYE_CALM,
   };
-  const material = new THREE.MeshPhysicalMaterial({
+  const material = new ENG.MeshPhysicalMaterial({
     vertexColors: true,
     roughness: 1,
     metalness: 1,
@@ -1136,7 +1136,7 @@ export function createCharacterMaterial(): { material: THREE.MeshPhysicalMateria
     clearcoatRoughness: 0.38,
     sheen: 1,
     sheenRoughness: 0.45,
-    sheenColor: new THREE.Color(0x5a6272),
+    sheenColor: new ENG.Color(0x5a6272),
   });
   material.userData.charUniforms = uniforms;
   material.onBeforeCompile = injectCharacterShader;
@@ -1184,15 +1184,15 @@ let samples: BodySamples | null = null;
 export function getBodySamples(): BodySamples {
   if (samples) return samples;
   const g = getBodyGeometry().geometry;
-  const pos = g.getAttribute('position') as THREE.BufferAttribute;
-  const skin = g.getAttribute('skinIndex') as THREE.BufferAttribute;
-  const mat = g.getAttribute('aMat') as THREE.BufferAttribute;
+  const pos = g.getAttribute('position') as ENG.BufferAttribute;
+  const skin = g.getAttribute('skinIndex') as ENG.BufferAttribute;
+  const mat = g.getAttribute('aMat') as ENG.BufferAttribute;
   const tris = pos.count / 3;
   const cum = new Float64Array(tris);
   let total = 0;
-  const a = new THREE.Vector3();
-  const b = new THREE.Vector3();
-  const c = new THREE.Vector3();
+  const a = new ENG.Vector3();
+  const b = new ENG.Vector3();
+  const c = new ENG.Vector3();
   for (let t = 0; t < tris; t++) {
     a.fromBufferAttribute(pos, t * 3);
     b.fromBufferAttribute(pos, t * 3 + 1);

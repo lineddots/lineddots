@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import type { AABB } from '../types';
 import type { GhostRecord } from './best';
 import { Label } from './signs';
@@ -18,14 +18,14 @@ const GATE_OPACITY: Record<GateState, number> = { idle: 0.4, upcoming: 0.28, nex
 const POST = 0.14;
 
 export class GateFrames {
-  private readonly geo = new THREE.BoxGeometry(1, 1, 1);
-  private readonly gates: Array<{ group: THREE.Group; mat: THREE.MeshBasicMaterial; label: Label; state: GateState | null; finish: boolean }> = [];
+  private readonly geo = new ENG.BoxGeometry(1, 1, 1);
+  private readonly gates: Array<{ group: ENG.Group; mat: ENG.MeshBasicMaterial; label: Label; state: GateState | null; finish: boolean }> = [];
 
-  constructor(private scene: THREE.Scene, boxes: AABB[]) {
+  constructor(private scene: ENG.Scene, boxes: AABB[]) {
     boxes.forEach((b, i) => {
       const finish = i === boxes.length - 1;
-      const mat = new THREE.MeshBasicMaterial({ color: GATE_COLOR.idle, transparent: true, opacity: 0.4, depthWrite: false });
-      const group = new THREE.Group();
+      const mat = new ENG.MeshBasicMaterial({ color: GATE_COLOR.idle, transparent: true, opacity: 0.4, depthWrite: false });
+      const group = new ENG.Group();
       const sx = b.max.x - b.min.x;
       const sz = b.max.z - b.min.z;
       const h = b.max.y - b.min.y;
@@ -34,7 +34,7 @@ export class GateFrames {
       const cz = (b.min.z + b.max.z) / 2;
       const span = alongX ? sx : sz;
       const bar = (x: number, y: number, z: number, w: number, hh: number, d: number) => {
-        const m = new THREE.Mesh(this.geo, mat);
+        const m = new ENG.Mesh(this.geo, mat);
         m.position.set(x, y, z);
         m.scale.set(w, hh, d);
         m.userData.shared = true;
@@ -69,7 +69,7 @@ export class GateFrames {
     const color = g.finish && state !== 'passed' ? 0xffd166 : GATE_COLOR[state];
     g.mat.color.setHex(color);
     g.mat.opacity = GATE_OPACITY[state];
-    const css = `#${new THREE.Color(color).getHexString()}`;
+    const css = `#${new ENG.Color(color).getHexString()}`;
     g.label.setText(g.finish ? 'FINISH' : String(i + 1), css);
     g.label.sprite.visible = state !== 'upcoming' || g.finish;
   }
@@ -88,15 +88,15 @@ export class GateFrames {
 // Ghost of the best run: a translucent capsule following recorded feet
 // positions (linear interpolation between samples).
 export class Ghost {
-  private readonly mesh: THREE.Mesh;
-  private readonly geo = new THREE.CapsuleGeometry(0.36, 1.05, 4, 10);
-  private readonly mat = new THREE.MeshBasicMaterial({
-    color: 0x9be8ff, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending,
+  private readonly mesh: ENG.Mesh;
+  private readonly geo = new ENG.CapsuleGeometry(0.36, 1.05, 4, 10);
+  private readonly mat = new ENG.MeshBasicMaterial({
+    color: 0x9be8ff, transparent: true, opacity: 0.32, depthWrite: false, blending: ENG.AdditiveBlending,
   });
   private rec: GhostRecord | null = null;
 
-  constructor(private scene: THREE.Scene) {
-    this.mesh = new THREE.Mesh(this.geo, this.mat);
+  constructor(private scene: ENG.Scene) {
+    this.mesh = new ENG.Mesh(this.geo, this.mat);
     this.mesh.visible = false;
     scene.add(this.mesh);
   }

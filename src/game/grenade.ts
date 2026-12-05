@@ -22,7 +22,7 @@ export function grenadeVelocity(dir: GrenadeVec): GrenadeVec {
 }
 
 // One fixed substep of a sphere bouncing through the map's AABBs. Mutates pos /
-// vel in place. Pure math: no THREE, so the Node server can import it.
+// vel in place. Pure math: no engine, so the Node server can import it.
 function substep(pos: GrenadeVec, vel: GrenadeVec, dt: number, boxes: readonly AABB[]): void {
   vel.y -= 25 * dt; // GRAVITY (constants.ts) — kept literal to stay dependency-light
   pos.x += vel.x * dt;

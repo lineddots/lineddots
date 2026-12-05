@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import type { CustomGunBuild } from './types';
 import {
   BARREL_Y, GunRig, PAL, Parts, addGrip, cached, chamferBox, cylZ, hull, lathe, motes, mountPad, stations, strips, surfaceMaterial,
@@ -23,7 +23,7 @@ const Z = { CHROME: 1, CRYSTAL: 3, CORE: 4, SHARD: 5, GAUGE: 6 } as const;
 // −0.06, y −0.024, z −0.142 … +0.022) so the gauge window stays clear.
 const MOUNT_FACE: V3 = [-0.06, -0.024, -0.06];
 
-function bipyramid(r: number, len: number, sides: number): THREE.BufferGeometry {
+function bipyramid(r: number, len: number, sides: number): ENG.BufferGeometry {
   const pts: V3[] = [];
   for (let i = 0; i < sides; i++) {
     const a = (i / sides) * Math.PI * 2;
@@ -33,7 +33,7 @@ function bipyramid(r: number, len: number, sides: number): THREE.BufferGeometry 
   return hull(pts);
 }
 
-function buildBody(lod: Lod): { geo: THREE.BufferGeometry; mount: TrackerMount } {
+function buildBody(lod: Lod): { geo: ENG.BufferGeometry; mount: TrackerMount } {
   const hi = lod === 'high';
   const SEG = hi ? 18 : 8;
   const p = new Parts();

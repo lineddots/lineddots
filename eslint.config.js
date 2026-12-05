@@ -5,7 +5,8 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'data', '.claude/**'] },
+  // vendor/lined-engine is generated upstream code, not ours to lint.
+  { ignores: ['dist', 'node_modules', 'data', '.claude/**', 'vendor/**'] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['**/*.{ts,tsx}'],

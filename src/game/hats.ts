@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import type * as ENG from '@lined/engine';
 import { unusualById } from './cosmetics';
 import { characterOfSocket } from './character/character';
 import { WornGear, type GearMotion } from './wearables';
@@ -15,7 +15,7 @@ export class WornHat {
   readonly gear: WornGear | null;
   private current = '';
 
-  constructor(socket: THREE.Object3D) {
+  constructor(socket: ENG.Object3D) {
     const ch = characterOfSocket(socket);
     this.gear = ch ? new WornGear(ch) : null;
   }

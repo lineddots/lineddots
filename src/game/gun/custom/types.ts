@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import type * as ENG from '@lined/engine';
 import type { RailgunFinish } from '../../cosmetics';
 
 // Contract for CUSTOM gun models (high-tier finishes carry `finish.model`).
@@ -19,8 +19,8 @@ export type CustomGunState = {
 };
 
 export type CustomGunInstance = {
-  group: THREE.Group;
-  muzzle: THREE.Object3D; // beam origin + flash anchor
+  group: ENG.Group;
+  muzzle: ENG.Object3D; // beam origin + flash anchor
   // Where the Tracked kill-counter module seats on this model (model space, on
   // the camera-facing −X flank). Absent → the standard gun's mount. Same frame
   // as gun/tracker.ts: `position` = the flank point the module's back (its

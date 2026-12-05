@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import type { UnusualKind } from '../cosmetics';
 import { UNUSUAL_EFFECTS } from '../items/types';
 import { fxFlags } from './fx-settings';
@@ -102,26 +102,26 @@ const HEART_COLS: readonly (readonly [number, number, number])[] = [
 
 // Tilted ring / disc frames (local): normal + two in-plane axes.
 function frame(nx: number, ny: number, nz: number) {
-  const n = new THREE.Vector3(nx, ny, nz).normalize();
-  const u = new THREE.Vector3(1, 0, 0).addScaledVector(n, -n.x).normalize();
-  const v = new THREE.Vector3().crossVectors(n, u).normalize();
+  const n = new ENG.Vector3(nx, ny, nz).normalize();
+  const u = new ENG.Vector3(1, 0, 0).addScaledVector(n, -n.x).normalize();
+  const v = new ENG.Vector3().crossVectors(n, u).normalize();
   return { n, u, v };
 }
 const ORBIT_FRAMES = [frame(0.4, 1, 0.2), frame(-0.36, 1, -0.28), frame(0.15, 1, -0.75)];
 const ORBIT_W = [2.5, -2.1, 1.7]; // ring angular speeds (rad/s)
 const ORBIT_R = [0.2, 0.16, 0.235]; // ring radii (m)
 
-const IDENT = new THREE.Matrix4().elements;
+const IDENT = new ENG.Matrix4().elements;
 
 export class UnusualEffect {
-  readonly group = new THREE.Group();
+  readonly group = new ENG.Group();
   private readonly kind: EffectKind;
   private readonly f: Field;
   private readonly cloud: Field | null = null;
   private readonly rib: RibbonBatch | null = null;
   private readonly ps: P[] = [];
   private readonly cps: P[] = [];
-  private readonly u: SharedUniforms & Record<string, THREE.IUniform>;
+  private readonly u: SharedUniforms & Record<string, ENG.IUniform>;
   private t = 0; // effect clock (slowed in calm mode)
   private e: ArrayLike<number> = IDENT; // anchor world matrix
   private ox = 0;
@@ -179,7 +179,7 @@ export class UnusualEffect {
     this.group.name = 'unusual';
     // Origin a touch above the anchor (which WornHat seats over the hat crown).
     this.group.position.y = 0.04 + (KIND_LIFT[kind] ?? 0);
-    this.u = THREE.UniformsUtils.merge([THREE.UniformsLib.fog]) as SharedUniforms & Record<string, THREE.IUniform>;
+    this.u = ENG.UniformsUtils.merge([ENG.UniformsLib.fog]) as SharedUniforms & Record<string, ENG.IUniform>;
     this.u.uAtlas = { value: unusualAtlas() };
     this.u.uViewH = { value: 900 };
     this.u.uMinPx = { value: 1.5 };
@@ -219,12 +219,12 @@ export class UnusualEffect {
     }
     this.lastSeen = now();
     // Per-render: viewport-correct point sizes and the distance gain/cap.
-    const onRender = (renderer: THREE.WebGLRenderer, _s: THREE.Scene, camera: THREE.Camera, mat: THREE.ShaderMaterial) => {
+    const onRender = (renderer: ENG.WebGLRenderer, _s: ENG.Scene, camera: ENG.Camera, mat: ENG.ShaderMaterial) => {
       renderer.getCurrentViewport(tmpVp);
       const vh = Math.max(1, tmpVp.w);
       const ce = camera.matrixWorld.elements;
       const d = Math.max(0.1, Math.hypot(ce[12] - this.ox, ce[13] - this.oy, ce[14] - this.oz));
-      const p11 = (camera as THREE.PerspectiveCamera).projectionMatrix.elements[5];
+      const p11 = (camera as ENG.PerspectiveCamera).projectionMatrix.elements[5];
       this.camX = ce[12];
       this.camZ = ce[14];
       const ppm = (p11 * vh * 0.5) / d;

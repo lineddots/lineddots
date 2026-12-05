@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import { DYE_MODE, createCharacterMaterial, getBodyGeometry, resetDeathLook, tickDyeClock, type CharacterUniforms } from './body';
 import type { DyeDef } from '../dyes';
 import { B, Rig, SOCKETS, type SocketName } from './rig';
@@ -43,12 +43,12 @@ export type LookMode = 'natural' | 'highlight';
 
 // Socket → owning combatant (lets socket-based APIs like the legacy WornHat
 // reach the whole character). Weak: no retention, nothing on userData.
-const SOCKET_OWNER = new WeakMap<THREE.Object3D, Character>();
-export function characterOfSocket(socket: THREE.Object3D): Character | undefined {
+const SOCKET_OWNER = new WeakMap<ENG.Object3D, Character>();
+export function characterOfSocket(socket: ENG.Object3D): Character | undefined {
   return SOCKET_OWNER.get(socket);
 }
 
-const WHITE = new THREE.Color(1, 1, 1);
+const WHITE = new ENG.Color(1, 1, 1);
 
 // Proximity fade response (1/s): how fast the body reaches a new opacity. Fast
 // enough to clear a combatant who steps onto the camera, slow enough not to pop.
@@ -56,7 +56,7 @@ const PROXIMITY_FADE_RESPONSE = 8;
 
 // Remember the viewer (finishers aim their debris away from them). Module
 // scope: one shared function for every combatant.
-function recordViewer(_r: THREE.WebGLRenderer, _s: THREE.Scene, cam: THREE.Camera): void {
+function recordViewer(_r: ENG.WebGLRenderer, _s: ENG.Scene, cam: ENG.Camera): void {
   tickDyeClock();
   const e = cam.matrixWorld.elements;
   viewPos.x = e[12];
@@ -66,13 +66,13 @@ function recordViewer(_r: THREE.WebGLRenderer, _s: THREE.Scene, cam: THREE.Camer
 }
 
 export class Character {
-  readonly root = new THREE.Group();
+  readonly root = new ENG.Group();
   readonly rig: Rig;
-  readonly mesh: THREE.SkinnedMesh;
-  readonly material: THREE.MeshStandardMaterial;
+  readonly mesh: ENG.SkinnedMesh;
+  readonly material: ENG.MeshStandardMaterial;
   readonly uniforms: CharacterUniforms;
-  readonly sockets: Record<SocketName, THREE.Object3D>;
-  private readonly color = new THREE.Color();
+  readonly sockets: Record<SocketName, ENG.Object3D>;
+  private readonly color = new ENG.Color();
   private mode: LookMode = 'natural';
   private dye: DyeDef | null = null;
 
@@ -83,7 +83,7 @@ export class Character {
     this.material = material;
     this.uniforms = uniforms;
     this.rig = new Rig(this.root);
-    this.mesh = new THREE.SkinnedMesh(body.geometry, material);
+    this.mesh = new ENG.SkinnedMesh(body.geometry, material);
     this.mesh.name = 'combatant-body';
     this.mesh.castShadow = opts.castShadow ?? true;
     this.mesh.receiveShadow = false;
@@ -92,20 +92,20 @@ export class Character {
     // body culled while its shadow and nameplate still show). Give it a fixed,
     // generous local sphere instead: every pose and emote stays inside it (gibs
     // disable culling while they fly).
-    this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.75);
+    this.mesh.boundingSphere = new ENG.Sphere(new ENG.Vector3(0, 0.95, 0), 1.75);
     this.mesh.frustumCulled = true;
     this.mesh.onBeforeRender = recordViewer;
     this.root.add(this.mesh);
-    this.mesh.bind(this.rig.skeleton, new THREE.Matrix4());
+    this.mesh.bind(this.rig.skeleton, new ENG.Matrix4());
     // The body geometry is a module-level cache shared by every character:
     // tag it so Game.disposeScene() never frees it.
     this.mesh.userData.shared = true;
     for (const b of this.rig.bones) b.userData.shared = true;
 
-    const sockets = {} as Record<SocketName, THREE.Object3D>;
+    const sockets = {} as Record<SocketName, ENG.Object3D>;
     for (const name of Object.keys(SOCKETS) as SocketName[]) {
       const def = SOCKETS[name];
-      const o = new THREE.Object3D();
+      const o = new ENG.Object3D();
       o.name = `socket.${name}`;
       o.position.set(def.pos[0], def.pos[1], def.pos[2]);
       this.rig.bones[def.bone].add(o);
@@ -122,7 +122,7 @@ export class Character {
   // Recolour the armour. `natural` = the player's own bright skin with a
   // subtle rim; `highlight` = the viewer's enemy-highlight / team colour,
   // pushed toward full-bright (Quake Live bright skins).
-  setLook(color: THREE.Color | string, mode: LookMode = 'natural'): void {
+  setLook(color: ENG.Color | string, mode: LookMode = 'natural'): void {
     if (typeof color === 'string') this.color.set(color);
     else this.color.copy(color);
     this.mode = mode;
@@ -196,7 +196,7 @@ export class Character {
     this.rig.writeBones();
   }
 
-  getColor(out: THREE.Color): THREE.Color {
+  getColor(out: ENG.Color): ENG.Color {
     return out.copy(this.color);
   }
 
@@ -228,7 +228,7 @@ export class Character {
   private fadeAlpha = 1;
 
   // Gib heat: glowing seams/silhouette in `color` (energy discharge on death).
-  setGlow(v: number, color?: THREE.Color): void {
+  setGlow(v: number, color?: ENG.Color): void {
     this.uniforms.uGlow.value = v;
     if (color) this.uniforms.uGlowCol.value.copy(color);
   }

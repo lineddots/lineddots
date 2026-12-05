@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 
 // ── Screen-space energy ribbons ──────────────────────────────────────────────
 //
@@ -69,20 +69,20 @@ void main() {
 }
 `;
 
-const tmpVp = new THREE.Vector4();
+const tmpVp = new ENG.Vector4();
 
-function ribbonMaterial(minPx: number): THREE.ShaderMaterial {
-  const m = new THREE.ShaderMaterial({
-    uniforms: THREE.UniformsUtils.merge([
-      THREE.UniformsLib.fog,
-      { uViewport: { value: new THREE.Vector2(1, 1) }, uMinPx: { value: minPx } },
+function ribbonMaterial(minPx: number): ENG.ShaderMaterial {
+  const m = new ENG.ShaderMaterial({
+    uniforms: ENG.UniformsUtils.merge([
+      ENG.UniformsLib.fog,
+      { uViewport: { value: new ENG.Vector2(1, 1) }, uMinPx: { value: minPx } },
     ]),
     vertexShader: RIBBON_VERT,
     fragmentShader: RIBBON_FRAG,
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
+    blending: ENG.AdditiveBlending,
+    side: ENG.DoubleSide,
     fog: true,
     toneMapped: false,
   });
@@ -90,11 +90,11 @@ function ribbonMaterial(minPx: number): THREE.ShaderMaterial {
 }
 
 export class RibbonBatch {
-  readonly mesh: THREE.Mesh;
+  readonly mesh: ENG.Mesh;
   readonly strips: number;
   readonly points: number;
-  private readonly geom = new THREE.BufferGeometry();
-  private readonly mat: THREE.ShaderMaterial;
+  private readonly geom = new ENG.BufferGeometry();
+  private readonly mat: ENG.ShaderMaterial;
   // Per-point staging (one entry per point, expanded ×2 on commit).
   private readonly px: Float32Array;
   private readonly col: Float32Array;
@@ -133,18 +133,18 @@ export class RibbonBatch {
     }
     this.geom.setIndex(idx);
     const dyn = (arr: Float32Array, size: number) => {
-      const a = new THREE.BufferAttribute(arr, size);
-      a.setUsage(THREE.DynamicDrawUsage);
+      const a = new ENG.BufferAttribute(arr, size);
+      a.setUsage(ENG.DynamicDrawUsage);
       return a;
     };
     this.geom.setAttribute('position', dyn(this.aPos, 3));
     this.geom.setAttribute('aTan', dyn(this.aTan, 3));
     this.geom.setAttribute('aColor', dyn(this.aCol, 3));
     this.geom.setAttribute('aWidth', dyn(this.aWid, 1));
-    this.geom.setAttribute('aSide', new THREE.BufferAttribute(side, 1));
+    this.geom.setAttribute('aSide', new ENG.BufferAttribute(side, 1));
     this.geom.setDrawRange(0, 0);
     this.mat = ribbonMaterial(minPx);
-    this.mesh = new THREE.Mesh(this.geom, this.mat);
+    this.mesh = new ENG.Mesh(this.geom, this.mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
     this.mesh.visible = false;
@@ -152,7 +152,7 @@ export class RibbonBatch {
     const u = this.mat.uniforms;
     this.mesh.onBeforeRender = (renderer) => {
       renderer.getCurrentViewport(tmpVp);
-      (u.uViewport.value as THREE.Vector2).set(Math.max(1, tmpVp.z), Math.max(1, tmpVp.w));
+      (u.uViewport.value as ENG.Vector2).set(Math.max(1, tmpVp.z), Math.max(1, tmpVp.w));
       this.mat.uniformsNeedUpdate = true;
     };
   }
@@ -222,7 +222,7 @@ export class RibbonBatch {
     const verts = used * P * 2;
     const at = this.geom.attributes;
     for (let q = 0; q < 4; q++) {
-      const a = (q === 0 ? at.position : q === 1 ? at.aTan : q === 2 ? at.aColor : at.aWidth) as THREE.BufferAttribute;
+      const a = (q === 0 ? at.position : q === 1 ? at.aTan : q === 2 ? at.aColor : at.aWidth) as ENG.BufferAttribute;
       a.clearUpdateRanges();
       if (verts > 0) {
         a.addUpdateRange(0, verts * a.itemSize);

@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import { fxFlags } from './fx-settings';
 import { lightningPath, RibbonBatch } from './ribbon';
 import { CELL, unusualAtlas } from './unusual-atlas';
@@ -36,10 +36,10 @@ const EZ = 0.158;
 const KNOWN: readonly string[] = ['ks.fire', 'ks.cerebral', 'ks.tornado', 'ks.flames', 'ks.singularity', 'ks.incinerator', 'ks.hypno'];
 
 export class KillstreakEyes {
-  readonly group = new THREE.Group();
+  readonly group = new ENG.Group();
   private readonly f: Field;
   private readonly rib: RibbonBatch;
-  private readonly u: SharedUniforms & Record<string, THREE.IUniform>;
+  private readonly u: SharedUniforms & Record<string, ENG.IUniform>;
   private effect: KsEffectId | null = null;
   private streak = 0;
   private fp = false;
@@ -59,7 +59,7 @@ export class KillstreakEyes {
   constructor() {
     this.group.name = 'ks-eyes';
     this.group.visible = false;
-    this.u = THREE.UniformsUtils.merge([THREE.UniformsLib.fog]) as SharedUniforms & Record<string, THREE.IUniform>;
+    this.u = ENG.UniformsUtils.merge([ENG.UniformsLib.fog]) as SharedUniforms & Record<string, ENG.IUniform>;
     this.u.uAtlas = { value: unusualAtlas() };
     this.u.uViewH = { value: 900 };
     this.u.uMinPx = { value: 1.5 };
@@ -81,7 +81,7 @@ export class KillstreakEyes {
       const ce = camera.matrixWorld.elements;
       const e = this.group.matrixWorld.elements;
       const d = Math.max(0.3, Math.hypot(ce[12] - e[12], ce[13] - e[13], ce[14] - e[14]));
-      const p11 = (camera as THREE.PerspectiveCamera).projectionMatrix.elements[5];
+      const p11 = (camera as ENG.PerspectiveCamera).projectionMatrix.elements[5];
       const ppm = (p11 * vh * 0.5) / d;
       this.ppm = ppm;
       this.u.uViewH.value = vh;

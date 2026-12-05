@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 
 // ─────────────────────────────────────────────────────────────────────────
 // Procedural sky dome, one shader with a compile-time mode per theme:
@@ -38,12 +38,12 @@ const MODE_ID: Record<SkyMode, number> = { lab: 0, dusk: 1, space: 2, night: 3, 
 // three.js ACESFilmicToneMapping fit matrices (tonemapping_pars_fragment),
 // written row-major; Matrix3 uploads column-major exactly like the GLSL mat3
 // constructors. Inverted once so the dome can undo the tone map.
-const ACES_INPUT = new THREE.Matrix3().set(
+const ACES_INPUT = new ENG.Matrix3().set(
   0.59719, 0.35458, 0.04823,
   0.07600, 0.90834, 0.01566,
   0.02840, 0.13383, 0.83777,
 );
-const ACES_OUTPUT = new THREE.Matrix3().set(
+const ACES_OUTPUT = new ENG.Matrix3().set(
   1.60475, -0.53108, -0.07367,
   -0.10208, 1.10813, -0.00605,
   -0.00327, -0.07276, 1.07602,
@@ -52,16 +52,16 @@ const ACES_INPUT_INV = ACES_INPUT.clone().invert();
 const ACES_OUTPUT_INV = ACES_OUTPUT.clone().invert();
 
 export type SkyUniforms = {
-  uTop: { value: THREE.Color };
-  uMid: { value: THREE.Color };
-  uHorizon: { value: THREE.Color };
-  uGround: { value: THREE.Color };
-  uSunColor: { value: THREE.Color };
-  uGlow: { value: THREE.Color };
-  uNebA: { value: THREE.Color };
-  uNebB: { value: THREE.Color };
-  uNebC: { value: THREE.Color };
-  uSunDir: { value: THREE.Vector3 };
+  uTop: { value: ENG.Color };
+  uMid: { value: ENG.Color };
+  uHorizon: { value: ENG.Color };
+  uGround: { value: ENG.Color };
+  uSunColor: { value: ENG.Color };
+  uGlow: { value: ENG.Color };
+  uNebA: { value: ENG.Color };
+  uNebB: { value: ENG.Color };
+  uNebC: { value: ENG.Color };
+  uSunDir: { value: ENG.Vector3 };
   uSunSize: { value: number };
   uSunGlow: { value: number };
   uBand: { value: number };
@@ -69,11 +69,11 @@ export type SkyUniforms = {
   uDetail: { value: number };
   uInvTonemap: { value: number };
   uExposure: { value: number };
-  uInvIn: { value: THREE.Matrix3 };
-  uInvOut: { value: THREE.Matrix3 };
+  uInvIn: { value: ENG.Matrix3 };
+  uInvOut: { value: ENG.Matrix3 };
 };
 
-const display = (hex: number) => new THREE.Color().setHex(hex, THREE.LinearSRGBColorSpace);
+const display = (hex: number) => new ENG.Color().setHex(hex, ENG.LinearSRGBColorSpace);
 
 const VERT = /* glsl */ `
 varying vec3 vWorldPosition;
@@ -231,8 +231,8 @@ void main() {
 }
 `;
 
-export function createSkyMesh(): THREE.Mesh {
-  const geo = new THREE.SphereGeometry(500, 32, 15);
+export function createSkyMesh(): ENG.Mesh {
+  const geo = new ENG.SphereGeometry(500, 32, 15);
   const uniforms: SkyUniforms = {
     uTop: { value: display(0x2f6fb8) },
     uMid: { value: display(0x6a8ab8) },
@@ -243,7 +243,7 @@ export function createSkyMesh(): THREE.Mesh {
     uNebA: { value: display(0x5a2a9c) },
     uNebB: { value: display(0x1f4c9a) },
     uNebC: { value: display(0xb03c86) },
-    uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() },
+    uSunDir: { value: new ENG.Vector3(0.4, 0.8, 0.3).normalize() },
     uSunSize: { value: 0.035 },
     uSunGlow: { value: 1 },
     uBand: { value: 0.22 },
@@ -254,8 +254,8 @@ export function createSkyMesh(): THREE.Mesh {
     uInvIn: { value: ACES_INPUT_INV },
     uInvOut: { value: ACES_OUTPUT_INV },
   };
-  const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
+  const mat = new ENG.ShaderMaterial({
+    side: ENG.BackSide,
     depthWrite: false,
     fog: false,
     uniforms,
@@ -263,7 +263,7 @@ export function createSkyMesh(): THREE.Mesh {
     vertexShader: VERT,
     fragmentShader: FRAG,
   });
-  const sky = new THREE.Mesh(geo, mat);
+  const sky = new ENG.Mesh(geo, mat);
   sky.name = 'sky';
   // Directions are taken from the camera, so the dome reads as infinitely
   // far; it always covers part of the view, so skip the cull test.
@@ -272,24 +272,24 @@ export function createSkyMesh(): THREE.Mesh {
   return sky;
 }
 
-export function applySky(sky: THREE.Mesh, p: SkyParams, sunDir: THREE.Vector3): void {
-  const mat = sky.material as THREE.ShaderMaterial;
+export function applySky(sky: ENG.Mesh, p: SkyParams, sunDir: ENG.Vector3): void {
+  const mat = sky.material as ENG.ShaderMaterial;
   const u = mat.uniforms as SkyUniforms;
   const mode = MODE_ID[p.mode];
   if (mat.defines.SKY_MODE !== mode) {
     mat.defines.SKY_MODE = mode;
     mat.needsUpdate = true;
   }
-  u.uTop.value.setHex(p.top, THREE.LinearSRGBColorSpace);
-  u.uHorizon.value.setHex(p.horizon, THREE.LinearSRGBColorSpace);
-  u.uMid.value.setHex(p.mid ?? p.horizon, THREE.LinearSRGBColorSpace);
-  u.uGround.value.setHex(p.ground ?? p.horizon, THREE.LinearSRGBColorSpace);
-  u.uSunColor.value.setHex(p.sunColor ?? 0xfff0d0, THREE.LinearSRGBColorSpace);
-  u.uGlow.value.setHex(p.glow ?? 0, THREE.LinearSRGBColorSpace);
+  u.uTop.value.setHex(p.top, ENG.LinearSRGBColorSpace);
+  u.uHorizon.value.setHex(p.horizon, ENG.LinearSRGBColorSpace);
+  u.uMid.value.setHex(p.mid ?? p.horizon, ENG.LinearSRGBColorSpace);
+  u.uGround.value.setHex(p.ground ?? p.horizon, ENG.LinearSRGBColorSpace);
+  u.uSunColor.value.setHex(p.sunColor ?? 0xfff0d0, ENG.LinearSRGBColorSpace);
+  u.uGlow.value.setHex(p.glow ?? 0, ENG.LinearSRGBColorSpace);
   const neb = p.nebula ?? [0, 0, 0];
-  u.uNebA.value.setHex(neb[0], THREE.LinearSRGBColorSpace);
-  u.uNebB.value.setHex(neb[1], THREE.LinearSRGBColorSpace);
-  u.uNebC.value.setHex(neb[2], THREE.LinearSRGBColorSpace);
+  u.uNebA.value.setHex(neb[0], ENG.LinearSRGBColorSpace);
+  u.uNebB.value.setHex(neb[1], ENG.LinearSRGBColorSpace);
+  u.uNebC.value.setHex(neb[2], ENG.LinearSRGBColorSpace);
   u.uSunDir.value.copy(sunDir).normalize();
   u.uSunSize.value = p.sunSize ?? 0.035;
   u.uSunGlow.value = p.sunGlow ?? 1;
@@ -297,17 +297,17 @@ export function applySky(sky: THREE.Mesh, p: SkyParams, sunDir: THREE.Vector3): 
   u.uStars.value = p.stars ?? 0;
 }
 
-export function setSkyDetail(sky: THREE.Mesh, high: boolean): void {
-  const u = (sky.material as THREE.ShaderMaterial).uniforms as SkyUniforms;
+export function setSkyDetail(sky: ENG.Mesh, high: boolean): void {
+  const u = (sky.material as ENG.ShaderMaterial).uniforms as SkyUniforms;
   u.uDetail.value = high ? 1 : 0;
 }
 
 // Display colour (sRGB hex) → the linear scene radiance that ACES + exposure
 // maps back onto it — so fog can fade distant walls into the sky's horizon.
-export function displayToScene(hex: number, exposure: number, out: THREE.Color): THREE.Color {
+export function displayToScene(hex: number, exposure: number, out: ENG.Color): ENG.Color {
   const srgb = [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255].map((v) => Math.min(v, 0.9));
   const lin = srgb.map((v) => (v <= 0.04045 ? v * 0.0773993808 : Math.pow(v * 0.9478672986 + 0.0521327014, 2.4)));
-  const vo = new THREE.Vector3(lin[0], lin[1], lin[2]).applyMatrix3(ACES_OUTPUT_INV);
+  const vo = new ENG.Vector3(lin[0], lin[1], lin[2]).applyMatrix3(ACES_OUTPUT_INV);
   const inv = (y: number) => {
     const yc = Math.min(0.999, Math.max(0, y));
     const A = 1 - 0.983729 * yc;
@@ -315,7 +315,7 @@ export function displayToScene(hex: number, exposure: number, out: THREE.Color):
     const C = -(0.000090537 + 0.238081 * yc);
     return (-B + Math.sqrt(Math.max(B * B - 4 * A * C, 0))) / (2 * A);
   };
-  const x = new THREE.Vector3(inv(vo.x), inv(vo.y), inv(vo.z)).applyMatrix3(ACES_INPUT_INV);
+  const x = new ENG.Vector3(inv(vo.x), inv(vo.y), inv(vo.z)).applyMatrix3(ACES_INPUT_INV);
   const k = 0.6 / exposure;
-  return out.setRGB(Math.max(0, x.x) * k, Math.max(0, x.y) * k, Math.max(0, x.z) * k, THREE.LinearSRGBColorSpace);
+  return out.setRGB(Math.max(0, x.x) * k, Math.max(0, x.y) * k, Math.max(0, x.z) * k, ENG.LinearSRGBColorSpace);
 }

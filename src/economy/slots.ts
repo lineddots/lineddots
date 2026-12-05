@@ -1,5 +1,5 @@
 // Inventory slot layout (rail groups) and the 3D framing each slot uses, plus
-// the Looks → preview-cosmetics bridge. THREE-free.
+// the Looks → preview-cosmetics bridge. engine-free.
 import type { Settings } from '../app-types';
 import type { PreviewCosmetics, PreviewView } from '../game/character-preview';
 import { UNUSUALS, cosmeticById, type KillEffectStyle } from '../game/cosmetics';

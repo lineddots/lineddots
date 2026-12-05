@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import { createCamera, createRenderer, createScene, applyMapShadowFlags, PostFxPipeline } from '../renderer';
 import { buildMapMesh, mapById, rayAabb, type ArenaMap } from '../map';
 import { buildRailgun, type RailgunModel } from '../weapon-model';
@@ -15,7 +15,7 @@ import { attachRailgun, type AttachedRailgun } from '../character/gun';
 import { railgunGeometry, railgunGeometrySplit } from './gun-geometry';
 import { prewarmGuns } from './prewarm';
 import { sheenDebug } from './gun-extras';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RoomEnvironment } from '@lined/engine/addons/environments/RoomEnvironment.js';
 
 // ─────────────────────────────────────────────────────────────────────────
 // Gun lab (dev only, /gunlab). Deterministic frames for the railgun track:
@@ -51,9 +51,9 @@ const T0 = 10_000; // virtual ms at the start of every timeline
 const STEP = 1 / 120;
 
 export class GunLab {
-  private readonly renderer: THREE.WebGLRenderer;
-  private readonly scene: THREE.Scene;
-  private readonly camera: THREE.PerspectiveCamera;
+  private readonly renderer: ENG.WebGLRenderer;
+  private readonly scene: ENG.Scene;
+  private readonly camera: ENG.PerspectiveCamera;
   private post: PostFxPipeline | null = null;
   private raf: number | null = null;
   private disposed = false;
@@ -177,8 +177,8 @@ export class GunLab {
     if (fireT >= 0) {
       localRail.owner = this.railgun;
       if (rc) {
-        const eye = this.camera.getWorldPosition(new THREE.Vector3());
-        const dir = this.camera.getWorldDirection(new THREE.Vector3());
+        const eye = this.camera.getWorldPosition(new ENG.Vector3());
+        const dir = this.camera.getWorldDirection(new ENG.Vector3());
         this.railgun.fire(eye, dir, this.scene, map.boxes, [], undefined, map);
       } else {
         localRail.shots++;
@@ -237,9 +237,9 @@ export class GunLab {
   private addTestWall(spec: string) {
     const [kind, dStr] = spec.split(':');
     const d = Number(dStr) || 0.4;
-    const geo = new THREE.BoxGeometry(kind === 'front' ? 8 : 0.05, 6, kind === 'front' ? 0.05 : 8);
-    const mat = new THREE.MeshStandardMaterial({ color: 0x59606b, roughness: 0.8, metalness: 0.1 });
-    const slab = new THREE.Mesh(geo, mat);
+    const geo = new ENG.BoxGeometry(kind === 'front' ? 8 : 0.05, 6, kind === 'front' ? 0.05 : 8);
+    const mat = new ENG.MeshStandardMaterial({ color: 0x59606b, roughness: 0.8, metalness: 0.1 });
+    const slab = new ENG.Mesh(geo, mat);
     // Camera-local placement: a side wall hugging the right, or a wall ahead.
     if (kind === 'front') slab.position.set(0, 0, -d);
     else slab.position.set(d, 0, -3.8);
@@ -249,18 +249,18 @@ export class GunLab {
   }
 
   // ── Contact sheet: every finish, same framing ────────────────────────────
-  private studio(): THREE.Scene {
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x10141b);
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
+  private studio(): ENG.Scene {
+    const scene = new ENG.Scene();
+    scene.background = new ENG.Color(0x10141b);
+    const pmrem = new ENG.PMREMGenerator(this.renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environmentIntensity = 0.45;
     pmrem.dispose();
-    scene.add(new THREE.HemisphereLight(0xb8d0e8, 0x3a3e46, 0.55));
-    const key = new THREE.DirectionalLight(0xfff2d8, 1.6);
+    scene.add(new ENG.HemisphereLight(0xb8d0e8, 0x3a3e46, 0.55));
+    const key = new ENG.DirectionalLight(0xfff2d8, 1.6);
     key.position.set(-3, 5, 2);
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0x88a6ff, 0.6);
+    const rim = new ENG.DirectionalLight(0x88a6ff, 0.6);
     rim.position.set(2, 2, -4);
     scene.add(rim);
     return scene;
@@ -279,7 +279,7 @@ export class GunLab {
       scene.add(g.group);
       this.guns.push(g);
     }
-    const cam = new THREE.PerspectiveCamera(24, 1, 0.05, 20);
+    const cam = new ENG.PerspectiveCamera(24, 1, 0.05, 20);
     // From the gun's left, a little above (the side the viewmodel shows);
     // `angle` swings the camera toward the muzzle, `dist` pulls back.
     const angle = this.num('angle', 0.35);
@@ -292,7 +292,7 @@ export class GunLab {
       text: `${f.name} · ${f.data.pattern ?? 'plain'}`,
     }));
     this.sink(labels, `sheet · lod ${lod} · ${list.length} finishes`);
-    const size = new THREE.Vector2();
+    const size = new ENG.Vector2();
     this.frame = () => {
       this.renderer.getSize(size);
       const cw = size.x / cols;
@@ -325,7 +325,7 @@ export class GunLab {
     scene.add(g.group);
     this.guns.push(g);
     this.gun = g;
-    const cam = new THREE.PerspectiveCamera(this.num('fov', 24), 1, 0.02, 20);
+    const cam = new ENG.PerspectiveCamera(this.num('fov', 24), 1, 0.02, 20);
     const angle = this.num('angle', 0.35);
     const dist = this.num('dist', 1.9);
     const tz = this.num('tz', -0.24);
@@ -333,7 +333,7 @@ export class GunLab {
     cam.position.set(-dist * Math.cos(angle), dist * this.num('elev', 0.38), tz - dist * Math.sin(angle));
     cam.lookAt(0, ty, tz);
     this.sink([], `hero · ${f.name} · lod ${lod}`);
-    const size = new THREE.Vector2();
+    const size = new ENG.Vector2();
     this.frame = () => {
       this.renderer.getSize(size);
       cam.aspect = size.x / size.y;
@@ -363,9 +363,9 @@ export class GunLab {
     this.scene.add(beams.group);
     const only = p.get('only');
     const list = only ? RAIL_COLORS.filter((c) => c.id === only) : RAIL_COLORS;
-    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
-    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
+    const fwd = new ENG.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    const right = new ENG.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    const up = new ENG.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
     const eye = this.camera.position.clone();
     const dist = this.num('dist', only ? 7 : 8);
     const labels: Label[] = [];
@@ -421,10 +421,10 @@ export class GunLab {
     this.scene.add(mesh);
     const far = p.get('far') === '1';
     const list = RAILGUN_FINISHES.slice(this.num('from', 0), this.num('from', 0) + this.num('count', 6));
-    const base = new THREE.Vector3(map.spawn.x, map.spawn.y, map.spawn.z);
-    const rows: Array<{ anim: CharacterAnimator; slot: THREE.Group; gun: AttachedRailgun }> = [];
+    const base = new ENG.Vector3(map.spawn.x, map.spawn.y, map.spawn.z);
+    const rows: Array<{ anim: CharacterAnimator; slot: ENG.Group; gun: AttachedRailgun }> = [];
     list.forEach((f, i) => {
-      const slot = new THREE.Group();
+      const slot = new ENG.Group();
       slot.position.set(base.x + (i - (list.length - 1) / 2) * 1.3, base.y, base.z - 4);
       this.scene.add(slot);
       const ch = new Character({ colorHex: skinColorFor(`bot${i}`) });
@@ -458,7 +458,7 @@ export class GunLab {
     this.post.setOptions({ bloom: true, shadows: true, aa: true, vignette: false });
     const labels: Label[] = [];
     rows.forEach((r, i) => {
-      const l = r.slot.position.clone().add(new THREE.Vector3(0, 2.15, 0)).project(this.camera);
+      const l = r.slot.position.clone().add(new ENG.Vector3(0, 2.15, 0)).project(this.camera);
       labels.push({ x: (l.x + 1) / 2, y: (1 - l.y) / 2, text: list[i].name });
     });
     this.sink(labels, `tp · ${far ? 'far' : 'near'} · fired: ${list[fireIdx]?.name ?? '—'}`);
@@ -477,17 +477,17 @@ export class GunLab {
     if (!post || !gun) return 0;
     const w = 800;
     const h = Math.round(w / this.camera.aspect);
-    const rt = new THREE.WebGLRenderTarget(w, h);
+    const rt = new ENG.WebGLRenderTarget(w, h);
     const layer = post.viewmodel;
     layer.sync();
-    const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const white = new ENG.MeshBasicMaterial({ color: 0xffffff });
     const flash = gun.muzzleFlash.visible;
     gun.muzzleFlash.visible = false;
     const prevParent = gun.group.parent;
     if (prevParent !== layer.camera) layer.camera.add(gun.group);
     layer.scene.overrideMaterial = white;
     const bg = layer.scene.background;
-    layer.scene.background = new THREE.Color(0x000000);
+    layer.scene.background = new ENG.Color(0x000000);
     this.renderer.setRenderTarget(rt);
     this.renderer.clear();
     this.renderer.render(layer.scene, layer.camera);
@@ -508,7 +508,7 @@ export class GunLab {
   // Triangle counts per LOD (the budget check) — every LOD is one draw call
   // (+ the hidden flare in first person; + the energy mesh in third person).
   stats(): Record<string, number> {
-    const tris = (g: THREE.BufferGeometry) => g.attributes.position.count / 3;
+    const tris = (g: ENG.BufferGeometry) => g.attributes.position.count / 3;
     const split = railgunGeometrySplit('low');
     return {
       high: tris(railgunGeometry('high')),

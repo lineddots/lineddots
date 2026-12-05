@@ -1,5 +1,5 @@
-import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import * as ENG from '@lined/engine';
+import { mergeGeometries } from '@lined/engine/addons/utils/BufferGeometryUtils.js';
 import { KS_SHEENS } from '../items/types';
 import { nowMs } from '../fx/rail-state';
 import { gunFx } from './gun-material';
@@ -23,10 +23,10 @@ export const KS_STREAK_MIN = 5;
 // Dev only (gun lab &sweep=): pin the sheen sweep phase 0…1 (−1 = live).
 export const sheenDebug = { phase: -1 };
 
-export function sheenColor(id: string | null | undefined): THREE.Color | null {
+export function sheenColor(id: string | null | undefined): ENG.Color | null {
   if (!id) return null;
   const s = KS_SHEENS.find((x) => x.id === id);
-  return s ? new THREE.Color(s.color) : null;
+  return s ? new ENG.Color(s.color) : null;
 }
 
 // ── Killstreak sheen ────────────────────────────────────────────────────────
@@ -89,47 +89,47 @@ void main() {
 `;
 
 export class SheenOverlay {
-  private readonly mat: THREE.ShaderMaterial;
-  private readonly meshes: THREE.Mesh[] = [];
+  private readonly mat: ENG.ShaderMaterial;
+  private readonly meshes: ENG.Mesh[] = [];
   private streak = 0;
   private hasColor = false;
   private pro = false;
   private k = 0; // eased strength
   private lastMs = 0;
   private lastSeen0 = false;
-  private readonly u: Record<string, THREE.IUniform>;
+  private readonly u: Record<string, ENG.IUniform>;
 
   // `root` = the gun's model-space group (origin + barrel axis come from its
   // world matrix); `sources` = the meshes to glow (each gets a child overlay
   // sharing its geometry). `strength` scales the peak (third person is dimmer).
   constructor(
-    private readonly root: THREE.Object3D,
-    sources: readonly THREE.Mesh[],
+    private readonly root: ENG.Object3D,
+    sources: readonly ENG.Mesh[],
     private readonly strength = 1,
   ) {
-    this.u = THREE.UniformsUtils.merge([
-      THREE.UniformsLib.fog,
+    this.u = ENG.UniformsUtils.merge([
+      ENG.UniformsLib.fog,
       {
-        uColor: { value: new THREE.Color(1, 1, 1) },
+        uColor: { value: new ENG.Color(1, 1, 1) },
         uK: { value: 0 },
         uT: { value: 0 },
-        uOrigin: { value: new THREE.Vector3() },
-        uFwd: { value: new THREE.Vector3(0, 0, -1) },
+        uOrigin: { value: new ENG.Vector3() },
+        uFwd: { value: new ENG.Vector3(0, 0, -1) },
         uScale: { value: 1 },
         uWide: { value: 0.16 },
         uCalm: { value: 0 },
       },
     ]);
-    this.mat = new THREE.ShaderMaterial({
+    this.mat = new ENG.ShaderMaterial({
       uniforms: this.u,
       vertexShader: SHEEN_VERT,
       fragmentShader: SHEEN_FRAG,
       transparent: true,
       depthWrite: false,
-      blending: THREE.CustomBlending,
-      blendEquation: THREE.AddEquation,
-      blendSrc: THREE.OneFactor,
-      blendDst: THREE.OneMinusSrcAlphaFactor,
+      blending: ENG.CustomBlending,
+      blendEquation: ENG.AddEquation,
+      blendSrc: ENG.OneFactor,
+      blendDst: ENG.OneMinusSrcAlphaFactor,
       // The overlay reuses the body's geometry: pull it a hair toward the camera.
       polygonOffset: true,
       polygonOffsetFactor: -1,
@@ -141,8 +141,8 @@ export class SheenOverlay {
     this.mat.customProgramCacheKey = () => 'railgun-sheen-1';
     let first = true;
     for (const src of sources) {
-      if ((src as THREE.SkinnedMesh).isSkinnedMesh || (src as THREE.InstancedMesh).isInstancedMesh) continue;
-      const o = new THREE.Mesh(src.geometry, this.mat);
+      if ((src as ENG.SkinnedMesh).isSkinnedMesh || (src as ENG.InstancedMesh).isInstancedMesh) continue;
+      const o = new ENG.Mesh(src.geometry, this.mat);
       o.name = 'railgun-sheen-overlay';
       o.userData.shared = true; // geometry is the body's; the material is freed by dispose()
       o.frustumCulled = src.frustumCulled;
@@ -161,7 +161,7 @@ export class SheenOverlay {
   set(id: string | null | undefined, professional = false) {
     const c = sheenColor(id);
     this.hasColor = !!c;
-    if (c) (this.u.uColor.value as THREE.Color).copy(c);
+    if (c) (this.u.uColor.value as ENG.Color).copy(c);
     this.pro = professional;
     this.sync();
   }
@@ -205,9 +205,9 @@ export class SheenOverlay {
     u.uT.value = sheenDebug.phase >= 0 ? sheenDebug.phase : calm ? 0.3 : ((now / 1000) * 0.43) % 1;
     u.uWide.value = this.pro ? 0.13 : 0.1;
     const e = this.root.matrixWorld.elements;
-    (u.uOrigin.value as THREE.Vector3).set(e[12], e[13], e[14]);
+    (u.uOrigin.value as ENG.Vector3).set(e[12], e[13], e[14]);
     const sc = Math.hypot(e[8], e[9], e[10]) || 1;
-    (u.uFwd.value as THREE.Vector3).set(-e[8] / sc, -e[9] / sc, -e[10] / sc);
+    (u.uFwd.value as ENG.Vector3).set(-e[8] / sc, -e[9] / sc, -e[10] / sc);
     u.uScale.value = sc;
   }
 
@@ -277,10 +277,10 @@ const BULB_COLS = [
   [1.0, 0.25, 0.7],
 ];
 
-let festiveGeo: THREE.BufferGeometry | null = null;
-let festiveMat: THREE.ShaderMaterial | null = null;
+let festiveGeo: ENG.BufferGeometry | null = null;
+let festiveMat: ENG.ShaderMaterial | null = null;
 
-function tag(g: THREE.BufferGeometry, r: number, gg: number, b: number, phase: number): THREE.BufferGeometry {
+function tag(g: ENG.BufferGeometry, r: number, gg: number, b: number, phase: number): ENG.BufferGeometry {
   const ng = g.index ? g.toNonIndexed() : g;
   const n = ng.attributes.position.count;
   const col = new Float32Array(n * 3);
@@ -289,61 +289,61 @@ function tag(g: THREE.BufferGeometry, r: number, gg: number, b: number, phase: n
     col[i * 3] = r; col[i * 3 + 1] = gg; col[i * 3 + 2] = b;
     ph[i] = phase;
   }
-  ng.setAttribute('aCol', new THREE.BufferAttribute(col, 3));
-  ng.setAttribute('aPhase', new THREE.BufferAttribute(ph, 1));
+  ng.setAttribute('aCol', new ENG.BufferAttribute(col, 3));
+  ng.setAttribute('aPhase', new ENG.BufferAttribute(ph, 1));
   for (const k of Object.keys(ng.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'aCol' && k !== 'aPhase') ng.deleteAttribute(k);
   return ng;
 }
 
-function buildFestiveGeometry(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
+function buildFestiveGeometry(): ENG.BufferGeometry {
+  const parts: ENG.BufferGeometry[] = [];
   // The string: a helix round the barrel.
   const R = 0.078;
   const z0 = -0.3, z1 = -0.8;
   const turns = 3.2;
-  const pts: THREE.Vector3[] = [];
+  const pts: ENG.Vector3[] = [];
   const at = (u: number) => {
     const a = u * turns * Math.PI * 2;
-    return new THREE.Vector3(Math.cos(a) * R, BARREL_Y + Math.sin(a) * R, z0 + (z1 - z0) * u);
+    return new ENG.Vector3(Math.cos(a) * R, BARREL_Y + Math.sin(a) * R, z0 + (z1 - z0) * u);
   };
   for (let i = 0; i <= 64; i++) pts.push(at(i / 64));
-  const wire = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 96, 0.0028, 4, false);
+  const wire = new ENG.TubeGeometry(new ENG.CatmullRomCurve3(pts), 96, 0.0028, 4, false);
   parts.push(tag(wire, 0.02, 0.09, 0.03, -1));
   // Bulbs: 13 along the string, cycling colours.
   const NB = 13;
   for (let i = 0; i < NB; i++) {
     const u = (i + 0.5) / NB;
     const p = at(u);
-    const s = new THREE.SphereGeometry(0.0095, 6, 5);
+    const s = new ENG.SphereGeometry(0.0095, 6, 5);
     s.translate(p.x, p.y, p.z);
     const c = BULB_COLS[i % BULB_COLS.length];
     parts.push(tag(s, c[0], c[1], c[2], (i / NB) * 1.0));
   }
   // The bow, seated on the left flank ahead of the charge window (−X face, z −0.26).
-  const bow = (make: () => THREE.BufferGeometry, r: number, g: number, b: number) => parts.push(tag(make(), r, g, b, -2));
-  const place = (geo: THREE.BufferGeometry, x: number, y: number, z: number, rz = 0) => {
+  const bow = (make: () => ENG.BufferGeometry, r: number, g: number, b: number) => parts.push(tag(make(), r, g, b, -2));
+  const place = (geo: ENG.BufferGeometry, x: number, y: number, z: number, rz = 0) => {
     geo.rotateZ(rz);
     geo.translate(x, y, z);
     return geo;
   };
   // Built in a local frame (x = across the bow, y = up, z = out of the flank),
   // then turned so +z faces −X.
-  const local: THREE.BufferGeometry[] = [];
+  const local: ENG.BufferGeometry[] = [];
   for (const sx of [-1, 1]) {
-    const loop = new THREE.SphereGeometry(0.018, 8, 6);
+    const loop = new ENG.SphereGeometry(0.018, 8, 6);
     loop.scale(1.25, 0.85, 0.42);
     local.push(place(loop, sx * 0.02, 0, 0.004));
   }
-  const knot = new THREE.SphereGeometry(0.0085, 6, 5);
+  const knot = new ENG.SphereGeometry(0.0085, 6, 5);
   knot.scale(1, 1, 0.9);
   local.push(place(knot, 0, 0, 0.006));
-  const tails: THREE.BufferGeometry[] = [];
+  const tails: ENG.BufferGeometry[] = [];
   for (const sx of [-1, 1]) {
-    const t = new THREE.BoxGeometry(0.0085, 0.03, 0.0018);
+    const t = new ENG.BoxGeometry(0.0085, 0.03, 0.0018);
     t.translate(0, -0.015, 0);
     tails.push(place(t, sx * 0.007, -0.006, 0.002, sx * 0.4));
   }
-  const align = (g: THREE.BufferGeometry) => {
+  const align = (g: ENG.BufferGeometry) => {
     g.rotateY(-Math.PI / 2); // +z → −X
     g.translate(-0.053, 0.043, -0.27);
     return g;
@@ -359,16 +359,16 @@ function buildFestiveGeometry(): THREE.BufferGeometry {
 
 // A shared festive mesh (geometry + material are process-wide; add it to a gun
 // group). onBeforeRender drives the twinkle from the wall clock.
-export function festiveKit(): THREE.Mesh {
+export function festiveKit(): ENG.Mesh {
   festiveGeo ??= buildFestiveGeometry();
-  festiveMat ??= new THREE.ShaderMaterial({
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uCalm: { value: 0 } }]),
+  festiveMat ??= new ENG.ShaderMaterial({
+    uniforms: ENG.UniformsUtils.merge([ENG.UniformsLib.fog, { uTime: { value: 0 }, uCalm: { value: 0 } }]),
     vertexShader: FESTIVE_VERT,
     fragmentShader: FESTIVE_FRAG,
     fog: true,
     toneMapped: false,
   });
-  const m = new THREE.Mesh(festiveGeo, festiveMat);
+  const m = new ENG.Mesh(festiveGeo, festiveMat);
   m.name = 'railgun-festive';
   m.userData.shared = true;
   m.frustumCulled = false;

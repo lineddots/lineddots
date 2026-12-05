@@ -1,14 +1,14 @@
-import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
-import { VignetteShader } from 'three/examples/jsm/shaders/VignetteShader.js';
-import { OutputShader } from 'three/examples/jsm/shaders/OutputShader.js';
+import * as ENG from '@lined/engine';
+import { RoomEnvironment } from '@lined/engine/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from '@lined/engine/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from '@lined/engine/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from '@lined/engine/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from '@lined/engine/addons/postprocessing/OutputPass.js';
+import { SMAAPass } from '@lined/engine/addons/postprocessing/SMAAPass.js';
+import { ShaderPass } from '@lined/engine/addons/postprocessing/ShaderPass.js';
+import { FullScreenQuad, Pass } from '@lined/engine/addons/postprocessing/Pass.js';
+import { VignetteShader } from '@lined/engine/addons/shaders/VignetteShader.js';
+import { OutputShader } from '@lined/engine/addons/shaders/OutputShader.js';
 import { FOV_DEG } from './constants';
 import type { ArenaMap } from './map';
 import { applySky, createSkyMesh, setSkyDetail, type SkyParams, type SkyUniforms } from './world/sky';
@@ -59,7 +59,7 @@ export const VIGNETTE_TUNING = {
   darkness: 0.6,
 };
 
-export const SUN_DIRECTION = new THREE.Vector3(20, 40, 12).normalize();
+export const SUN_DIRECTION = new ENG.Vector3(20, 40, 12).normalize();
 
 // ── 8 Eyes (the Oracle character) ─────────────────────────────────────────
 // Three small views across the top of the frame — left, behind and right of
@@ -78,14 +78,14 @@ const EYE_RIM = 2; // dark border around each view, in CSS px
 // full-resolution world pass per view is what made 8 Eyes tank the frame rate.
 const EYE_TARGET_W = 320;
 const EYE_REFRESH_MS = 100; // the views refresh ~10×/s; the blit is every frame
-const UP = new THREE.Vector3(0, 1, 0);
-const ORIGIN = new THREE.Vector3();
+const UP = new ENG.Vector3(0, 1, 0);
+const ORIGIN = new ENG.Vector3();
 
-export function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
+export function createRenderer(canvas: HTMLCanvasElement): ENG.WebGLRenderer {
   // powerPreference asks hybrid-graphics laptops for the discrete GPU instead of
   // the integrated one — a free win for a GPU-bound game on the machines a lot of
   // players are on.
-  const renderer = new THREE.WebGLRenderer({
+  const renderer = new ENG.WebGLRenderer({
     canvas,
     antialias: true,
     powerPreference: 'high-performance',
@@ -94,7 +94,7 @@ export function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
   // Filmic tone mapping + a touch of exposure so the arena reads bright and
   // punchy instead of the old flat, murky look. With the post chain active the
   // same curve/exposure is applied once, by OutputPass, instead of per material.
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMapping = ENG.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.95;
   const w = canvas.clientWidth || window.innerWidth;
   const h = canvas.clientHeight || window.innerHeight;
@@ -102,21 +102,21 @@ export function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
   return renderer;
 }
 
-export function createCamera(canvas: HTMLCanvasElement): THREE.PerspectiveCamera {
+export function createCamera(canvas: HTMLCanvasElement): ENG.PerspectiveCamera {
   const w = canvas.clientWidth || window.innerWidth;
   const h = canvas.clientHeight || window.innerHeight;
-  const cam = new THREE.PerspectiveCamera(FOV_DEG, w / h, 0.1, 1000);
+  const cam = new ENG.PerspectiveCamera(FOV_DEG, w / h, 0.1, 1000);
   return cam;
 }
 
 export type ArenaLighting = {
-  sun: THREE.DirectionalLight;
-  hemi: THREE.HemisphereLight;
-  fill: THREE.DirectionalLight;
-  sky: THREE.Mesh;
+  sun: ENG.DirectionalLight;
+  hemi: ENG.HemisphereLight;
+  fill: ENG.DirectionalLight;
+  sky: ENG.Mesh;
   // Unit vector toward the sun (the world theme sets it; the shadow rig and
   // the baked map shading both follow it). `version` bumps on every change.
-  sunDir: THREE.Vector3;
+  sunDir: ENG.Vector3;
   version: number;
   // Theme-owned light levels (null → the SHADOW_TUNING defaults, which lift
   // the sun and dim the hemisphere when realtime shadows turn on).
@@ -124,10 +124,10 @@ export type ArenaLighting = {
   lowDetail: boolean;
   shadowBox: number; // current ortho shadow box edge (metres)
 };
-const lightingByScene = new WeakMap<THREE.Scene, ArenaLighting>();
-const rendererByScene = new WeakMap<THREE.Scene, THREE.WebGLRenderer>();
+const lightingByScene = new WeakMap<ENG.Scene, ArenaLighting>();
+const rendererByScene = new WeakMap<ENG.Scene, ENG.WebGLRenderer>();
 
-export function getArenaLighting(scene: THREE.Scene): ArenaLighting | undefined {
+export function getArenaLighting(scene: ENG.Scene): ArenaLighting | undefined {
   return lightingByScene.get(scene);
 }
 
@@ -165,17 +165,17 @@ const DEFAULT_ATMOSPHERE: WorldAtmosphere = {
   envIntensity: 0.4,
 };
 
-export function createScene(renderer: THREE.WebGLRenderer): THREE.Scene {
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(DEFAULT_ATMOSPHERE.background);
-  scene.fog = new THREE.Fog(DEFAULT_ATMOSPHERE.fog.color, DEFAULT_ATMOSPHERE.fog.near, DEFAULT_ATMOSPHERE.fog.far);
+export function createScene(renderer: ENG.WebGLRenderer): ENG.Scene {
+  const scene = new ENG.Scene();
+  scene.background = new ENG.Color(DEFAULT_ATMOSPHERE.background);
+  scene.fog = new ENG.Fog(DEFAULT_ATMOSPHERE.fog.color, DEFAULT_ATMOSPHERE.fog.near, DEFAULT_ATMOSPHERE.fog.far);
 
   const sky = createSkyMesh();
   scene.add(sky);
 
   // Image-based fill for the PBR surfaces + players. The world's own share of
   // it is scaled per theme inside the lightmapped map material.
-  const pmrem = new THREE.PMREMGenerator(renderer);
+  const pmrem = new ENG.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = DEFAULT_ATMOSPHERE.envIntensity;
   pmrem.dispose();
@@ -185,9 +185,9 @@ export function createScene(renderer: THREE.WebGLRenderer): THREE.Scene {
   // viewmodel, and add normal-mapped direct light to the world at a
   // per-theme fraction. Order matters: the map material treats directional
   // light 0 as the sun and 1 as the fill (add sun before fill).
-  const hemi = new THREE.HemisphereLight(0xcfe2f2, 0x7d8088, SHADOW_TUNING.hemiIntensityUnshadowed);
+  const hemi = new ENG.HemisphereLight(0xcfe2f2, 0x7d8088, SHADOW_TUNING.hemiIntensityUnshadowed);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff2d8, SHADOW_TUNING.sunIntensityUnshadowed);
+  const sun = new ENG.DirectionalLight(0xfff2d8, SHADOW_TUNING.sunIntensityUnshadowed);
   sun.position.copy(SUN_DIRECTION).multiplyScalar(SHADOW_TUNING.lightDistance);
   scene.add(sun);
   // Shadow rig is configured but inert (castShadow=false) until the pipeline
@@ -207,7 +207,7 @@ export function createScene(renderer: THREE.WebGLRenderer): THREE.Scene {
   // The target must live in the graph so its world matrix updates when the
   // pipeline slides it under the camera each frame.
   scene.add(sun.target);
-  const fill = new THREE.DirectionalLight(0x88a6ff, 0.35);
+  const fill = new ENG.DirectionalLight(0x88a6ff, 0.35);
   fill.position.set(-15, 18, -12);
   scene.add(fill);
 
@@ -229,9 +229,9 @@ export function createScene(renderer: THREE.WebGLRenderer): THREE.Scene {
 
 // Apply a world theme's atmosphere to a createScene() scene: fog, sky dome,
 // dynamic light colours/intensities/direction, IBL level and exposure.
-export function applyWorldAtmosphere(scene: THREE.Scene, atm: WorldAtmosphere): void {
-  if (scene.background instanceof THREE.Color) scene.background.setHex(atm.background);
-  if (scene.fog instanceof THREE.Fog) {
+export function applyWorldAtmosphere(scene: ENG.Scene, atm: WorldAtmosphere): void {
+  if (scene.background instanceof ENG.Color) scene.background.setHex(atm.background);
+  if (scene.fog instanceof ENG.Fog) {
     scene.fog.color.setHex(atm.fog.color);
     scene.fog.near = atm.fog.near;
     scene.fog.far = atm.fog.far;
@@ -285,9 +285,9 @@ function applyLightLevels(l: ArenaLighting) {
 // arena and would black it out), the floor (nothing is under it), and
 // anything the build tagged noShadow (boundary walls the bake treats as not
 // blocking the sun, trim, dressing, fixtures).
-export function applyMapShadowFlags(group: THREE.Object3D, _map?: ArenaMap): void {
+export function applyMapShadowFlags(group: ENG.Object3D, _map?: ArenaMap): void {
   group.traverse((obj) => {
-    const mesh = obj as THREE.Mesh;
+    const mesh = obj as ENG.Mesh;
     if (!mesh.isMesh) return;
     const surface = mesh.userData.surface;
     mesh.castShadow = surface !== 'ceiling' && surface !== 'floor' && mesh.userData.noShadow !== true;
@@ -326,23 +326,23 @@ const VIEWMODEL_FAR = 20;
 // look (0.4–0.5) so the gun never out-shines the world around it.
 const VIEWMODEL_ENV_MIN = 0.42;
 const VIEWMODEL_KEY = 0.55;
-const WHITE = new THREE.Color(0xffffff);
+const WHITE = new ENG.Color(0xffffff);
 
 export class ViewmodelLayer {
-  readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(FOV_DEG, 1, VIEWMODEL_NEAR, VIEWMODEL_FAR);
-  private readonly hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.5);
-  private readonly sun = new THREE.DirectionalLight(0xffffff, 1);
-  private readonly fill = new THREE.DirectionalLight(0xffffff, 0.3);
+  readonly scene = new ENG.Scene();
+  readonly camera = new ENG.PerspectiveCamera(FOV_DEG, 1, VIEWMODEL_NEAR, VIEWMODEL_FAR);
+  private readonly hemi = new ENG.HemisphereLight(0xffffff, 0x444444, 0.5);
+  private readonly sun = new ENG.DirectionalLight(0xffffff, 1);
+  private readonly fill = new ENG.DirectionalLight(0xffffff, 0.3);
   // A soft key riding with the view from the upper left — the flank of the gun
   // the player actually sees — so its shape reads whatever the map's sun does.
   // Tinted by the theme's sky light; weak enough to stay a fill.
-  private readonly key = new THREE.DirectionalLight(0xffffff, VIEWMODEL_KEY);
-  private readonly tmpScale = new THREE.Vector3();
+  private readonly key = new ENG.DirectionalLight(0xffffff, VIEWMODEL_KEY);
+  private readonly tmpScale = new ENG.Vector3();
 
   constructor(
-    private readonly world: THREE.Scene,
-    private readonly worldCamera: THREE.Camera,
+    private readonly world: ENG.Scene,
+    private readonly worldCamera: ENG.Camera,
   ) {
     this.scene.name = 'viewmodel-layer';
     this.camera.name = 'viewmodel-camera';
@@ -364,7 +364,7 @@ export class ViewmodelLayer {
   }
 
   sync() {
-    const src = this.worldCamera as THREE.PerspectiveCamera;
+    const src = this.worldCamera as ENG.PerspectiveCamera;
     src.updateWorldMatrix(true, false);
     src.matrixWorld.decompose(this.camera.position, this.camera.quaternion, this.tmpScale);
     const cam = this.camera;
@@ -411,7 +411,7 @@ export class ViewmodelLayer {
   }
 
   // Draw the gun over whatever is in the currently bound target.
-  render(renderer: THREE.WebGLRenderer) {
+  render(renderer: ENG.WebGLRenderer) {
     const auto = renderer.autoClear;
     renderer.autoClear = false;
     renderer.clearDepth();
@@ -435,7 +435,7 @@ class ViewmodelPass extends Pass {
     this.needsSwap = false;
   }
 
-  render(renderer: THREE.WebGLRenderer, _write: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget) {
+  render(renderer: ENG.WebGLRenderer, _write: ENG.WebGLRenderTarget, read: ENG.WebGLRenderTarget) {
     if (!this.layer.active) return;
     renderer.setRenderTarget(this.renderToScreen ? null : read);
     this.layer.render(renderer);
@@ -449,7 +449,7 @@ class ViewmodelPass extends Pass {
 // transition is a ramp rather than a hard switch.
 class ArenaBloomPass extends UnrealBloomPass {
   constructor(
-    resolution: THREE.Vector2,
+    resolution: ENG.Vector2,
     strength: number,
     radius: number,
     threshold: number,
@@ -500,34 +500,34 @@ export class PostFxPipeline {
   private pixelRatio = 1;
   private shadowMapSize = SHADOW_TUNING.mapSize;
   // Light-space basis (matches the shadow camera's lookAt) for texel snapping.
-  private readonly lightU = new THREE.Vector3();
-  private readonly lightV = new THREE.Vector3();
-  private readonly tmpFwd = new THREE.Vector3();
-  private readonly tmpTarget = new THREE.Vector3();
-  private readonly tmpCamPos = new THREE.Vector3();
-  private readonly basis = new THREE.Matrix4();
+  private readonly lightU = new ENG.Vector3();
+  private readonly lightV = new ENG.Vector3();
+  private readonly tmpFwd = new ENG.Vector3();
+  private readonly tmpTarget = new ENG.Vector3();
+  private readonly tmpCamPos = new ENG.Vector3();
+  private readonly basis = new ENG.Matrix4();
   private sunVersion = -1;
   private lowDetailExplicit: boolean | null = null;
-  private readonly eyeCams: THREE.PerspectiveCamera[] = [];
-  private readonly eyeTargets: Array<THREE.WebGLRenderTarget | null> = [];
+  private readonly eyeCams: ENG.PerspectiveCamera[] = [];
+  private readonly eyeTargets: Array<ENG.WebGLRenderTarget | null> = [];
   private eyeQuad: FullScreenQuad | null = null;
-  private eyeMat: THREE.RawShaderMaterial | null = null;
+  private eyeMat: ENG.RawShaderMaterial | null = null;
   private eyeRenderedAt = -1e9;
-  private readonly tmpEyePos = new THREE.Vector3();
-  private readonly tmpEyeSize = new THREE.Vector2();
-  private readonly tmpEyeClear = new THREE.Color();
+  private readonly tmpEyePos = new ENG.Vector3();
+  private readonly tmpEyeSize = new ENG.Vector2();
+  private readonly tmpEyeClear = new ENG.Color();
 
   constructor(
-    private readonly renderer: THREE.WebGLRenderer,
-    private readonly scene: THREE.Scene,
-    private readonly camera: THREE.Camera,
+    private readonly renderer: ENG.WebGLRenderer,
+    private readonly scene: ENG.Scene,
+    private readonly camera: ENG.Camera,
   ) {
     this.lighting = getArenaLighting(scene) ?? null;
     this.viewmodel = new ViewmodelLayer(scene, camera);
     renderer.shadowMap.enabled = true; // inert until a light casts
-    renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoft is deprecated in r184 (it fell back to PCF anyway)
+    renderer.shadowMap.type = ENG.PCFShadowMap; // PCFSoft is deprecated in r184 (it fell back to PCF anyway)
     this.syncSunBasis();
-    const size = renderer.getSize(new THREE.Vector2());
+    const size = renderer.getSize(new ENG.Vector2());
     this.width = Math.max(1, size.x);
     this.height = Math.max(1, size.y);
     this.pixelRatio = renderer.getPixelRatio();
@@ -557,7 +557,7 @@ export class PostFxPipeline {
     composer.addPass(new RenderPass(this.scene, this.camera));
     composer.addPass(new ViewmodelPass(this.viewmodel));
     const bloom = new ArenaBloomPass(
-      new THREE.Vector2(this.width * this.pixelRatio, this.height * this.pixelRatio),
+      new ENG.Vector2(this.width * this.pixelRatio, this.height * this.pixelRatio),
       BLOOM_TUNING.strength * this.bloomScale,
       BLOOM_TUNING.radius,
       this.bloomThreshold ?? BLOOM_TUNING.threshold,
@@ -655,7 +655,7 @@ export class PostFxPipeline {
     const sky = this.lighting?.sky;
     const composed = this.usingComposer;
     if (sky) {
-      const u = (sky.material as THREE.ShaderMaterial).uniforms as SkyUniforms;
+      const u = (sky.material as ENG.ShaderMaterial).uniforms as SkyUniforms;
       u.uInvTonemap.value = composed ? 1 : 0;
       u.uExposure.value = this.renderer.toneMappingExposure;
     }
@@ -673,7 +673,7 @@ export class PostFxPipeline {
   // the viewmodel layer — with that layer's lights + IBL AND the render target
   // the frame will actually use (composer buffer vs canvas changes the tone-
   // mapping key), so the programs match and nothing compiles mid-match.
-  async prewarm(objects: THREE.Object3D, layer: 'world' | 'viewmodel'): Promise<void> {
+  async prewarm(objects: ENG.Object3D, layer: 'world' | 'viewmodel'): Promise<void> {
     const r = this.renderer;
     const prev = r.getRenderTarget();
     r.setRenderTarget(this.usingComposer && this.composer ? this.composer.readBuffer : null);
@@ -700,7 +700,7 @@ export class PostFxPipeline {
   // tank the frame rate.
   renderEyes(yaw: number, pitch: number) {
     const r = this.renderer;
-    const cam = this.camera as THREE.PerspectiveCamera;
+    const cam = this.camera as ENG.PerspectiveCamera;
     cam.getWorldPosition(this.tmpEyePos);
     const size = r.getSize(this.tmpEyeSize);
     // setViewport/setScissor take CSS pixels (the renderer scales them by its
@@ -781,24 +781,24 @@ export class PostFxPipeline {
     r.setRenderTarget(prevTarget);
   }
 
-  private eyeCamera(i: number): THREE.PerspectiveCamera {
+  private eyeCamera(i: number): ENG.PerspectiveCamera {
     let cam = this.eyeCams[i];
     if (!cam) {
-      cam = new THREE.PerspectiveCamera(EYE_FOV, 1, 0.1, 1000);
+      cam = new ENG.PerspectiveCamera(EYE_FOV, 1, 0.1, 1000);
       cam.rotation.order = 'YXZ';
       this.eyeCams[i] = cam;
     }
     return cam;
   }
 
-  private eyeTarget(i: number, aspect: number): THREE.WebGLRenderTarget {
+  private eyeTarget(i: number, aspect: number): ENG.WebGLRenderTarget {
     const w = EYE_TARGET_W;
     const h = Math.max(16, Math.round(w / Math.max(0.2, aspect)));
     let rt = this.eyeTargets[i];
     if (!rt || rt.width !== w || rt.height !== h) {
       rt?.dispose();
-      rt = new THREE.WebGLRenderTarget(w, h, {
-        type: THREE.HalfFloatType, // match the composer's linear HDR buffer
+      rt = new ENG.WebGLRenderTarget(w, h, {
+        type: ENG.HalfFloatType, // match the composer's linear HDR buffer
         depthBuffer: true,
         stencilBuffer: false,
       });
@@ -814,21 +814,21 @@ export class PostFxPipeline {
 
   // The blit material: three's own output shader, so the panels get the same
   // tone mapping + colour-space conversion as the final post pass.
-  private eyeMaterial(): THREE.RawShaderMaterial {
+  private eyeMaterial(): ENG.RawShaderMaterial {
     if (this.eyeMat) return this.eyeMat;
-    const mat = new THREE.RawShaderMaterial({
+    const mat = new ENG.RawShaderMaterial({
       name: 'EyeOutputShader',
-      uniforms: THREE.UniformsUtils.clone(OutputShader.uniforms),
+      uniforms: ENG.UniformsUtils.clone(OutputShader.uniforms),
       vertexShader: OutputShader.vertexShader,
       fragmentShader: OutputShader.fragmentShader,
       depthTest: false,
       depthWrite: false,
     });
     mat.defines = {};
-    if (THREE.ColorManagement.getTransfer(this.renderer.outputColorSpace) === THREE.SRGBTransfer) {
+    if (ENG.ColorManagement.getTransfer(this.renderer.outputColorSpace) === ENG.SRGBTransfer) {
       mat.defines.SRGB_TRANSFER = '';
     }
-    if (this.renderer.toneMapping === THREE.ACESFilmicToneMapping) mat.defines.ACES_FILMIC_TONE_MAPPING = '';
+    if (this.renderer.toneMapping === ENG.ACESFilmicToneMapping) mat.defines.ACES_FILMIC_TONE_MAPPING = '';
     mat.needsUpdate = true;
     this.eyeMat = mat;
     this.eyeQuad = new FullScreenQuad(mat);

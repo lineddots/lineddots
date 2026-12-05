@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 
 // ─────────────────────────────────────────────────────────────────────────
 // Lightmapped arena material: a MeshStandardMaterial whose lighting is split
@@ -67,7 +67,7 @@ uniform float uWorldSat;
 `;
 
 function patchedBegin(): string {
-  const src = THREE.ShaderChunk.lights_fragment_begin;
+  const src = ENG.ShaderChunk.lights_fragment_begin;
   const dirInfo = 'getDirectionalLightInfo( directionalLight, directLight );';
   const hemi = 'irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal );';
   const dirBlock = '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )';
@@ -134,7 +134,7 @@ vec3 arenaPreShadow = vec3( 0.0 );
 }
 
 function patchedMaps(): string {
-  const src = THREE.ShaderChunk.lights_fragment_maps;
+  const src = ENG.ShaderChunk.lights_fragment_maps;
   const sample = 'vec4 lightMapTexel = texture2D( lightMap, vLightMapUv );';
   const decode = 'vec3 lightMapIrradiance = lightMapTexel.rgb * lightMapIntensity;';
   if (!src.includes(sample) || !src.includes(decode)) {
@@ -173,7 +173,7 @@ let mapsSrc: string | null = null;
 
 // Patch a standard material in place. Its lightMap (channel 1, uv1) must be
 // the baked atlas; lightMapIntensity = the bake's encode scale.
-export function applyMapShading(mat: THREE.MeshStandardMaterial, shading: MapShading): void {
+export function applyMapShading(mat: ENG.MeshStandardMaterial, shading: MapShading): void {
   beginSrc ??= patchedBegin();
   mapsSrc ??= patchedMaps();
   mat.onBeforeCompile = (shader) => {

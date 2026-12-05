@@ -1,6 +1,11 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+
+// The renderer is vendored in-repo (vendor/lined-engine), not installed from
+// npm; these aliases are its only resolver.
+const ENGINE = fileURLToPath(new URL('./vendor/lined-engine', import.meta.url));
 
 // In dev, the Vite dev server hosts the client (port 5173) and proxies the API
 // and the game WebSocket to the standalone Node server (port 8787) so the
@@ -10,8 +15,12 @@ const SERVER_PORT = process.env.SERVER_PORT || process.env.PORT || '8787';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  // One copy of three.js: addons import 'three' and must resolve to the same module.
-  resolve: { dedupe: ['three'] },
+  resolve: {
+    alias: [
+      { find: /^@lined\/engine$/, replacement: `${ENGINE}/build/engine.module.js` },
+      { find: /^@lined\/engine\/addons\//, replacement: `${ENGINE}/addons/` },
+    ],
+  },
   server: {
     port: 5173,
     // Agent worktrees live under .claude/worktrees; don't let their edits reload the dev tab.

@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import {
   CHROME,
   DARK,
@@ -168,9 +168,9 @@ function ridgePath(prof: [number, number][], x0: number, lift: number): V3[] {
   return out;
 }
 
-const M = new THREE.Matrix4();
+const M = new ENG.Matrix4();
 const place = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
-  M.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1));
+  M.compose(new ENG.Vector3(x, y, z), new ENG.Quaternion().setFromEuler(new ENG.Euler(rx, ry, rz)), new ENG.Vector3(1, 1, 1));
 
 // ── Builders ────────────────────────────────────────────────────────────────
 
@@ -228,7 +228,7 @@ export const HAT_SPECS: Record<string, WearSpec> = {
       const YS = 1.6;
       const prof = domeProfile(0.022, 1.725, 1.794, 7).map(([r, y]) => [r, 1.725 + (y - 1.725) * YS] as [number, number]);
       // Slouch: the crown folds back and down.
-      const slouch = (v: THREE.Vector3) => {
+      const slouch = (v: ENG.Vector3) => {
         const t = clamp01((v.y - 1.76) / 0.11);
         v.z += 0.055 * t * t;
         v.y -= 0.022 * t * t;
@@ -244,7 +244,7 @@ export const HAT_SPECS: Record<string, WearSpec> = {
       );
       // A contrast stripe.
       k.add(deform(shell([[helmR(1.755) + 0.0245, 1.752], [helmR(1.766) + 0.0245, 1.763]].map(([r, y]) => [r, 1.725 + (y - 1.725) * YS] as [number, number]), seg), slouch), surf(0xf1eee6, 0.88, 0));
-      const top = new THREE.Vector3(0, 1.725 + (1.794 + 0.022 - 1.725) * YS, HELM_Z0);
+      const top = new ENG.Vector3(0, 1.725 + (1.794 + 0.022 - 1.725) * YS, HELM_Z0);
       slouch(top);
       k.add(ball(top.x, top.y + 0.02, top.z + 0.02, 0.05, k.low ? 0 : 1), surf(0xf4f1ea, 0.95, 0));
     },
@@ -443,14 +443,14 @@ export const HAT_SPECS: Record<string, WearSpec> = {
         ],
         k.seg(18, 12),
       );
-      const slouch = (v: THREE.Vector3) => {
+      const slouch = (v: ENG.Vector3) => {
         const t = clamp01((v.y - 1.715) / 0.09);
         v.x += 0.045 * t;
         v.z += 0.012 * t;
         v.y -= 0.24 * Math.max(0, v.x) * t;
       };
-      const pos = g.getAttribute('position') as THREE.BufferAttribute;
-      const tmp = new THREE.Vector3();
+      const pos = g.getAttribute('position') as ENG.BufferAttribute;
+      const tmp = new ENG.Vector3();
       for (let i = 0; i < pos.count; i++) {
         tmp.fromBufferAttribute(pos, i);
         slouch(tmp);
@@ -458,13 +458,13 @@ export const HAT_SPECS: Record<string, WearSpec> = {
       }
       k.add(g, felt);
       k.add(band(1.684, 1.698, 0.006, 0.004, k.seg(18, 12)), surf(0x15151a, 0.6, 0.1));
-      const top = new THREE.Vector3(0, 1.807, HELM_Z0);
+      const top = new ENG.Vector3(0, 1.807, HELM_Z0);
       slouch(top);
       k.add(cyl([top.x, top.y - 0.004, top.z], [top.x + 0.004, top.y + 0.014, top.z], 0.005, 0.003, 5), felt);
       // Badge (front-left).
       const phi = PI + 0.42;
       const p = onHelm(phi, 1.708, 0.016);
-      const sh = new THREE.Shape();
+      const sh = new ENG.Shape();
       sh.moveTo(-0.017, 0.018);
       sh.lineTo(0.017, 0.018);
       sh.lineTo(0.017, -0.002);
@@ -815,14 +815,14 @@ export const HAT_SPECS: Record<string, WearSpec> = {
         ),
         cloth,
       );
-      const spine = new THREE.CatmullRomCurve3(
+      const spine = new ENG.CatmullRomCurve3(
         [
-          new THREE.Vector3(0, 1.69, HELM_Z0),
-          new THREE.Vector3(0, 1.79, HELM_Z0 + 0.006),
-          new THREE.Vector3(0, 1.88, HELM_Z0 + 0.03),
-          new THREE.Vector3(0.012, 1.945, HELM_Z0 + 0.09),
-          new THREE.Vector3(0.022, 1.965, HELM_Z0 + 0.16),
-          new THREE.Vector3(0.03, 1.93, HELM_Z0 + 0.22),
+          new ENG.Vector3(0, 1.69, HELM_Z0),
+          new ENG.Vector3(0, 1.79, HELM_Z0 + 0.006),
+          new ENG.Vector3(0, 1.88, HELM_Z0 + 0.03),
+          new ENG.Vector3(0.012, 1.945, HELM_Z0 + 0.09),
+          new ENG.Vector3(0.022, 1.965, HELM_Z0 + 0.16),
+          new ENG.Vector3(0.03, 1.93, HELM_Z0 + 0.22),
         ],
         false,
         'centripetal',
@@ -846,9 +846,9 @@ export const HAT_SPECS: Record<string, WearSpec> = {
         const r = rad(t) * 0.98;
         k.add(faceOut(extrude(starShape(5, s, s * 0.42), 0.004), phi, [p.x + Math.sin(phi) * r, p.y, p.z + Math.cos(phi) * r * 1.1]), starS);
       }
-      const moon = new THREE.Shape();
+      const moon = new ENG.Shape();
       moon.absarc(0, 0, 0.03, 0, PI * 2, false);
-      const hole = new THREE.Path();
+      const hole = new ENG.Path();
       hole.absarc(0.014, 0.008, 0.026, 0, PI * 2, true);
       moon.holes.push(hole);
       const mp = spine.getPoint(0.2);
@@ -940,7 +940,7 @@ export const HAT_SPECS: Record<string, WearSpec> = {
         GOLD,
       );
       // Tilted back ~7° and lifted so the front corner never shades the visor.
-      k.xf(mb, new THREE.Matrix4().makeTranslation(0, 1.69, HELM_Z0).multiply(new THREE.Matrix4().makeRotationX(-0.12)).multiply(new THREE.Matrix4().makeTranslation(0, -1.69 + 0.008, -HELM_Z0)));
+      k.xf(mb, new ENG.Matrix4().makeTranslation(0, 1.69, HELM_Z0).multiply(new ENG.Matrix4().makeRotationX(-0.12)).multiply(new ENG.Matrix4().makeTranslation(0, -1.69 + 0.008, -HELM_Z0)));
       // Skull & crossbones on the front crown.
       const bone = surf(0xeee8d8, 0.6, 0.05);
       const z = -0.142;
@@ -1046,7 +1046,7 @@ export const HAT_SPECS: Record<string, WearSpec> = {
         );
       }
       // Kuwagata — two tall gold blades + the maedate disc.
-      const blade = new THREE.Shape();
+      const blade = new ENG.Shape();
       blade.moveTo(0.006, 0);
       blade.quadraticCurveTo(0.085, 0.06, 0.14, 0.235);
       blade.lineTo(0.098, 0.25);

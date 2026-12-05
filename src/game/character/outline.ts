@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import { getBodyGeometry } from './body';
 import type { Character } from './character';
 
@@ -43,13 +43,13 @@ export const OUTLINE_WIDTH_MAX = 5;
 // only `aOutlineN` is new. It must never be disposed: disposing a geometry
 // frees the GL buffers of every attribute on it, including the body's.
 
-let hullGeometry: THREE.BufferGeometry | null = null;
+let hullGeometry: ENG.BufferGeometry | null = null;
 
-function getHullGeometry(): THREE.BufferGeometry {
+function getHullGeometry(): ENG.BufferGeometry {
   if (hullGeometry) return hullGeometry;
   const body = getBodyGeometry().geometry;
-  const pos = body.getAttribute('position') as THREE.BufferAttribute;
-  const skin = body.getAttribute('skinIndex') as THREE.BufferAttribute;
+  const pos = body.getAttribute('position') as ENG.BufferAttribute;
+  const skin = body.getAttribute('skinIndex') as ENG.BufferAttribute;
   const count = pos.count;
   const acc = new Float32Array(count * 3);
   // Group coincident vertices (same bone, same quantised position).
@@ -65,12 +65,12 @@ function getHullGeometry(): THREE.BufferGeometry {
     }
     groupOf[i] = g;
   }
-  const a = new THREE.Vector3();
-  const b = new THREE.Vector3();
-  const c = new THREE.Vector3();
-  const e1 = new THREE.Vector3();
-  const e2 = new THREE.Vector3();
-  const n = new THREE.Vector3();
+  const a = new ENG.Vector3();
+  const b = new ENG.Vector3();
+  const c = new ENG.Vector3();
+  const e1 = new ENG.Vector3();
+  const e2 = new ENG.Vector3();
+  const n = new ENG.Vector3();
   const corner = [a, b, c];
   for (let t = 0; t + 2 < count; t += 3) {
     a.fromBufferAttribute(pos, t);
@@ -85,7 +85,7 @@ function getHullGeometry(): THREE.BufferGeometry {
       e2.subVectors(corner[(j + 2) % 3], p);
       const l = e1.length() * e2.length();
       if (l < 1e-12) continue;
-      const ang = Math.acos(THREE.MathUtils.clamp(e1.dot(e2) / l, -1, 1));
+      const ang = Math.acos(ENG.MathUtils.clamp(e1.dot(e2) / l, -1, 1));
       const g = groupOf[t + j] * 3;
       acc[g] += n.x * ang;
       acc[g + 1] += n.y * ang;
@@ -102,11 +102,11 @@ function getHullGeometry(): THREE.BufferGeometry {
     nor[i * 3 + 1] = n.y;
     nor[i * 3 + 2] = n.z;
   }
-  const g = new THREE.BufferGeometry();
+  const g = new ENG.BufferGeometry();
   g.setAttribute('position', pos);
   g.setAttribute('skinIndex', skin);
   g.setAttribute('skinWeight', body.getAttribute('skinWeight'));
-  g.setAttribute('aOutlineN', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('aOutlineN', new ENG.BufferAttribute(nor, 3));
   if (body.boundingSphere) g.boundingSphere = body.boundingSphere.clone();
   if (body.boundingBox) g.boundingBox = body.boundingBox.clone();
   hullGeometry = g;
@@ -120,10 +120,10 @@ function getHullGeometry(): THREE.BufferGeometry {
 // pre-apply the exact inverse once per change: the line lands on the colour
 // the viewer picked (up to the bloom-safe brightness cap).
 // three.js ACES fit matrices (tonemapping_pars_fragment), row-major.
-const ACES_INPUT_INV = new THREE.Matrix3()
+const ACES_INPUT_INV = new ENG.Matrix3()
   .set(0.59719, 0.35458, 0.04823, 0.076, 0.90834, 0.01566, 0.0284, 0.13383, 0.83777)
   .invert();
-const ACES_OUTPUT_INV = new THREE.Matrix3()
+const ACES_OUTPUT_INV = new ENG.Matrix3()
   .set(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602)
   .invert();
 
@@ -135,14 +135,14 @@ function invRrtOdt(y: number): number {
   return (-B + Math.sqrt(Math.max(0, B * B - 4 * A * C))) / (2 * A);
 }
 
-const tmpV = new THREE.Vector3();
-// `target`: the display colour (linear-sRGB, as THREE.Color.set(hex) gives).
-function toneMapInput(target: THREE.Color, exposure: number, out: THREE.Color): THREE.Color {
+const tmpV = new ENG.Vector3();
+// `target`: the display colour (linear-sRGB, as ENG.Color.set(hex) gives).
+function toneMapInput(target: ENG.Color, exposure: number, out: ENG.Color): ENG.Color {
   tmpV.set(target.r, target.g, target.b).applyMatrix3(ACES_OUTPUT_INV);
   tmpV.set(
-    invRrtOdt(THREE.MathUtils.clamp(tmpV.x, 0, 0.98)),
-    invRrtOdt(THREE.MathUtils.clamp(tmpV.y, 0, 0.98)),
-    invRrtOdt(THREE.MathUtils.clamp(tmpV.z, 0, 0.98)),
+    invRrtOdt(ENG.MathUtils.clamp(tmpV.x, 0, 0.98)),
+    invRrtOdt(ENG.MathUtils.clamp(tmpV.y, 0, 0.98)),
+    invRrtOdt(ENG.MathUtils.clamp(tmpV.z, 0, 0.98)),
   );
   tmpV.applyMatrix3(ACES_INPUT_INV).multiplyScalar(0.6 / Math.max(0.05, exposure));
   tmpV.set(Math.max(0, tmpV.x), Math.max(0, tmpV.y), Math.max(0, tmpV.z));
@@ -189,29 +189,29 @@ void main() {
 // The viewer's outline look: one material (one program) shared by every
 // outlined combatant. Colour / width are global viewer settings.
 export class OutlineStyle {
-  readonly material: THREE.ShaderMaterial;
+  readonly material: ENG.ShaderMaterial;
   private readonly uniforms: {
-    uColor: { value: THREE.Color };
-    uRes: { value: THREE.Vector2 };
+    uColor: { value: ENG.Color };
+    uRes: { value: ENG.Vector2 };
     uWidth: { value: number };
   };
   private widthCss = 2;
-  private readonly buf = new THREE.Vector2();
-  private readonly target = new THREE.Color(1, 1, 1);
+  private readonly buf = new ENG.Vector2();
+  private readonly target = new ENG.Color(1, 1, 1);
   private exposure = -1; // tone-map exposure the colour was solved for
 
   constructor() {
     this.uniforms = {
-      uColor: { value: new THREE.Color(OUTLINE_PEAK, OUTLINE_PEAK, OUTLINE_PEAK) },
-      uRes: { value: new THREE.Vector2(1920, 1080) },
+      uColor: { value: new ENG.Color(OUTLINE_PEAK, OUTLINE_PEAK, OUTLINE_PEAK) },
+      uRes: { value: new ENG.Vector2(1920, 1080) },
       uWidth: { value: 2 },
     };
-    this.material = new THREE.ShaderMaterial({
+    this.material = new ENG.ShaderMaterial({
       name: 'enemy-outline',
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog]),
+      uniforms: ENG.UniformsUtils.merge([ENG.UniformsLib.fog]),
       vertexShader: VERT,
       fragmentShader: FRAG,
-      side: THREE.BackSide,
+      side: ENG.BackSide,
       depthTest: true,
       depthWrite: false,
       fog: true,
@@ -228,12 +228,12 @@ export class OutlineStyle {
   // Width in CSS pixels (clamped to the settings range).
   setWidth(px: number): void {
     const w = Number.isFinite(px) ? px : 2;
-    this.widthCss = THREE.MathUtils.clamp(w, OUTLINE_WIDTH_MIN, OUTLINE_WIDTH_MAX);
+    this.widthCss = ENG.MathUtils.clamp(w, OUTLINE_WIDTH_MIN, OUTLINE_WIDTH_MAX);
   }
 
   // Track the renderer's drawing-buffer size + pixel ratio (resize, DPI,
   // resolution scale). Cheap; call once per frame before drawing.
-  syncViewport(renderer: THREE.WebGLRenderer): void {
+  syncViewport(renderer: ENG.WebGLRenderer): void {
     renderer.getDrawingBufferSize(this.buf);
     this.uniforms.uRes.value.set(Math.max(1, this.buf.x), Math.max(1, this.buf.y));
     // CSS px → device px; never thinner than one device pixel (no shimmer at
@@ -255,28 +255,28 @@ export class OutlineStyle {
 // visibility reason the body already has (death hide, first-person spectate,
 // replay hide) on top of setVisible().
 export class CharacterOutline {
-  readonly mesh: THREE.SkinnedMesh;
+  readonly mesh: ENG.SkinnedMesh;
   // Frame stamp for the owner's prune pass.
   seen = 0;
-  private readonly body: THREE.SkinnedMesh;
+  private readonly body: ENG.SkinnedMesh;
   private readonly prevBodyOrder: number;
 
   constructor(character: Character, style: OutlineStyle) {
     this.body = character.mesh;
-    const mesh = new THREE.SkinnedMesh(getHullGeometry(), style.material);
+    const mesh = new ENG.SkinnedMesh(getHullGeometry(), style.material);
     mesh.name = 'combatant-outline';
     mesh.castShadow = false;
     mesh.receiveShadow = false;
     mesh.renderOrder = OUTLINE_ORDER;
     // Same generous static bounds as the body (every pose stays inside).
-    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.8);
+    mesh.boundingSphere = new ENG.Sphere(new ENG.Vector3(0, 0.95, 0), 1.8);
     mesh.frustumCulled = true;
     mesh.raycast = () => {}; // never a pick / hit target
     // Geometry + material are shared (the geometry with the body's buffers):
     // Game.disposeScene() must skip this mesh.
     mesh.userData.shared = true;
     this.body.add(mesh);
-    mesh.bind(character.rig.skeleton, new THREE.Matrix4());
+    mesh.bind(character.rig.skeleton, new ENG.Matrix4());
     this.mesh = mesh;
     // The body must draw after the outline so it paints over the inner part.
     this.prevBodyOrder = this.body.renderOrder;

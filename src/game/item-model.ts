@@ -7,12 +7,12 @@
 // the origin — so the Game's swing rotation pivots on the grip exactly like a
 // real hand would. The resting pose lives on the inner `sword` group, which
 // keeps `blade` free to be nothing but the animated pivot.
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 
 export type ItemViewmodel = {
-  group: THREE.Group;
-  blade: THREE.Group;
-  frag: THREE.Group;
+  group: ENG.Group;
+  blade: ENG.Group;
+  frag: ENG.Group;
   dispose: () => void;
 };
 
@@ -58,7 +58,7 @@ function bladeStations(): Station[] {
 // every bevel reads as its own machined facet under the key light. The polish
 // is split into two material groups — bright upper flats, darker lower bevel —
 // which is what makes the cutting edge read at a glance.
-function bladeGeometry(stations: Station[]): THREE.BufferGeometry {
+function bladeGeometry(stations: Station[]): ENG.BufferGeometry {
   const positions: number[] = [];
   for (const s of stations) {
     for (const [kx, ky] of SECTION) positions.push(kx * s.t, s.y + ky * s.h, s.z);
@@ -76,8 +76,8 @@ function bladeGeometry(stations: Station[]): THREE.BufferGeometry {
       (k === 0 || k === ring - 1 ? upper : lower).push(a, c, b, b, c, d);
     }
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  const geo = new ENG.BufferGeometry();
+  geo.setAttribute('position', new ENG.Float32BufferAttribute(positions, 3));
   geo.setIndex([...upper, ...lower]);
   geo.addGroup(0, upper.length, 0);
   geo.addGroup(upper.length, lower.length, 1);
@@ -90,7 +90,7 @@ function bladeGeometry(stations: Station[]): THREE.BufferGeometry {
 // railgun's status strips. `s` walks the facet from spine (0) to ridge (1), so
 // the ribbon follows both the taper and the sweep of the blade.
 const RIDGE_DROP = 0.58; // ridge height below the spine, in half-height units
-function fullerGeometry(stations: Station[], side: 1 | -1, s0: number, s1: number): THREE.BufferGeometry {
+function fullerGeometry(stations: Station[], side: 1 | -1, s0: number, s1: number): ENG.BufferGeometry {
   const positions: number[] = [];
   const indices: number[] = [];
   for (const s of stations) {
@@ -111,16 +111,16 @@ function fullerGeometry(stations: Station[], side: 1 | -1, s0: number, s1: numbe
     const a = i * 2;
     indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  const geo = new ENG.BufferGeometry();
+  geo.setAttribute('position', new ENG.Float32BufferAttribute(positions, 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;
 }
 
 // Swept crossguard: a bar that rises into upturned tips, extruded to a plate.
-function guardGeometry(): THREE.BufferGeometry {
-  const s = new THREE.Shape();
+function guardGeometry(): ENG.BufferGeometry {
+  const s = new ENG.Shape();
   s.moveTo(-0.086, 0.036);
   s.quadraticCurveTo(-0.05, 0.026, -0.022, 0.011);
   s.lineTo(0.022, 0.011);
@@ -129,7 +129,7 @@ function guardGeometry(): THREE.BufferGeometry {
   s.quadraticCurveTo(0.04, -0.009, 0, -0.015);
   s.quadraticCurveTo(-0.04, -0.009, -0.078, 0.006);
   s.closePath();
-  const geo = new THREE.ExtrudeGeometry(s, {
+  const geo = new ENG.ExtrudeGeometry(s, {
     depth: 0.018,
     bevelEnabled: true,
     bevelThickness: 0.005,
@@ -143,13 +143,13 @@ function guardGeometry(): THREE.BufferGeometry {
 }
 
 export function buildItemViewmodel(): ItemViewmodel {
-  const group = new THREE.Group();
+  const group = new ENG.Group();
   group.visible = false;
 
   // The arena's key light is dim, so the blade carries a little of its own: a
   // cool sheen keeps the facets readable against the deck instead of going
   // flat grey in shadow.
-  const steel = new THREE.MeshStandardMaterial({
+  const steel = new ENG.MeshStandardMaterial({
     color: 0xdfe8f4,
     roughness: 0.17,
     metalness: 0.95,
@@ -158,7 +158,7 @@ export function buildItemViewmodel(): ItemViewmodel {
     emissiveIntensity: 0.85,
   });
   // Lower bevel: same steel in shadow, so the edge line separates from the flat.
-  const bevel = new THREE.MeshStandardMaterial({
+  const bevel = new ENG.MeshStandardMaterial({
     color: 0xc2d3e6,
     roughness: 0.24,
     metalness: 0.95,
@@ -166,68 +166,68 @@ export function buildItemViewmodel(): ItemViewmodel {
     emissive: 0x1b2a3a,
     emissiveIntensity: 1,
   });
-  const machined = new THREE.MeshStandardMaterial({ color: 0x9fb0c6, roughness: 0.3, metalness: 0.92 });
-  const darkSteel = new THREE.MeshStandardMaterial({ color: 0x2a3240, roughness: 0.38, metalness: 0.85 });
-  const wrap = new THREE.MeshStandardMaterial({ color: 0x14181f, roughness: 0.86, metalness: 0.12 });
-  const glow = new THREE.MeshBasicMaterial({ color: 0x9ff4ff, toneMapped: false, side: THREE.DoubleSide });
-  const glowCore = new THREE.MeshBasicMaterial({ color: 0xd7fbff, toneMapped: false });
-  const shell = new THREE.MeshStandardMaterial({ color: 0x2b3a2f, roughness: 0.55, metalness: 0.4 });
-  const band = new THREE.MeshBasicMaterial({ color: 0xffb347, toneMapped: false });
+  const machined = new ENG.MeshStandardMaterial({ color: 0x9fb0c6, roughness: 0.3, metalness: 0.92 });
+  const darkSteel = new ENG.MeshStandardMaterial({ color: 0x2a3240, roughness: 0.38, metalness: 0.85 });
+  const wrap = new ENG.MeshStandardMaterial({ color: 0x14181f, roughness: 0.86, metalness: 0.12 });
+  const glow = new ENG.MeshBasicMaterial({ color: 0x9ff4ff, toneMapped: false, side: ENG.DoubleSide });
+  const glowCore = new ENG.MeshBasicMaterial({ color: 0xd7fbff, toneMapped: false });
+  const shell = new ENG.MeshStandardMaterial({ color: 0x2b3a2f, roughness: 0.55, metalness: 0.4 });
+  const band = new ENG.MeshBasicMaterial({ color: 0xffb347, toneMapped: false });
 
   // ── Blade: grip → guard → collar → lofted blade, seen from the hand ──────
-  const blade = new THREE.Group(); // animated pivot (Game rotates this)
-  const sword = new THREE.Group(); // the design, at its resting pose
+  const blade = new ENG.Group(); // animated pivot (Game rotates this)
+  const sword = new ENG.Group(); // the design, at its resting pose
 
   const stations = bladeStations();
-  const bladeBody = new THREE.Mesh(bladeGeometry(stations), [steel, bevel]);
+  const bladeBody = new ENG.Mesh(bladeGeometry(stations), [steel, bevel]);
   bladeBody.name = 'blade-body';
 
   // Energy edge: a fine glowing tube riding the cutting edge all the way in.
-  const edgeCurve = new THREE.CatmullRomCurve3(
-    stations.slice(0, -1).map((s) => new THREE.Vector3(0, s.y - s.h, s.z)),
+  const edgeCurve = new ENG.CatmullRomCurve3(
+    stations.slice(0, -1).map((s) => new ENG.Vector3(0, s.y - s.h, s.z)),
   );
-  const edge = new THREE.Mesh(new THREE.TubeGeometry(edgeCurve, 26, 0.0042, 4, false), glow);
+  const edge = new ENG.Mesh(new ENG.TubeGeometry(edgeCurve, 26, 0.0042, 4, false), glow);
 
-  const fullerL = new THREE.Mesh(fullerGeometry(stations, 1, 0.16, 0.52), glow);
-  const fullerR = new THREE.Mesh(fullerGeometry(stations, -1, 0.16, 0.52), glow);
+  const fullerL = new ENG.Mesh(fullerGeometry(stations, 1, 0.16, 0.52), glow);
+  const fullerR = new ENG.Mesh(fullerGeometry(stations, -1, 0.16, 0.52), glow);
 
-  const guard = new THREE.Mesh(guardGeometry(), darkSteel);
+  const guard = new ENG.Mesh(guardGeometry(), darkSteel);
   guard.name = 'guard';
   // Guard gem: a shard of the same energy as the edge, caged in the guard.
-  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.0135, 0), glowCore);
+  const gem = new ENG.Mesh(new ENG.OctahedronGeometry(0.0135, 0), glowCore);
   gem.position.set(0, 0.001, 0.004);
   gem.scale.set(1, 1.1, 0.62);
 
   // Collar over the blade root (habaki) — hides the open section.
-  const collar = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.122, 0.026), machined);
+  const collar = new ENG.Mesh(new ENG.BoxGeometry(0.042, 0.122, 0.026), machined);
   collar.position.set(0.0, 0.003, 0.025);
-  const collarLip = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.128, 0.006), darkSteel);
+  const collarLip = new ENG.Mesh(new ENG.BoxGeometry(0.046, 0.128, 0.006), darkSteel);
   collarLip.position.set(0.0, 0.003, 0.012);
 
   // Grip: slim tapered handle, a leather wrap, and a steel ferrule at the guard.
-  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.0165, 0.0145, 0.128, 10), wrap);
+  const grip = new ENG.Mesh(new ENG.CylinderGeometry(0.0165, 0.0145, 0.128, 10), wrap);
   grip.rotation.x = Math.PI / 2;
   grip.position.set(0, -0.003, 0.1);
   // Dense wrap: thin rings, slightly canted, alternating cord and shadow —
   // reads as cord wound over a cord grip rather than as separate discs.
-  const wraps: THREE.Mesh[] = [];
+  const wraps: ENG.Mesh[] = [];
   for (let i = 0; i < 9; i++) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0166, 0.0022, 4, 12), i % 2 ? wrap : darkSteel);
+    const ring = new ENG.Mesh(new ENG.TorusGeometry(0.0166, 0.0022, 4, 12), i % 2 ? wrap : darkSteel);
     ring.position.set(0, -0.003, 0.046 + i * 0.0142);
     ring.rotation.z = (i % 2 ? 1 : -1) * 0.28;
     wraps.push(ring);
   }
-  const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.0178, 0.0178, 0.011, 10), machined);
+  const ferrule = new ENG.Mesh(new ENG.CylinderGeometry(0.0178, 0.0178, 0.011, 10), machined);
   ferrule.rotation.x = Math.PI / 2;
   ferrule.position.set(0, -0.003, 0.038);
 
   // Pommel: a turned cap and collar, with the energy core on the butt.
-  const pommel = new THREE.Mesh(new THREE.CylinderGeometry(0.0182, 0.0158, 0.021, 10), machined);
+  const pommel = new ENG.Mesh(new ENG.CylinderGeometry(0.0182, 0.0158, 0.021, 10), machined);
   pommel.rotation.x = Math.PI / 2;
   pommel.position.set(0, -0.003, 0.174);
-  const pommelRing = new THREE.Mesh(new THREE.TorusGeometry(0.0179, 0.0032, 4, 12), darkSteel);
+  const pommelRing = new ENG.Mesh(new ENG.TorusGeometry(0.0179, 0.0032, 4, 12), darkSteel);
   pommelRing.position.set(0, -0.003, 0.169);
-  const pommelCore = new THREE.Mesh(new THREE.CylinderGeometry(0.0062, 0.0062, 0.005, 8), glow);
+  const pommelCore = new ENG.Mesh(new ENG.CylinderGeometry(0.0062, 0.0062, 0.005, 8), glow);
   pommelCore.rotation.x = Math.PI / 2;
   pommelCore.position.set(0, -0.003, 0.187);
 
@@ -244,13 +244,13 @@ export function buildItemViewmodel(): ItemViewmodel {
   blade.position.set(0.22, -0.17, -0.48);
 
   // ── Frag: ribbed shell + a warm fuse band ────────────────────────────────
-  const frag = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.075, 1), shell);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.077, 0.008, 6, 18), band);
+  const frag = new ENG.Group();
+  const body = new ENG.Mesh(new ENG.IcosahedronGeometry(0.075, 1), shell);
+  const ring = new ENG.Mesh(new ENG.TorusGeometry(0.077, 0.008, 6, 18), band);
   ring.rotation.x = Math.PI / 2;
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.034, 0.035, 10), steel);
+  const cap = new ENG.Mesh(new ENG.CylinderGeometry(0.03, 0.034, 0.035, 10), steel);
   cap.position.y = 0.082;
-  const lever = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.075, 0.022), steel);
+  const lever = new ENG.Mesh(new ENG.BoxGeometry(0.014, 0.075, 0.022), steel);
   lever.position.set(0.03, 0.07, 0.01);
   lever.rotation.z = -0.35;
   frag.add(body, ring, cap, lever);
@@ -260,10 +260,10 @@ export function buildItemViewmodel(): ItemViewmodel {
 
   group.add(blade, frag);
 
-  const geometries = new Set<THREE.BufferGeometry>();
-  const materials = new Set<THREE.Material>();
+  const geometries = new Set<ENG.BufferGeometry>();
+  const materials = new Set<ENG.Material>();
   group.traverse((o) => {
-    const mesh = o as THREE.Mesh;
+    const mesh = o as ENG.Mesh;
     if (!mesh.isMesh) return;
     geometries.add(mesh.geometry);
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];

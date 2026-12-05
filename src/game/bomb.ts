@@ -1,6 +1,6 @@
 // Bomb Defusal ("spike") — the map-side data and tuning for the bomb mode.
 //
-// THREE-free and server-safe by construction: this is plain data + small
+// engine-free and server-safe by construction: this is plain data + small
 // geometry helpers, so the local match, the bot director and any future
 // authoritative host read the same numbers.
 //

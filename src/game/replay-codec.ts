@@ -1,7 +1,7 @@
 // ── Replay codec ─────────────────────────────────────────────────────────────
 //
 // A compact, self-contained binary format for a full match replay. It is PURE
-// data (no THREE, no DOM) so BOTH the client (record → encode → upload, and
+// data (no engine, no DOM) so BOTH the client (record → encode → upload, and
 // download → decode → play) AND the server (decode the header to validate a
 // submitted run, then store the blob) can import it.
 //

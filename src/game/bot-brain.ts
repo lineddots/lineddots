@@ -1,5 +1,5 @@
 // Bot brain — perception, aim, movement and tactics for one offline bot.
-// THREE-free: bots.ts wraps it in a body, and scripts/bot-sim.ts runs it
+// engine-free: bots.ts wraps it in a body, and scripts/bot-sim.ts runs it
 // headless to QA the AI on every map.
 //
 // A frame of thinking:

@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import { CharacterAnimator, type CharacterAnimInput } from '../character-anim';
 import { Character } from '../character/character';
 import { attachRailgun, disposeRailgun, type AttachedRailgun } from '../character/gun';
@@ -27,7 +27,7 @@ type Body = {
   character: Character;
   anim: CharacterAnimator;
   gun: AttachedRailgun | null;
-  group: THREE.Group;
+  group: ENG.Group;
   id: string;
   state: 'free' | 'live' | 'dying';
   mover: Mover | null;
@@ -35,14 +35,14 @@ type Body = {
   grow: number; // 0 → 1 spawn-in
 };
 
-const _look = new THREE.Vector3();
+const _look = new ENG.Vector3();
 
 export class StraferSquad {
   private bodies: Body[] = [];
   private nextId = 0;
-  private readonly animIn: CharacterAnimInput = { dt: 0, yaw: 0, pitch: 0, pos: new THREE.Vector3() };
+  private readonly animIn: CharacterAnimInput = { dt: 0, yaw: 0, pitch: 0, pos: new ENG.Vector3() };
 
-  constructor(private scene: THREE.Scene) {}
+  constructor(private scene: ENG.Scene) {}
 
   // Build the pool now (idempotent). Call ahead of the first spawn.
   prewarm() {
@@ -55,7 +55,7 @@ export class StraferSquad {
       character.setLook(ARMOUR, 'highlight');
       const gun = attachRailgun(character, railgunFinishById(DEFAULT_RAILGUN_FINISH).data);
       const anim = new CharacterAnimator(character, { driveYaw: true, holdGun: true });
-      const group = new THREE.Group();
+      const group = new ENG.Group();
       group.add(character.root);
       group.visible = false;
       this.scene.add(group);
@@ -127,7 +127,7 @@ export class StraferSquad {
 
   // A rail kill: the body bursts (with the shooter's finisher) where it stood.
   // Returns its centre for the kill effect.
-  hit(id: string, style?: KillEffectStyle): THREE.Vector3 | null {
+  hit(id: string, style?: KillEffectStyle): ENG.Vector3 | null {
     const b = this.bodies.find((x) => x.state === 'live' && x.id === id);
     if (!b || !b.mover) return null;
     const floor = { y: b.mover.a.y + (b.mover.b.y - b.mover.a.y) * (b.mover.s / b.mover.len) };

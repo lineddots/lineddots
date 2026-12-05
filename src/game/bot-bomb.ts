@@ -12,7 +12,7 @@
 // still BotBrain's job — a bot that sees an enemy fights, and its objective
 // progress is paused while engaged, exactly like a player releasing the key.
 //
-// THREE-free so it can be exercised headlessly.
+// engine-free so it can be exercised headlessly.
 
 import {
   BOMB_DEFUSE_RADIUS,

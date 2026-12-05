@@ -1,6 +1,6 @@
 // Pure helpers for reward bundles (docs/economy.md §7b): turn an item SPEC (a
 // code's / gift's attachment, not yet minted) into a preview instance the tiles
-// can draw, and summarise a bundle in one line. THREE-free; shared by the inbox,
+// can draw, and summarise a bundle in one line. engine-free; shared by the inbox,
 // the admin editors and the economy mock.
 import { itemDef } from '../game/items/catalog';
 import { TIER_META, type InboxMessageWire, type ItemAttrs, type ItemInstanceWire, type Quality, type RewardBundle, type RewardItemSpec, type Tier } from '../game/items/types';

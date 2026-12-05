@@ -1,4 +1,4 @@
-// Daily / weekly challenges — THREE-free, shared by client (labels) and server
+// Daily / weekly challenges — engine-free, shared by client (labels) and server
 // (rotation + tracking). Cosmetic-economy only: challenges award bonus XP +
 // credits, never power. Progress comes only from ONLINE matches recorded by the
 // game server, and a completed challenge is paid out automatically by the match

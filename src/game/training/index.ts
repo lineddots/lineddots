@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as ENG from '@lined/engine';
 import { playUi } from '../audio';
 import { EYE_HEIGHT } from '../constants';
 import type { KillEffectStyle } from '../cosmetics';
@@ -65,7 +65,7 @@ type Run = {
   ghost: number[];
   ghostAcc: number;
   strafeQueue: number[]; // pending strafer respawns (seconds left)
-  lastFlick: THREE.Vector3 | null;
+  lastFlick: ENG.Vector3 | null;
   streak: number; // kills in a row without a miss (or a timed-out flick)
   bestStreak: number;
   missed: number; // flick targets that timed out
@@ -103,7 +103,7 @@ export class TrainingRange {
   private freeTargetsUp = false;
 
   constructor(
-    private scene: THREE.Scene,
+    private scene: ENG.Scene,
     _map: ArenaMap,
     private layout: TrainingLayout,
   ) {
@@ -360,7 +360,7 @@ export class TrainingRange {
     while (this.field.count('flick') < FLICK_UP && guard++ < 12) {
       const busy = this.field.occupied('flick');
       const a = anchors[Math.floor(Math.random() * anchors.length)];
-      const p = new THREE.Vector3(a.x, a.y, a.z);
+      const p = new ENG.Vector3(a.x, a.y, a.z);
       if (busy.some((b) => b.distanceTo(p) < 3)) continue;
       // Make the next one a real flick away from the last spot.
       if (r.lastFlick && r.lastFlick.distanceTo(p) < 7 && guard < 10) continue;
@@ -416,8 +416,8 @@ export class TrainingRange {
 
   // A rail kill. Returns where the kill effect goes, and whether it counts as
   // a headshot (only the strafers' player-shaped bodies have a head).
-  onHit(id: string, headshot: boolean, style?: KillEffectStyle): { pos: THREE.Vector3; headshot: boolean } | null {
-    let pos: THREE.Vector3 | null;
+  onHit(id: string, headshot: boolean, style?: KillEffectStyle): { pos: ENG.Vector3; headshot: boolean } | null {
+    let pos: ENG.Vector3 | null;
     let age: number | null = null;
     let strafer = false;
     if (this.strafers.owns(id)) {
@@ -521,7 +521,7 @@ export class TrainingRange {
     return this.run?.phase === 'countdown';
   }
 
-  dispose(scene: THREE.Scene) {
+  dispose(scene: ENG.Scene) {
     this.clearRun();
     this.field.dispose();
     this.strafers.dispose();
