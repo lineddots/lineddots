@@ -205,6 +205,10 @@ export class ReplayViewer {
     if (this.cinemaOn === on) return;
     this.cinemaOn = on;
     this.camera.fov = this.baseFov;
+    // Outside the player's eyes the star needs a body, and a clip reads better
+    // without floating nameplates over everyone.
+    this.player?.setStarBody(on);
+    this.player?.setPlatesSuppressed(on);
     if (!on) {
       // Hand the clock and the full-frame aspect back to the normal viewer.
       this.player?.setSpeed(this.userSpeed);

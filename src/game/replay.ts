@@ -443,6 +443,10 @@ export class ReplayPlayer {
   // Full-run rewatch state (unused by the cinematic PoM segments).
   private holdAtEnd = false;
   private aimHoldAfter: number | null = null;
+  // Show the star's own body (cinematic camera only — first person sits inside
+  // it), and hide nameplates for clips that should read as film.
+  private starBody = false;
+  private platesOff = false;
   private paused = false;
   private atEnd = false;
   private seekSnap = false;
@@ -494,6 +498,16 @@ export class ReplayPlayer {
   }
   togglePause() { if (this.paused) this.resume(); else this.pause(); }
   setSpeed(s: number) { this.timeScale = s > 0 ? s : 1; }
+
+  // Draw the star's own third-person body (a cinematic camera is outside the
+  // player and needs a protagonist). Off by default: first person is inside it.
+  setStarBody(on: boolean) { this.starBody = on; }
+
+  // Nameplates off — a clip should read as film, not as a scoreboard.
+  setPlatesSuppressed(on: boolean) {
+    this.platesOff = on;
+    for (const actor of this.actors.values()) actor.setPlateSuppressed(on);
+  }
 
   // Jump to an absolute match-time (seconds), clamped to the clip window. Resets
   // the frame + event cursors so playback resumes cleanly from there, and snaps
@@ -577,7 +591,10 @@ export class ReplayPlayer {
       present.add(k.killerId);
       present.add(k.victimId);
     }
-    present.delete(clip.starId);
+    // The star IS built: first person rides their eyes, but the cinematic camera
+    // sits outside the player, so their body has to exist on screen. It stays
+    // hidden until setStarBody(true) (see the actor loop).
+    present.add(clip.starId);
 
     for (const [id, profile] of src.profiles) {
       if (!present.has(id)) continue;
@@ -600,7 +617,7 @@ export class ReplayPlayer {
       actor.apply(seedSnapshot(profile, first), 0);
       actor.group.visible = false;
       actor.setPlateScale(REPLAY_PLATE_SCALE);
-      actor.setPlateSuppressed(this.deps.plates === 'off');
+      actor.setPlateSuppressed(this.deps.plates === 'off' || this.platesOff);
       this.actors.set(id, actor);
     }
 
@@ -680,6 +697,9 @@ export class ReplayPlayer {
     }
     for (const [id, actor] of this.actors) {
       let pose = poses[id] ?? ZERO_POSE;
+      // The star's body exists for the cinematic camera; their recorded pose
+      // still decides whether they are alive (a kill hides them until respawn).
+      if (id === this.clip.starId) pose = { ...pose, visible: this.starBody && pose.visible };
       // A kill drops its victim on the kill's own frame, even when the recording
       // stopped before their body was hidden (the match-ending blow: nothing is
       // recorded after it). Released once the recording itself shows them gone.
