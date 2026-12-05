@@ -187,7 +187,7 @@ if (hasBuild) {
   // with the sitemap listing /play as indexable. For the small allowlist of
   // indexable routes, rewrite the canonical + og:url to the route itself.
   // Variants are built once per process (the shell only changes on deploy).
-  const CANONICAL_ROUTES = ['/play'];
+  const CANONICAL_ROUTES = ['/play', '/download'];
   const shellHtml = fs.readFileSync(indexHtml, 'utf8');
   const shellByRoute = new Map<string, string>();
   for (const route of CANONICAL_ROUTES) {
@@ -200,7 +200,7 @@ if (hasBuild) {
   }
   // Client routes (src/main.tsx). The dev labs and admin stay reachable but
   // out of the index; anything else is a real 404 rather than a soft-404 shell.
-  const INDEXED_ROUTES = new Set(['/', '/play']);
+  const INDEXED_ROUTES = new Set(['/', '/play', '/download']);
   const NOINDEX_ROUTES = new Set(['/admin', '/editor', '/podiumlab', '/lockerlab', '/rewardslab', '/gunlab', '/fxlab', '/customgunlab']);
   // Shared replay links (/r/<id>) are per-link, unlisted pages: the client route
   // renders the rewatch, so the shell must answer for them too.

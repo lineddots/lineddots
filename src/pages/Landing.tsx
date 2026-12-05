@@ -5,7 +5,6 @@ import { readMenuPrefs } from '../menu/prefs';
 import { CONTROLS } from '../controls';
 import { useLiveCount } from '../live';
 import { FeedbackModal } from '../FeedbackModal';
-import { DesktopDownload } from './DesktopDownload';
 import { DISCORD_URL, GITHUB_URL } from '../links';
 
 // Coarse pointer (phone/tablet) → this is a keyboard+mouse FPS; warn before the
@@ -252,14 +251,13 @@ export default function Landing() {
           </aside>
         </main>
 
-        {/* The desktop installer lives below the fold: the browser build is the
-            default door, the download is for players who want a window. */}
-        <DesktopDownload />
-
         <footer className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 py-4 text-[12px] text-white/40 sm:px-10">
           <span>Desktop · best in Chrome / Edge</span>
           {/* Plain links to the server-rendered content pages (crawlable). */}
           <nav aria-label="Guides" className="flex flex-wrap gap-x-4">
+            <Link to="/download" className="transition hover:text-white/80">
+              Desktop download
+            </Link>
             <a href="/what-is-lined" className="transition hover:text-white/80">What is Lined?</a>
             <a href="/how-to-play" className="transition hover:text-white/80">How to play</a>
             <a href="/maps" className="transition hover:text-white/80">Maps</a>
