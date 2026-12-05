@@ -20,18 +20,16 @@ disclosure.
 ## Cheats & game-integrity exploits
 
 Lined is a competitive game, and the netcode is **server-authoritative**
-(hits, movement limits, ranked Elo, and match results are decided server-side). If
-you find a way to **cheat** — forge stats, bypass server validation, desync the
+(hits, movement limits, ranked Elo, and match results are decided server-side). If you find a way to **cheat** — forge stats, bypass server validation, desync the
 authoritative state, spoof scores/Elo, or otherwise gain an unfair advantage —
-please treat it like a vulnerability and report it **privately** through the channel
-above rather than demonstrating it on the live server or sharing it publicly.
+please treat it like a vulnerability and report it **privately** through the channel above rather than demonstrating it on the live server or sharing it publicly.
 
 Responsible testing: do not run denial-of-service, brute-force, or load attacks
 against the production server (`lined.win`). Test against a local build instead.
 
 ## Scope
 
-The latest `main` branch and the production deployment are in scope. Findings in
+The latest production deployment are in scope. Findings in
 third-party dependencies should generally be reported upstream, but let us know if
 they affect this project so we can update.
 

@@ -2,12 +2,11 @@
 
 # ⚡ Lined
 
-**One railgun. One shot. One kill.**
+**The No.1 FPS Game**
 
-A browser-based, server-authoritative, Quake-style railgun FPS.<br/>
-No health bars, no loadouts — the whole game is **aim and movement**.
-
-<a href="https://lined.win"><strong>▶ &nbsp;PLAY NOW — lined.win</strong></a><br/>
+A browser-based, server-authoritative, FPS game.<br/>
+<a href="https://lineddots.up.railway.app/
+"><strong>▶ &nbsp;PLAY NOW — lineddots.up.railway.app</strong></a><br/>
 <sub>free · no download · no install · optional account</sub>
 
 <br/>
