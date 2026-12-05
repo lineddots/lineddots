@@ -4,6 +4,7 @@ import {
   BOT_HEIGHT,
   BOT_RADIUS,
   BOT_RESPAWN_DELAY,
+  BOT_SPAWN_INVULN_SEC,
   DEFAULT_BOT_DIFFICULTY,
   type BotDifficulty,
 } from './constants';
@@ -171,6 +172,11 @@ export class Bot {
   // Bomb defusal: no auto-respawn between rounds; the match director revives
   // everyone at the start of the next round instead.
   private autoRespawn = true;
+  // Spawn protection, mirroring the player's post-respawn grace: a fresh bot
+  // takes no damage until the window runs out, and firing ends it early.
+  private invulnLeft = 0;
+  private readonly shieldMesh: THREE.Mesh;
+  private readonly shieldMaterial: THREE.MeshBasicMaterial;
 
   constructor(
     id: EntityId,
@@ -199,6 +205,19 @@ export class Bot {
     this.nameSprite = makeNameSprite(name);
     this.nameSprite.position.y = BOT_HEIGHT + 0.35;
     this.group.add(this.nameSprite);
+    // Spawn-shield bubble — the same read as a protected remote player.
+    this.shieldMaterial = new THREE.MeshBasicMaterial({
+      color: 0x67e8f9,
+      transparent: true,
+      opacity: 0.18,
+      depthTest: true,
+      depthWrite: false,
+    });
+    this.shieldMesh = new THREE.Mesh(new THREE.SphereGeometry(0.95, 18, 14), this.shieldMaterial);
+    this.shieldMesh.position.y = BOT_HEIGHT * 0.55;
+    this.shieldMesh.visible = false;
+    this.group.add(this.shieldMesh);
+    this.invulnLeft = BOT_SPAWN_INVULN_SEC;
     this.group.position.set(spawn.x, spawn.y, spawn.z);
     scene.add(this.group);
     // LocomotionBlender (created in installModel) already starts in idle.
@@ -251,16 +270,20 @@ export class Bot {
         this.group.position.set(spot.x, spot.y, spot.z);
         this.state.alive = true;
         this.group.visible = true;
+        this.invulnLeft = BOT_SPAWN_INVULN_SEC; // fresh spawn, protected
         this.anim?.respawn(this.group.position); // clear the gibs, back to idle
         this.nameSprite.visible = !this.plateSuppressed;
       }
       return null;
     }
 
+    if (this.invulnLeft > 0) this.invulnLeft = Math.max(0, this.invulnLeft - dt);
     const shot = this.brain.step(dt, map, enemies);
     this.state.pos = this.brain.pos;
     this.group.position.set(this.state.pos.x, this.state.pos.y, this.state.pos.z);
     if (!shot) return null;
+    // Firing drops your own spawn protection — the online player rule.
+    this.invulnLeft = 0;
     return { botId: this.state.id, botName: this.state.name, origin: shot.origin, dir: shot.dir, team: this.team };
   }
 
@@ -338,8 +361,14 @@ export class Bot {
     this.state.respawnTimer = 0;
     this.group.position.set(spot.x, spot.y, spot.z);
     this.group.visible = true;
+    this.invulnLeft = BOT_SPAWN_INVULN_SEC;
     this.anim?.respawn(this.group.position);
     this.nameSprite.visible = !this.plateSuppressed;
+  }
+
+  // Spawn-protected: takes no damage, and other bots hold their fire (see Game).
+  isInvulnerable(): boolean {
+    return this.invulnLeft > 0 && this.state.alive;
   }
 
   // The bot fired: its 3rd-person gun's claw flashes (in `railColor`) and the
@@ -359,6 +388,7 @@ export class Bot {
     if (!this.state.alive) return;
     this.state.alive = false;
     this.state.respawnTimer = BOT_RESPAWN_DELAY;
+    this.invulnLeft = 0;
     // Lined: the body bursts into its armour chunks where it stood; step()
     // hides it once they've shrunk away. Capsule fallback: vanish at once.
     let floor: GibFloor = null;
@@ -409,6 +439,14 @@ export class Bot {
 
   // Animate the hat's unusual effect (the hat itself rides the head socket).
   updateHat(dt: number) {
+    // The bubble only shows while the protection is live (and dies with the body).
+    const shielded = this.invulnLeft > 0 && this.state.alive;
+    this.shieldMesh.visible = shielded;
+    if (shielded) {
+      // Slight pulse so it reads as "active". Range ~0.14-0.26 opacity.
+      const phase = (performance.now() / 220) % (Math.PI * 2);
+      this.shieldMaterial.opacity = 0.2 + 0.06 * Math.sin(phase);
+    }
     this.gear?.update(dt);
     this.eyes?.update?.(dt);
     this.tauntAura?.update(dt);
@@ -507,6 +545,8 @@ export class Bot {
       this.fallbackHead.geometry.dispose();
       (this.fallbackHead.material as THREE.Material).dispose();
     }
+    this.shieldMesh.geometry.dispose();
+    this.shieldMaterial.dispose();
     const smMat = this.nameSprite.material as THREE.SpriteMaterial;
     smMat.map?.dispose();
     smMat.dispose();

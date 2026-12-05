@@ -3866,7 +3866,9 @@ export class Game {
       // Cloaked: the bots lose you completely while the window is open.
       if (!dead && !this.cloaked()) enemies.push({ id: 'player', pos: this.player.pos, team: this.localTeam, invuln: this.localRespawnInvuln > 0 });
       for (const b of this.bots.bots) {
-        if (b.state.alive) enemies.push({ id: b.state.id, pos: b.state.pos, team: b.getTeam() });
+        // A spawn-shielded bot is visible but not shootable, so the others hold
+        // their fire the way they do at a protected player's spawn.
+        if (b.state.alive) enemies.push({ id: b.state.id, pos: b.state.pos, team: b.getTeam(), invuln: b.isInvulnerable() });
       }
       if (this.botMode === 'bomb') this.updateBomb(dt);
       const intents = this.bots.step(dt, this.map, enemies, this.inCountdown || this.bombPhase === 'roundOver');
@@ -4258,6 +4260,7 @@ export class Game {
     let anyKill = false;
     for (const bot of bots) {
       if (!bot.state.alive) continue;
+      if (bot.isInvulnerable()) continue; // spawn-protected: the blast doesn't land
       if (this.localTeam != null && bot.getTeam() === this.localTeam) continue;
       const b = bot.bounds();
       const cx = Math.max(b.min.x, Math.min(b.max.x, pos.x));
@@ -4700,6 +4703,7 @@ export class Game {
       if (hit.target.kind !== 'bot') continue;
       const bot = bots.find((b) => b.state.id === hit.target.id);
       if (!bot) continue;
+      if (bot.isInvulnerable()) continue; // spawn-protected: no damage, no hit marker
       const dmg = hit.headshot ? fireStats.headshotDamage : fireStats.damage;
       const prior = localHits.get(hit.target.id);
       if (prior) {
@@ -4839,6 +4843,7 @@ export class Game {
     if (this.bots) {
       for (const b of this.bots.bots) {
         if (!b.state.alive || b.state.id === intent.botId) continue;
+        if (b.isInvulnerable()) continue; // spawn-protected
         if (intent.team != null && b.getTeam() === intent.team) continue; // teammate — friendly fire off
         const t = rayAabb(o, d, b.bounds());
         if (t !== null && t > 0 && t < bestT) {

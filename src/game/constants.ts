@@ -300,6 +300,9 @@ export const BOT_HEIGHT = 1.8;
 export const BOT_EYE_FRAC = 0.85; // bot "eye" height as a fraction of BOT_HEIGHT
 export const BOT_HEADSHOT_THRESHOLD = 0.72; // fraction of height above which a hit counts as headshot
 export const BOT_RESPAWN_DELAY = 1.5;
+// Spawn grace after a bot respawns — the same window a player gets
+// (LOCAL_RESPAWN_INVULN_SEC). Firing drops it, like the online player rule.
+export const BOT_SPAWN_INVULN_SEC = 1.5;
 
 // Bot AI. Per-difficulty knobs that scale how dangerous — and how human — a
 // bot feels (bot-brain.ts). Bots only know what they perceive: they see inside
