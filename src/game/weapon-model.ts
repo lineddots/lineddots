@@ -366,7 +366,7 @@ function buildExtras(
 // Discharge flare: a camera-facing-ish star (disc across the bore) plus two
 // crossed streak planes blown forward along the barrel. Additive, unlit, no
 // depth write — reads as a burst of energy, never as a solid ball.
-function makeMuzzleFlash(f: RailgunFinish): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
+export function makeMuzzleFlash(f: RailgunFinish): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
   flareGeo ??= buildFlareGeometry();
   const muzzleFlash = new THREE.Mesh(
     flareGeo,

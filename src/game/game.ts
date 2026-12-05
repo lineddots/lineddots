@@ -208,6 +208,7 @@ import {
   type PostFxOptions,
 } from './renderer';
 import { buildRailgun, setRailgunReducedEffects, type RailgunModel } from './weapon-model';
+import { buildWeaponModel } from './gun/weapon-models';
 import { buildItemViewmodel, type ItemViewmodel } from './item-model';
 import { grenadePath, grenadeVelocity, GRENADE_RADIUS, type GrenadeVec } from './grenade';
 import { POS_FLAG_HOLD } from './netcodec';
@@ -537,6 +538,11 @@ export class Game {
   private plateLos = new Map<object, { at: number; seen: boolean }>();
   private replayVmActive = false; // the viewmodel is showing the replay star's gun
   private replayVmStreak = -1;
+  // Which gun model the first-person viewmodel is showing (rail, rifle, …) and
+  // the last gun slot held, so the blade / frag slots can hide the gun without
+  // forgetting it.
+  private vmGun: GunId | null = null;
+  private lastGunModel: GunId = DEFAULT_LOADOUT.primary;
   // Built viewmodel guns kept for reuse, keyed by custom-model key ('' = the
   // standard gun): a replay star's custom gun (and swapping back to yours)
   // doesn't rebuild — or recompile — each killcam. Detached, never drawn.
@@ -2028,19 +2034,43 @@ export class Game {
     this.net?.setLocalCrosshair(typeof code === 'string' ? code : '');
   }
 
-  // (Re)build the first-person railgun viewmodel with the equipped finish. Called
+  // Which gun's model the viewmodel should show right now. A replay or a
+  // spectator view shows the star's railgun (their held weapon is neither
+  // recorded nor broadcast), otherwise it is the gun slot in hand.
+  private viewmodelGun(): GunId {
+    if (this.spectator || this.replayVmActive || this.viewmodelFinishOverride !== null) return 'rail';
+    return this.heldGunModel();
+  }
+
+  // The gun the local player is holding. Gun Game's forced tier is included
+  // (effectiveWeapon); the blade / frag slots hide the gun, so they keep the
+  // last one and the swap back is instant.
+  private heldGunModel(): GunId {
+    if (this.activeSlot === 'primary' || this.activeSlot === 'secondary') {
+      const w = this.effectiveWeapon();
+      if (w !== 'blade') this.lastGunModel = w;
+    }
+    return this.lastGunModel;
+  }
+
+  // (Re)build the first-person viewmodel with the equipped finish. Called
   // from the constructor and whenever the finish changes (Locker equip / a
-  // spectator switching to a player whose gun skin differs).
+  // spectator switching to a player whose gun skin differs), and whenever the
+  // gun in hand changes (see viewmodelGun).
   private buildViewmodel() {
     // Spectators show the WATCHED player's finish; normal play shows the local one.
     const finishId = this.viewmodelFinishOverride ?? this.localRailgunFinish;
     const finish = railgunFinishById(isRailgunFinish(finishId) ? finishId : DEFAULT_RAILGUN_FINISH).data;
-    const wantKey = gunModelKey((finish as { model?: string }).model);
+    const gun = this.viewmodelGun();
+    // Key = the railgun's custom-model key, or the other gun's modelKey (see
+    // gun/weapon-models.ts) so a spare is found again on the way back.
+    const wantKey = gun === 'rail' ? gunModelKey((finish as { model?: string }).model) : `weapon-${gun}`;
     const hadGun = !!this.viewmodelRail;
     if (this.viewmodelRail) {
-      // Same gun model → recolour in place (geometry shared). A finish with a
-      // different (custom) model swaps guns: the current one is parked as a
-      // spare (reused on the way back — replays swap to the star's gun and back).
+      // Same gun model → recolour in place (geometry shared). A different gun
+      // (another weapon, or a finish with a custom model) swaps models: the
+      // current one is parked as a spare (reused on the way back — replays swap
+      // to the star's gun and back).
       if (gunModelKey(this.viewmodelRail.modelKey) === wantKey) {
         this.viewmodelRail.setFinish(finish);
         this.applyViewmodelV3(true);
@@ -2052,15 +2082,19 @@ export class Game {
     }
     const spare = this.vmSpares.get(wantKey);
     if (spare) this.vmSpares.delete(wantKey);
-    const vm = spare ?? buildRailgun(finish);
+    let vm = spare;
+    if (!vm) vm = gun === 'rail' ? buildRailgun(finish) : buildWeaponModel(gun) ?? buildRailgun(finish);
     if (spare) vm.setFinish(finish);
     this.viewmodelRail = vm;
+    this.vmGun = gun;
     vm.setLowSpec(this.lowSpec);
-    // A brand-new build (not the first gun, which the match-load prewarm
-    // covers) stays hidden until its programs compile off the frame.
+    // A brand-new railgun build (not the first gun, which the match-load
+    // prewarm covers) stays hidden until its programs compile off the frame.
+    // The other guns are plain MeshStandardMaterial on shared geometry, so
+    // there is nothing to compile: they swap in immediately.
     const token = ++this.vmWarmToken;
     this.vmWarming = false;
-    if (!spare && hadGun) {
+    if (!spare && hadGun && gun === 'rail') {
       this.vmWarming = true;
       void this.postFx
         .prewarm(vm.group, 'viewmodel')
@@ -6147,6 +6181,10 @@ export class Game {
     // position + the user's offset (viewmodel-motion.ts; all exp/spring-smoothed
     // on real dt, so the feel is identical at 60fps and uncapped).
     this.applyViewmodelV3();
+    // Each weapon draws its own model: swap the viewmodel when the gun in hand
+    // changes (slot, loadout or Gun Game tier). One compare per frame; the
+    // build only runs on an actual change.
+    if (this.viewmodelGun() !== this.vmGun) this.buildViewmodel();
     if (this.viewmodelMotion.inspecting !== this.inspectShown) {
       this.inspectShown = this.viewmodelMotion.inspecting;
       this.inspectListener?.(this.inspectShown, this.currentStrangeKills());
