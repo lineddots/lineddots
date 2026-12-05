@@ -64,7 +64,7 @@ public:
 	std::wstring GetKMDriverSignee() const { return this->KMDriverSignee; }
  
 private:
-	const std::wstring KMDriverName = L"UltimateKernelAnticheat"; //optional hybrid approach
-	const std::wstring KMDriverPath = L".\\UltimateKernelAnticheat.sys";
+	const std::wstring KMDriverName = L"LinedAnticheat"; //optional hybrid approach
+	const std::wstring KMDriverPath = L".\\LinedAnticheat.sys";
 	const std::wstring KMDriverSignee = L"YourCoolCompany Ltd.";
 }; 

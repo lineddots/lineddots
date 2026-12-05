@@ -32,9 +32,25 @@ networking disabled, so nothing here talks to a server.
 
 ## Changes from upstream
 
-None to the engine sources. One packaging change: upstream's `.gitignore` was
-removed, because it ignores `*.lib` and would have dropped the static libraries
-the link needs.
+Only re-branding and packaging, so the diff stays small and easy to re-apply on
+a re-sync:
+
+| File | Change |
+| --- | --- |
+| `Core/AntiCheatLib.cpp` | the three start-up refusal dialogs (administrator, Secure Boot, test signing) now read "Lined Anticheat" and speak to a player instead of telling them to edit a `Settings` flag; the matching log lines were shortened |
+| `Core/AntiCheat.cpp` | the same three dialogs (the file is not compiled, but keeping it uniform avoids a stale brand in the tree) |
+| `Common/Settings.hpp` | the optional kernel driver is `LinedAnticheat.sys` rather than `UltimateKernelAnticheat.sys` |
+| `.gitignore` | removed: it ignores `*.lib` and would have dropped the static libraries the link needs |
+
+Deliberately left alone: the per-file `//Part of UltimateAntiCheat - AlSch092`
+headers and `LICENSE` (AGPL attribution — they are the licence, not branding),
+and the two blacklist feed URLs that point at upstream's maintained
+`BlacklistedDriverList.txt` / `BlacklistedBytePatternList.txt` — Lined has no
+copies of those, so rewriting the URLs would only break detection updates.
+
+The `gameCode` passed to `Initialize` (`GAMECODE-COOLGAME1`) is the wire
+identifier a backend keys on, not branding, so it is unchanged; set it in
+`Core/AntiCheatLib.cpp` if a Lined backend expects a different one.
  Everything Lined-specific lives in
 `native/src/platform/anticheat_win32.{h,cpp}`: the branding, the `Settings` the
 client runs with, the launch-parent allowlist, and start/stop. Branding of the

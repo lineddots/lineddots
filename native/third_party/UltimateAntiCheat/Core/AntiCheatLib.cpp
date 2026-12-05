@@ -469,8 +469,8 @@ bool AntiCheat::Impl::DoPreInitializeChecks()
     {
         if (!Services::IsRunningAsAdmin()) //enforce secure boot to stop bootloader cheats
         {
-            MessageBoxA(0, "Program must be running as administrator in order to proceed, or change `bRequireRunAsAdministrator` to false.", "UltimateAntiCheat", 0);
-            Logger::logf(Detection, "Program must be running as administrator in order to proceed, or change `bRequireRunAsAdministrator` to false.");
+            MessageBoxA(0, "Lined Anticheat must run elevated. Restart the game as administrator to proceed.", "Lined Anticheat", 0);
+            Logger::logf(Detection, "Administrator rights are required @ DoPreInitializeChecks");
             return false;
         }
     }
@@ -479,8 +479,8 @@ bool AntiCheat::Impl::DoPreInitializeChecks()
     {
         if (!Services::IsSecureBootEnabled()) //enforce secure boot to stop bootloader cheats
         {
-            MessageBoxA(0, "Secure boot is not enabled, you cannot proceed. Please enable secure boot in your BIOS or change `bEnforceSecureBoot` to false.", "UltimateAntiCheat", 0);
-            Logger::logf(Detection, "Secure boot is not enabled, thus you cannot proceed. Please enable secure boot in your BIOS or change `bEnforceSecureBoot` to false.");
+            MessageBoxA(0, "Lined Anticheat requires Secure Boot. Enable it in your firmware settings and start the game again.", "Lined Anticheat", 0);
+            Logger::logf(Detection, "Secure Boot is disabled @ DoPreInitializeChecks");
             return false;
         }
     }
@@ -489,8 +489,8 @@ bool AntiCheat::Impl::DoPreInitializeChecks()
     {
         if (Services::IsTestsigningEnabled()) //check test signing mode before startup
         {
-            MessageBoxA(0, "Test signing was enabled, you cannot proceed. Please turn off test signing via `bcdedit.exe`, or change `bEnforceDSE` to false.", "UltimateAntiCheat", 0);
-            Logger::logf(Detection, "Test signing was enabled, thus you cannot proceed. Please turn off test signing via `bcdedit.exe`, or change `bEnforceDSE` to false.");
+            MessageBoxA(0, "Lined Anticheat cannot run while test signing is enabled. Turn it off with `bcdedit /set testsigning off` and restart the game.", "Lined Anticheat", 0);
+            Logger::logf(Detection, "Test signing is enabled @ DoPreInitializeChecks");
             return false;
         }
     }

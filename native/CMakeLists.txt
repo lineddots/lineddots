@@ -71,7 +71,9 @@ if(WIN32)
       third_party/UltimateAntiCheat/Common/Logger.cpp
       third_party/UltimateAntiCheat/Common/SHA256.cpp
       third_party/UltimateAntiCheat/Common/Utility.cpp
-      third_party/UltimateAntiCheat/Core/AntiCheat.cpp
+      # Core/AntiCheat.cpp is the standalone build of the class, wrapped in
+      # `#ifndef _LIB_`; upstream's LibRelease excludes it for the same reason:
+      # AntiCheatLib.cpp already defines AntiCheat::AntiCheat and Destroy.
       third_party/UltimateAntiCheat/Core/AntiCheatLib.cpp
       third_party/UltimateAntiCheat/Core/Detections.cpp
       third_party/UltimateAntiCheat/Core/Preventions.cpp
