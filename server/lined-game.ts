@@ -255,6 +255,15 @@ const DEFAULT_CAPACITY = 8;
 // these are the trust boundary against modified clients.
 const SHOT_ORIGIN_MAX_DIST = 3; // shot origin must be within this of the shooter's server eye
 const FIRE_RATE_TOLERANCE_MS = 80; // jitter slack under RAIL_COOLDOWN before a shot is dropped
+// The fire gate can only time shots by ARRIVAL, and arrival is not the fire
+// time: a stalled tick or a buffered socket hands us several messages in one
+// flush, so two shots the client fired a cooldown apart get handled in the same
+// millisecond (the pos clamp below documents the same artifact — it was dropping
+// legitimate movement). Stamping those as violations flagged honest players and
+// ate their shot, so one compressed shot is forgiven per FIRE_GRACE_MS, and only
+// a client that keeps arriving early (a real stream) is flagged.
+const FIRE_GRACE_MS = 3_000; // one flushed shot forgiven per window at most
+const FIRE_DROP_FLAG_AFTER = 3; // consecutive early shots (grace spent) before a detection
 const MAX_MOVE_SPEED = MAX_HORIZONTAL_SPEED * 1.6; // reject pos deltas faster than this (m/s)
 // Generous vertical cap: legit jumps/boosts/long falls peak ~45 m/s, so 80
 // never flags real play but still catches noclip/fly teleports (100s of m/s).
@@ -345,6 +354,8 @@ type ClientRecord = {
   disconnectedAt: number; // ms timestamp the socket dropped (0 = connected); resume grace
   lastRecoverMs: number; // last void-recovery time (debounces stale OOB positions)
   lastShotMs: number; // server-side fire-rate gate
+  fireGraceMs: number; // when the gate last forgave a flushed (arrival-compressed) shot
+  fireDrops: number; // consecutive early shots dropped since the last accepted one
   lastThrowMs: number; // frag throw gate (one frag per recharge)
   lastPosMs: number; // for the pos-update speed clamp
   lastPosRxMono: number; // monotonic ms of the last RECEIVED pos (accepted or not)
@@ -2338,16 +2349,30 @@ export function attachLinedWs(wss: WebSocketServer) {
     // Fire-rate gate (#2): the cooldown is only client-enforced, so a modified
     // client could stream shots. Drop anything faster than the weapon's cooldown
     // (minus a small jitter tolerance) and stamp the accepted shot time.
+    //
+    // Arrival time is not the fire time (see FIRE_GRACE_MS): a flushed socket
+    // delivers two honestly-paced shots together, so a single early shot is the
+    // flush, not the cheat — take it and restart the grace window. Only a shot
+    // that is early again while the grace is spent joins a streak, and only a
+    // streak (FIRE_DROP_FLAG_AFTER) is reported.
     const cooldownMs = stats.cooldown * 1000;
     const sinceShotMs = now - shooter.lastShotMs;
     if (sinceShotMs < cooldownMs - FIRE_RATE_TOLERANCE_MS) {
-      flagCheat(
-        shooter,
-        'fire-rate',
-        `${weapon} ${Math.max(0, Math.round(sinceShotMs))}ms after the last shot (cooldown ${Math.round(cooldownMs)}ms)`,
-      );
-      return;
+      if (now - shooter.fireGraceMs >= FIRE_GRACE_MS) {
+        shooter.fireGraceMs = now;
+      } else {
+        shooter.fireDrops += 1;
+        if (shooter.fireDrops >= FIRE_DROP_FLAG_AFTER) {
+          flagCheat(
+            shooter,
+            'fire-rate',
+            `${weapon} ${Math.max(0, Math.round(sinceShotMs))}ms after the last shot (cooldown ${Math.round(cooldownMs)}ms)`,
+          );
+        }
+        return;
+      }
     }
+    shooter.fireDrops = 0;
 
     let { dx, dy, dz } = msg;
     const dl = Math.hypot(dx, dy, dz);
@@ -2825,6 +2850,8 @@ export function attachLinedWs(wss: WebSocketServer) {
       disconnectedAt: 0,
       lastRecoverMs: 0,
       lastShotMs: 0,
+      fireGraceMs: 0,
+      fireDrops: 0,
       lastThrowMs: 0,
       lastPosMs: 0,
       lastPosRxMono: 0,
