@@ -46,6 +46,13 @@ It is a ground-up port, delivered in stages so each stage is playable.
   maps' stairs are jumped, exactly as on the site). The simulation runs at a
   fixed 64 Hz driven by a frame-time accumulator, so it behaves the same at any
   frame rate.
+- Procedural audio ported from the site's WebAudio synth (`src/game/sfx/*`,
+  no audio files and no runtime downloads): the layered rail discharge, hit
+  ticks, frag bursts, the death power-down and a grenade blast, plus footsteps,
+  jumps, air jumps, wall kicks, landings, the dash/slide whoosh and the boost
+  jump. Your own sounds are centred; bots' are positioned at their feet with
+  distance roll-off, air absorption and a room reverb. The renderer feeds
+  waveOut at 48 kHz in 16-bit stereo.
 - Controls: WASD move · Space jump (again in the air for the double jump) ·
   Shift dash · Ctrl slide (hold) · left mouse fire · right mouse boost jump off
   the aimed surface · 1 rail / 2 rifle / 3 shotgun / 4 blade · mouse wheel cycles
@@ -55,18 +62,18 @@ It is a ground-up port, delivered in stages so each stage is playable.
   the site's palette (accent cyan, dark panels). Text uses the built-in 5×7
   bitmap font; a Chakra Petch glyph atlas is the next UI step.
 
-**Not ported yet (later stages):** match rules and scoreboard, bots, all
-multiplayer and netcode, the full HUD/UI, settings/cosmetics/locker, audio, and
-the visual effects of the web client. Until netcode lands the native client is
-offline: a solo sandbox over the real maps.
+**Not ported yet (later stages):** all multiplayer and netcode, the full
+HUD/UI, settings/cosmetics/locker, the announcer voice packs and the visual
+effects of the web client. Until netcode lands the native client is offline: a
+solo sandbox over the real maps.
 
 ## Layout
 
 | Path | What it is |
 | --- | --- |
-| `src/core/` | Portable C++20: math, arena lookup, ray casting, player movement, light selection, font, game state. No Win32, no D3D. |
+| `src/core/` | Portable C++20: math, arena lookup, ray casting, player movement, light selection, font, game state, and the procedural SFX synth/mixer (`sfx.*`). No Win32, no D3D. |
 | `src/gen/arena_data.cpp` | Generated from `src/game/arena-map-data.ts` by `tools/export-arena.ts`. Committed — building the app needs no Node. |
-| `src/platform/` | Windows-only: `renderer.cpp` (D3D11 device, swap chain, world/sky/overlay shaders), `world.cpp` (theme → mesh), `win32_main.cpp` (window, input, frame loop, HUD/menu). |
+| `src/platform/` | Windows-only: `renderer.cpp` (D3D11 device, swap chain, world/sky/overlay shaders), `world.cpp` (theme → mesh), `audio_win32.cpp` (waveOut output), `win32_main.cpp` (window, input, frame loop, HUD/menu). |
 | `tools/preview.cpp` | Offline CPU renderer that shades the same mesh with the same maths, so the look can be checked without Windows. |
 | `src/core/bot*.{h,cpp}` | Bot nav graph and brain (`bot-nav.ts`, `bot-brain.ts`). |
 | `src/core/weapons.{h,cpp}`, `grenade.{h,cpp}` | Gun table, hitscan, shotgun pattern, frag. |

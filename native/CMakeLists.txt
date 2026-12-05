@@ -24,6 +24,7 @@ add_library(lined_core STATIC
   src/core/lightset.cpp
   src/core/player.cpp
   src/core/raycast.cpp
+  src/core/sfx.cpp
   src/core/weapons.cpp
   src/gen/arena_data.cpp
 )
@@ -46,11 +47,12 @@ add_test(NAME bots COMMAND lined_bot_tests)
 # Windows client: Win32 window + Direct3D 11 renderer. No HTML, CSS or JS.
 if(WIN32)
   add_executable(Lined WIN32
+    src/platform/audio_win32.cpp
     src/platform/renderer.cpp
     src/platform/win32_main.cpp
     src/platform/world.cpp
   )
-  target_link_libraries(Lined PRIVATE lined_core d3d11 dxgi d3dcompiler user32)
+  target_link_libraries(Lined PRIVATE lined_core d3d11 dxgi d3dcompiler user32 winmm)
   target_compile_definitions(Lined PRIVATE
     UNICODE
     _UNICODE

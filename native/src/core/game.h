@@ -15,6 +15,7 @@
 #include "arena.h"
 #include "bot.h"
 #include "player.h"
+#include "sfx.h"
 #include "weapons.h"
 
 namespace lined {
@@ -96,6 +97,14 @@ struct Game {
   int winner = -1;
   float endTimer = 0.0f;
 
+  // ── audio ────────────────────────────────────────────────────────────────
+  // The match queues procedural sound events as they happen; the host drains
+  // this after update() into the mixer (see sfx.h).
+  SfxQueue sfx;
+  float stepDist = 1.6f;                 // local footstep travel accumulator
+  float botStepDist[kMaxBots] = {};      // per-bot footstep accumulators
+  bool botWasGrounded[kMaxBots] = {};
+
   // ── camera / input ───────────────────────────────────────────────────────
   float yaw = 0.0f;
   float pitch = 0.0f;
@@ -141,6 +150,7 @@ struct Game {
   void tick(const InputState& input);
   void tickBots(float dt);
   void fireCurrent();
+  void emitPlayerSfx(float dt);
   void resolvePlayerShot(WeaponId weaponId);
   void damageBot(int index, float amount, int fromSlot, bool headshot);
   void damageLocal(float amount, int fromSlot);

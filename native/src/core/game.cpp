@@ -12,6 +12,7 @@ namespace {
 
 constexpr float kPitchLimit = 1.5533f; // ~89 degrees
 constexpr float kKillFeedLife = 5.5f;
+constexpr float kFootstepStride = 3.2f; // src/game/sfx/motion-tracker.ts
 const char* const kBotNames[kMaxBots] = {"BOT 1", "BOT 2", "BOT 3", "BOT 4",
                                          "BOT 5", "BOT 6", "BOT 7"};
 const char* const kDifficultyLabels[3] = {"EASY", "MEDIUM", "HARD"};
@@ -55,6 +56,7 @@ void Game::begin() {
   hits = 0;
   for (Tracer& t : tracers) t = Tracer{};
   for (Bot& b : bots) b.brain = nullptr;
+  sfx.clear();
 }
 
 void Game::menuMove(int delta) {
@@ -134,6 +136,12 @@ void Game::restart() {
   pending = InputState{};
   for (Tracer& t : tracers) t = Tracer{};
   tracerCursor = 0;
+  sfx.clear();
+  stepDist = kFootstepStride * 0.5f;
+  for (int i = 0; i < kMaxBots; ++i) {
+    botStepDist[i] = 0.0f;
+    botWasGrounded[i] = false;
+  }
   screen = Screen::Playing;
 }
 
@@ -146,6 +154,7 @@ void Game::backToMenu() {
   tickAccumulator = 0.0f;
   pending = InputState{};
   grenadeLive = false;
+  sfx.clear();
 }
 
 const Arena& Game::currentArena() const {
@@ -207,6 +216,11 @@ void Game::throwFrag() {
   grenadeLive = true;
   fragReady = false;
   fragRecharge = kFragRecharge;
+  // The web client plays its shot cue for a throw (game.ts throwGrenade).
+  SfxEvent throwSfx;
+  throwSfx.id = SfxId::RailShot;
+  throwSfx.volume = 0.45f;
+  sfx.push(throwSfx);
 }
 
 // ------------------------------------------------------------------- shots ---
@@ -280,6 +294,13 @@ void Game::fireCurrent() {
   }
 
   // Bots hear the shot (the web client routes gunfire to their hearing).
+  // Sound: your own gun is a full, centred discharge at the web's 0.55 level
+  // (0.3 for the blade's swing).
+  SfxEvent fireSfx;
+  fireSfx.id = SfxId::RailShot;
+  fireSfx.volume = (weapon == WeaponId::Blade) ? 0.3f : 0.55f;
+  sfx.push(fireSfx);
+
   const Vec3 end = eye + dir * st.range;
   for (int i = 0; i < botCount; ++i) {
     if (botAlive[i]) botHearShot(bots[i], eye, end, 0);
@@ -290,6 +311,12 @@ void Game::damageBot(int index, float amount, int fromSlot, bool headshot) {
   if (index < 0 || index >= botCount || !botAlive[index]) return;
   botHealth[index] -= static_cast<int>(std::lround(amount));
   hitMarker = headshot ? 0.34f : 0.22f;
+  if (fromSlot == 0) { // your hit confirm (bots shooting bots stay silent)
+    SfxEvent tick;
+    tick.id = SfxId::HitTick;
+    tick.headshot = headshot;
+    sfx.push(tick);
+  }
   if (botHealth[index] <= 0) {
     botHealth[index] = 0;
     killEntity(index + 1, fromSlot, headshot);
@@ -334,6 +361,23 @@ void Game::killEntity(int victimSlot, int killerSlot, bool headshot) {
   }
 
   feed.push(killerName, victimName, headshot);
+
+  // Sound: your frag bursts centred, someone else's at the body, your own
+  // death as the muffled power-down (weapon-sfx.ts gib/death).
+  {
+    SfxEvent e;
+    if (victimSlot == 0) {
+      e.id = SfxId::Death;
+    } else {
+      Vec3 at = botEye(bots[victimSlot - 1]);
+      at.y += kBotHeight * (0.6f - kBotEyeFrac);
+      e.pos = at;
+      e.headshot = headshot;
+      e.id = (killerSlot == 0) ? SfxId::KillGib : SfxId::KillGibAt;
+      e.volume = (killerSlot == 0) ? 1.0f : 0.6f;
+    }
+    sfx.push(e);
+  }
 
   const int killerScore = (killerSlot == 0) ? frags
                                             : (killerSlot > 0 && killerSlot <= botCount
@@ -392,11 +436,17 @@ void Game::respawnBotAt(int index) {
   botHealth[index] = static_cast<int>(kPlayerMaxHp);
   botAlive[index] = true;
   botRespawn[index] = 0.0f;
+  botWasGrounded[index] = false;
+  botStepDist[index] = 0.0f;
 }
 
 void Game::explodeFrag() {
   grenadeLive = false;
   const Vec3 center = grenade.pos;
+  SfxEvent blast;
+  blast.id = SfxId::Explosion;
+  blast.pos = center;
+  sfx.push(blast);
   for (int i = 0; i < botCount; ++i) {
     if (!botAlive[i]) continue;
     Vec3 feet = botEye(bots[i]);
@@ -436,9 +486,55 @@ void Game::tickBots(float dt) {
       ++count;
     }
 
+    const Vec3 prevVel = botVel(bots[i]);
+    const bool wasGrounded = botGrounded(bots[i]);
+
     Vec3 from;
     Vec3 dir;
-    if (!botStep(bots[i], *arena, targets, count, dt, &from, &dir)) continue;
+    const bool fired = botStep(bots[i], *arena, targets, count, dt, &from, &dir);
+
+    // Bot movement audio, driven by its own simulated motion: landings, jumps
+    // and footfalls at its feet (the web's remoteMove, motion-tracker.ts).
+    {
+      const Vec3 vel = botVel(bots[i]);
+      const bool grounded = botGrounded(bots[i]);
+      Vec3 feet = botEye(bots[i]);
+      feet.y -= kBotHeight * kBotEyeFrac;
+      auto emit = [&](SfxId id, float amount = 0.0f) {
+        SfxEvent e;
+        e.id = id;
+        e.pos = feet;
+        e.amount = amount;
+        sfx.push(e);
+      };
+      if (grounded && !wasGrounded) {
+        emit(SfxId::RemoteLand, std::fmax(4.0f, -prevVel.y));
+        botStepDist[i] = kFootstepStride * 0.5f;
+      } else if (!grounded && wasGrounded) {
+        emit(SfxId::RemoteJump);
+      }
+      const float hs = std::sqrt(vel.x * vel.x + vel.z * vel.z);
+      if (grounded && hs > 1.5f) {
+        botStepDist[i] += hs * dt;
+        if (botStepDist[i] >= kFootstepStride) {
+          botStepDist[i] -= kFootstepStride;
+          emit(SfxId::RemoteStep, hs);
+        }
+      } else if (!grounded) {
+        botStepDist[i] = kFootstepStride * 0.5f;
+      }
+      botWasGrounded[i] = grounded;
+    }
+    if (!fired) continue;
+
+    // Another combatant's rail, positional at its muzzle.
+    {
+      SfxEvent e;
+      e.id = SfxId::RailShotAt;
+      e.pos = from;
+      e.volume = 0.5f;
+      sfx.push(e);
+    }
 
     HitBody bodies[kMaxBots + 1];
     int bodyCount = 0;
@@ -480,7 +576,10 @@ void Game::tick(const InputState& input) {
 
   if (alive) {
     playerStep(player, input, yaw, pitch, *arena, dt);
-    if (input.fire) fireCurrent();
+    emitPlayerSfx(dt);
+    // Held fire still respects the gun's lockout, like the web's trigger: the
+    // rail's 1.2 s cadence is what its shot sound is written for.
+    if (input.fire && cooldown <= 0.0f) fireCurrent();
   } else {
     respawnTimer -= dt;
     if (respawnTimer <= 0.0f) respawnLocal();
@@ -504,6 +603,46 @@ void Game::tick(const InputState& input) {
   if (grenadeLive) {
     grenadeStep(grenade, *arena, dt);
     if (!grenade.live || grenade.fuse <= 0.0f) explodeFrag();
+  }
+}
+
+// Local movement audio, driven by the Player's per-step events (game.ts
+// movementSfx): jumps/landings/dash once each, footsteps per 3.2 m travelled,
+// and no footstep cadence mid-dash or mid-slide (the whoosh covers those).
+void Game::emitPlayerSfx(float dt) {
+  const Player::Events& e = player.events;
+  auto emit = [&](SfxId id, float amount = 0.0f) {
+    SfxEvent ev;
+    ev.id = id;
+    ev.amount = amount;
+    sfx.push(ev);
+  };
+  if (e.boosted) {
+    emit(SfxId::Boost);
+  } else if (e.wallJumped) {
+    emit(SfxId::WallJump);
+  } else if (e.airJumped) {
+    emit(SfxId::AirJump);
+  } else if (e.jumped) {
+    emit(SfxId::Jump);
+  }
+  if (e.dashed) emit(SfxId::Dash);
+  // A slide reuses the dash whoosh, centred, like the web client.
+  if (e.slid) emit(SfxId::Slide);
+  if (e.landed) {
+    emit(SfxId::Land, e.impactSpeed);
+    stepDist = kFootstepStride * 0.5f;
+  }
+
+  const float hs = std::sqrt(player.vel.x * player.vel.x + player.vel.z * player.vel.z);
+  if (player.onGround && player.dashTimer <= 0.0f && player.slideTimer <= 0.0f && hs > 1.5f) {
+    stepDist += hs * dt;
+    if (stepDist >= kFootstepStride) {
+      stepDist -= kFootstepStride;
+      emit(SfxId::Step, hs);
+    }
+  } else if (!player.onGround) {
+    stepDist = kFootstepStride * 0.5f;
   }
 }
 

@@ -10,6 +10,7 @@
 #include <cstring>
 #include <vector>
 
+#include "audio_win32.h"
 #include "font.h"
 #include "game.h"
 #include "lightset.h"
@@ -26,6 +27,8 @@ constexpr float kFovY = 1.22f; // ~70 degrees
 
 Renderer g_renderer;
 Game g_game;
+SfxMixer g_sfx;
+AudioOutput g_audio;
 HWND g_hwnd = nullptr;
 bool g_quit = false;
 bool g_keys[256] = {};
@@ -649,6 +652,10 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
     return 1;
   }
 
+  // Audio is optional: a machine with no playback device (or a busy one) still
+  // gets the game, just silently.
+  g_audio.init(&g_sfx, 48000);
+
   g_game.begin();
   QueryPerformanceFrequency(&g_freq);
   QueryPerformanceCounter(&g_last);
@@ -708,10 +715,20 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
     g_weaponSlot = 0;
 
     g_game.update(static_cast<float>(dt), input);
+
+    // Drain this frame's sound events into the procedural mixer, positioned
+    // against the live camera, then top up the waveOut buffers.
+    if (g_game.playing()) g_sfx.setListener(playerEye(g_game.player), g_game.yaw);
+    SfxEvent sound;
+    while (g_game.sfx.pop(sound)) g_sfx.play(sound);
+    g_audio.update();
+
     renderFrame(time);
   }
 
   setCapture(false);
+  g_audio.shutdown();
+  g_sfx.stopAll();
   g_renderer.shutdown();
   DestroyWindow(g_hwnd);
   return 0;

@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
+#include <vector>
 
 #include "arena.h"
 #include "font.h"
@@ -17,6 +18,7 @@
 #include "math3d.h"
 #include "player.h"
 #include "raycast.h"
+#include "sfx.h"
 
 namespace {
 
@@ -687,6 +689,71 @@ void testMenu() {
   check(g.menuIndex == lined::arenaCount() - 1, "full-circle move returns to the same entry");
 }
 
+void testSfx() {
+  using namespace lined;
+  SfxMixer mixer(48000);
+  mixer.setListener({0.0f, 1.6f, 0.0f}, 0.0f);
+  check(mixer.activeVoices() == 0, "a fresh mixer is silent");
+
+  SfxEvent shot;
+  shot.id = SfxId::RailShot;
+  mixer.play(shot);
+  check(mixer.activeVoices() == 1, "a rail shot opens one voice");
+
+  std::vector<float> buffer(512 * 2);
+  float peak = 0.0f;
+  bool finite = true;
+  for (int block = 0; block < 200; ++block) { // ~2 s, past every tail
+    mixer.mix(buffer.data(), 512);
+    for (float v : buffer) {
+      if (!std::isfinite(v)) finite = false;
+      peak = std::fmax(peak, std::fabs(v));
+    }
+  }
+  check(finite, "the rail shot renders finite samples");
+  check(peak > 0.02f, "the rail shot is audible");
+  check(peak <= 0.63f, "the master limiter keeps the rail shot under -1 dBFS");
+
+  // Culling: a shot on the far side of the arena never builds a voice.
+  const int before = mixer.activeVoices();
+  SfxEvent far;
+  far.id = SfxId::RailShotAt;
+  far.pos = {500.0f, 0.0f, 0.0f};
+  mixer.play(far);
+  check(mixer.activeVoices() == before, "a shot beyond the rail's range is culled");
+
+  // A step off a kerb is silent; a real landing is not.
+  SfxEvent soft;
+  soft.id = SfxId::Land;
+  soft.amount = 1.0f;
+  mixer.play(soft);
+  check(mixer.activeVoices() == before, "a 1 m/s touchdown is silent");
+
+  // The per-category voice cap steals instead of piling up.
+  SfxEvent step;
+  step.id = SfxId::RemoteStep;
+  step.pos = {1.0f, 0.0f, 0.0f};
+  step.amount = 9.0f;
+  for (int i = 0; i < 40; ++i) mixer.play(step);
+  check(mixer.activeVoices() <= 8, "the remote voice pool stays capped");
+  mixer.stopAll();
+  check(mixer.activeVoices() == 0, "stopAll drops every voice");
+
+  // The match feeds the queue from real events.
+  Game g;
+  g.begin();
+  g.menuConfirm();
+  g.sfx.clear();
+  g.cooldown = 0.0f;
+  g.shoot();
+  SfxEvent drained;
+  bool sawShot = false;
+  while (g.sfx.pop(drained)) {
+    if (drained.id == SfxId::RailShot) sawShot = true;
+  }
+  check(sawShot, "firing the rail queues its shot sound");
+}
+
 void testFont() {
   using namespace lined;
   checkNear(textWidth("AB", 2.0f), 22.0f, 1e-4f, "text width tracks two glyphs");
@@ -712,6 +779,7 @@ int main() {
   testShooting();
   testMatchLoop();
   testMenu();
+  testSfx();
   testFont();
   if (g_failures == 0) {
     std::printf("core tests: all passed\n");
