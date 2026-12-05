@@ -19,6 +19,7 @@ import { makeReplaySfx } from './replay-audio';
 import { spawnEffectById } from './cosmetics';
 import type { AABB, Vec3 } from './types';
 import { CINEMA_ASPECT, ReplayCinema } from './replay-cinema';
+import { CanvasClipRecorder, clipSupported, type ClipFormat } from './clip-recorder';
 
 const BEAM_LIFE = 0.14; // seconds a replayed rail trace lingers before fading
 const STATE_EMIT_MS = 80; // throttle the progress callback (≈12.5 Hz) for React
@@ -46,6 +47,20 @@ export type ReplayViewerOptions = {
 };
 
 type Beam = { mesh: THREE.Mesh; life: number };
+
+// Whole-replay export: exact output size and frame rate, whatever the window is.
+export type ClipExportOptions = { width: number; height: number; fps: number; cinematic: boolean };
+export type ClipExportResult = { blob: Blob; format: ClipFormat };
+
+// The in-flight export. `recorder` is null for the one frame it takes to render
+// frame zero at the new size, so the file never opens on the old view.
+type CaptureRun = {
+  width: number;
+  height: number;
+  fps: number;
+  acc: number;
+  recorder: CanvasClipRecorder | null;
+};
 
 export class ReplayViewer {
   private renderer: THREE.WebGLRenderer;
@@ -79,6 +94,13 @@ export class ReplayViewer {
   private mapBoxes: AABB[] = [];
   private bounds: AABB | null = null;
   private readonly clearScratch = new THREE.Color();
+  // Whole-replay export: renders into a buffer of exactly the requested size at
+  // a fixed frame step, independent of the window and of playback controls.
+  private capture: CaptureRun | null = null;
+  private captureResolve: ((r: ClipExportResult) => void) | null = null;
+  private captureReject: ((e: unknown) => void) | null = null;
+  private prevPixelRatio = 1;
+  private prevSpeed = 1;
   private resizeHandler: () => void;
   private up = new THREE.Vector3(0, 1, 0);
 
@@ -218,9 +240,54 @@ export class ReplayViewer {
   }
   get cinematic(): boolean { return this.cinemaOn; }
 
+  // Render the WHOLE replay to a video file: no scrubbing, no window sizing, no
+  // waiting for someone to play it. The renderer draws into a buffer of exactly
+  // width×height and the clock is stepped at a fixed 1/fps, so the file is the
+  // resolution and frame rate that were asked for. `cinematic` decides which
+  // camera the clip is shot on. Resolves once the run ends and the encoder has
+  // flushed; the file's length is the replay's length.
+  async exportClip(opts: ClipExportOptions): Promise<ClipExportResult> {
+    if (!this.player || !this.ready) throw new Error('not-ready');
+    if (this.capture) throw new Error('busy');
+    if (!clipSupported()) throw new Error('unsupported');
+    const width = Math.max(320, Math.min(3840, Math.round(opts.width) || 1920));
+    const height = Math.max(180, Math.min(2160, Math.round(opts.height) || 1080));
+    const fps = Math.max(10, Math.min(60, Math.round(opts.fps) || 60));
+    this.prevPixelRatio = this.renderer.getPixelRatio();
+    this.prevSpeed = this.userSpeed;
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(width, height, false);
+    this.setCinematic(opts.cinematic);
+    this.setSpeed(1);
+    this.seek(0);
+    this.play();
+    this.capture = { width, height, fps, acc: 0, recorder: null };
+    const done = new Promise<ClipExportResult>((resolve, reject) => {
+      this.captureResolve = resolve;
+      this.captureReject = reject;
+    });
+    // Frame zero at the export size before the encoder starts, so the first
+    // frame in the file is the first frame of the run (and, in cinema, with the
+    // opening camera already placed rather than wherever the window left it).
+    if (this.cinemaOn) this.applyCinema();
+    this.renderFrame();
+    const cap = this.capture;
+    if (cap) cap.recorder = new CanvasClipRecorder(this.canvas, { fps });
+    return done;
+  }
+
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    // Closing the viewer mid-export ends the take; the promise settles so the
+    // overlay isn't left waiting on a file that will never arrive.
+    if (this.capture) {
+      this.capture.recorder?.dispose();
+      this.capture = null;
+      this.captureReject?.(new Error('closed'));
+      this.captureReject = null;
+      this.captureResolve = null;
+    }
     if (this.raf) cancelAnimationFrame(this.raf);
     window.removeEventListener('resize', this.resizeHandler);
     this.player?.dispose();
@@ -252,10 +319,14 @@ export class ReplayViewer {
     // A single bad frame (e.g. an actor mid-spawn) must never kill the loop and
     // leave a white canvas — advance defensively, then ALWAYS render.
     try {
-      this.player?.update(dt);
-      if (this.cinemaOn) this.applyCinema();
-      this.effects.step(dt, this.scene);
-      this.stepBeams(dt);
+      if (this.capture) {
+        this.stepCapture(dt);
+      } else {
+        this.player?.update(dt);
+        if (this.cinemaOn) this.applyCinema();
+        this.effects.step(dt, this.scene);
+        this.stepBeams(dt);
+      }
       // Spatial audio follows the replay camera.
       this.camera.getWorldDirection(this.tmpDir);
       this.audio.setListenerPose(
@@ -266,10 +337,58 @@ export class ReplayViewer {
       /* keep rendering the last good state */
     }
     this.renderFrame();
+    // The run's last frame is on screen: close the file after it.
+    if (this.capture && this.player?.reachedEnd) void this.finishCapture();
 
     // Throttle the progress callback so React isn't re-rendered every frame.
     if (now - this.lastEmit >= STATE_EMIT_MS) this.emit(false);
   };
+
+  // One captured frame per 1/fps of wall clock, stepping the replay by exactly
+  // that much — the file's timeline is the replay's timeline, slow-motion dips
+  // included. A hitch catches up at most three frames instead of spiralling.
+  private stepCapture(dt: number): void {
+    const cap = this.capture;
+    const player = this.player;
+    if (!cap || !player) return;
+    // Playback controls must never be able to stall an export.
+    if (player.isPaused && !player.reachedEnd) player.resume();
+    const frame = 1 / cap.fps;
+    cap.acc += dt;
+    if (cap.acc < frame) return;
+    const steps = Math.min(3, Math.floor(cap.acc / frame));
+    cap.acc -= steps * frame;
+    for (let i = 0; i < steps; i++) {
+      player.update(frame);
+      if (this.cinemaOn) this.applyCinema();
+      this.effects.step(frame, this.scene);
+      this.stepBeams(frame);
+    }
+  }
+
+  private async finishCapture(): Promise<void> {
+    const cap = this.capture;
+    if (!cap) return;
+    this.capture = null;
+    const resolve = this.captureResolve;
+    const reject = this.captureReject;
+    this.captureResolve = null;
+    this.captureReject = null;
+    try {
+      const blob = cap.recorder ? await cap.recorder.stop() : null;
+      // Hand the renderer back the window's size and the viewer its speed.
+      this.renderer.setPixelRatio(this.prevPixelRatio);
+      this.userSpeed = this.prevSpeed;
+      this.player?.setSpeed(this.userSpeed);
+      this.handleResize();
+      if (!blob) throw new Error('failed');
+      resolve?.({ blob, format: (cap.recorder as CanvasClipRecorder).format });
+    } catch (err) {
+      this.renderer.setPixelRatio(this.prevPixelRatio);
+      this.handleResize();
+      reject?.(err);
+    }
+  }
 
   // Place the derived camera for this frame. The player has just set the
   // first-person camera; this overrides it and owns the playback speed (the
@@ -325,14 +444,28 @@ export class ReplayViewer {
   // Draw a frame. In cinema mode the world renders into a 2.39:1 band and the
   // renderer itself paints the bars, so they are part of the recorded file
   // (a DOM overlay would be left out of a canvas capture).
+  // Render-resolution size in CSS px: the window normally, the export's exact
+  // output size while capturing (the canvas is then drawn at 1× pixel ratio, so
+  // buffer pixels and this number are the same).
+  private frameSize(): { w: number; h: number } {
+    const cap = this.capture;
+    if (cap) return { w: cap.width, h: cap.height };
+    return {
+      w: this.canvas.clientWidth || window.innerWidth,
+      h: this.canvas.clientHeight || window.innerHeight,
+    };
+  }
+
   private renderFrame(): void {
     const r = this.renderer;
+    const { w, h } = this.frameSize();
     if (!this.cinemaOn) {
+      // The buffer can be a different shape than the window during an export.
+      this.camera.aspect = w / Math.max(1, h);
+      this.camera.updateProjectionMatrix();
       r.render(this.scene, this.camera);
       return;
     }
-    const w = this.canvas.clientWidth || window.innerWidth;
-    const h = this.canvas.clientHeight || window.innerHeight;
     const bar = Math.max(0, Math.round((h - w / CINEMA_ASPECT) / 2));
     const vh = Math.max(1, h - bar * 2);
     const prevClear = r.getClearColor(this.clearScratch);
@@ -397,6 +530,7 @@ export class ReplayViewer {
   }
 
   private handleResize() {
+    if (this.capture) return; // the export owns the buffer size
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
     if (w === 0 || h === 0) return;

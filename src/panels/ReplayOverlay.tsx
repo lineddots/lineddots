@@ -58,6 +58,11 @@ export function ReplayViewerOverlay({
   // on the kill, letterboxed. Off = the plain first-person rewatch.
   const [cinema, setCinema] = useState(false);
   const cinemaRef = useRef(false);
+  // Whole-replay export: exact output size + frame rate, one press, no need to
+  // play the run through first.
+  const [exportRes, setExportRes] = useState('1920x1080');
+  const [exportFps, setExportFps] = useState(60);
+  const [exporting, setExporting] = useState(false);
   const bytesRef = useRef<Uint8Array | null>(null);
   const sharingRef = useRef(false);
   // Snapshot the graphics settings once so the viewer matches the game's look
@@ -281,6 +286,31 @@ export function ReplayViewerOverlay({
     setClipMsg(`Clip saved · ${(blob.size / 1e6).toFixed(1)} MB`);
   }, [info?.mapId]);
 
+  // Render the whole replay straight to a file at the chosen size and rate. The
+  // cinema toggle decides the camera; the file is always the full run.
+  const onExport = useCallback(async () => {
+    const viewer = viewerRef.current;
+    if (!viewer || exporting) return;
+    const [w, h] = exportRes.split('x').map(Number);
+    setExporting(true);
+    setClipMsg(null);
+    try {
+      const { blob, format } = await viewer.exportClip({
+        width: w,
+        height: h,
+        fps: exportFps,
+        cinematic: cinemaRef.current,
+      });
+      saveClip(blob, clipFileName(info?.mapId ?? 'replay', format.ext));
+      setClipMsg(`Export saved · ${(blob.size / 1e6).toFixed(1)} MB · ${w}×${h} ${exportFps} fps`);
+    } catch (err) {
+      const code = err instanceof Error ? err.message : '';
+      setClipMsg(code === 'unsupported' ? 'This browser cannot record a clip' : 'Export failed');
+    } finally {
+      setExporting(false);
+    }
+  }, [exporting, exportRes, exportFps, info]);
+
   const toggleClip = useCallback(() => {
     if (recordingRef.current) {
       void stopClip();
@@ -318,6 +348,7 @@ export function ReplayViewerOverlay({
 
   const duration = state?.duration ?? 0;
   const t = state?.t ?? 0;
+  const exportPct = duration > 0 ? Math.min(99, Math.round((t / duration) * 100)) : 0;
   const playing = state?.playing ?? false;
   const kills = info?.kills ?? [];
   const mapName = info ? mapById(info.mapId)?.name ?? info.mapId : '';
@@ -442,7 +473,11 @@ export function ReplayViewerOverlay({
         ) : !ready ? (
           <div className='text-center text-[11px] uppercase tracking-[0.2em] text-white/50'>Loading replay…</div>
         ) : (
-          <div className='mx-auto flex max-w-4xl items-center gap-2.5'>
+          <div
+            className={`mx-auto flex max-w-6xl items-center gap-2.5${
+              exporting ? ' pointer-events-none opacity-50' : ''
+            }`}
+          >
             <DeckButton
               onClick={() => viewerRef.current?.togglePlay()}
               solid
@@ -507,6 +542,45 @@ export function ReplayViewerOverlay({
                   {s}×
                 </SegButton>
               ))}
+            </div>
+            {/* Export controls: size + rate for the whole-run render. */}
+            <div className='ml-1 flex shrink-0 items-center gap-1.5 border-l border-white/10 pl-2.5'>
+              <select
+                aria-label='Export resolution'
+                title='Output resolution of the exported video'
+                value={exportRes}
+                onChange={(ev) => setExportRes(ev.target.value)}
+                disabled={exporting}
+                className='clip-deck-sm border border-white/15 bg-black/70 px-1.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-white/75 disabled:opacity-40'
+              >
+                <option value='1280x720'>720p</option>
+                <option value='1920x1080'>1080p</option>
+                <option value='2560x1440'>1440p</option>
+                <option value='3840x2160'>4K</option>
+              </select>
+              <select
+                aria-label='Export frame rate'
+                title='Frame rate of the exported video'
+                value={exportFps}
+                onChange={(ev) => setExportFps(Number(ev.target.value))}
+                disabled={exporting}
+                className='clip-deck-sm border border-white/15 bg-black/70 px-1.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-white/75 disabled:opacity-40'
+              >
+                <option value={30}>30 fps</option>
+                <option value={60}>60 fps</option>
+              </select>
+              <UtilButton
+                onClick={() => void onExport()}
+                disabled={exporting || !ready}
+                title={
+                  cinema
+                    ? 'Render the whole replay with the cinematic camera at this size and rate'
+                    : 'Render the whole replay first-person at this size and rate'
+                }
+                className={exporting ? 'text-amber-200' : 'text-cyan-100'}
+              >
+                {exporting ? `Exporting ${exportPct}%` : 'Export'}
+              </UtilButton>
             </div>
           </div>
         )}

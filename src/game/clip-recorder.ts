@@ -53,11 +53,12 @@ export class CanvasClipRecorder {
     this.format = format;
     const fps = Math.max(15, Math.min(120, Math.round(opts.fps ?? 60)));
     this.stream = canvas.captureStream(fps);
-    // ~0.12 bits per pixel per frame: 1080p60 lands at ~15 Mbps, which keeps a
-    // fast railgun pan clean without bloating a 20 s clip past ~40 MB.
+    // ~0.12 bits per pixel per frame: 1080p60 lands at ~15 Mbps and 4K60 pins
+    // the 60 Mbps ceiling, so a fast railgun pan stays clean at any size.
     const w = canvas.width || 1280;
     const h = canvas.height || 720;
-    const bits = opts.bitsPerSecond ?? Math.round(Math.max(6e6, Math.min(24e6, w * h * fps * 0.12)));
+    const bits =
+      opts.bitsPerSecond ?? Math.round(Math.max(6e6, Math.min(60e6, w * h * fps * 0.12)));
     this.recorder = new MediaRecorder(this.stream, {
       mimeType: format.mime,
       videoBitsPerSecond: bits,
