@@ -258,6 +258,7 @@ export default function Landing() {
             <a href="/how-to-play" className="transition hover:text-white/80">How to play</a>
             <a href="/maps" className="transition hover:text-white/80">Maps</a>
             <a href="/leaderboard" className="transition hover:text-white/80">Leaderboard</a>
+            <a href="/support" className="transition hover:text-white/80">Support</a>
           </nav>
           {arena && (
             <span className="hidden sm:inline">

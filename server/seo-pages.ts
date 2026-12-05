@@ -48,7 +48,15 @@ const NAV: ReadonlyArray<readonly [string, string]> = [
   ['/how-to-play', 'How to play'],
   ['/maps', 'Maps'],
   ['/leaderboard', 'Leaderboard'],
+  ['/support', 'Support'],
 ];
+
+// Player-facing support channels. Restated here (like CONTROLS) because the
+// runtime image ships only src/game alongside server/ — src/links.ts isn't
+// available to this module at runtime.
+const REPO_URL = 'https://github.com/8tp/lined';
+const ISSUE_URL = `${REPO_URL}/issues/new/choose`;
+const SECURITY_URL = `${REPO_URL}/security`;
 
 const STYLE = `
 @font-face{font-family:Geist;src:url(/fonts/Geist-var-latin.woff2) format('woff2');font-weight:100 900;font-display:swap}
@@ -78,6 +86,42 @@ kbd{display:inline-block;min-width:2em;padding:1px 7px;border:1px solid rgba(92,
 .meta{font-size:13px;color:rgba(255,255,255,.5);text-transform:uppercase;letter-spacing:.08em}
 footer{padding-top:40px;padding-bottom:40px;font-size:13px;color:rgba(255,255,255,.4)}
 `;
+
+const SUPPORT_CSS = `
+.toc{display:flex;flex-wrap:wrap;gap:6px 16px;margin:20px 0 4px;padding:14px 0 0;border-top:1px solid rgba(255,255,255,.09);font-size:13px}
+.toc a{color:rgba(255,255,255,.6);text-decoration:none}
+.toc a:hover{color:#fff}
+.channels{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:16px 0 8px}
+.channel{padding:14px 16px;border:1px solid rgba(255,255,255,.09);border-top:2px solid #5ce1ff;background:rgba(255,255,255,.02)}
+.channel h3{font-family:'Chakra Petch',sans-serif;font-size:16px;margin:0 0 5px;color:#fff}
+.channel p{margin:0 0 8px;font-size:14px;line-height:1.55;color:rgba(255,255,255,.68)}
+.channel p:last-child{margin-bottom:0}
+.channel .where{font-size:13px;color:#5ce1ff}
+.channel .where b{color:#fff}
+.note{margin:16px 0;padding:12px 16px;border-left:3px solid #00d595;background:rgba(0,213,149,.06);font-size:14px;color:rgba(255,255,255,.75)}
+.note b{color:#fff}
+.checklist{margin:10px 0;padding-left:20px}
+.checklist li{margin:4px 0}
+.fix td:first-child{width:38%;color:#fff;font-weight:600}
+.fix td{vertical-align:top}
+.faq{border-bottom:1px solid rgba(255,255,255,.08)}
+.faq summary{cursor:pointer;list-style:none;position:relative;padding:11px 28px 11px 0;font-weight:600;color:#fff}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:'+';position:absolute;right:2px;top:8px;color:#5ce1ff;font:700 18px 'Chakra Petch',sans-serif}
+.faq[open] summary::after{content:'−'}
+.faq summary:hover{color:#5ce1ff}
+.faq summary:focus-visible{outline:2px solid #5ce1ff;outline-offset:2px}
+.faq-a{padding:0 0 14px;font-size:15px;color:rgba(255,255,255,.7)}
+.faq-a p{margin:0 0 8px}
+.faq-a p:last-child{margin-bottom:0}
+.faq-a b{color:#fff}
+@media(max-width:600px){.fix td:first-child{width:42%}.fix td{font-size:14px}}
+`;
+
+// One FAQ row: native <details> so it works without scripts and is keyboard
+// operable. Answers are trusted HTML built in this module.
+const faq = (q: string, a: string): string =>
+  `<details class="faq"><summary>${esc(q)}</summary><div class="faq-a">${a}</div></details>`;
 
 export function render(p: Page): string {
   const nav = NAV.map(
@@ -200,6 +244,160 @@ ${controlsTable}
 <div class="map"><h2>Derrick</h2><p class="meta">Duel · 68 × 58 m</p>
 <p>An oil-refinery yard at dusk, symmetric around a lattice drilling tower. Pipe racks cross the yard, and gantries spiral up the tower to a crown you can only reach with a boost.</p></div>
 <p>Public matches rotate maps by vote at the end of every match. Learn the movement on <a href="/how-to-play">how to play</a>.</p>`,
+  },
+  {
+    path: '/support',
+    title: 'Support & Help — Lined',
+    description:
+      'Player support for Lined: fix lag and low FPS, recover your account, report bugs and cheaters, appeal a ban, and reach the developer.',
+    heading: 'Support',
+    styles: SUPPORT_CSS,
+    body: `
+<p class="lede">Something broken, slow or unfair? Most answers are on this page. If you still need a human, the in-game feedback form goes straight to the developer.</p>
+<nav class="toc" aria-label="On this page">
+<a href="#contact">Contact</a>
+<a href="#before">Before you report</a>
+<a href="#fixes">Quick fixes</a>
+<a href="#account">Account &amp; progress</a>
+<a href="#gameplay">Gameplay</a>
+<a href="#moderation">Reports &amp; bans</a>
+<a href="#economy">Cosmetics &amp; economy</a>
+</nav>
+
+<h2 id="contact">Contact &amp; channels</h2>
+<div class="channels">
+<div class="channel">
+<h3>In-game feedback</h3>
+<p>Fastest route for bugs, ideas and account problems. Every message lands in the developer's admin panel.</p>
+<p class="where">Launcher → <b>Feedback</b>, or in game under Settings.</p>
+</div>
+<div class="channel">
+<h3>GitHub issues</h3>
+<p>Public tracker for reproducible bugs, feature requests and documentation fixes. The project is open source.</p>
+<p class="where"><a href="${ISSUE_URL}" target="_blank" rel="noreferrer">Open an issue ↗</a></p>
+</div>
+<div class="channel">
+<h3>Security &amp; cheats</h3>
+<p>Never post a working exploit or cheat publicly. Report it privately so it can be fixed before it spreads.</p>
+<p class="where"><a href="${SECURITY_URL}" target="_blank" rel="noreferrer">Private report ↗</a></p>
+</div>
+</div>
+<p class="note"><b>Make it actionable.</b> Include your in-game username, your browser, and the steps that reproduce the problem. For performance problems, also say your FPS and ping.</p>
+
+<h2 id="before">Before you report</h2>
+<p>A good report gets fixed faster. Four things cover almost every case:</p>
+<ul class="checklist">
+<li><b>What happened</b> and what you expected instead.</li>
+<li><b>The shortest steps to reproduce it</b> — which mode, which map, what you clicked.</li>
+<li><b>Your setup</b> — browser and version, operating system, and whether it happens every match or once.</li>
+<li><b>Evidence</b> — a screenshot or clip, plus roughly when it happened if it involves another player.</li>
+</ul>
+<p>The FPS and ping readouts can be switched on in <b>Settings → Video</b>; they make performance and netcode reports far easier to diagnose.</p>
+
+<h2 id="fixes">Quick fixes</h2>
+<table class="fix"><thead><tr><th>Problem</th><th>Try this</th></tr></thead><tbody>
+<tr><td>Black screen, or the game never loads</td><td>Update your browser and check hardware acceleration is on (Chrome: Settings → System; Firefox: Settings → Performance). Lined needs WebGL — an outdated GPU driver is the usual cause. Try Chrome or Edge.</td></tr>
+<tr><td>Low FPS, stutter or input delay</td><td>Settings → Video: turn on <b>Low-spec mode</b>, lower the <b>resolution scale</b>, and set the <b>FPS limit</b> to your monitor's refresh rate. Close other tabs, streams and overlays.</td></tr>
+<tr><td>High ping or rubber-banding</td><td>Use a wired connection if you can, pause downloads and streaming, and watch the ping readout (Settings → Video). Practice against bots runs offline, so it stays smooth while your connection recovers.</td></tr>
+<tr><td>Mouse look stops, or the cursor escapes the game</td><td>Click the arena to capture the mouse; <kbd>Esc</kbd> releases it. If aiming feels accelerated, turn on <b>Raw input</b> in Settings → Controls. A browser shortcut can steal a key — rebind it if so.</td></tr>
+<tr><td>Keys do nothing</td><td>Click the game first so it has keyboard focus. Check your bindings in Settings → Controls; keyboard layout also changes which physical key is which.</td></tr>
+<tr><td>No sound</td><td>Click the page once — browsers block autoplay until you interact. Check Settings → Audio, then your operating system's output device.</td></tr>
+<tr><td>No server, or can't join a match</td><td>Refresh the server browser and retry. If no lobbies are open, start a match yourself; bots fill the arena. Solo vs bots also works fully offline.</td></tr>
+<tr><td>Progress, rank or a cosmetic is missing</td><td>Check you are signed in (Account) and equip items in the Locker. Guest progress lives in this browser's cookie — it is not on an account.</td></tr>
+<tr><td>Playing on a phone or tablet</td><td>Lined is a mouse-and-keyboard game and is not playable on touch devices. Open it on a desktop computer.</td></tr>
+<tr><td>Fans loud, laptop hot</td><td>Cap the frame rate and enable Low-spec mode in Settings → Video, or lower the resolution scale.</td></tr>
+</tbody></table>
+
+<h2 id="account">Account &amp; progress</h2>
+${faq(
+  'Do I need an account to play?',
+  '<p>No. You can play all public matches as a guest, and your stats and XP are kept by a cookie in this browser.</p><p>A free account keeps your XP, levels, credits and cosmetics on any device, puts you on the <a href="/leaderboard">leaderboards</a> and unlocks Ranked Duel.</p>',
+)}
+${faq(
+  'How do I create an account or log in?',
+  '<p>Press Play, then open <b>Account</b> in the menu (or use the prompt in the lobby). Pick a username of 3–20 letters, numbers or underscores and a password of at least 6 characters. Email is optional and only used for recovery.</p>',
+)}
+${faq(
+  'I forgot my password. Can I reset it by email?',
+  '<p>There is no email password reset. Instead, Lined uses a <b>recovery code</b>: a 16-character code (in groups of four) that signs you back into your account on any browser — no email or password needed.</p><p>While logged in, open <b>Account → Recovery code</b> to create one and store it somewhere safe. To use it, open the login sheet and choose the <b>Recover</b> tab. Generating a new code cancels the old one.</p>',
+)}
+${faq(
+  'Can I change my username?',
+  '<p>No. Your username is your identity in matches and on the leaderboards, so it is fixed when you register. Choose carefully.</p>',
+)}
+${faq(
+  'My guest progress is not on my new account.',
+  '<p>Progress is tracked per identity: an account keeps its own XP, levels, credits and cosmetics, while guest progress stays with the browser cookie that earned it. Clearing site data loses guest progress for good, so create an account and a recovery code once you care about it.</p>',
+)}
+${faq(
+  'How do I delete my account or my data?',
+  '<p>There is no self-serve delete button yet. Send feedback from the account you want removed and say what you want deleted; staff handle it manually.</p>',
+)}
+
+<h2 id="gameplay">Gameplay</h2>
+${faq(
+  'My shot clearly hit, but it did not kill.',
+  '<p>Lined is server-authoritative: hits, movement and match results are decided by the server, not your client. A shot that only landed in your local prediction can be corrected. If you can reproduce it, send a clip with the match and approximate time — that is a real bug worth fixing.</p>',
+)}
+${faq(
+  'Why are there bots in my match?',
+  '<p>Bots fill the arena when there are not enough players. They leave the moment a real player joins. If the lobby stays empty, nobody may be online — start a match and bots will keep it playable.</p>',
+)}
+${faq(
+  'Do practice and bot matches count?',
+  '<p>Practice and bot matches can earn a reduced amount of XP, but they never touch career totals, titles or the leaderboards. Only online matches count for those.</p>',
+)}
+${faq(
+  'Why did my spawn protection stop?',
+  '<p>Spawn protection ends as soon as you fire or move. Pick your moment — moving early trades safety for position.</p>',
+)}
+${faq(
+  'How does ranked work?',
+  '<p>Ranked Duel is 1v1 on an Elo ladder and needs a free account. The season ladder resets when a new season starts; the all-time ladder keeps its history. Your placement, rating and season record are on your <a href="/leaderboard">leaderboard</a> and public profile.</p>',
+)}
+${faq(
+  'How do other players move like that?',
+  '<p>Double-jump, dash, wall-jump and boost-jump off surfaces. The full key list and movement tips are in <a href="/how-to-play">how to play</a>; every key is rebindable in Settings → Controls.</p>',
+)}
+
+<h2 id="moderation">Reports &amp; bans</h2>
+${faq(
+  'How do I report a cheater?',
+  '<p>Send feedback (category <b>General</b>) with the player name, roughly when it happened, and what you saw. Do not post working cheats, exploit steps or ways to forge scores publicly — report those privately through the <a href="' +
+    SECURITY_URL +
+    '">repository Security tab</a>.</p>',
+)}
+${faq(
+  'I was banned and think it is a mistake.',
+  '<p>Send feedback with the banned username and why you think it is wrong. Guests can submit the form too. Staff review appeals there; public posts are not an appeal channel.</p>',
+)}
+${faq(
+  'Someone is abusive in chat.',
+  '<p>Report the name and roughly when in feedback. Chat is sanitised, length-capped, filtered and rate-limited on the server, and repeat offenders are removed.</p>',
+)}
+${faq(
+  'I found a vulnerability or a way to cheat.',
+  '<p>Report it privately through <a href="' +
+    SECURITY_URL +
+    '" target="_blank" rel="noreferrer">GitHub private vulnerability reporting</a>. Please do not test denial-of-service or load attacks against the live server — use a local build.</p>',
+)}
+
+<h2 id="economy">Cosmetics &amp; economy</h2>
+${faq(
+  'Do cosmetics affect gameplay?',
+  '<p>No. Cosmetics never change aim, movement, hit detection, or give a visibility advantage. Every player has the same railgun and the same hitbox — the only edge is skill.</p>',
+)}
+${faq(
+  'How do I earn credits, cases and items?',
+  '<p>Credits come from playing. The <b>Locker</b> is where you open cases and buy, sell or trade items, and anything you unlock stays on your account.</p>',
+)}
+${faq(
+  'A trade or case reward is stuck or missing.',
+  '<p>Trade offers expire after 48 hours — an expired offer cannot be revived and must be sent again. If an item never arrived after a completed trade or case, send feedback with the item name and roughly when it happened.</p>',
+)}
+
+<h2 id="still">Still stuck?</h2>
+<p>Send the in-game feedback form with your username, your browser, what you tried and what happens. Bugs and account problems sent there reach the developer directly, and reports with steps and a screenshot get fixed fastest.</p>`,
   },
 ];
 
