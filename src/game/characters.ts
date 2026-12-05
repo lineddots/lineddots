@@ -5,7 +5,8 @@
 //   Vanguard  Boost Jump — the movement tool the game shipped with (RMB at a
 //             surface within 4 m to rocket off it, 0.3 s between boosts).
 //   Deadeye   Aimbot    — a 2 s lock-on window that pulls the crosshair onto
-//             the nearest visible enemy, on a 20 s cooldown.
+//             the nearest visible enemy, on the same 0.3 s turnaround as a
+//             boost so you can flick it on shot to shot.
 //   Oracle    8 Eyes    — a 6 s window with left / rear / right views drawn
 //             across the top of the screen, so nothing can sneak up on you.
 //
@@ -49,9 +50,9 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     ability: 'aimbot',
     abilityName: 'Aimbot',
     short: 'Aimbot',
-    rules: 'RMB locks your aim onto the nearest visible enemy for 2 s. 20 s cooldown.',
+    rules: 'RMB locks your aim onto the nearest visible enemy for 2 s. 0.3 s cooldown.',
     accent: '#ff5c8a',
-    cooldown: 20,
+    cooldown: 0.3,
     duration: 2,
   },
   oracle: {
