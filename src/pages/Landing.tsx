@@ -5,6 +5,7 @@ import { readMenuPrefs } from '../menu/prefs';
 import { CONTROLS } from '../controls';
 import { useLiveCount } from '../live';
 import { FeedbackModal } from '../FeedbackModal';
+import { DesktopDownload } from './DesktopDownload';
 import { DISCORD_URL, GITHUB_URL } from '../links';
 
 // Coarse pointer (phone/tablet) → this is a keyboard+mouse FPS; warn before the
@@ -250,6 +251,10 @@ export default function Landing() {
             </section>
           </aside>
         </main>
+
+        {/* The desktop installer lives below the fold: the browser build is the
+            default door, the download is for players who want a window. */}
+        <DesktopDownload />
 
         <footer className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 py-4 text-[12px] text-white/40 sm:px-10">
           <span>Desktop · best in Chrome / Edge</span>

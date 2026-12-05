@@ -23,6 +23,7 @@ import { replaysRouter } from './replays';
 import { feedbackRouter } from './feedback';
 import { telemetryRouter } from './telemetry';
 import { guardReportRouter } from './anticheat-reports';
+import { releaseRouter } from './release';
 import { mountSeoPages, NOT_FOUND_HTML } from './seo-pages';
 import { mountTicketPages } from './tickets';
 import { economyRouter } from './economy-routes';
@@ -121,6 +122,8 @@ let liveCounts: () => {
   loopLagMaxMs: 0,
 });
 app.get('/api/live', (_req, res) => res.json(liveCounts()));
+// Latest desktop installer for the landing page's download buttons.
+app.use('/api', releaseRouter);
 app.use('/api', authRouter);
 app.use('/api', robotRouter);
 app.use('/api', friendsRouter);
