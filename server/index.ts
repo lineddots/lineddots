@@ -21,6 +21,7 @@ import { rankedRouter } from './ranked';
 import { challengeRouter } from './challenge';
 import { feedbackRouter } from './feedback';
 import { telemetryRouter } from './telemetry';
+import { guardReportRouter } from './anticheat-reports';
 import { mountSeoPages, NOT_FOUND_HTML } from './seo-pages';
 import { economyRouter } from './economy-routes';
 import { startTradeSweep } from './trades';
@@ -125,6 +126,7 @@ app.use('/api', rankedRouter);
 app.use('/api', challengeRouter);
 app.use('/api', feedbackRouter);
 app.use('/api', telemetryRouter);
+app.use('/api', guardReportRouter);
 app.use('/api', economyRouter);
 app.use('/api/admin', adminRouter);
 

@@ -164,7 +164,8 @@ if(WIN32)
   )
 
   if(LINED_ANTICHEAT)
-    target_link_libraries(Lined PRIVATE lined_anticheat)
+    # winhttp carries the guard's HTTPS lifecycle reports to the API.
+    target_link_libraries(Lined PRIVATE lined_anticheat winhttp)
     target_compile_definitions(Lined PRIVATE LINED_ANTICHEAT=1)
   endif()
 

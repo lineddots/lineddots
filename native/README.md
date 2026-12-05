@@ -117,17 +117,24 @@ not require administrator rights, because those would make the client refuse to
 start on ordinary development and VM machines. The settings and the
 launch-parent allowlist are in `anticheat_win32.cpp`.
 
-Networking dials `lineddots.up.railway.app:443`. Two caveats, both in the
-engine's client rather than this repo: it hands the configured string to
-`inet_addr()`, which only accepts a dotted IPv4 literal, so the hostname is
-resolved here first (`lined::resolveIpv4`); and it speaks a raw TCP binary
-protocol (it sends `CS_HELLO` on connect). The Railway origin terminates HTTPS
-and runs Express + `ws`, so the handshake cannot complete against it until a
-service speaking the engine's protocol (upstream's `Server/`) is reachable
-there. Until then telemetry never flows, and which failure you see depends on
-whether the edge resets the socket before the first packet: either startup
-fails and the log says `reason 7`, or the guard starts, the receive thread logs a
-socket error and exits, and nothing reports — the client has no reconnect logic.
+The guard reports over HTTPS to `https://lineddots.up.railway.app/api/anticheat/report`
+(`server/anticheat.ts`). It posts `guard_start` once the engine is up, or
+`guard_refused` with the engine's reason code when it is not; the API allowlists
+those two events, rate-limits per IP and writes an `anticheat` row to the audit
+log. The request carries the event and a short string only — no hardware id, no
+MAC address, no hostname.
+
+The engine's own networking stays **off**. Its client dials a raw TCP socket and
+writes a binary `CS_HELLO` packet, which the site's TLS edge cannot read (and it
+passes the configured host straight to `inet_addr()`, so a hostname there would
+not even resolve). Enabling it only aborts the guard at startup. Making the
+engine's own channel work would mean running a service that speaks its protocol
+(upstream's `Server/`) behind a raw TCP proxy, which is a separate deployment.
+
+Only lifecycle events are reported: the engine exposes no public API for the
+flags its detections raise, so individual detections do not reach the server.
+Nothing is reported on exit — the process is quitting, and a detached request
+would usually be killed mid-flight.
 
 ### Obfuscation and hardening
 
