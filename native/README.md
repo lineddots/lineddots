@@ -73,7 +73,7 @@ solo sandbox over the real maps.
 | --- | --- |
 | `src/core/` | Portable C++20: math, arena lookup, ray casting, player movement, light selection, font, game state, and the procedural SFX synth/mixer (`sfx.*`). No Win32, no D3D. |
 | `src/gen/arena_data.cpp` | Generated from `src/game/arena-map-data.ts` by `tools/export-arena.ts`. Committed — building the app needs no Node. |
-| `src/platform/` | Windows-only: `renderer.cpp` (D3D11 device, swap chain, world/sky/overlay shaders), `world.cpp` (theme → mesh), `audio_win32.cpp` (waveOut output), `win32_main.cpp` (window, input, frame loop, HUD/menu). |
+| `src/platform/` | Windows-only: `renderer.cpp` (D3D11 device, swap chain, world/sky/overlay shaders), `world.cpp` (theme → mesh), `audio_win32.cpp` (waveOut output), `win32_main.cpp` (window, input, frame loop), `lined_ui.inc` (HUD and menu, homepage deck styling). |
 | `tools/preview.cpp` | Offline CPU renderer that shades the same mesh with the same maths, so the look can be checked without Windows. |
 | `src/core/bot*.{h,cpp}` | Bot nav graph and brain (`bot-nav.ts`, `bot-brain.ts`). |
 | `src/core/weapons.{h,cpp}`, `grenade.{h,cpp}` | Gun table, hitscan, shotgun pattern, frag. |
