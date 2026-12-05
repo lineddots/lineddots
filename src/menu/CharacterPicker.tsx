@@ -19,7 +19,7 @@ export function CharacterPicker({
           RMB ability
         </span>
       </div>
-      <div className='grid grid-cols-3 gap-1.5' role='group' aria-label='Character'>
+      <div className='grid grid-cols-2 gap-1.5' role='group' aria-label='Character'>
         {CHARACTER_ORDER.map((id) => {
           const c = CHARACTERS[id];
           const active = value === id;

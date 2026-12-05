@@ -9,14 +9,16 @@
 //             boost so you can flick it on shot to shot.
 //   Oracle    8 Eyes    — a 6 s window with left / rear / right views drawn
 //             across the top of the screen, so nothing can sneak up on you.
+//   Full on Hack  Wallhack — every enemy reads as a solid glow through walls
+//             for 5 s: the cheat menu, turned into a character.
 //
 // Abilities run on the local client (they change what you see and where your
 // own aim points, nothing the server has to know about), so this file is pure
 // data with no three.js and no HUD imports.
 // ─────────────────────────────────────────────────────────────────────────
 
-export type CharacterId = 'vanguard' | 'deadeye' | 'oracle';
-export type AbilityId = 'boost' | 'aimbot' | 'eightEyes';
+export type CharacterId = 'vanguard' | 'deadeye' | 'oracle' | 'hacker';
+export type AbilityId = 'boost' | 'aimbot' | 'eightEyes' | 'wallhack';
 
 export type CharacterDef = {
   id: CharacterId;
@@ -66,9 +68,20 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     cooldown: 18,
     duration: 6,
   },
+  hacker: {
+    id: 'hacker',
+    name: 'Full on Hack',
+    ability: 'wallhack',
+    abilityName: 'Wallhack',
+    short: 'Hack',
+    rules: 'RMB lights every enemy up through walls for 5 s. 15 s cooldown.',
+    accent: '#a3e635',
+    cooldown: 15,
+    duration: 5,
+  },
 };
 
-export const CHARACTER_ORDER: readonly CharacterId[] = ['vanguard', 'deadeye', 'oracle'];
+export const CHARACTER_ORDER: readonly CharacterId[] = ['vanguard', 'deadeye', 'oracle', 'hacker'];
 
 // Aimbot tuning: it only pulls onto what is already near the crosshair (so it
 // is an aim assist, not a spinbot) and settles in ~0.17 s.
@@ -76,7 +89,7 @@ export const AIMBOT_CONE_DEG = 70;
 export const AIMBOT_SNAP = 18; // per-second pull rate (1/s)
 
 export function characterById(v: unknown): CharacterId {
-  return v === 'deadeye' || v === 'oracle' ? v : DEFAULT_CHARACTER;
+  return v === 'deadeye' || v === 'oracle' || v === 'hacker' ? v : DEFAULT_CHARACTER;
 }
 
 export function characterDef(id: unknown): CharacterDef {

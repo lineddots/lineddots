@@ -200,7 +200,10 @@ export class OutlineStyle {
   private readonly target = new THREE.Color(1, 1, 1);
   private exposure = -1; // tone-map exposure the colour was solved for
 
-  constructor() {
+  // `xray` turns the depth test off: the hull then draws over world geometry,
+  // so a body behind a wall still reads as a solid glowing silhouette. Used by
+  // the Full on Hack character's wallhack, never by the accessibility outline.
+  constructor(xray = false) {
     this.uniforms = {
       uColor: { value: new THREE.Color(OUTLINE_PEAK, OUTLINE_PEAK, OUTLINE_PEAK) },
       uRes: { value: new THREE.Vector2(1920, 1080) },
@@ -212,7 +215,7 @@ export class OutlineStyle {
       vertexShader: VERT,
       fragmentShader: FRAG,
       side: THREE.BackSide,
-      depthTest: true,
+      depthTest: !xray,
       depthWrite: false,
       fog: true,
     });

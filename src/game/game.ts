@@ -340,6 +340,10 @@ type TauntState = {
   cancelled: boolean; // jumped out: movement is yours again, the camera is returning
 };
 
+// Full on Hack's wallhack hull: thicker than the accessibility outline so an
+// enemy reads as a solid glow even across a big arena.
+const HACK_OUTLINE_WIDTH = 3;
+
 // Nameplate line-of-sight gate (fairness): recheck interval and the body
 // heights (m above the feet) sampled — knees, chest, head.
 const LOS_RECHECK_MS = 100;
@@ -480,6 +484,11 @@ export class Game {
   private outlineStyle: OutlineStyle | null = null;
   private outlines = new Map<Character, CharacterOutline>();
   private outlineFrame = 0;
+  // Full on Hack's wallhack: the same hulls, drawn with the depth test off so
+  // they show through walls. Only alive while the ability window is open.
+  private hackStyle: OutlineStyle | null = null;
+  private hackOutlines = new Map<Character, CharacterOutline>();
+  private hackFrame = 0;
 
   // Multiplayer
   private net: NetClient | null = null;
@@ -1681,6 +1690,49 @@ export class Game {
     }
   }
 
+  // Full on Hack: the accessibility outline's hull with the depth test off, so
+  // every enemy reads as a solid accent-coloured silhouette through cover. Kept
+  // in its own map so toggling the setting or the ability never disturbs the
+  // other outline pass. Only built while the window is open — an idle player
+  // pays nothing for it.
+  private syncHackOutlines(active: boolean) {
+    if (!active) {
+      this.clearHackOutlines();
+      return;
+    }
+    const style = (this.hackStyle ??= new OutlineStyle(true));
+    style.setColor(characterDef(this.character).accent);
+    style.setWidth(HACK_OUTLINE_WIDTH);
+    style.syncViewport(this.renderer);
+    const frame = ++this.hackFrame;
+    const tdm = this.netMode === 'tdm' && this.localTeam != null;
+    for (const rp of this.remotePlayers.values()) {
+      this.markOutline(
+        rp.body,
+        !(tdm && rp.team === this.localTeam) && rp.deadTimer <= 0,
+        style,
+        frame,
+        this.hackOutlines,
+      );
+    }
+    if (this.bots) {
+      for (const b of this.bots.bots) {
+        const friend = this.localTeam != null && b.getTeam() === this.localTeam;
+        this.markOutline(b.body, !friend && b.state.alive, style, frame, this.hackOutlines);
+      }
+    }
+    for (const [body, o] of this.hackOutlines) {
+      if (o.seen === frame) continue;
+      o.dispose();
+      this.hackOutlines.delete(body);
+    }
+  }
+
+  private clearHackOutlines() {
+    for (const o of this.hackOutlines.values()) o.dispose();
+    this.hackOutlines.clear();
+  }
+
   // Hide (for this frame) the plate of any enemy whose head, chest and knees are
   // all blocked from the camera. Teammates keep their plates. The ray test is
   // cached per combatant for LOS_RECHECK_MS so a full lobby stays cheap.
@@ -1735,13 +1787,19 @@ export class Game {
     return false;
   }
 
-  private markOutline(body: Character | null, show: boolean, style: OutlineStyle, frame: number) {
+  private markOutline(
+    body: Character | null,
+    show: boolean,
+    style: OutlineStyle,
+    frame: number,
+    map: Map<Character, CharacterOutline> = this.outlines,
+  ) {
     if (!body) return; // capsule fallback: no hull
-    let o = this.outlines.get(body);
+    let o = map.get(body);
     if (!o) {
       if (!show) return; // attach lazily, only to bodies that need one
       o = new CharacterOutline(body, style);
-      this.outlines.set(body, o);
+      map.set(body, o);
     }
     o.seen = frame;
     o.setVisible(show);
@@ -2566,6 +2624,9 @@ export class Game {
     this.clearEnemyOutlines();
     this.outlineStyle?.dispose();
     this.outlineStyle = null;
+    this.clearHackOutlines();
+    this.hackStyle?.dispose();
+    this.hackStyle = null;
     this.canvas.removeEventListener('webglcontextlost', this.onContextLost);
     this.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
     this.replay?.dispose();
@@ -3775,6 +3836,7 @@ export class Game {
     this.player.boostEnabled = characterDef(next).ability === 'boost';
     this.abilityActiveLeft = 0;
     this.abilityCooldownLeft = 0;
+    this.clearHackOutlines();
     this.emitHud();
   }
 
@@ -5819,6 +5881,14 @@ export class Game {
     this.updateNearbyFade();
     if (this.replay) this.hideLiveBodiesForReplay();
     this.syncEnemyOutlines();
+    // Full on Hack: the reveal hulls live exactly while the wallhack is open.
+    this.syncHackOutlines(
+      this.abilityActiveLeft > 0 &&
+        this.killcam === null &&
+        !this.spectator &&
+        !this.replay &&
+        characterDef(this.character).ability === 'wallhack',
+    );
     this.gateEnemyPlates();
     this.postFx.render();
     // 8 Eyes: the peripheral views are drawn last, straight over the finished
