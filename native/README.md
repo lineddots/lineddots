@@ -106,12 +106,23 @@ detection and prevention threads.
 
 It is best effort: if the engine refuses to start, the game still runs and the
 reason is appended to `LinedAnticheat.log` next to the executable. The client
-runs it with anti-debugging, integrity and thread checks on; networking,
-secure boot, test-signing, hypervisor and driver enforcement are off, and it
-does not require administrator rights, because those either need a backend that
-does not exist yet or would make the client refuse to start on ordinary
-development and VM machines. The settings and the launch-parent allowlist are in
-`anticheat_win32.cpp`.
+runs it with secure boot required and anti-debugging, integrity and thread
+checks on; test-signing, hypervisor and driver enforcement are off, and it does
+not require administrator rights, because those would make the client refuse to
+start on ordinary development and VM machines. The settings and the
+launch-parent allowlist are in `anticheat_win32.cpp`.
+
+Networking dials `lineddots.up.railway.app:443`. Two caveats, both in the
+engine's client rather than this repo: it hands the configured string to
+`inet_addr()`, which only accepts a dotted IPv4 literal, so the hostname is
+resolved here first (`lined::resolveIpv4`); and it speaks a raw TCP binary
+protocol (it sends `CS_HELLO` on connect). The Railway origin terminates HTTPS
+and runs Express + `ws`, so the handshake cannot complete against it until a
+service speaking the engine's protocol (upstream's `Server/`) is reachable
+there. Until then telemetry never flows, and which failure you see depends on
+whether the edge resets the socket before the first packet: either startup
+fails and the log says `reason 7`, or the guard starts, the receive thread logs a
+socket error and exits, and nothing reports — the client has no reconnect logic.
 
 MSVC is required for the engine (it uses MSVC's wide-path stream overloads and
 upstream's prebuilt import libraries). A MinGW or other build reports that it is
