@@ -28,7 +28,24 @@ jobs:
       - name: Build
         run: cmake --build native/build --config Release --parallel
       - name: Test the core
-        run: ctest --test-dir native/build -C Release --output-on-failure
+        shell: bash
+        run: |
+          set +e
+          ctest --test-dir native/build -C Release --output-on-failure > ctest.log 2>&1
+          status=$?
+          cat ctest.log
+          if [ $status -ne 0 ]; then
+            # Re-emit the failing assertions as annotations: the job log needs
+            # admin access, annotations are readable from the checks API, so a
+            # Windows-only failure can be diagnosed without it.
+            grep -aE "FAIL:|\(Failed\)|Errors while running|The following tests" ctest.log |
+              head -9 |
+              while IFS= read -r line; do
+                line=$(printf '%s' "$line" | tr -d '\r' | tr -s ' ')
+                echo "::error title=ctest::${line//%/ %25}"
+              done
+            exit $status
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lined-native-windows-x64
