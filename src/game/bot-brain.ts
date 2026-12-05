@@ -41,6 +41,7 @@ import {
   JUMP_SPEED,
   MAX_HORIZONTAL_SPEED,
   PLAYER_RADIUS,
+  WEAPONS,
   type BotDifficulty,
   type BotSkill,
 } from './constants';
@@ -231,6 +232,10 @@ export class BotBrain {
   private clickT = -1;
   private offTargetT = 0;
   private shootCooldown = 0;
+  // Ammo: bots carry the same railgun magazine (and reload time) as players,
+  // so a long fight still forces them to break off and reload.
+  private mag = WEAPONS.rail.mag;
+  private reloadLeft = 0; // seconds left in the current reload (0 = loaded)
   private lookPoint: Vec3 | null = null; // where to look while not fighting
   private glanceT = 0;
 
@@ -273,6 +278,8 @@ export class BotBrain {
     this.decideTimer = rand(0, this.mv.decideInterval);
     this.perceiveTimer = rand(0, PERCEIVE_DT);
     this.jukeT = rand(this.skill.juke[0], this.skill.juke[1]);
+    this.mag = WEAPONS.rail.mag;
+    this.reloadLeft = 0;
   }
 
   eye(): Vec3 {
@@ -301,6 +308,8 @@ export class BotBrain {
     this.clickT = -1;
     this.offTargetT = 0;
     this.shootCooldown = 0;
+    this.mag = WEAPONS.rail.mag; // a respawn comes with a full magazine
+    this.reloadLeft = 0;
     this.goal = null;
     this.path = [];
     this.trav = null;
@@ -389,6 +398,10 @@ export class BotBrain {
     this.frame++;
     const nav = (this.nav = navFor(map));
     if (this.shootCooldown > 0) this.shootCooldown = Math.max(0, this.shootCooldown - dt);
+    if (this.reloadLeft > 0) {
+      this.reloadLeft = Math.max(0, this.reloadLeft - dt);
+      if (this.reloadLeft === 0) this.mag = WEAPONS.rail.mag;
+    }
     if (this.dashTimer > 0) this.dashTimer = Math.max(0, this.dashTimer - dt);
     if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
     if (this.boostCooldown > 0) this.boostCooldown = Math.max(0, this.boostCooldown - dt);
@@ -695,6 +708,13 @@ export class BotBrain {
   private maybeFire(dt: number, nav: NavGraph, target: BotTarget): BotShot | null {
     const m = this.mem.get(target.id);
     if (!m || this.clock < m.noticeAt) return null;
+    if (this.reloadLeft > 0) {
+      // Mid-reload: the trigger is dead until the magazine is back in, and no
+      // click carries over into the refill.
+      this.clickT = -1;
+      this.offTargetT = 0;
+      return null;
+    }
     if (this.shootCooldown > 0 || target.invuln) {
       this.clickT = -1;
       this.offTargetT = 0;
@@ -739,6 +759,10 @@ export class BotBrain {
     this.offTargetT = 0;
     this.shootCooldown = s.fireCooldown * rand(0.92, 1.12);
     this.stats.shots++;
+    // Spend the round; the last one out starts the reload (the same empty-mag
+    // auto-reload a player gets).
+    this.mag--;
+    if (this.mag <= 0) this.reloadLeft = WEAPONS.rail.reload;
     return { origin: eye, dir };
   }
 
