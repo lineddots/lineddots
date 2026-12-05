@@ -355,9 +355,15 @@
 .dl-btn.alt:hover {
   background: #26323f;
 }
-.dl-btn[aria-disabled='true'] {
-  opacity: 0.5;
+/* No release yet: read as unavailable, not as a dimmed call to action. */
+.dl-btn[aria-disabled='true'],
+.dl-btn.alt[aria-disabled='true'] {
+  background: #161d26;
+  color: #6b7787;
   pointer-events: none;
+}
+.dl-btn[aria-disabled='true']::after {
+  display: none;
 }
 .dl-note {
   min-height: 1.6em;
