@@ -93,6 +93,7 @@ import {
 import { TrainingRange, type TrainingTeleport } from './training';
 import { TRAINING_LAYOUT } from './maps/training';
 import { InputManager } from './input';
+import type { TouchButtonAction } from './touch-input';
 import { buildMapMesh, DEFAULT_MAP, MAPS, mapById, rayAabb, setMapBuildQuality, type ArenaMap } from './map';
 import { BANNER_MEDALS, MEDAL_LABELS, MedalTracker, medalSting } from './medals';
 import { sessionMapTheme } from './arena-map-data';
@@ -871,6 +872,35 @@ export class Game {
     this.tauntCode = binds.taunt || '';
     this.inspectCode = binds.inspect || '';
     this.restartCode = binds.restart || '';
+  }
+
+  // ── Touch controls ────────────────────────────────────────────────────────
+  // The pad feeds the same InputManager a mouse + keyboard would; requestLock()
+  // then starts touch play instead of grabbing the pointer.
+
+  setTouchControls(on: boolean) {
+    this.input.setTouchMode(on);
+  }
+
+  setTouchSensitivity(radPerPx: number) {
+    this.input.setTouchSensitivity(radPerPx);
+  }
+
+  touchMove(x: number, y: number) {
+    this.input.touchMove(x, y);
+  }
+
+  touchLook(dxPx: number, dyPx: number) {
+    this.input.touchLook(dxPx, dyPx);
+  }
+
+  touchButton(action: TouchButtonAction, down: boolean) {
+    this.input.touchButton(action, down);
+  }
+
+  // Pause from the touch pad: drop back to the "tap to play" card.
+  pauseTouch() {
+    this.input.exitTouchPlay();
   }
 
   // ── In-game chat (online only) ────────────────────────────────────────

@@ -8,6 +8,13 @@ import {
   type KeybindAction,
 } from './constants';
 import type { InputState } from './types';
+import {
+  clampTouchSensitivity,
+  DEFAULT_TOUCH_SENSITIVITY,
+  stickAxes,
+  touchLookDelta,
+  type TouchButtonAction,
+} from './touch-input';
 
 const MAX_LOOK_DELTA_RAD = (MAX_LOOK_DELTA_DEG * Math.PI) / 180;
 
@@ -67,6 +74,13 @@ export class InputManager {
   // chat input instead. The chat key edge is latched separately.
   private chatting = false;
   private chatQueued = false;
+  // Touch controls: a virtual stick + on-screen buttons instead of pointer lock.
+  // `locked` still means "playing" (the sim and look gates read it); it is just
+  // set by enterTouchPlay() rather than a real pointer lock, so every gameplay
+  // path — movement, edges, lag compensation — stays exactly the same.
+  private touchMode = false;
+  private touchPlaying = false;
+  private touchSensitivity = DEFAULT_TOUCH_SENSITIVITY;
   // Source/CS2 sensitivity number (deg/count = sens · M_YAW_DEG).
   sensitivity = DEFAULT_SENSITIVITY;
   vertScale = DEFAULT_VERT_SCALE;
@@ -95,6 +109,10 @@ export class InputManager {
   // Pointer lock with raw, OS-acceleration-free input when available, falling
   // back to plain lock if the platform rejects unadjustedMovement.
   requestLock() {
+    if (this.touchMode) {
+      this.enterTouchPlay();
+      return;
+    }
     if (!this.wantRawInput || this.rawInputSupported === false) {
       this.canvas.requestPointerLock();
       this.rawInputActive = false;
@@ -140,6 +158,83 @@ export class InputManager {
     this.wantRawInput = on;
     // Re-learn support next request (so toggling on after a fallback retries).
     if (on) this.rawInputSupported = undefined;
+  }
+
+  // ── Touch ─────────────────────────────────────────────────────────────────
+
+  setTouchMode(on: boolean) {
+    if (this.touchMode === on) return;
+    this.touchMode = on;
+    if (on) {
+      // Hand look over to touch. A live pointer lock would keep feeding mouse
+      // deltas and hide the cursor; onLock ignores its own change event while
+      // touch-playing, so play continues uninterrupted.
+      if (typeof document !== 'undefined' && document.pointerLockElement === this.canvas) {
+        document.exitPointerLock();
+      }
+    } else if (this.touchPlaying) {
+      this.exitTouchPlay();
+    }
+  }
+
+  setTouchSensitivity(radPerPx: number) {
+    this.touchSensitivity = clampTouchSensitivity(radPerPx);
+  }
+
+  // Start playing under touch controls. Mirrors a pointer lock for the rest of
+  // the engine: the sim steps, look is applied, audio resumes.
+  private enterTouchPlay() {
+    this.touchPlaying = true;
+    this.locked = true;
+    this.justLocked = false;
+    this.onLockChange(true);
+  }
+
+  exitTouchPlay() {
+    if (!this.touchPlaying) return;
+    this.touchPlaying = false;
+    this.locked = false;
+    this.clearKeys();
+    this.onLockChange(false);
+  }
+
+  get isTouchPlaying(): boolean {
+    return this.touchPlaying;
+  }
+
+  // Virtual stick, already normalized to −1..1 (x right, y forward).
+  touchMove(x: number, y: number) {
+    if (!this.touchMode) return;
+    const axes = stickAxes(x, y);
+    this.state.forward = axes.forward;
+    this.state.back = axes.back;
+    this.state.left = axes.left;
+    this.state.right = axes.right;
+  }
+
+  // Drag-to-look: CSS pixels since the last move. Accumulated like a mouse and
+  // drained once per rendered frame by consumeLook().
+  touchLook(dxPx: number, dyPx: number) {
+    if (!this.touchMode || !this.locked || this.chatting) return;
+    const d = touchLookDelta(dxPx, dyPx, this.touchSensitivity * this.lookScale, MAX_LOOK_DELTA_RAD);
+    this.accumYaw += d.yaw;
+    this.accumPitch += d.pitch;
+  }
+
+  // On-screen buttons. Edges come from consume(), exactly like a key or click.
+  touchButton(action: TouchButtonAction, down: boolean) {
+    if (!this.touchMode || !this.locked || this.chatting) return;
+    switch (action) {
+      case 'fire': this.state.fire = down; break;
+      case 'jump': this.state.jump = down; break;
+      case 'dash': this.state.dash = down; break;
+      // One button for RMB: the boost jump for Vanguard, the timed window for
+      // the rest — the same pair the mouse sets.
+      case 'ability': this.state.boost = down; this.state.ability = down; break;
+      case 'zoom': this.state.zoom = down; break;
+      case 'crouch': this.state.crouch = down; break;
+      case 'use': this.state.use = down; break;
+    }
   }
 
   private normMovement(raw: number): number {
@@ -203,6 +298,8 @@ export class InputManager {
   }
 
   detach() {
+    this.touchPlaying = false;
+    this.touchMode = false;
     window.removeEventListener('keydown', this.onKeydown);
     window.removeEventListener('keyup', this.onKeyup);
     window.removeEventListener('mousemove', this.onMousemove);
@@ -352,6 +449,9 @@ export class InputManager {
   }
 
   private onLock = () => {
+    // Touch play is not pointer-locked; a stray lock change (e.g. we just
+    // dropped a desktop lock when the setting was switched on) must not end it.
+    if (this.touchPlaying) return;
     this.locked = document.pointerLockElement === this.canvas;
     if (this.locked) this.justLocked = true; // drop the first post-lock delta
     this.onLockChange(this.locked);

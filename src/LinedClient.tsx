@@ -122,6 +122,8 @@ import { WeaponPicker } from './menu/WeaponPicker';
 import { CharacterPicker } from './menu/CharacterPicker';
 import { CHARACTERS, characterById, DEFAULT_CHARACTER, idleAbilityHud } from './game/characters';
 import { SettingsModal, type SettingsTab } from './settings/SettingsModal';
+import { TouchControls } from './ui/TouchControls';
+import { clampTouchSensitivity } from './game/touch-input';
 import { keyLabel } from './settings/keys';
 import { DEFAULT_CROSSHAIR, DEFAULT_SETTINGS, clampOutlineWidth, decodeCrosshair, encodeCrosshair, sanitizeHex } from './settings/codec';
 
@@ -184,6 +186,10 @@ function loadSettings(): Settings {
       viewmodelOffset: { ...DEFAULT_VIEWMODEL_OFFSET, ...(parsed.viewmodelOffset ?? {}) },
       // Older saves have no character; unknown ids fall back to the default.
       character: characterById(parsed.character),
+      // A hand-edited save must not leave the pad uncontrollably fast/slow.
+      touchSensitivity: clampTouchSensitivity(
+        parsed.touchSensitivity ?? DEFAULT_SETTINGS.touchSensitivity,
+      ),
     };
     // Migrate legacy sensitivity: the old model stored radians/pixel (~0.0022).
     // Anything below the new minimum is a legacy value → convert to the
@@ -266,6 +272,8 @@ function applySettingsToGame(game: Game, s: Settings) {
   game.setReducedEffects?.(s.reducedEffects);
   game.setHideChat?.(s.hideChat);
   game.setFpsLimit?.(s.fpsLimit);
+  game.setTouchControls?.(s.touchControls);
+  game.setTouchSensitivity?.(s.touchSensitivity);
 }
 
 // Configures a freshly-created Game for a match before start().
@@ -1004,6 +1012,25 @@ function GameView({
       <canvas ref={canvasRef} onClick={requestPlay} className='block h-full w-full' />
       {/* The HUD is hidden while the Play-of-the-Match clip plays cinematically. */}
       {!hud.pom && <HudOverlay store={hudStore} settings={settings} info={hudInfo} xpTicker={!isChallenge && loggedIn} />}
+      {/* Touch pad: only while the game has control, and never over a screen
+          that owns the pointer itself (results, vote, waiting room, pause card). */}
+      {settings.touchControls &&
+        hud.locked &&
+        !hud.pom &&
+        !hud.vote &&
+        !hud.matchOver &&
+        !onlineResults &&
+        !waiting &&
+        !joinError &&
+        !rankedResult && (
+          <TouchControls
+            abilityLabel={CHARACTERS[settings.character]?.short ?? 'Ability'}
+            onMove={(x, y) => gameRef.current?.touchMove(x, y)}
+            onLook={(dx, dy) => gameRef.current?.touchLook(dx, dy)}
+            onButton={(action, down) => gameRef.current?.touchButton(action, down)}
+            onPause={() => gameRef.current?.pauseTouch()}
+          />
+        )}
       {!hud.pom && inspect && <InspectCard settings={settings} kills={inspect.kills} />}
       {/* In-game chat (online matches): message log + composer. Survives the
           PotG/results screens being shown, but is hidden by the Hide-chat setting. */}
@@ -1081,6 +1108,7 @@ function GameView({
           hud={hudStore.getState()}
           settings={settings}
           info={hudInfo}
+          touch={settings.touchControls}
         />
       )}
       {rankedResult && (
@@ -3175,6 +3203,7 @@ function ClickToPlay({
   hud,
   settings,
   info,
+  touch,
 }: {
   onPlay: () => void;
   onOpenSettings: () => void;
@@ -3182,13 +3211,16 @@ function ClickToPlay({
   hud: HudState;
   settings: Settings;
   info: HudMatchInfo;
+  touch: boolean;
 }) {
   const kb = settings.keybinds;
   // Build the controls hint from the actual bindings so it stays correct after a
   // rebind (#26f). Move = the 4 movement keys; the rest follow their bindings.
   const moveKeys = [kb.forward, kb.left, kb.back, kb.right].map(keyLabel).join('');
   const ability = CHARACTERS[settings.character]?.short.toLowerCase() ?? 'ability';
-  const controls = `${moveKeys} move · ${keyLabel(kb.jump)} jump · ${keyLabel(kb.dash)} dash · RMB ${ability} · LMB fire · ${keyLabel(kb.scoreboard)} scores · Esc menu`;
+  const controls = touch
+    ? 'Left stick moves · drag anywhere to aim · hold FIRE'
+    : `${moveKeys} move · ${keyLabel(kb.jump)} jump · ${keyLabel(kb.dash)} dash · RMB ${ability} · LMB fire · ${keyLabel(kb.scoreboard)} scores · Esc menu`;
   // The pause menu: a dimmed sheet over the live arena with the deck's big
   // display type. Clicking anywhere (the canvas underneath) re-locks the
   // pointer; the buttons are the explicit paths. Menu toasts (e.g. from the
@@ -3201,7 +3233,7 @@ function ClickToPlay({
           {info.modeLine}
         </div>
         <div className='mt-3 font-display text-5xl font-bold uppercase tracking-[0.06em] sm:text-6xl'>
-          Click to play
+          {touch ? 'Tap to play' : 'Click to play'}
         </div>
         <div className='mt-3 font-mono text-[11px] uppercase tracking-[0.12em] text-white/50'>{controls}</div>
         <div className='mt-8 flex flex-wrap items-center justify-center gap-3'>
@@ -3617,15 +3649,6 @@ function Lobby({
 
   const online = lobbyStatus === 'open';
 
-  // The game needs a mouse + keyboard + pointer lock. On touch-only devices that
-  // all silently fails, so flag it and steer the player away (#14).
-  const [touchOnly, setTouchOnly] = useState(false);
-  useEffect(() => {
-    if (typeof navigator === 'undefined' || typeof window === 'undefined') return;
-    const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-    setTouchOnly((navigator.maxTouchPoints ?? 0) > 0 && coarse);
-  }, []);
-  const playDisabled = touchOnly;
 
   // Live 3D backdrop pauses under any open dialog (it's mostly dimmed out).
   const modalOpen = useAnyModalOpen();
@@ -3663,7 +3686,6 @@ function Lobby({
   const offline = lobbyStatus === 'closed' || lobbyStatus === 'error';
 
   const playNow = () => {
-    if (playDisabled) return;
     // Server unreachable: Play still plays — offline vs bots.
     if (offline) {
       setSoloOpen(true);
@@ -3765,13 +3787,6 @@ function Lobby({
                 Railgun. Pulse rifle. Shotgun. One arena.
               </p>
 
-              {touchOnly && (
-                <div className='clip-deck-sm mt-6 border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-[12px] text-amber-100'>
-                  Lined needs a <span className='font-bold'>mouse + keyboard</span>. Open this on a
-                  desktop to play.
-                </div>
-              )}
-
               <div className='menu-in mt-6' style={{ ['--d' as string]: 2 }}>
                 <CharacterPicker
                   value={settings.character}
@@ -3789,7 +3804,7 @@ function Lobby({
               <div className='menu-in mt-4' style={{ ['--d' as string]: 2 }}>
                 <MenuPlayButton
                   onClick={playNow}
-                  disabled={playDisabled || searching || (!online && !offline)}
+                  disabled={searching || (!online && !offline)}
                   busy={searching}
                   sub={playSub}
                 />
@@ -3798,7 +3813,7 @@ function Lobby({
               <nav aria-label='Ways to play' className='mt-4 flex flex-col'>
                 <MenuItem
                   onClick={() => setCreateOnlineOpen(true)}
-                  disabled={!online || playDisabled}
+                  disabled={!online}
                   accent='cyan'
                   sub='Host FFA, duel or TDM'
                   delay={3}
@@ -3807,14 +3822,14 @@ function Lobby({
                 </MenuItem>
                 <MenuItem
                   onClick={() => setRankedOpen(true)}
-                  disabled={!online || playDisabled}
+                  disabled={!online}
                   accent='fuchsia'
                   sub='1v1 on the Elo ladder'
                   delay={4}
                 >
                   Ranked duel
                 </MenuItem>
-                <MenuItem onClick={() => setSoloOpen(true)} disabled={playDisabled} accent='emerald' sub='Offline, your rules' delay={5}>
+                <MenuItem onClick={() => setSoloOpen(true)} accent='emerald' sub='Offline, your rules' delay={5}>
                   Solo vs bots
                 </MenuItem>
                 <MenuItem
@@ -3827,14 +3842,13 @@ function Lobby({
                       training: true,
                     })
                   }
-                  disabled={playDisabled}
                   accent='amber'
                   sub='Aim challenges, movement course'
                   delay={6}
                 >
                   Training range
                 </MenuItem>
-                <MenuItem onClick={() => setWeeklyOpen(true)} disabled={playDisabled} accent='amber' sub='8-player speedrun' delay={7}>
+                <MenuItem onClick={() => setWeeklyOpen(true)} accent='amber' sub='8-player speedrun' delay={7}>
                   Weekly challenge
                 </MenuItem>
               </nav>

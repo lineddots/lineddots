@@ -29,6 +29,7 @@ import {
   DEFAULT_TITLE,
   DEFAULT_UNUSUAL,
 } from '../game/cosmetics';
+import { clampTouchSensitivity, DEFAULT_TOUCH_SENSITIVITY } from '../game/touch-input';
 import { prefersReducedMotion } from '../deck-core';
 import type { CrosshairConfig, Settings } from '../app-types';
 
@@ -44,8 +45,17 @@ export const DEFAULT_CROSSHAIR: CrosshairConfig = {
   outlineColor: '#000000',
 };
 
+// Touch devices get the on-screen pad by default; everyone else can switch it on
+// (or off) in Settings → Controls.
+function coarsePointer(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia('(pointer: coarse)').matches;
+}
+
 export const DEFAULT_SETTINGS: Settings = {
   sensitivity: DEFAULT_SENSITIVITY,
+  touchControls: coarsePointer(),
+  touchSensitivity: DEFAULT_TOUCH_SENSITIVITY,
   dpi: DEFAULT_DPI,
   vertScale: DEFAULT_VERT_SCALE,
   zoomSens: 1,
@@ -206,6 +216,8 @@ export function decodeSettings(code: string): Settings | null {
       enemyOutline: !!(parsed.enemyOutline ?? DEFAULT_SETTINGS.enemyOutline),
       enemyOutlineColor: sanitizeHex(parsed.enemyOutlineColor, DEFAULT_SETTINGS.enemyOutlineColor),
       enemyOutlineWidth: clampOutlineWidth(parsed.enemyOutlineWidth ?? DEFAULT_SETTINGS.enemyOutlineWidth),
+      touchControls: !!(parsed.touchControls ?? DEFAULT_SETTINGS.touchControls),
+      touchSensitivity: clampTouchSensitivity(parsed.touchSensitivity ?? DEFAULT_SETTINGS.touchSensitivity),
       crosshair: { ...DEFAULT_CROSSHAIR, ...(parsed.crosshair ?? {}) },
       keybinds: mergeKeybinds(parsed.keybinds),
       viewmodelOffset: { ...DEFAULT_VIEWMODEL_OFFSET, ...(parsed.viewmodelOffset ?? {}) },

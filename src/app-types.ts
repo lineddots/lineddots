@@ -36,6 +36,8 @@ export type Settings = {
   vertScale: number; // vertical (pitch) sensitivity multiplier
   zoomSens: number; // ADS/zoom sensitivity multiplier (1 = FOV-scaled default)
   rawInput: boolean; // pointer-lock unadjustedMovement
+  touchControls: boolean; // on-screen stick + buttons instead of pointer lock (auto-on for touch devices)
+  touchSensitivity: number; // touch look speed, radians per CSS pixel of drag
   keybinds: Record<KeybindAction, string>; // action → KeyboardEvent.code
   fov: number;
   zoomFov: number; // FOV while the zoom bind is held

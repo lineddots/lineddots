@@ -18,6 +18,10 @@ import {
   MIN_ZOOM_FOV,
   SENSITIVITY_STEP,
 } from '../game/constants';
+import {
+  MAX_TOUCH_SENSITIVITY,
+  MIN_TOUCH_SENSITIVITY,
+} from '../game/touch-input';
 import type { CrosshairConfig, Settings } from '../app-types';
 import { DEFAULT_CROSSHAIR, DEFAULT_SETTINGS, ENEMY_OUTLINE_MAX, ENEMY_OUTLINE_MIN } from './codec';
 import { CrosshairColorPresets, CrosshairPreview, CrosshairShapePresets } from './CrosshairPreview';
@@ -53,7 +57,10 @@ const TABS: ReadonlyArray<{ id: SettingsTab; label: string; blurb: string; icon:
 
 // Which Settings keys each tab owns — drives the "changed" dot on the rail.
 const TAB_KEYS: Record<SettingsTab, ReadonlyArray<keyof Settings>> = {
-  controls: ['sensitivity', 'dpi', 'vertScale', 'zoomSens', 'rawInput', 'keybinds', 'fov', 'zoomFov'],
+  controls: [
+    'sensitivity', 'dpi', 'vertScale', 'zoomSens', 'rawInput',
+    'touchControls', 'touchSensitivity', 'keybinds', 'fov', 'zoomFov',
+  ],
   crosshair: ['crosshair'],
   video: [
     'showFps', 'showPing', 'fpsLimit', 'resolutionScale', 'lowSpec', 'uiScale', 'bloom', 'bloomIntensity',
@@ -202,6 +209,39 @@ export function SettingsModal({
             def={D.zoomSens}
             format={times}
             onChange={(v) => set({ zoomSens: v })}
+          />,
+        ),
+      ],
+    },
+    {
+      id: 'touch',
+      tab: 'controls',
+      title: 'Touch',
+      rows: [
+        row(
+          'touchon',
+          'touch controls mobile phone tablet on screen joystick',
+          <ToggleRow
+            label='Touch controls'
+            hint='On-screen stick plus fire, jump, dash and ability buttons. On by default on phones and tablets.'
+            value={settings.touchControls}
+            def={D.touchControls}
+            onChange={(v) => set({ touchControls: v })}
+          />,
+        ),
+        row(
+          'touchsens',
+          'touch look sensitivity swipe drag speed',
+          <SliderRow
+            label='Touch look speed'
+            hint={`One full-width swipe turns you about ${Math.round((settings.touchSensitivity * 400 * 180) / Math.PI)}°.`}
+            value={settings.touchSensitivity}
+            min={MIN_TOUCH_SENSITIVITY}
+            max={MAX_TOUCH_SENSITIVITY}
+            step={0.0005}
+            def={D.touchSensitivity}
+            format={(v) => `${Math.round((v * 400 * 180) / Math.PI)}°/swipe`}
+            onChange={(v) => set({ touchSensitivity: v })}
           />,
         ),
       ],

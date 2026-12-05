@@ -199,8 +199,14 @@ always available.
   **captions** + a screen-reader `aria-live` region, bright-enemy colourblind
   aid, UI scale, remappable keys, FOV/sensitivity — done. Still open: full
   colourblind-safe palettes.
-- **Mobile/touch:** currently desktop-only (pointer lock). Decide whether touch
-  is in scope before investing in a touch control scheme.
+- **Mobile/touch:** shipped. A touch pad (virtual stick, drag-to-aim look pad,
+  fire / jump / dash / ability buttons, pause) feeds the same `InputManager` the
+  mouse + keyboard do: `Game.requestLock()` enters touch play instead of taking
+  the pointer, so movement, edges, lag compensation and anti-cheat are unchanged.
+  The stick is quantized to the keyboard's four booleans and there is no aim
+  assist, so the skill ceiling is identical. Auto-enabled on coarse-pointer
+  devices (`Settings → Controls → Touch` to force it on or off), with its own
+  look-speed slider.
 
 ## Explicitly out of scope (for now)
 
