@@ -5,19 +5,27 @@ import type { Settings } from '../app-types';
 import { useModalStack } from '../deck-core';
 import { DeckButton, SegButton, UtilButton } from '../deck';
 import { ReplayViewer, type ReplayViewerState } from '../game/replay-viewer';
-import { decodeReplay, type ReplayData } from '../game/replay-codec';
+import { decodeReplay, type ReplayData, type ReplayKill } from '../game/replay-codec';
+import { replayShareUrl, uploadReplayForShare, downloadReplayFile, copyToClipboard } from '../game/replay-share';
+import { mapById } from '../game/map';
 import { fmtChallengeTime } from './shared';
 
-// Full-screen rewatch of a weekly-challenge run (first-person, scrubbable).
-const REPLAY_SPEEDS = [0.5, 1, 2] as const;
+// Full-screen rewatch of a recorded run (first-person, scrubbable). Opens either
+// a weekly-challenge entry (`playerId`) or a shared link (`shareId`); either way
+// the bytes it fetched can be published as a permanent share link.
+const REPLAY_SPEEDS = [0.25, 0.5, 1, 2] as const;
+const SKIP_SEC = 5; // ←/→ nudge
+const KILL_LEAD_SEC = 0.2; // land just before the shot so you see it
 
 export function ReplayViewerOverlay({
   playerId,
+  shareId,
   playerName,
   settings,
   onClose,
 }: {
-  playerId: string;
+  playerId?: string;
+  shareId?: string;
   playerName: string;
   settings: Settings;
   onClose: () => void;
@@ -29,6 +37,18 @@ export function ReplayViewerOverlay({
   const [error, setError] = useState<string | null>(null);
   const [isFs, setIsFs] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
+  // What the run itself holds: the map + every kill in it (the scrubber's tick
+  // marks and the kill feed are drawn from this, not from live state).
+  const [info, setInfo] = useState<{ mapId: string; kills: ReplayKill[]; frags: number } | null>(null);
+  // Sharing. A replay opened by link already has a link; a fresh share fills
+  // `createdLink` in. (Derived in render, so a route change never leaves a stale
+  // link behind.)
+  const [createdLink, setCreatedLink] = useState<string | null>(null);
+  const link = createdLink ?? (shareId ? replayShareUrl(shareId) : null);
+  const [sharing, setSharing] = useState(false);
+  const [shareMsg, setShareMsg] = useState<string | null>(null);
+  const bytesRef = useRef<Uint8Array | null>(null);
+  const sharingRef = useRef(false);
   // Snapshot the graphics settings once so the viewer matches the game's look
   // without re-creating on every settings change mid-watch.
   const gfxRef = useRef({
@@ -42,11 +62,24 @@ export function ReplayViewerOverlay({
     announcerPack: settings.announcerPack,
   });
   // onClose changes identity on every parent (Lobby) re-render — keep it in a ref
-  // so the viewer effect can depend only on playerId. Otherwise the Lobby's
-  // polling re-renders would tear down + recreate the viewer mid-watch, snapping
-  // playback back to 0.
+  // so the viewer effect can depend only on the replay identity. Otherwise the
+  // Lobby's polling re-renders would tear down + recreate the viewer mid-watch,
+  // snapping playback back to 0.
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  // Stable handles for the keyboard handler (registered once per replay).
+  const killsRef = useRef<ReplayKill[]>([]);
+  const tRef = useRef(0);
+  const durationRef = useRef(0);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+  useEffect(() => {
+    killsRef.current = info?.kills ?? [];
+  }, [info]);
+  useEffect(() => {
+    tRef.current = state?.t ?? 0;
+    durationRef.current = state?.duration ?? 0;
+  }, [state?.t, state?.duration]);
   // Sit on top of the modal stack so the Weekly dialog underneath ignores the
   // Escape that closes this viewer (instead of both closing at once).
   useModalStack();
@@ -56,19 +89,28 @@ export function ReplayViewerOverlay({
     let viewer: ReplayViewer | null = null;
     (async () => {
       try {
-        const res = await apiFetch(
-          `/api/challenge/weekly/replay?player=${encodeURIComponent(playerId)}`,
-          { credentials: 'same-origin' },
-        );
+        const source = shareId
+          ? `/api/replays/${encodeURIComponent(shareId)}`
+          : `/api/challenge/weekly/replay?player=${encodeURIComponent(playerId ?? '')}`;
+        const res = await apiFetch(source, { credentials: 'same-origin' });
         if (!res.ok) throw new Error('unavailable');
         const buf = await res.arrayBuffer();
+        // Keep the bytes: sharing and downloading are both "hand these back".
+        const bytes = new Uint8Array(buf);
+        bytesRef.current = bytes;
         let data: ReplayData;
         try {
-          data = decodeReplay(buf);
+          data = decodeReplay(bytes);
         } catch {
           throw new Error('corrupt');
         }
-        if (cancelled || !canvasRef.current) return;
+        if (cancelled) return;
+        setInfo({
+          mapId: data.mapId,
+          kills: data.kills,
+          frags: data.kills.filter((k) => k.killerId === data.localId).length,
+        });
+        if (!canvasRef.current) return;
         viewer = new ReplayViewer(
           canvasRef.current,
           data,
@@ -80,10 +122,32 @@ export function ReplayViewerOverlay({
         viewerRef.current = viewer;
         await viewer.start(); // starts paused on the first frame
       } catch {
-        if (!cancelled) setError('This run could not be loaded.');
+        if (!cancelled) setError('This replay could not be loaded.');
       }
     })();
-    // Esc closes (or exits fullscreen first); Space toggles play.
+    return () => {
+      cancelled = true;
+      viewer?.dispose();
+      viewerRef.current = null;
+    };
+  }, [playerId, shareId]);
+
+  // Jump to the neighbouring kill, landing a beat before the shot.
+  const jumpKill = useCallback((dir: 1 | -1) => {
+    const list = killsRef.current;
+    const now = tRef.current;
+    const target =
+      dir > 0
+        ? list.find((k) => k.t > now + 0.05)
+        : [...list].reverse().find((k) => k.t < now - 0.05);
+    if (!target) return;
+    const at = Math.max(0, target.t - KILL_LEAD_SEC);
+    viewerRef.current?.seek(at);
+  }, []);
+
+  // Esc closes (or exits fullscreen first); Space toggles play; ←/→ scrub 5 s,
+  // Shift+←/→ step kill to kill.
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (document.fullscreenElement) return; // browser handles fullscreen exit
@@ -91,20 +155,26 @@ export function ReplayViewerOverlay({
       } else if (e.code === 'Space') {
         e.preventDefault();
         viewerRef.current?.togglePlay();
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        const dir = e.key === 'ArrowLeft' ? -1 : 1;
+        e.preventDefault();
+        if (e.shiftKey) jumpKill(dir);
+        else {
+          const end = durationRef.current || 0;
+          const at = Math.max(0, Math.min(end || Infinity, tRef.current + dir * SKIP_SEC));
+          viewerRef.current?.seek(at);
+        }
       }
     };
     const onFsChange = () => setIsFs(!!document.fullscreenElement);
     window.addEventListener('keydown', onKey);
     document.addEventListener('fullscreenchange', onFsChange);
     return () => {
-      cancelled = true;
       window.removeEventListener('keydown', onKey);
       document.removeEventListener('fullscreenchange', onFsChange);
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-      viewer?.dispose();
-      viewerRef.current = null;
     };
-  }, [playerId]);
+  }, [jumpKill]);
 
   // Once the scene is loaded + the first frame is rendering (behind the black
   // cover), run a short 3-2-1 countdown, then auto-play. The cover masks the
@@ -136,9 +206,53 @@ export function ReplayViewerOverlay({
     else void el.requestFullscreen?.().catch(() => {});
   }, []);
 
+  // Publish (once) and copy the link. A replay opened by share link already has
+  // one, so re-sharing is just a copy.
+  const onShare = useCallback(async () => {
+    if (sharingRef.current) return;
+    let url = link;
+    if (!url) {
+      const bytes = bytesRef.current;
+      if (!bytes) return;
+      sharingRef.current = true;
+      setSharing(true);
+      setShareMsg(null);
+      try {
+        url = replayShareUrl(await uploadReplayForShare(bytes));
+        setCreatedLink(url);
+      } catch (err) {
+        sharingRef.current = false;
+        setSharing(false);
+        setShareMsg(
+          err instanceof Error && err.message === 'login'
+            ? 'Log in to share this replay.'
+            : 'Could not create a link.',
+        );
+        return;
+      }
+      sharingRef.current = false;
+      setSharing(false);
+    }
+    const copied = await copyToClipboard(url);
+    setShareMsg(copied ? 'Link copied' : 'Copy the link below');
+    // Clipboard API can be blocked (permissions, iframe); never lose the link.
+    if (!copied) window.prompt('Copy this replay link', url);
+  }, [link]);
+
+  const onDownload = useCallback(() => {
+    const bytes = bytesRef.current;
+    if (!bytes) return;
+    const map = info?.mapId ?? 'replay';
+    downloadReplayFile(bytes, `lined-${map}-${shareId ?? playerId ?? 'run'}.igr`);
+  }, [info?.mapId, shareId, playerId]);
+
   const duration = state?.duration ?? 0;
   const t = state?.t ?? 0;
   const playing = state?.playing ?? false;
+  const kills = info?.kills ?? [];
+  const mapName = info ? mapById(info.mapId)?.name ?? info.mapId : '';
+  // The last few frags up to the playhead — a kill feed you can scrub through.
+  const recent = kills.filter((k) => k.t <= t + 0.001).slice(-4).reverse();
   // Cover the canvas (black) until the scene is loaded AND the intro countdown has
   // finished — masks the initial load + first-frame warm-up so it never flashes.
   const showCover = !!error || !ready || countdown !== null;
@@ -174,19 +288,58 @@ export function ReplayViewerOverlay({
         </div>
       )}
 
-      {/* Top bar */}
-      <div className='relative z-10 flex items-center justify-between bg-gradient-to-b from-black/80 to-transparent px-5 py-3'>
-        <div className='flex items-baseline gap-2'>
-          <span className='text-[10px] uppercase tracking-[0.2em] text-cyan-300'>Replay</span>
-          <span className='font-display text-sm font-semibold text-white/90'>{playerName}&apos;s run</span>
+      {/* Top bar: who + which map, and the share/download actions. */}
+      <div className='relative z-10 flex items-center justify-between gap-3 bg-gradient-to-b from-black/85 to-transparent px-5 py-3'>
+        <div className='min-w-0'>
+          <div className='flex items-baseline gap-2'>
+            <span className='text-[10px] uppercase tracking-[0.2em] text-cyan-300'>Replay</span>
+            <span className='truncate font-display text-sm font-semibold text-white/90'>{playerName}</span>
+          </div>
+          <div className='mt-0.5 truncate font-mono text-[10px] uppercase tracking-[0.12em] text-white/40'>
+            {mapName}
+            {info ? ` · ${info.frags} frag${info.frags === 1 ? '' : 's'}` : ''}
+            {info ? ` · ${kills.length} kill${kills.length === 1 ? '' : 's'} recorded` : ''}
+          </div>
         </div>
-        <div className='flex items-center gap-2'>
+        <div className='flex shrink-0 items-center gap-2'>
+          {shareMsg && <span className='font-mono text-[10px] text-cyan-200/90'>{shareMsg}</span>}
+          <UtilButton onClick={onShare} aria-label='Copy share link' title='Copy a permanent link to this replay'>
+            {sharing ? 'Sharing…' : link ? 'Copy link' : 'Share'}
+          </UtilButton>
+          <UtilButton onClick={onDownload} aria-label='Download replay' title='Save the replay file'>
+            Download
+          </UtilButton>
           <UtilButton onClick={toggleFullscreen}>{isFs ? '⤢ Windowed' : '⛶ Fullscreen'}</UtilButton>
           <UtilButton onClick={onClose} sound='uiBack'>
             Close ✕
           </UtilButton>
         </div>
       </div>
+
+      {/* Kill feed, up to the playhead. */}
+      {ready && recent.length > 0 && (
+        <div className='pointer-events-none absolute right-5 top-16 z-10 flex w-60 flex-col items-end gap-1'>
+          {recent.map((k, i) => (
+            <div
+              key={`${k.t}-${k.killerId}-${k.victimId}-${i}`}
+              className={`clip-deck-sm border border-white/[0.08] bg-black/55 px-2 py-1 text-[10px] leading-none text-white/65 ${
+                i === 0 ? 'opacity-100' : 'opacity-55'
+              }`}
+            >
+              <span className='text-white/90'>{k.killerName}</span>
+              <span className='mx-1 text-rose-300/90' aria-hidden='true'>
+                ▸
+              </span>
+              <span>{k.victimName}</span>
+              {k.headshot && (
+                <span className='ml-1 text-amber-300' title='Headshot'>
+                  ◎
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className='flex-1' />
 
@@ -197,7 +350,7 @@ export function ReplayViewerOverlay({
         ) : !ready ? (
           <div className='text-center text-[11px] uppercase tracking-[0.2em] text-white/50'>Loading replay…</div>
         ) : (
-          <div className='mx-auto flex max-w-3xl items-center gap-3'>
+          <div className='mx-auto flex max-w-4xl items-center gap-2.5'>
             <DeckButton
               onClick={() => viewerRef.current?.togglePlay()}
               solid
@@ -210,20 +363,45 @@ export function ReplayViewerOverlay({
             >
               {playing ? '❚❚' : '▶'}
             </DeckButton>
-            <span className='w-12 shrink-0 text-right text-[11px] tabular-nums text-white/70'>
+            <UtilButton onClick={() => jumpKill(-1)} aria-label='Previous kill' title='Previous kill (Shift+←)'>
+              ⏮
+            </UtilButton>
+            <UtilButton onClick={() => jumpKill(1)} aria-label='Next kill' title='Next kill (Shift+→)'>
+              ⏭
+            </UtilButton>
+            <span className='w-14 shrink-0 text-right text-[11px] tabular-nums text-white/70'>
               {fmtChallengeTime(t * 1000)}
             </span>
-            <input
-              type='range'
-              aria-label='Scrub'
-              min={0}
-              max={Math.max(0.1, duration)}
-              step={0.05}
-              value={Math.min(t, duration)}
-              onChange={(ev) => viewerRef.current?.seek(parseFloat(ev.target.value))}
-              className='deck-range h-1.5 flex-1'
-            />
-            <span className='w-12 shrink-0 text-[11px] tabular-nums text-white/40'>
+            {/* Scrubber with a tick per kill; a tick is clickable. */}
+            <div className='relative flex-1'>
+              <input
+                type='range'
+                aria-label='Scrub'
+                min={0}
+                max={Math.max(0.1, duration)}
+                step={0.05}
+                value={Math.min(t, duration)}
+                onChange={(ev) => viewerRef.current?.seek(parseFloat(ev.target.value))}
+                className='deck-range h-1.5 w-full'
+              />
+              <div className='pointer-events-none absolute inset-x-2 top-1/2 h-3 -translate-y-1/2'>
+                {duration > 0 &&
+                  kills.map((k, i) => (
+                    <button
+                      key={`${k.t}-${i}`}
+                      type='button'
+                      title={`${k.killerName} → ${k.victimName}${k.headshot ? ' (headshot)' : ''} · ${fmtChallengeTime(k.t * 1000)}`}
+                      aria-label={`Jump to kill at ${fmtChallengeTime(k.t * 1000)}`}
+                      onClick={() => viewerRef.current?.seek(Math.max(0, k.t - KILL_LEAD_SEC))}
+                      className='pointer-events-auto absolute top-1/2 h-3 w-2 -translate-x-1/2 -translate-y-1/2 cursor-pointer bg-transparent p-0'
+                      style={{ left: `${Math.min(100, Math.max(0, (k.t / duration) * 100))}%` }}
+                    >
+                      <span className='mx-auto block h-2 w-0.5 bg-amber-300/80' />
+                    </button>
+                  ))}
+              </div>
+            </div>
+            <span className='w-14 shrink-0 text-[11px] tabular-nums text-white/40'>
               {fmtChallengeTime(duration * 1000)}
             </span>
             <div className='flex items-center gap-1' role='group' aria-label='Playback speed'>

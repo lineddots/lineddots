@@ -19,6 +19,7 @@ import { statsRouter } from './stats';
 import { leaderboardRouter } from './leaderboard';
 import { rankedRouter } from './ranked';
 import { challengeRouter } from './challenge';
+import { replaysRouter } from './replays';
 import { feedbackRouter } from './feedback';
 import { telemetryRouter } from './telemetry';
 import { guardReportRouter } from './anticheat-reports';
@@ -125,6 +126,7 @@ app.use('/api', statsRouter);
 app.use('/api', leaderboardRouter);
 app.use('/api', rankedRouter);
 app.use('/api', challengeRouter);
+app.use('/api', replaysRouter);
 app.use('/api', feedbackRouter);
 app.use('/api', telemetryRouter);
 app.use('/api', guardReportRouter);
@@ -195,16 +197,20 @@ if (hasBuild) {
   // out of the index; anything else is a real 404 rather than a soft-404 shell.
   const INDEXED_ROUTES = new Set(['/', '/play']);
   const NOINDEX_ROUTES = new Set(['/admin', '/editor', '/podiumlab', '/lockerlab', '/rewardslab', '/gunlab', '/fxlab', '/customgunlab']);
+  // Shared replay links (/r/<id>) are per-link, unlisted pages: the client route
+  // renders the rewatch, so the shell must answer for them too.
+  const SHARE_ROUTE_RE = /^\/r\/[A-Za-z0-9_-]{8,32}$/;
   // app.get also answers HEAD (Express sends the headers without the body).
   app.get(/.*/, (req, res, next) => {
     if (req.path.startsWith('/api')) return next();
     res.setHeader('Cache-Control', 'no-cache');
     const route = req.path.length > 1 ? req.path.replace(/\/+$/, '') : req.path;
-    if (!INDEXED_ROUTES.has(route) && !NOINDEX_ROUTES.has(route)) {
+    const isShare = SHARE_ROUTE_RE.test(route);
+    if (!INDEXED_ROUTES.has(route) && !NOINDEX_ROUTES.has(route) && !isShare) {
       res.status(404).type('html').send(NOT_FOUND_HTML);
       return;
     }
-    if (NOINDEX_ROUTES.has(route)) res.setHeader('X-Robots-Tag', 'noindex');
+    if (NOINDEX_ROUTES.has(route) || isShare) res.setHeader('X-Robots-Tag', 'noindex');
     res.type('html').send(shellByRoute.get(route) ?? shellHtml);
   });
 } else if (!dev) {

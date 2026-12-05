@@ -32,6 +32,7 @@ No health bars, no loadouts — the whole game is **aim and movement**.
 - **One-shot railgun.** No health, no armor, no other weapons. Pure duel of aim + movement.
 - **Quake-style movement.** Strafe-jump acceleration, air control, directional dash, double-jump, wall-jump, and a damage-free boost-jump off surfaces.
 - **Four characters, one ability each.** Vanguard keeps the Boost Jump; Deadeye gets **Aimbot** (a short lock-on onto the nearest visible enemy); Oracle gets **8 Eyes** (left, rear and right views across the top of the screen); Full on Hack gets **Full Hack** (the aimbot lock, every enemy glowing through walls and the 8 Eyes views, all at once). Right mouse fires the ability, and the HUD pip counts its cooldown.
+- **Rewatch and share runs.** Every recording opens in a first-person viewer with kill markers on the timeline, a scrub-through kill feed, kill-to-kill skipping, 0.25×–2× speed, and a **Copy link** button that publishes the run to a permanent `/r/<id>` page anyone can watch without an account.
 - **Game modes** — Free-for-all, **Duel** (1v1, first to the frag limit), **Team Deathmatch** (Red vs Blue), and a **Ranked Duel** Elo ladder (login-only 1v1). Pre-match 3-2-1 countdown, mercy-rule blowout ends.
 - **Server-authoritative multiplayer** with serious netcode (see [below](#the-netcode) — it's the most interesting engineering in the repo):
   - Lag compensation — the server rewinds every target to the shooter's render time before raycasting hitboxes. What you saw is what you hit.

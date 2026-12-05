@@ -3,7 +3,7 @@
 // NOT EXISTS), so there are no migrations to run.
 
 import zlib from 'node:zlib';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { sqlite } from './sqlite';
 import {
   ACCURACY_MIN_SHOTS,
@@ -2853,6 +2853,113 @@ export function getWeeklyReplayGz(
       durationMs: row.duration_ms,
       kills: row.kills,
       won: !!row.won,
+    };
+  } catch {
+    return null;
+  }
+}
+
+// ── Shared replay links ──────────────────────────────────────────────────────
+// A public, immutable copy of any replay a player chooses to share. The viewer
+// posts the replay-codec bytes it already holds and gets a short id back; that
+// id is what `/r/<id>` opens. Unlike the weekly table (one row per player, over-
+// written), a link never changes once created — old ones are aged out instead.
+sqlite.exec(`
+CREATE TABLE IF NOT EXISTS lined_replay_share (
+  id          TEXT PRIMARY KEY,          -- short URL-safe id (the share link)
+  player_id   TEXT NOT NULL,
+  user_name   TEXT NOT NULL,
+  map_id      TEXT NOT NULL,
+  duration_ms INTEGER NOT NULL,
+  kills       INTEGER NOT NULL,
+  won         INTEGER NOT NULL,
+  data        BLOB NOT NULL,             -- gzipped replay-codec binary
+  raw_bytes   INTEGER NOT NULL,          -- uncompressed size
+  created_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_replay_share_player ON lined_replay_share(player_id, created_at);
+`);
+
+const rsInsertStmt = sqlite.prepare(`
+  INSERT INTO lined_replay_share
+    (id, player_id, user_name, map_id, duration_ms, kills, won, data, raw_bytes, created_at)
+  VALUES (@id, @playerId, @userName, @mapId, @durationMs, @kills, @won, @data, @rawBytes, @createdAt)`);
+const rsGetStmt = sqlite.prepare(
+  `SELECT data, raw_bytes, duration_ms, kills, won, map_id, user_name, created_at
+     FROM lined_replay_share WHERE id = ?`,
+);
+const rsExpireStmt = sqlite.prepare(`DELETE FROM lined_replay_share WHERE created_at < ?`);
+// Keep the newest N links per player, so one account can't fill the table.
+const rsTrimStmt = sqlite.prepare(`
+  DELETE FROM lined_replay_share
+   WHERE player_id = @playerId
+     AND id NOT IN (
+       SELECT id FROM lined_replay_share WHERE player_id = @playerId
+        ORDER BY created_at DESC LIMIT @keep
+     )`);
+
+const SHARE_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000; // 90 days
+const SHARE_MAX_PER_PLAYER = 40;
+
+export type SharedReplay = {
+  gz: Buffer;
+  rawBytes: number;
+  durationMs: number;
+  kills: number;
+  won: boolean;
+  mapId: string;
+  userName: string;
+  createdAt: number;
+};
+
+// Store a shared copy (gzipped on disk) and return its public id.
+export function storeSharedReplay(
+  playerId: string,
+  userName: string,
+  raw: Uint8Array,
+  meta: { mapId: string; durationMs: number; kills: number; won: boolean },
+  now: number = Date.now(),
+): string {
+  const id = randomBytes(9).toString('base64url'); // 12 chars, URL-safe
+  const gz = zlib.gzipSync(Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength));
+  rsInsertStmt.run({
+    id,
+    playerId,
+    userName,
+    mapId: meta.mapId,
+    durationMs: Math.max(0, Math.floor(meta.durationMs)),
+    kills: Math.max(0, Math.floor(meta.kills)),
+    won: meta.won ? 1 : 0,
+    data: gz,
+    rawBytes: raw.length,
+    createdAt: now,
+  });
+  rsExpireStmt.run(now - SHARE_MAX_AGE_MS);
+  rsTrimStmt.run({ playerId, keep: SHARE_MAX_PER_PLAYER });
+  return id;
+}
+
+// Fetch a shared replay as the stored GZIP blob (no server gunzip — see the
+// weekly endpoint: it is served with Content-Encoding: gzip).
+export function getSharedReplay(id: string): SharedReplay | null {
+  if (!id) return null;
+  const row = rsGetStmt.get(id) as
+    | {
+        data: Buffer; raw_bytes: number; duration_ms: number; kills: number; won: number;
+        map_id: string; user_name: string; created_at: number;
+      }
+    | undefined;
+  if (!row) return null;
+  try {
+    return {
+      gz: row.data,
+      rawBytes: row.raw_bytes,
+      durationMs: row.duration_ms,
+      kills: row.kills,
+      won: !!row.won,
+      mapId: row.map_id,
+      userName: row.user_name,
+      createdAt: row.created_at,
     };
   } catch {
     return null;

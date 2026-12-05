@@ -16,6 +16,9 @@ const FxLab = lazy(() => import('./game/fx/FxLab'));
 const CustomGunLab = lazy(() => import('./game/gun/custom/CustomGunLab'));
 const AdminDashboard = lazy(() => import('./AdminDashboard'));
 const MapEditor = lazy(() => import('./MapEditor'));
+// Public rewatch page for a shared replay link. Lazy like the game client it
+// pulls in (the viewer imports the whole Three.js scene).
+const SharedReplay = lazy(() => import('./pages/SharedReplay'));
 
 // Full-screen fallback while a route chunk downloads. Same deck ground as the
 // pages either side of it (no flash), the crosshair mark from the favicon /
@@ -103,6 +106,14 @@ createRoot(document.getElementById('root')!).render(
         element={
           <Suspense fallback={<Loading />}>
             <CustomGunLab />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/r/:id"
+        element={
+          <Suspense fallback={<Loading />}>
+            <SharedReplay />
           </Suspense>
         }
       />
