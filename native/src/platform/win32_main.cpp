@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "anticheat_win32.h"
 #include "audio_win32.h"
 #include "font.h"
 #include "game.h"
@@ -398,9 +399,9 @@ bool createWindow(HINSTANCE instance, int width, int height, HWND* out) {
 
   RECT rc = {0, 0, width, height};
   AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
-  HWND hwnd = CreateWindowEx(0, wc.lpszClassName, L"Lined", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
-                             CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top, nullptr,
-                             nullptr, instance, nullptr);
+  HWND hwnd = CreateWindowEx(0, wc.lpszClassName, L"Lined Anticheat", WS_OVERLAPPEDWINDOW,
+                             CW_USEDEFAULT, CW_USEDEFAULT, rc.right - rc.left,
+                             rc.bottom - rc.top, nullptr, nullptr, instance, nullptr);
   if (!hwnd) return false;
   ShowWindow(hwnd, SW_SHOW);
   UpdateWindow(hwnd);
@@ -414,14 +415,16 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
   SetProcessDPIAware();
 
   if (!createWindow(instance, kDefaultWidth, kDefaultHeight, &g_hwnd)) {
-    MessageBox(nullptr, L"Could not create the game window.", L"Lined", MB_ICONERROR);
+    MessageBox(nullptr, L"Could not create the game window.",
+               kAntiCheatName, MB_ICONERROR);
     return 1;
   }
 
   RECT rc = {};
   GetClientRect(g_hwnd, &rc);
   if (!g_renderer.init(g_hwnd, rc.right - rc.left, rc.bottom - rc.top)) {
-    MessageBox(nullptr, L"Could not start Direct3D 11 on this machine.", L"Lined", MB_ICONERROR);
+    MessageBox(nullptr, L"Could not start Direct3D 11 on this machine.",
+               kAntiCheatName, MB_ICONERROR);
     DestroyWindow(g_hwnd);
     return 1;
   }
@@ -429,6 +432,10 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
   // Audio is optional: a machine with no playback device (or a busy one) still
   // gets the game, just silently.
   g_audio.init(&g_sfx, 48000);
+
+  // The guard is best effort: if the engine refuses to start, the game still
+  // runs and the reason is written to LinedAnticheat.log.
+  startAntiCheat();
 
   g_game.begin();
   QueryPerformanceFrequency(&g_freq);
@@ -500,6 +507,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
     renderFrame(time);
   }
 
+  stopAntiCheat();
   setCapture(false);
   g_audio.shutdown();
   g_sfx.stopAll();

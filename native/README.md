@@ -73,7 +73,8 @@ solo sandbox over the real maps.
 | --- | --- |
 | `src/core/` | Portable C++20: math, arena lookup, ray casting, player movement, light selection, font, game state, and the procedural SFX synth/mixer (`sfx.*`). No Win32, no D3D. |
 | `src/gen/arena_data.cpp` | Generated from `src/game/arena-map-data.ts` by `tools/export-arena.ts`. Committed — building the app needs no Node. |
-| `src/platform/` | Windows-only: `renderer.cpp` (D3D11 device, swap chain, world/sky/overlay shaders), `world.cpp` (theme → mesh), `audio_win32.cpp` (waveOut output), `win32_main.cpp` (window, input, frame loop), `lined_ui.inc` (HUD and menu, homepage deck styling). |
+| `src/platform/` | Windows-only: `renderer.cpp` (D3D11 device, swap chain, world/sky/overlay shaders), `world.cpp` (theme → mesh), `audio_win32.cpp` (waveOut output), `win32_main.cpp` (window, input, frame loop), `lined_ui.inc` (HUD and menu, homepage deck styling), `anticheat_win32.*` (the Lined Anticheat guard). |
+| `third_party/UltimateAntiCheat/` | Vendored anti-cheat engine, AGPL-3.0, built as the `lined_anticheat` static library. Provenance and local changes: `VENDOR.md`. |
 | `tools/preview.cpp` | Offline CPU renderer that shades the same mesh with the same maths, so the look can be checked without Windows. |
 | `src/core/bot*.{h,cpp}` | Bot nav graph and brain (`bot-nav.ts`, `bot-brain.ts`). |
 | `src/core/weapons.{h,cpp}`, `grenade.{h,cpp}` | Gun table, hitscan, shotgun pattern, frag. |
@@ -87,11 +88,45 @@ Requires Visual Studio 2022 (Desktop C++) and CMake 3.21+.
 ```powershell
 cmake -S native -B native/build -A x64
 cmake --build native/build --config Release
-native\build\Release\Lined.exe
+native\build\Release\LinedAnticheat.exe
 ```
 
 CI (`.github/workflows/native.yml`) builds the same thing on `windows-latest`,
-runs the core tests through `ctest` and uploads `Lined.exe`.
+runs the core tests through `ctest` and uploads `LinedAnticheat.exe`.
+
+## Lined Anticheat
+
+The client ships with its own anti-cheat layer, built from the vendored
+UltimateAntiCheat engine (`third_party/UltimateAntiCheat/`, AGPL-3.0) as a
+static library: it is part of `LinedAnticheat.exe`, so there is no companion DLL
+to proxy or replace. Its TLS callback starts the protected-process work at
+attach — single-instance enforcement, thread hiding, exception logging — and
+`lined::startAntiCheat()` (`src/platform/anticheat_win32.cpp`) then starts the
+detection and prevention threads.
+
+It is best effort: if the engine refuses to start, the game still runs and the
+reason is appended to `LinedAnticheat.log` next to the executable. The client
+runs it with secure boot required and anti-debugging, integrity and thread
+checks on; test-signing, hypervisor and driver enforcement are off, and it does
+not require administrator rights, because those would make the client refuse to
+start on ordinary development and VM machines. The settings and the
+launch-parent allowlist are in `anticheat_win32.cpp`.
+
+Networking dials `lineddots.up.railway.app:443`. Two caveats, both in the
+engine's client rather than this repo: it hands the configured string to
+`inet_addr()`, which only accepts a dotted IPv4 literal, so the hostname is
+resolved here first (`lined::resolveIpv4`); and it speaks a raw TCP binary
+protocol (it sends `CS_HELLO` on connect). The Railway origin terminates HTTPS
+and runs Express + `ws`, so the handshake cannot complete against it until a
+service speaking the engine's protocol (upstream's `Server/`) is reachable
+there. Until then telemetry never flows, and which failure you see depends on
+whether the edge resets the socket before the first packet: either startup
+fails and the log says `reason 7`, or the guard starts, the receive thread logs a
+socket error and exits, and nothing reports — the client has no reconnect logic.
+
+MSVC is required for the engine (it uses MSVC's wide-path stream overloads and
+upstream's prebuilt import libraries). A MinGW or other build reports that it is
+skipping the guard; force the same with `-DLINED_ANTICHEAT=OFF`.
 
 ## Tests
 
