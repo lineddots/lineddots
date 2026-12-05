@@ -31,7 +31,7 @@ const CONTROLS: ReadonlyArray<readonly [string, string]> = [
   ['Esc', 'Release mouse / menu'],
 ];
 
-const esc = (s: string): string =>
+export const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 export type Page = {
@@ -87,7 +87,7 @@ kbd{display:inline-block;min-width:2em;padding:1px 7px;border:1px solid rgba(92,
 footer{padding-top:40px;padding-bottom:40px;font-size:13px;color:rgba(255,255,255,.4)}
 `;
 
-const SUPPORT_CSS = `
+export const SUPPORT_CSS = `
 .toc{display:flex;flex-wrap:wrap;gap:6px 16px;margin:20px 0 4px;padding:14px 0 0;border-top:1px solid rgba(255,255,255,.09);font-size:13px}
 .toc a{color:rgba(255,255,255,.6);text-decoration:none}
 .toc a:hover{color:#fff}
@@ -115,6 +115,22 @@ const SUPPORT_CSS = `
 .faq-a p{margin:0 0 8px}
 .faq-a p:last-child{margin-bottom:0}
 .faq-a b{color:#fff}
+.ticket-form{display:flex;flex-direction:column;gap:14px;margin:18px 0 8px;max-width:560px}
+.ticket-form label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:rgba(255,255,255,.78)}
+.ticket-form .hint{font-size:12px;color:rgba(255,255,255,.45)}
+.ticket-form input,.ticket-form select,.ticket-form textarea{width:100%;padding:9px 11px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.16);border-radius:0;color:#fff;font:15px Geist,system-ui,sans-serif}
+.ticket-form textarea{min-height:120px;resize:vertical;line-height:1.5}
+.ticket-form input:focus-visible,.ticket-form select:focus-visible,.ticket-form textarea:focus-visible{outline:2px solid #5ce1ff;outline-offset:1px;border-color:#5ce1ff}
+.ticket-form .play{margin:2px 0 0;align-self:flex-start;padding:11px 24px;border:0;font-size:14px;cursor:pointer}
+.ticket-code{margin:14px 0;padding:16px 18px;border:1px solid rgba(92,225,255,.4);background:rgba(92,225,255,.07);font:700 clamp(20px,5vw,30px) 'Chakra Petch',ui-monospace,monospace;letter-spacing:.18em;color:#fff}
+.ticket-status{display:inline-block;margin:2px 0 10px;padding:2px 9px;border:1px solid currentColor;font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase}
+.ticket-status[data-status='open']{color:#fbbf24}
+.ticket-status[data-status='answered']{color:#34d399}
+.ticket-status[data-status='resolved']{color:#5ce1ff}
+.ticket-status[data-status='spam']{color:rgba(255,255,255,.4)}
+.ticket-text{margin:8px 0;font-size:15px;color:rgba(255,255,255,.78);white-space:pre-wrap;word-break:break-word}
+.ticket-reply{margin:20px 0;padding:14px 18px;border-left:3px solid #00d595;background:rgba(0,213,149,.06)}
+.ticket-reply .meta{margin-bottom:6px}
 @media(max-width:600px){.fix td:first-child{width:42%}.fix td{font-size:14px}}
 `;
 
@@ -253,8 +269,9 @@ ${controlsTable}
     heading: 'Support',
     styles: SUPPORT_CSS,
     body: `
-<p class="lede">Something broken, slow or unfair? Most answers are on this page. If you still need a human, the in-game feedback form goes straight to the developer.</p>
+<p class="lede">Something broken, slow or unfair? Most answers are on this page. If you still need a person, open a ticket below — staff read every one — or use the in-game feedback form.</p>
 <nav class="toc" aria-label="On this page">
+<a href="#ticket">Open a ticket</a>
 <a href="#contact">Contact</a>
 <a href="#before">Before you report</a>
 <a href="#fixes">Quick fixes</a>
@@ -263,6 +280,32 @@ ${controlsTable}
 <a href="#moderation">Reports &amp; bans</a>
 <a href="#economy">Cosmetics &amp; economy</a>
 </nav>
+
+<h2 id="ticket">Open a ticket</h2>
+<p>Use a ticket when you need staff to look at your account, a player, or a problem the answers below do not cover. It works signed in or as a guest, and staff reply on the ticket page — with a copy in your in-game Inbox when you are signed in.</p>
+<form class="ticket-form" method="post" action="/support/ticket">
+<label>What is it about?
+<select name="category" required>
+<option value="account">Account &amp; sign-in</option>
+<option value="bug">Bug or technical problem</option>
+<option value="player">Report a player</option>
+<option value="ban">Ban appeal</option>
+<option value="economy">Cosmetics, credits &amp; trades</option>
+<option value="other">Something else</option>
+</select>
+</label>
+<label>Subject<input name="subject" required minlength="3" maxlength="120" autocomplete="off" placeholder="One line: what do you need help with?"></label>
+<label>Details<textarea name="details" required minlength="10" maxlength="4000" rows="7" placeholder="What happened, when, and what you already tried."></textarea></label>
+<label>Your in-game name <span class="hint">optional when signed in</span><input name="name" maxlength="32" autocomplete="off" placeholder="Guest"></label>
+<button type="submit" class="play ticket-send">Open ticket</button>
+</form>
+<p class="note">You get a reference code after sending. That code opens the ticket page, where the staff reply appears — keep it somewhere safe. Anyone holding the link can read the ticket, so do not share it.</p>
+<details class="faq"><summary>Already have a ticket? Check its status</summary><div class="faq-a">
+<form class="ticket-form" method="get" action="/support/ticket">
+<label>Reference code<input name="ref" required maxlength="20" autocomplete="off" spellcheck="false" placeholder="AB12-CD34"></label>
+<button type="submit" class="play ticket-send">Check ticket</button>
+</form>
+</div></details>
 
 <h2 id="contact">Contact &amp; channels</h2>
 <div class="channels">
@@ -331,7 +374,7 @@ ${faq(
 )}
 ${faq(
   'How do I delete my account or my data?',
-  '<p>There is no self-serve delete button yet. Send feedback from the account you want removed and say what you want deleted; staff handle it manually.</p>',
+  '<p>There is no self-serve delete button yet. Open a ticket from the account you want removed (category <b>Account &amp; sign-in</b>) and say what you want deleted; staff handle it manually.</p>',
 )}
 
 <h2 id="gameplay">Gameplay</h2>
@@ -363,17 +406,17 @@ ${faq(
 <h2 id="moderation">Reports &amp; bans</h2>
 ${faq(
   'How do I report a cheater?',
-  '<p>Send feedback (category <b>General</b>) with the player name, roughly when it happened, and what you saw. Do not post working cheats, exploit steps or ways to forge scores publicly — report those privately through the <a href="' +
+  '<p>Open a ticket with category <b>Report a player</b> and include the player name, roughly when it happened, and what you saw. Do not post working cheats, exploit steps or ways to forge scores publicly — report those privately through the <a href="' +
     SECURITY_URL +
     '">repository Security tab</a>.</p>',
 )}
 ${faq(
   'I was banned and think it is a mistake.',
-  '<p>Send feedback with the banned username and why you think it is wrong. Guests can submit the form too. Staff review appeals there; public posts are not an appeal channel.</p>',
+  '<p>Open a ticket with category <b>Ban appeal</b> and include the banned username and why you think it is wrong. Guests can open tickets too; public posts are not an appeal channel.</p>',
 )}
 ${faq(
   'Someone is abusive in chat.',
-  '<p>Report the name and roughly when in feedback. Chat is sanitised, length-capped, filtered and rate-limited on the server, and repeat offenders are removed.</p>',
+  '<p>Open a ticket with the name and roughly when it happened. Chat is sanitised, length-capped, filtered and rate-limited on the server, and repeat offenders are removed.</p>',
 )}
 ${faq(
   'I found a vulnerability or a way to cheat.',
@@ -393,11 +436,11 @@ ${faq(
 )}
 ${faq(
   'A trade or case reward is stuck or missing.',
-  '<p>Trade offers expire after 48 hours — an expired offer cannot be revived and must be sent again. If an item never arrived after a completed trade or case, send feedback with the item name and roughly when it happened.</p>',
+  '<p>Trade offers expire after 48 hours — an expired offer cannot be revived and must be sent again. If an item never arrived after a completed trade or case, open a ticket with the item name and roughly when it happened.</p>',
 )}
 
 <h2 id="still">Still stuck?</h2>
-<p>Send the in-game feedback form with your username, your browser, what you tried and what happens. Bugs and account problems sent there reach the developer directly, and reports with steps and a screenshot get fixed fastest.</p>`,
+<p>Open a ticket at the top of this page with your username, your browser, what you tried and what happens. Reports with clear steps and a screenshot get fixed fastest. Prefer a quick note without a reference code? The in-game feedback form also goes straight to the developer.</p>`,
   },
 ];
 

@@ -184,6 +184,27 @@ function insertMessage(
   return Number(info.lastInsertRowid);
 }
 
+// Staff-authored announcement with no attachments. Used for support-ticket
+// replies; the reward schema is ensured here so a reply can never be lost to a
+// not-yet-created inbox table on a fresh deployment.
+export function sendSystemMessage(
+  playerId: string,
+  title: string,
+  body: string,
+  sender = 'Lined Staff',
+  now = Date.now(),
+): boolean {
+  if (!playerId) return false;
+  try {
+    ensureRewardsSchema();
+    insertMessage(playerId, { kind: 'system', title: title.slice(0, 80), body: body.slice(0, 1000), sender }, now);
+    return true;
+  } catch (err) {
+    console.error('[inbox] system message failed', err);
+    return false;
+  }
+}
+
 export function inboxOf(playerId: string): { messages: InboxMessageWire[]; unread: number; unclaimed: number } {
   if (!playerId) return { messages: [], unread: 0, unclaimed: 0 };
   const rows = q(`SELECT * FROM lined_inbox WHERE player_id = ? ORDER BY id DESC LIMIT 60`).all(playerId) as InboxRow[];

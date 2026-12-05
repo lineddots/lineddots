@@ -38,7 +38,8 @@ import {
   type FeedbackStatus,
 } from './db';
 import { adminGrant, adminInventory, adminMint, adminRevoke, itemHistory } from './economy';
-import { adminCodeRedemptions, adminCreateCode, adminListCodes, adminSendGift, adminSetCodeActive, prepareBundle } from './rewards';
+import { adminCodeRedemptions, adminCreateCode, adminListCodes, adminSendGift, adminSetCodeActive, prepareBundle, sendSystemMessage } from './rewards';
+import { listTickets, replyTicket, setTicketStatus, ticketCounts, TICKET_STATUSES, type TicketStatus } from './tickets';
 import { WEEKLY_CHALLENGE_FRAG_LIMIT, WEEKLY_CHALLENGE_MAP } from '../src/game/constants';
 import {
   getConcurrency,
@@ -445,6 +446,93 @@ adminRouter.post('/feedback/:id/status', (req, res) => {
     ip: clientIp(req),
   });
   res.json({ ok: true, id, status });
+});
+
+// ── Support tickets ─────────────────────────────────────────────────────────
+// Tickets opened from /support, newest first. Reading works with the read-only
+// metrics token; replying and changing status need a real admin session.
+adminRouter.get('/metrics/tickets', (req, res) => {
+  const before = intParam(req.query.before, 0);
+  const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+  res.json({
+    tickets: listTickets({
+      limit: intParam(req.query.limit, 50),
+      beforeId: before > 0 ? before : undefined,
+      status,
+    }),
+    counts: ticketCounts(),
+  });
+});
+
+// Answer a ticket. The reply is stored on the ticket (its public page shows it)
+// and, for a signed-in player, also delivered to their in-game inbox.
+adminRouter.post('/tickets/:id/reply', (req, res) => {
+  if (denyToken(req, res)) return;
+  const id = parseInt(req.params.id, 10);
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const text = typeof body.body === 'string' ? body.body.trim() : '';
+  if (!Number.isFinite(id) || id <= 0) {
+    res.status(400).json({ error: 'bad_id' });
+    return;
+  }
+  if (text.length < 2 || text.length > 4000) {
+    res.status(400).json({ error: 'bad_body' });
+    return;
+  }
+  const admin = (req as unknown as AdminRequest).admin;
+  const ticket = replyTicket(id, text, admin.username);
+  if (!ticket) {
+    res.status(404).json({ error: 'not_found' });
+    return;
+  }
+  const notified = ticket.accountId
+    ? sendSystemMessage(
+        ticket.accountId,
+        `Support ticket ${ticket.ref} answered`,
+        `${text}\n\nRead the full reply at /support/ticket/${ticket.ref}`,
+        admin.username,
+      )
+    : false;
+  logEvent({
+    event: 'admin.ticket_reply',
+    actorId: admin.id,
+    actorName: admin.username,
+    targetId: String(id),
+    detail: { ref: ticket.ref, notified },
+    ip: clientIp(req),
+  });
+  res.json({ ok: true, ticket, notified });
+});
+
+// Move a ticket through its workflow (open → answered → resolved / spam).
+adminRouter.post('/tickets/:id/status', (req, res) => {
+  if (denyToken(req, res)) return;
+  const id = parseInt(req.params.id, 10);
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const status = typeof body.status === 'string' ? body.status : '';
+  if (!Number.isFinite(id) || id <= 0) {
+    res.status(400).json({ error: 'bad_id' });
+    return;
+  }
+  if (!(TICKET_STATUSES as readonly string[]).includes(status)) {
+    res.status(400).json({ error: 'bad_status' });
+    return;
+  }
+  const admin = (req as unknown as AdminRequest).admin;
+  const ticket = setTicketStatus(id, status as TicketStatus);
+  if (!ticket) {
+    res.status(404).json({ error: 'not_found' });
+    return;
+  }
+  logEvent({
+    event: 'admin.ticket_status',
+    actorId: admin.id,
+    actorName: admin.username,
+    targetId: String(id),
+    detail: { status },
+    ip: clientIp(req),
+  });
+  res.json({ ok: true, ticket });
 });
 
 // Recent audit events for moderation review / the future metrics dashboard.

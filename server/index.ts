@@ -23,6 +23,7 @@ import { feedbackRouter } from './feedback';
 import { telemetryRouter } from './telemetry';
 import { guardReportRouter } from './anticheat-reports';
 import { mountSeoPages, NOT_FOUND_HTML } from './seo-pages';
+import { mountTicketPages } from './tickets';
 import { economyRouter } from './economy-routes';
 import { startTradeSweep } from './trades';
 import { authRouter, adminUsernamesFromEnv } from './auth';
@@ -142,6 +143,8 @@ app.use('/api/admin', adminRouter);
 // player profiles (server/profile-pages.ts).
 mountSeoPages(app);
 mountProfilePages(app);
+// Support tickets: the form POST + the public ticket page (/support/ticket*).
+mountTicketPages(app);
 
 if (hasBuild) {
   // Long-cache fingerprinted assets; never cache the HTML shell.

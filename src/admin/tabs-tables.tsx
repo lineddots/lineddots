@@ -391,3 +391,216 @@ export function FeedbackTab({ onCounts }: { onCounts?: (open: number) => void })
     </div>
   );
 }
+
+// ── Support tickets ─────────────────────────────────────────────────────────
+type TicketRow = {
+  id: number;
+  ref: string;
+  accountId: string;
+  playerName: string;
+  category: string;
+  subject: string;
+  body: string;
+  status: 'open' | 'answered' | 'resolved' | 'spam';
+  reply: string;
+  replyBy: string;
+  repliedAt: number;
+  ip: string;
+  userAgent: string;
+  createdAt: number;
+  updatedAt: number;
+};
+const TK_STATUSES = ['open', 'answered', 'resolved', 'spam'] as const;
+const TK_STATUS_LABEL: Record<string, string> = { open: 'Open', answered: 'Answered', resolved: 'Resolved', spam: 'Spam' };
+const TK_STATUS_COLOR: Record<string, string> = { open: 'var(--adm-warn)', answered: 'var(--adm-good)', resolved: 'var(--adm-rail)', spam: 'var(--adm-ink-3)' };
+const TK_CATEGORY_LABEL: Record<string, string> = {
+  account: 'Account',
+  bug: 'Bug',
+  player: 'Player report',
+  ban: 'Ban appeal',
+  economy: 'Economy',
+  other: 'Other',
+};
+
+function TicketCard({
+  t,
+  onStatus,
+  onReply,
+}: {
+  t: TicketRow;
+  onStatus: (id: number, status: TicketRow['status']) => void;
+  onReply: (id: number, text: string) => Promise<boolean>;
+}) {
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    const text = draft.trim();
+    if (!text || busy) return;
+    setBusy(true);
+    const ok = await onReply(t.id, text);
+    setBusy(false);
+    if (ok) setDraft('');
+  };
+  return (
+    <article className='flex flex-col gap-3 border border-[var(--adm-line)] bg-[var(--adm-plate)] p-4' style={{ borderLeft: `2px solid ${TK_STATUS_COLOR[t.status]}` }} data-ticket={t.id}>
+      <div className='flex flex-wrap items-start justify-between gap-3'>
+        <div className='flex min-w-0 flex-col gap-1'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <span className='text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--adm-ink-2)]'>{TK_CATEGORY_LABEL[t.category] ?? t.category}</span>
+            <span className='text-[11px] text-[var(--adm-ink-3)]'>
+              #{t.id} · {t.ref}
+            </span>
+          </div>
+          <h3 className='text-[15px] font-semibold text-[var(--adm-ink)]'>{t.subject}</h3>
+        </div>
+        <Select
+          label={`Status of ${t.ref}`}
+          value={t.status}
+          onChange={(v) => onStatus(t.id, v as TicketRow['status'])}
+          className='w-44'
+          options={TK_STATUSES.map((s) => ({ value: s, label: TK_STATUS_LABEL[s], swatch: TK_STATUS_COLOR[s] }))}
+        />
+      </div>
+      <p className='whitespace-pre-wrap break-words text-[13px] leading-relaxed text-[var(--adm-ink-2)]'>{t.body}</p>
+      <div className='flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[var(--adm-ink-3)]'>
+        <span className='text-[var(--adm-ink-2)]'>
+          {t.playerName}
+          {t.accountId ? '' : ' · guest'}
+        </span>
+        <span title={new Date(t.createdAt).toLocaleString()}>{ago(t.createdAt)}</span>
+        {t.ip && <span className='font-mono'>{t.ip}</span>}
+        {t.userAgent && (
+          <span className='max-w-[320px] truncate' title={t.userAgent}>
+            {t.userAgent}
+          </span>
+        )}
+      </div>
+      {t.reply && (
+        <div className='border-l-2 border-[var(--adm-good)] bg-black/20 px-3 py-2'>
+          <div className='text-[11px] text-[var(--adm-ink-3)]'>
+            Reply{t.replyBy ? ` · ${t.replyBy}` : ''} · {ago(t.repliedAt)}
+            {t.accountId ? ' · delivered to inbox' : ' · ticket page only (guest)'}
+          </div>
+          <p className='mt-1 whitespace-pre-wrap break-words text-[13px] text-[var(--adm-ink-2)]'>{t.reply}</p>
+        </div>
+      )}
+      <div className='flex flex-col gap-2'>
+        <textarea
+          className='adm-input min-h-[76px] resize-y'
+          value={draft}
+          maxLength={4000}
+          rows={3}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder={t.reply ? 'Replace the reply…' : `Reply to ${t.playerName}…`}
+          aria-label={`Reply to ticket ${t.ref}`}
+        />
+        <div className='flex justify-end'>
+          <button type='button' className='adm-btn sm' onClick={() => void send()} disabled={busy || draft.trim().length < 2}>
+            {busy ? 'Sending…' : t.reply ? 'Replace reply' : 'Send reply'}
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+export function TicketsTab({ onCounts }: { onCounts?: (open: number) => void }) {
+  const [rows, setRows] = useState<TicketRow[]>([]);
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [filter, setFilter] = useState<string>('open');
+  const [loading, setLoading] = useState(true);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(
+    async (status: string, before?: number) => {
+      setLoading(true);
+      const qs = `limit=50${status !== 'all' ? `&status=${status}` : ''}${before ? `&before=${before}` : ''}`;
+      const r = await getJSON<{ tickets: TicketRow[]; counts: Record<string, number> }>(`/api/admin/metrics/tickets?${qs}`);
+      setLoading(false);
+      if (!r.ok) return setError(r.message);
+      const list = r.data.tickets;
+      setError(null);
+      setRows((prev) => (before ? [...prev, ...list] : list));
+      setCounts(r.data.counts);
+      onCounts?.(r.data.counts.open ?? 0);
+      setDone(list.length < 50);
+    },
+    [onCounts],
+  );
+
+  useEffect(() => {
+    void load(filter);
+  }, [filter, load]);
+
+  const updateStatus = useCallback(
+    async (id: number, status: TicketRow['status']) => {
+      const r = await postJSON<{ ok: boolean; ticket: TicketRow }>(`/api/admin/tickets/${id}/status`, { status });
+      if (!r) {
+        setError('Status update failed — moderation needs a signed-in admin session.');
+        return;
+      }
+      setError(null);
+      setRows((prev) => prev.map((x) => (x.id === id ? r.ticket : x)).filter((x) => filter === 'all' || x.status === filter));
+      const c = await getJSON<{ counts: Record<string, number> }>(`/api/admin/metrics/tickets?limit=1`);
+      if (c.ok) {
+        setCounts(c.data.counts);
+        onCounts?.(c.data.counts.open ?? 0);
+      }
+    },
+    [filter, onCounts],
+  );
+
+  const sendReply = useCallback(async (id: number, text: string): Promise<boolean> => {
+    const r = await postJSON<{ ok: boolean; ticket: TicketRow }>(`/api/admin/tickets/${id}/reply`, { body: text });
+    if (!r) {
+      setError('Reply failed — replies need a signed-in admin session.');
+      return false;
+    }
+    setError(null);
+    setRows((prev) => prev.map((x) => (x.id === id ? r.ticket : x)));
+    return true;
+  }, []);
+
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  return (
+    <div className='grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]'>
+      <aside className='flex flex-col gap-4 lg:sticky lg:top-[120px] lg:self-start'>
+        <div className='flex flex-col gap-1.5'>
+          <span className='adm-section-label'>Status</span>
+          {(['all', ...TK_STATUSES] as const).map((s) => (
+            <button key={s} type='button' className='adm-chip justify-between' style={{ height: 32 }} aria-pressed={filter === s} onClick={() => setFilter(s)}>
+              <span className='flex items-center gap-2'>
+                {s !== 'all' && <span className='inline-block h-2 w-2' style={{ background: TK_STATUS_COLOR[s] }} />}
+                {s === 'all' ? 'All' : TK_STATUS_LABEL[s]}
+              </span>
+              <span className='n'>{s === 'all' ? total : counts[s] ?? 0}</span>
+            </button>
+          ))}
+        </div>
+        <p className='text-[12px] leading-relaxed text-[var(--adm-ink-3)]'>
+          Tickets come from the public support page. A reply goes on the ticket page (the player's reference code opens it) and into a signed-in player's inbox.
+        </p>
+      </aside>
+      <div className='flex min-w-0 flex-col gap-3'>
+        {error && <Banner msg={{ tone: 'err', text: error }} onClose={() => setError(null)} />}
+        {rows.length === 0 && loading ? (
+          <Loading rows={4} />
+        ) : rows.length === 0 ? (
+          <Plate>
+            <Empty title={filter === 'open' ? 'No open tickets.' : 'Nothing here.'}>{filter === 'open' ? 'Nobody needs help right now.' : 'No tickets with these filters.'}</Empty>
+          </Plate>
+        ) : (
+          rows.map((t) => <TicketCard key={t.id} t={t} onStatus={updateStatus} onReply={sendReply} />)
+        )}
+        {!done && rows.length > 0 && (
+          <div className='flex justify-center'>
+            <button type='button' className='adm-btn' onClick={() => void load(filter, rows[rows.length - 1]?.id)} disabled={loading}>
+              {loading ? 'Loading…' : 'Load more'}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

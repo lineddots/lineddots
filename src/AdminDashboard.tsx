@@ -16,7 +16,7 @@ import { AdminCodesTab } from './admin/AdminCodes';
 import { AdminGiftsTab } from './admin/AdminGifts';
 import { getJSON, type LiveCounts } from './admin/api';
 import { EconomyTab, EngagementTab, OverviewTab, RetentionTab } from './admin/tabs-metrics';
-import { FeedbackTab, MatchesTab, PlayersTab } from './admin/tabs-tables';
+import { FeedbackTab, MatchesTab, PlayersTab, TicketsTab } from './admin/tabs-tables';
 import { fmt } from './admin/format';
 import { Seg } from './admin/ui';
 
@@ -35,6 +35,7 @@ type Tab =
   | 'bans'
   | 'codes'
   | 'gifts'
+  | 'tickets'
   | 'feedback';
 const GROUPS: { label: string; tabs: { id: Tab; label: string }[] }[] = [
   {
@@ -59,6 +60,7 @@ const GROUPS: { label: string; tabs: { id: Tab; label: string }[] }[] = [
       { id: 'analysis', label: 'Analysis' },
       { id: 'codes', label: 'Codes' },
       { id: 'gifts', label: 'Gifts' },
+      { id: 'tickets', label: 'Tickets' },
       { id: 'feedback', label: 'Feedback' },
     ],
   },
@@ -208,6 +210,7 @@ export default function AdminDashboard() {
         )}
         {tab === 'codes' && <AdminCodesTab />}
         {tab === 'gifts' && <AdminGiftsTab key={player ?? ''} initialPlayer={player} />}
+        {tab === 'tickets' && <TicketsTab />}
         {tab === 'feedback' && <FeedbackTab onCounts={setOpenFeedback} />}
       </main>
     </div>
