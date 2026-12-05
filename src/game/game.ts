@@ -3885,8 +3885,12 @@ export class Game {
   // resolved, so the rail leaves along the crosshair the player can see. Only
   // what is already inside AIMBOT_CONE_DEG is considered (an assist, not a
   // spinbot) and the target body centre needs a clear line of sight.
+  // Full on Hack's Full Hack turns that into the real thing: the cone is gone
+  // (any enemy in range counts, in any direction) and cover is no obstacle.
   private aimbotStep(dt: number) {
-    if (this.abilityActiveLeft <= 0 || characterDef(this.character).ability !== 'aimbot') return;
+    const ability = characterDef(this.character).ability;
+    const hack = ability === 'wallhack';
+    if (this.abilityActiveLeft <= 0 || (!hack && ability !== 'aimbot')) return;
     if (this.killcam !== null || this.spectator) return; // no aim while dead / watching
     const p = this.player;
     const ex = p.pos.x;
@@ -3896,10 +3900,28 @@ export class Game {
     const ax = -Math.sin(p.yaw) * cp;
     const ay = Math.sin(p.pitch);
     const az = -Math.cos(p.yaw) * cp;
-    const minDot = Math.cos((AIMBOT_CONE_DEG * Math.PI) / 180);
+    const minDot = hack ? -1 : Math.cos((AIMBOT_CONE_DEG * Math.PI) / 180);
     let bestDist = Infinity;
-    // A holder, not a bare `let`: TS cannot see a closure assign it.
+    // Holders, not bare `let`s: TS cannot see a closure assign them.
     const found: { at: { x: number; y: number; z: number } | null } = { at: null };
+    // Full on Hack only: the nearest enemy through cover. It is a fallback, so
+    // a target you can actually hit always wins — the cheat never ends up
+    // staring at a wall while someone shootable stands in the open.
+    const behind: { at: { x: number; y: number; z: number } | null; d: number } = {
+      at: null,
+      d: Infinity,
+    };
+    // Line of sight: a wall between the eye and the target.
+    const blocked = (dx: number, dy: number, dz: number, d: number) => {
+      const eye = { x: ex, y: ey, z: ez };
+      const dir = { x: dx / d, y: dy / d, z: dz / d };
+      const boxes = this.map.boxes;
+      for (let i = 0; i < boxes.length; i++) {
+        const t = rayAabb(eye, dir, boxes[i]);
+        if (t !== null && t > 0.05 && t < d - 0.3) return true;
+      }
+      return false;
+    };
     const consider = (x: number, y: number, z: number) => {
       const dx = x - ex;
       const dy = y - ey;
@@ -3908,15 +3930,14 @@ export class Game {
       if (d < 0.25 || d > RAIL_RANGE) return;
       const dot = (dx * ax + dy * ay + dz * az) / d;
       if (dot < minDot) return; // outside the cone
-      if (d >= bestDist) return; // a closer visible target already won
-      // Line of sight: no wall between the eye and the target.
-      const eye = { x: ex, y: ey, z: ez };
-      const dir = { x: dx / d, y: dy / d, z: dz / d };
-      const boxes = this.map.boxes;
-      for (let i = 0; i < boxes.length; i++) {
-        const t = rayAabb(eye, dir, boxes[i]);
-        if (t !== null && t > 0.05 && t < d - 0.3) return;
+      if (blocked(dx, dy, dz, d)) {
+        if (hack && d < behind.d) {
+          behind.d = d;
+          behind.at = { x, y, z };
+        }
+        return;
       }
+      if (d >= bestDist) return; // a closer visible target already won
       bestDist = d;
       found.at = { x, y, z };
     };
@@ -3939,7 +3960,7 @@ export class Game {
         consider(snap.pos.x, snap.pos.y + PLAYER_HEIGHT * 0.55, snap.pos.z);
       }
     }
-    const target = found.at;
+    const target = found.at ?? behind.at;
     if (!target) return;
     const dx = target.x - ex;
     const dy = target.y - ey;
@@ -5898,7 +5919,8 @@ export class Game {
       this.killcam === null &&
       !this.spectator &&
       !this.replay &&
-      characterDef(this.character).ability === 'eightEyes'
+      (characterDef(this.character).ability === 'eightEyes' ||
+        characterDef(this.character).ability === 'wallhack')
     ) {
       this.postFx.renderEyes(this.player.yaw, this.player.pitch);
     }

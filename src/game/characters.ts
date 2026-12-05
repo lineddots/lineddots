@@ -9,8 +9,9 @@
 //             boost so you can flick it on shot to shot.
 //   Oracle    8 Eyes    — a 6 s window with left / rear / right views drawn
 //             across the top of the screen, so nothing can sneak up on you.
-//   Full on Hack  Wallhack — every enemy reads as a solid glow through walls
-//             for 5 s: the cheat menu, turned into a character.
+//   Full on Hack  Full Hack — the whole cheat menu at once: every enemy glowing
+//             through walls, the aimbot lock, and 8 Eyes views, with enough
+//             uptime that it can simply stay on.
 //
 // Abilities run on the local client (they change what you see and where your
 // own aim points, nothing the server has to know about), so this file is pure
@@ -72,12 +73,12 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     id: 'hacker',
     name: 'Full on Hack',
     ability: 'wallhack',
-    abilityName: 'Wallhack',
+    abilityName: 'Full Hack',
     short: 'Hack',
-    rules: 'RMB lights every enemy up through walls for 5 s. 15 s cooldown.',
+    rules: 'RMB turns it all on: the aimbot lock, walls lit up and 8 Eyes. 12 s window, 8 s re-arm.',
     accent: '#a3e635',
-    cooldown: 15,
-    duration: 5,
+    cooldown: 8,
+    duration: 12,
   },
 };
 
