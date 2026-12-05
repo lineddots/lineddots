@@ -6,8 +6,9 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
+import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { VignetteShader } from 'three/examples/jsm/shaders/VignetteShader.js';
+import { OutputShader } from 'three/examples/jsm/shaders/OutputShader.js';
 import { FOV_DEG } from './constants';
 import type { ArenaMap } from './map';
 import { applySky, createSkyMesh, setSkyDetail, type SkyParams, type SkyUniforms } from './world/sky';
@@ -72,6 +73,11 @@ const EYE_PANELS: ReadonlyArray<{ x: number; y: number; w: number; h: number; ya
 ];
 const EYE_FOV = 70; // vertical; the wide panel aspect gives ~120° horizontally
 const EYE_RIM = 2; // dark border around each view, in CSS px
+// Each panel renders into its own tiny target and is upscaled to the panel: the
+// peripheral views are awareness cues, not something you aim through, and a
+// full-resolution world pass per view is what made 8 Eyes tank the frame rate.
+const EYE_TARGET_W = 320;
+const EYE_REFRESH_MS = 100; // the views refresh ~10×/s; the blit is every frame
 const UP = new THREE.Vector3(0, 1, 0);
 const ORIGIN = new THREE.Vector3();
 
@@ -503,11 +509,13 @@ export class PostFxPipeline {
   private sunVersion = -1;
   private lowDetailExplicit: boolean | null = null;
   private readonly eyeCams: THREE.PerspectiveCamera[] = [];
+  private readonly eyeTargets: Array<THREE.WebGLRenderTarget | null> = [];
+  private eyeQuad: FullScreenQuad | null = null;
+  private eyeMat: THREE.RawShaderMaterial | null = null;
+  private eyeRenderedAt = -1e9;
   private readonly tmpEyePos = new THREE.Vector3();
   private readonly tmpEyeSize = new THREE.Vector2();
   private readonly tmpEyeClear = new THREE.Color();
-  private readonly tmpEyeViewport = new THREE.Vector4();
-  private readonly tmpEyeScissor = new THREE.Vector4();
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -684,63 +692,89 @@ export class PostFxPipeline {
   }
 
   // 8 Eyes: left / behind / right views in small panels across the top of the
-  // frame. Drawn straight onto the canvas AFTER the main pass, each into its
-  // own viewport — the post chain is not re-run at this size, and the sun's
-  // shadow maps are not rebuilt per view, so the burst costs three world draws
-  // instead of three full frames. Each panel is cleared first and the view is
-  // rendered inset inside it, which gives the view a dark rim without any HUD
-  // element having to line up with these rectangles.
+  // frame. Each view renders into a tiny render target a few times a second and
+  // is re-composited onto the canvas every frame with the same output shader
+  // the post chain uses (ACES + sRGB), so the panels match the main image.
+  // Rendering three full-resolution world passes straight to the canvas — with
+  // a second tone-mapping program variant for every material — is what used to
+  // tank the frame rate.
   renderEyes(yaw: number, pitch: number) {
     const r = this.renderer;
     const cam = this.camera as THREE.PerspectiveCamera;
     cam.getWorldPosition(this.tmpEyePos);
     const size = r.getSize(this.tmpEyeSize);
-    const dpr = r.getPixelRatio();
-    const w = Math.max(1, Math.round(size.x * dpr));
-    const h = Math.max(1, Math.round(size.y * dpr));
+    // setViewport/setScissor take CSS pixels (the renderer scales them by its
+    // pixel ratio itself) — passing device pixels here doubles the size on a
+    // hi-DPI screen and would render each panel at almost full screen.
+    const w = Math.max(1, Math.round(size.x));
+    const h = Math.max(1, Math.round(size.y));
     const prevTarget = r.getRenderTarget();
     const prevAutoClear = r.autoClear;
     const prevScissorTest = r.getScissorTest();
     const prevShadowAuto = r.shadowMap.autoUpdate;
-    r.getViewport(this.tmpEyeViewport);
-    r.getScissor(this.tmpEyeScissor);
     r.getClearColor(this.tmpEyeClear);
     const prevClearAlpha = r.getClearAlpha();
+
+    // 1) Refresh the small views (~10 Hz). These render into linear HDR
+    // targets, exactly like the composer's world pass, so the scene keeps the
+    // material programs the main frame already compiled; the shadow maps were
+    // drawn this frame too, so they are not rebuilt per view.
+    const now = performance.now();
+    if (now - this.eyeRenderedAt >= EYE_REFRESH_MS) {
+      this.eyeRenderedAt = now;
+      r.shadowMap.autoUpdate = false;
+      r.autoClear = true;
+      r.setScissorTest(false);
+      for (let i = 0; i < EYE_PANELS.length; i++) {
+        const p = EYE_PANELS[i];
+        const aspect = (p.w * w) / Math.max(1, p.h * h);
+        const rt = this.eyeTarget(i, aspect);
+        const eye = this.eyeCamera(i);
+        eye.position.copy(this.tmpEyePos);
+        // A touch of the player's pitch keeps the horizon readable without
+        // making the side views lurch every time you look at the floor.
+        eye.rotation.set(pitch * 0.35, yaw + p.yaw, 0, 'YXZ');
+        r.setRenderTarget(rt);
+        r.render(this.scene, eye);
+      }
+    }
+
+    // 2) Composite the cached views onto the finished frame, every frame. The
+    // panel is cleared first and the view blitted inset inside it, which gives
+    // it a dark rim without any HUD element having to line up here.
     r.setRenderTarget(null);
     r.autoClear = false;
     r.setScissorTest(true);
-    r.shadowMap.autoUpdate = false; // the main pass already drew them this frame
     r.setClearColor(0x05070c, 1);
-    const inset = Math.max(1, Math.round(EYE_RIM * dpr));
+    const mat = this.eyeMaterial();
+    mat.uniforms.toneMappingExposure.value = r.toneMappingExposure;
+    const inset = EYE_RIM;
     for (let i = 0; i < EYE_PANELS.length; i++) {
+      const rt = this.eyeTargets[i];
+      if (!rt) continue;
       const p = EYE_PANELS[i];
       const px = Math.round(p.x * w);
       const py = Math.round((1 - p.y - p.h) * h);
-      const pw = Math.max(2, Math.round(p.w * w));
-      const ph = Math.max(2, Math.round(p.h * h));
+      const pw = Math.max(4, Math.round(p.w * w));
+      const ph = Math.max(4, Math.round(p.h * h));
       r.setViewport(px, py, pw, ph);
       r.setScissor(px, py, pw, ph);
-      r.clear(true, true, false); // the rim (only this rectangle: scissor is on)
+      r.clear(true, true, false); // only this rectangle (scissor is on)
       const vx = px + inset;
       const vy = py + inset;
       const vw = Math.max(1, pw - inset * 2);
       const vh = Math.max(1, ph - inset * 2);
       r.setViewport(vx, vy, vw, vh);
       r.setScissor(vx, vy, vw, vh);
-      const eye = this.eyeCamera(i);
-      eye.fov = EYE_FOV;
-      eye.aspect = vw / vh;
-      eye.updateProjectionMatrix();
-      eye.position.copy(this.tmpEyePos);
-      // A touch of the player's pitch keeps the horizon readable without making
-      // the side views lurch every time you look at the floor.
-      eye.rotation.set(pitch * 0.35, yaw + p.yaw, 0, 'YXZ');
-      r.render(this.scene, eye);
+      mat.uniforms.tDiffuse.value = rt.texture;
+      this.eyeQuad?.render(r);
     }
-    // Hand the renderer back exactly as the main pass left it.
+
+    // Hand the renderer back exactly as the main pass left it: the game always
+    // renders the full canvas, so that is the viewport and scissor to restore.
     r.setScissorTest(prevScissorTest);
-    r.setViewport(this.tmpEyeViewport.x, this.tmpEyeViewport.y, this.tmpEyeViewport.z, this.tmpEyeViewport.w);
-    r.setScissor(this.tmpEyeScissor.x, this.tmpEyeScissor.y, this.tmpEyeScissor.z, this.tmpEyeScissor.w);
+    r.setViewport(0, 0, w, h);
+    r.setScissor(0, 0, w, h);
     r.setClearColor(this.tmpEyeClear, prevClearAlpha);
     r.autoClear = prevAutoClear;
     r.shadowMap.autoUpdate = prevShadowAuto;
@@ -757,8 +791,58 @@ export class PostFxPipeline {
     return cam;
   }
 
+  private eyeTarget(i: number, aspect: number): THREE.WebGLRenderTarget {
+    const w = EYE_TARGET_W;
+    const h = Math.max(16, Math.round(w / Math.max(0.2, aspect)));
+    let rt = this.eyeTargets[i];
+    if (!rt || rt.width !== w || rt.height !== h) {
+      rt?.dispose();
+      rt = new THREE.WebGLRenderTarget(w, h, {
+        type: THREE.HalfFloatType, // match the composer's linear HDR buffer
+        depthBuffer: true,
+        stencilBuffer: false,
+      });
+      this.eyeTargets[i] = rt;
+    }
+    // Keep each eye camera's projection in step with its panel.
+    const eye = this.eyeCamera(i);
+    eye.fov = EYE_FOV;
+    eye.aspect = aspect;
+    eye.updateProjectionMatrix();
+    return rt;
+  }
+
+  // The blit material: three's own output shader, so the panels get the same
+  // tone mapping + colour-space conversion as the final post pass.
+  private eyeMaterial(): THREE.RawShaderMaterial {
+    if (this.eyeMat) return this.eyeMat;
+    const mat = new THREE.RawShaderMaterial({
+      name: 'EyeOutputShader',
+      uniforms: THREE.UniformsUtils.clone(OutputShader.uniforms),
+      vertexShader: OutputShader.vertexShader,
+      fragmentShader: OutputShader.fragmentShader,
+      depthTest: false,
+      depthWrite: false,
+    });
+    mat.defines = {};
+    if (THREE.ColorManagement.getTransfer(this.renderer.outputColorSpace) === THREE.SRGBTransfer) {
+      mat.defines.SRGB_TRANSFER = '';
+    }
+    if (this.renderer.toneMapping === THREE.ACESFilmicToneMapping) mat.defines.ACES_FILMIC_TONE_MAPPING = '';
+    mat.needsUpdate = true;
+    this.eyeMat = mat;
+    this.eyeQuad = new FullScreenQuad(mat);
+    return mat;
+  }
+
   dispose() {
     this.disposeComposer();
+    for (const rt of this.eyeTargets) rt?.dispose();
+    this.eyeTargets.length = 0;
+    this.eyeQuad?.dispose();
+    this.eyeQuad = null;
+    this.eyeMat?.dispose();
+    this.eyeMat = null;
     this.viewmodel.dispose();
     const sun = this.lighting?.sun;
     if (sun) {
