@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { GITHUB_URL } from '../links';
+import type { ReplayViewer } from '../game/replay-viewer';
 import './download.css';
 
 // ── Hero footage ─────────────────────────────────────────────────────────
-// The banner plays a replay clip hosted with the app: drop the file at
-// public/media/replay.mp4 and it is served from /media/replay.mp4. List more
-// paths to cycle through them; a path that 404s is skipped, and with nothing
-// loaded the banner keeps its still gradient.
-const CLIPS: string[] = ['/media/replay.mp4'];
+// The banner plays a server replay — the same bytes /r/<id> opens — in first
+// person, on a loop, with no HUD and no sound. Any shared replay id works; a
+// missing one (or a device that asked for less motion) just leaves the still
+// gradient behind the wordmark. Three.js is pulled in lazily, after the page
+// has painted.
+const BANNER_REPLAY_ID = 'HPAwI_aKPvKO';
 
 const RELEASES_URL = `${GITHUB_URL}/releases`;
 
@@ -40,47 +42,69 @@ function useDesktopRelease(): Load {
   return load;
 }
 
-function HeroReels({ clips }: { clips: string[] }) {
-  const [index, setIndex] = useState(0);
-  const [failed, setFailed] = useState<string[]>([]);
-  const videos = useRef<Record<string, HTMLVideoElement | null>>({});
+// A background nobody asked for: keep it still when motion is reduced, and
+// skip the download + GPU work when the device is saving data.
+function quietBackdrop(): boolean {
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  const saveData =
+    (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
+  return reduce || saveData;
+}
 
-  const playable = clips.filter((src) => !failed.includes(src));
-  const current = playable.length > 0 ? playable[index % playable.length] : null;
+function ReplayBanner({ shareId }: { shareId: string }) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  // Decided before the effect runs, so the banner never mounts a viewer it
+  // would only tear down again.
+  const [quiet] = useState(quietBackdrop);
+  const [playing, setPlaying] = useState(false);
 
   useEffect(() => {
-    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    for (const [src, video] of Object.entries(videos.current)) {
-      if (!video) continue;
-      if (still || src !== current) {
-        video.pause();
-        continue;
-      }
-      video.currentTime = 0;
-      void video.play().catch(() => {});
-    }
-  }, [current]);
+    if (quiet) return;
 
-  if (!current) return <div className="dl-media" aria-hidden="true" />;
+    let cancelled = false;
+    let viewer: ReplayViewer | null = null;
+    (async () => {
+      try {
+        const [res, codec, { ReplayViewer: Viewer }] = await Promise.all([
+          fetch(`/api/replays/${encodeURIComponent(shareId)}`, { credentials: 'same-origin' }),
+          import('../game/replay-codec'),
+          import('../game/replay-viewer'),
+        ]);
+        if (!res.ok) throw new Error(`replay ${res.status}`);
+        const data = codec.decodeReplay(new Uint8Array(await res.arrayBuffer()));
+        if (cancelled || !canvasRef.current) return;
+        const instance = new Viewer(
+          canvasRef.current,
+          data,
+          (state) => {
+            // One run, looping: rewind and go again when it reaches the end.
+            if (state.atEnd) {
+              instance.seek(0);
+              instance.play();
+            }
+          },
+          // Silent, cheap, wide: a backdrop, not a rewatch you are driving.
+          { fov: 100, resolutionScale: 0.7, lowSpec: true, volume: 0, sfxVolume: 0, announcerVolume: 0, announcerEnabled: false },
+        );
+        viewer = instance;
+        await instance.start();
+        if (cancelled) return;
+        instance.play();
+        setPlaying(true);
+      } catch {
+        // Decoration only: the still gradient stays behind the wordmark.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      viewer?.dispose();
+    };
+  }, [quiet, shareId]);
 
   return (
     <div className="dl-media" aria-hidden="true">
-      {playable.map((src) => (
-        <video
-          key={src}
-          ref={(el) => {
-            videos.current[src] = el;
-          }}
-          className={src === current ? 'dl-reel on' : 'dl-reel'}
-          src={src}
-          muted
-          playsInline
-          loop={playable.length === 1}
-          preload={src === current ? 'auto' : 'metadata'}
-          onError={() => setFailed((prev) => (prev.includes(src) ? prev : [...prev, src]))}
-          onEnded={() => setIndex((n) => n + 1)}
-        />
-      ))}
+      {!quiet && <canvas ref={canvasRef} className={playing ? 'dl-replay on' : 'dl-replay'} />}
     </div>
   );
 }
@@ -234,7 +258,7 @@ export default function Download() {
         onScroll={(e) => setStuck(e.currentTarget.scrollTop > 40)}
       >
         <header className="dl-banner">
-          <HeroReels clips={CLIPS} />
+          <ReplayBanner shareId={BANNER_REPLAY_ID} />
           <div className="dl-scan" aria-hidden="true" />
           <div className="dl-wrap">
             <div className="dl-beam" aria-hidden="true" />

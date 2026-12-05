@@ -128,8 +128,8 @@
   height: clamp(420px, 66vw, 720px);
   overflow: hidden;
 }
-/* The clip slot. Empty today — the gradient is the stand-in until footage
-   lands in public/video and is listed in CLIPS (Download.tsx). */
+/* The replay backdrop. The gradient is the floor under it: it shows before
+   the replay's first frame and whenever the replay can't be loaded. */
 .dl-media {
   position: absolute;
   inset: 0;
@@ -138,17 +138,16 @@
     radial-gradient(80% 60% at 20% 80%, rgba(111, 211, 160, 0.1), transparent 70%),
     linear-gradient(180deg, #0a1016, #05070a);
 }
-.dl-reel {
+.dl-replay {
   position: absolute;
   inset: 0;
+  display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: 55% 50%;
   opacity: 0;
   transition: opacity 0.9s ease;
 }
-.dl-reel.on {
+.dl-replay.on {
   opacity: 1;
 }
 .dl-banner::after {
