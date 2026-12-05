@@ -12,11 +12,12 @@
 //             your body. You are still shootable, and the server still
 //             resolves your hits: it hides you, it doesn't make you invincible.
 //
-// Abilities run on the local client (they change what you see and where your
-// own aim points, nothing the server has to know about), so this file is pure
-// data with no three.js and no HUD imports. Cloak is the one exception: hiding
-// your body from OTHER players needs a tiny server relay (see net.ts sendCloak)
-// because their clients draw you.
+// Most abilities run on the local client (they change what you see and where
+// your own aim points). Two of them involve other players, so the server owns
+// them: Cloak hides your body from everyone else (net.ts sendCloak) and a Trip
+// Mine is planted, rendered by every client and detonated by the server so it
+// can actually take someone's HP. This file stays pure data with no three.js
+// and no HUD imports — the server imports the TRAP_* tuning below.
 // ─────────────────────────────────────────────────────────────────────────
 
 export type CharacterId = 'vanguard' | 'oracle' | 'trapper' | 'phantom';

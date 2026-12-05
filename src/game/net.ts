@@ -137,6 +137,15 @@ type TauntBroadcast = { type: 'taunt'; id: string; look?: Look };
 type CloakBroadcast = { type: 'cloak'; id: string; ms?: number };
 // What we send up: the server stamps the id and clamps the window.
 type CloakRequest = { type: 'cloak'; ms: number };
+// A Trip Mine the server placed for a player: mines are server-owned so the
+// whole room sees the same one and only the server's blast damages players.
+type TrapBroadcast = { type: 'trap'; id: string; owner: string; x: number; y: number; z: number };
+// A mine went off (position is where the server put it) / a stale mine was
+// removed without firing (its planter left, or they planted a fourth).
+type TrapBoomBroadcast = { type: 'trap-boom'; id: string; x: number; y: number; z: number };
+type TrapGoneBroadcast = { type: 'trap-gone'; id: string };
+// A plant request: the server derives the spot from your authoritative pose.
+type TrapRequest = { type: 'trap' };
 type KillBroadcast = {
   type: 'kill';
   killerId: string;
@@ -268,6 +277,9 @@ type ServerMessage =
   | CtfCaptureMessage
   | TauntBroadcast
   | CloakBroadcast
+  | TrapBroadcast
+  | TrapBoomBroadcast
+  | TrapGoneBroadcast
   | KillBroadcast
   | JoinedMessage
   | SpectatingMessage
@@ -335,6 +347,9 @@ export type NetEvents = {
   onCtfCapture?: (c: { team: number; by: string; byName: string; scores: [number, number]; toWin: number }) => void;
   onTaunt?: (id: string, look: Look | undefined) => void; // another player's (or our own echoed) taunt
   onCloak?: (id: string, ms: number) => void; // another player's cloak just started
+  onTrap?: (t: { id: string; owner: string; x: number; y: number; z: number }) => void;
+  onTrapBoom?: (b: { id: string; x: number; y: number; z: number }) => void;
+  onTrapGone?: (id: string) => void;
   onBeam?: (b: {
     id: string;
     ox: number; oy: number; oz: number;
@@ -810,6 +825,13 @@ export class NetClient {
     this.send(msg);
   }
 
+  // Ask the server to plant a Trip Mine at your feet — it places, broadcasts and
+  // resolves the blast, so no coordinates (and no damage) come from here.
+  sendTrap(): void {
+    const msg: TrapRequest = { type: 'trap' };
+    this.send(msg);
+  }
+
   setLocalCrosshair(code: string): void {
     this.localCrosshair = code;
     this.send({ type: 'crosshair', code });
@@ -1215,6 +1237,22 @@ export class NetClient {
     if (msg.type === 'cloak') {
       const ms = typeof msg.ms === 'number' && Number.isFinite(msg.ms) ? msg.ms : 0;
       if (typeof msg.id === 'string' && ms > 0) this.events.onCloak?.(msg.id, ms);
+      return;
+    }
+    if (msg.type === 'trap') {
+      if (typeof msg.id !== 'string' || typeof msg.owner !== 'string') return;
+      if (![msg.x, msg.y, msg.z].every((v) => typeof v === 'number' && Number.isFinite(v))) return;
+      this.events.onTrap?.({ id: msg.id, owner: msg.owner, x: msg.x, y: msg.y, z: msg.z });
+      return;
+    }
+    if (msg.type === 'trap-boom') {
+      if (typeof msg.id !== 'string') return;
+      if (![msg.x, msg.y, msg.z].every((v) => typeof v === 'number' && Number.isFinite(v))) return;
+      this.events.onTrapBoom?.({ id: msg.id, x: msg.x, y: msg.y, z: msg.z });
+      return;
+    }
+    if (msg.type === 'trap-gone') {
+      if (typeof msg.id === 'string') this.events.onTrapGone?.(msg.id);
       return;
     }
     if (msg.type === 'kill') {

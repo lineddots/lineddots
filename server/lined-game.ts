@@ -48,6 +48,7 @@ import {
 } from '../src/game/constants';
 import { uniqueHandle } from '../src/game/handles';
 import { grenadeBlast, grenadeVelocity } from '../src/game/grenade';
+import { TRAP_ARM_MS, TRAP_MAX_LIVE, TRAP_PLACE_AHEAD, TRAP_RADIUS } from '../src/game/characters';
 import {
   ARENA_NET,
   arenaNet,
@@ -398,6 +399,7 @@ type ClientRecord = {
   strangeUids: string[]; // equipped Strange instances that earn this match's counted frags
   lastTauntMs: number; // taunt rate-limit
   lastCloakMs: number; // cloak rate-limit (Phantom)
+  lastTrapMs: number; // Trip Mine plant rate-limit (Trapper)
   lastLoadoutMs: number; // loadout re-resolve throttle (see queueLoadout)
   pendingLoadout: (() => { looks: Loadout; strangeUids: string[] }) | null;
   loadoutTimer: ReturnType<typeof setTimeout> | null;
@@ -443,6 +445,9 @@ type Room = {
   // Players who already left this match with a recorded partial — they still
   // count as opponents for the "someone else played" win rule. Reset per match.
   matchLeft: { id: ClientId; playerId: string; netId: string }[];
+  // Trip Mines live on the room, not on a player: they outlive their planter
+  // and are swept when that player leaves or the map changes.
+  traps: TrapState[];
   // CTF flag state (null outside CTF). Two flags, one per team; a carried flag
   // tracks the carrier's live position, a dropped one stays where it fell.
   ctf: CtfState | null;
@@ -457,6 +462,9 @@ type CtfFlag = {
   z: number;
 };
 type CtfState = { flags: CtfFlag[]; scores: [number, number] };
+// A Trip Mine the server planted. Mines are server-owned so every client renders
+// the same one and only the server's blast can take a player's HP.
+type TrapState = { id: string; owner: ClientId; x: number; y: number; z: number; armedAt: number };
 
 type ClientMessage =
   | { type: 'hello'; name?: string }
@@ -483,6 +491,7 @@ type ClientMessage =
   | { type: 'loadout'; uids?: unknown }
   | { type: 'taunt' }
   | { type: 'cloak'; ms?: number }
+  | { type: 'trap' }
   | { type: 'crosshair'; code?: string }
   | { type: 'card'; card?: unknown }
   | { type: 'chat'; text?: string }
@@ -542,6 +551,8 @@ const TAUNT_COOLDOWN_MS = 3_000;
 // minimum gap between a player's cloaks (the client's own cooldown is 18 s).
 const CLOAK_MAX_MS = 6_000;
 const CLOAK_RATE_MS = 15_000;
+// Trapper's Trip Mine: the plant cooldown the client shows (characters.ts).
+const TRAP_PLANT_COOLDOWN_MS = 5_000;
 
 // Unusual-effect id ('fx.embers') → the legacy per-slot unusual id, if one exists.
 function legacyUnusual(look: Look | undefined): string {
@@ -1006,6 +1017,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       createdAt: Date.now(),
       recentSpawns: [],
       matchLeft: [],
+      traps: [],
       ctf: null,
     };
     rooms.set(room.id, room);
@@ -1661,6 +1673,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     record.team = null;
     if (!room) return;
     room.members.delete(record.id);
+    clearRoomTraps(room, record.id); // a leaver's mines would kill with nobody to credit
     broadcastRoom(room, { type: 'peer-left', clientId: record.id });
     broadcastMeta(room); // refresh the roster profile sans the departed player
     // Drop their ballot so a departed player can't skew the tally or trip the
@@ -2074,6 +2087,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     winner = tied[Math.floor(Math.random() * tied.length)] ?? winner;
 
     room.mapId = winner;
+    clearRoomTraps(room); // mines belong to the old geometry
     room.state = 'active';
     room.vote = null;
     room.resumeAt = Date.now() + POST_MATCH_RESET_SEC * 1000;
@@ -2629,6 +2643,125 @@ export function attachLinedWs(wss: WebSocketServer) {
     }, FRAG_FUSE_S * 1000);
   };
 
+  // ── Trip Mines ────────────────────────────────────────────────────────────
+  // A mine is planted where the planter is looking, from the SERVER's own pose
+  // (the client sends no coordinates), lands on the highest floor under that
+  // spot like the renderer's, and blows when an enemy crosses it. The blast is
+  // lethal and credited through scoreKills — the frag path — so killcams, medals,
+  // modes and match resolution all come along.
+  let trapSeq = 0;
+  const handleTrap = (planter: ClientRecord) => {
+    if (!planter.roomId || planter.respawnAt > Date.now()) return;
+    const room = rooms.get(planter.roomId);
+    if (!room || room.state !== 'active') return;
+    const now = Date.now();
+    if (now < room.resumeAt) return; // warmup / post-match breather
+    if (now - planter.lastTrapMs < TRAP_PLANT_COOLDOWN_MS - FIRE_RATE_TOLERANCE_MS) return;
+
+    const boxes = mapById(room.mapId).boxes;
+    const x = planter.pos.x - Math.sin(planter.yaw) * TRAP_PLACE_AHEAD;
+    const z = planter.pos.z - Math.cos(planter.yaw) * TRAP_PLACE_AHEAD;
+    let y = planter.pos.y;
+    let floor = -Infinity;
+    for (const b of boxes) {
+      if (x < b.min.x - 0.1 || x > b.max.x + 0.1 || z < b.min.z - 0.1 || z > b.max.z + 0.1) continue;
+      if (b.max.y <= planter.pos.y + 0.4 && b.max.y > floor) floor = b.max.y;
+    }
+    if (Number.isFinite(floor)) y = floor;
+
+    planter.lastTrapMs = now;
+    planter.lastActiveMs = now;
+    // Three live at most: the oldest goes to make room, and every client drops
+    // its mesh on trap-gone.
+    const owned = room.traps.filter((t) => t.owner === planter.id);
+    while (owned.length >= TRAP_MAX_LIVE) {
+      const oldest = owned.shift();
+      if (!oldest) break;
+      const i = room.traps.indexOf(oldest);
+      if (i >= 0) room.traps.splice(i, 1);
+      broadcastRoom(room, { type: 'trap-gone', id: oldest.id });
+    }
+    trapSeq += 1;
+    const trap: TrapState = { id: `t${trapSeq}`, owner: planter.id, x, y, z, armedAt: now + TRAP_ARM_MS };
+    room.traps.push(trap);
+    broadcastRoom(room, { type: 'trap', id: trap.id, owner: trap.owner, x, y, z });
+  };
+
+  // Per-tick trip check. A mine outlives its planter but not their stay in the
+  // room, and a wall between the mine and the body blocks the blast.
+  const updateTraps = (room: Room, now: number) => {
+    if (room.traps.length === 0 || room.state !== 'active' || now < room.resumeAt) return;
+    const boxes = mapById(room.mapId).boxes;
+    for (let i = room.traps.length - 1; i >= 0; i--) {
+      const trap = room.traps[i];
+      const owner = clients.get(trap.owner);
+      if (!owner || owner.disconnectedAt > 0 || !room.members.has(trap.owner)) {
+        room.traps.splice(i, 1);
+        broadcastRoom(room, { type: 'trap-gone', id: trap.id });
+        continue;
+      }
+      if (now < trap.armedAt) continue;
+      const caught: ClientRecord[] = [];
+      for (const id of room.members) {
+        if (id === trap.owner) continue; // your own mine never catches you
+        const victim = clients.get(id);
+        if (!victim || victim.disconnectedAt > 0) continue;
+        if (victim.respawnAt > now || victim.invulnUntilMs > now) continue; // killcam / spawn grace
+        if ((room.mode === 'tdm' || room.mode === 'ctf') && victim.team != null && victim.team === owner.team) continue;
+        // The body's feet cross the mine (the same radius + step height the
+        // offline mine uses).
+        if (Math.hypot(victim.pos.x - trap.x, victim.pos.z - trap.z) > TRAP_RADIUS) continue;
+        if (Math.abs(victim.pos.y - trap.y) > 2.2) continue;
+        // Cover eats the blast: a wall between the mine and the chest blocks it.
+        const from = { x: trap.x, y: trap.y + 0.15, z: trap.z };
+        const dx = victim.pos.x - from.x;
+        const dy = victim.pos.y + PLAYER_HEIGHT * 0.5 - from.y;
+        const dz = victim.pos.z - from.z;
+        const d = Math.hypot(dx, dy, dz);
+        let blocked = false;
+        if (d > 0.05) {
+          const ray = { x: dx / d, y: dy / d, z: dz / d };
+          for (const box of boxes) {
+            const t = rayBox(from, ray, box);
+            if (t !== null && t > 0.05 && t < d - 0.05) {
+              blocked = true;
+              break;
+            }
+          }
+        }
+        if (!blocked) caught.push(victim);
+      }
+      if (caught.length === 0) continue;
+      room.traps.splice(i, 1);
+      // Stepping on a mine is a kill, not chip damage — the same lethal blast the
+      // offline mine uses, applied by the server for everyone.
+      broadcastRoom(room, { type: 'trap-boom', id: trap.id, x: trap.x, y: trap.y, z: trap.z });
+      const killed: { victim: ClientRecord; headshot: boolean }[] = [];
+      for (const victim of caught) {
+        victim.hp = Math.max(0, victim.hp - PLAYER_MAX_HP);
+        sendRaw(victim.socket, { type: 'damage', hp: victim.hp, amount: PLAYER_MAX_HP, by: trap.owner, headshot: false });
+        sendRaw(owner.socket, { type: 'hit', damage: PLAYER_MAX_HP, headshot: false, killed: true });
+        killed.push({ victim, headshot: false });
+      }
+      scoreKills(owner, room, killed, now, false);
+      if (room.state !== 'active') return; // the blast ended the match
+    }
+  };
+
+  // Remove every mine in a room (or just one planter's) and drop the meshes.
+  const clearRoomTraps = (room: Room, ownerId?: string) => {
+    if (room.traps.length === 0) return;
+    const keep: TrapState[] = [];
+    for (const trap of room.traps) {
+      if (ownerId && trap.owner !== ownerId) {
+        keep.push(trap);
+        continue;
+      }
+      broadcastRoom(room, { type: 'trap-gone', id: trap.id });
+    }
+    room.traps = keep;
+  };
+
   // Out-of-bounds recovery: if a live player has fallen out of the world, snap
   // them to a spawn (counts as a death) and tell only them to reposition.
   const recoverIfOob = (c: ClientRecord, room: Room, now: number) => {
@@ -2715,6 +2848,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       strangeUids: [],
       lastTauntMs: 0,
       lastCloakMs: 0,
+      lastTrapMs: 0,
       lastLoadoutMs: 0,
       pendingLoadout: null,
       loadoutTimer: null,
@@ -3353,6 +3487,10 @@ export function attachLinedWs(wss: WebSocketServer) {
           handleThrow(record, msg);
           break;
 
+        case 'trap':
+          handleTrap(record);
+          break;
+
         default:
           break;
       }
@@ -3488,6 +3626,8 @@ export function attachLinedWs(wss: WebSocketServer) {
         const c = clients.get(id);
         if (c) sendUnreliable(c, buf);
       }
+      // Trip Mines: arming, trigger and blast on the authoritative tick.
+      updateTraps(room, now);
       // CTF flag pickups / returns / captures run on the authoritative tick.
       if (room.mode === 'ctf' && updateCtf(room, now)) continue;
       // Per-player score stats (accuracy / best streak / headshots) at 1 Hz.

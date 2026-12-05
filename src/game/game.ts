@@ -484,7 +484,7 @@ export class Game {
   private outlineFrame = 0;
   // Trapper: planted mines (a glowing disc + pulse ring each), live until they
   // fire or are replaced. See placeTrap().
-  private traps: { group: THREE.Group; ring: THREE.Mesh; pos: THREE.Vector3; armedAt: number }[] = [];
+  private traps: { group: THREE.Group; ring: THREE.Mesh; pos: THREE.Vector3; armedAt: number; netId?: string }[] = [];
   // Phantom: remotes the server has told us are cloaked, and when each cloak
   // ends (performance.now() ms). Their bodies stay hidden until then.
   private cloakUntil = new Map<string, number>();
@@ -1083,6 +1083,7 @@ export class Game {
     this.practiceBots = false;
     this.wantBots = false;
     this.applyBotsState();
+    this.clearTraps(); // local practice mines don't belong to the real match
     this.killcam = null;
     this.localRespawnInvuln = 0;
     this.recorder.reset();
@@ -1690,18 +1691,27 @@ export class Game {
   }
 
   // ── Trapper: Trip Mines ─────────────────────────────────────────────────
-  // A mine is a local prop + a proximity check. It kills the local bots it
-  // catches (the same blast path a frag uses, so kill credit/logging/medals all
-  // come along). Remote players' health is the server's to resolve, so a mine
-  // they trip detonates loudly for you but cannot hurt them — the honest limit
-  // of a client-side ability, and the reason this is a trap for the solo/online
-  // arena rather than a networked explosive.
+  // Online a mine belongs to the SERVER: this client only asks for one (no
+  // coordinates, no damage), the server plants it from your authoritative pose,
+  // broadcasts it to the room and resolves the blast — so every player sees the
+  // same mine and stepping on it actually kills. Offline (and while alone in an
+  // online room with practice bots, which no server ever sees) there is nobody
+  // to ask, so the mine is planted and tripped locally against the bots.
   private placeTrap() {
+    if (this.net && !this.practiceBots) {
+      this.net.sendTrap();
+      return;
+    }
+    this.spawnTrap(this.trapSpot());
+  }
+
+  // Where a mine lands: just ahead of you, on the highest floor under that spot
+  // (a mine left hanging in mid-air would just float). The server runs the same
+  // rule for online mines (server/lined-game.ts handleTrap).
+  private trapSpot(): THREE.Vector3 {
     const p = this.player;
     const x = p.pos.x - Math.sin(p.yaw) * TRAP_PLACE_AHEAD;
     const z = p.pos.z - Math.cos(p.yaw) * TRAP_PLACE_AHEAD;
-    // Land it on the highest surface under that spot (a mine left hanging in
-    // mid-air would just float: drop to the floor within reach of your feet).
     let y = p.pos.y;
     let floor = -Infinity;
     for (const b of this.map.boxes) {
@@ -1709,7 +1719,10 @@ export class Game {
       if (b.max.y <= p.pos.y + 0.4 && b.max.y > floor) floor = b.max.y;
     }
     if (Number.isFinite(floor)) y = floor;
-    const pos = new THREE.Vector3(x, y + 0.02, z);
+    return new THREE.Vector3(x, y + 0.02, z);
+  }
+
+  private spawnTrap(pos: THREE.Vector3, netId?: string) {
     const group = new THREE.Group();
     const accent = new THREE.Color(characterDef(this.character).accent);
     const base = new THREE.Mesh(
@@ -1734,8 +1747,16 @@ export class Game {
     group.add(base, ring);
     group.position.copy(pos);
     this.scene.add(group);
-    this.traps.push({ group, ring, pos, armedAt: performance.now() + TRAP_ARM_MS });
-    while (this.traps.length > TRAP_MAX_LIVE) this.dropTrap(0);
+    this.traps.push({ group, ring, pos, armedAt: performance.now() + TRAP_ARM_MS, netId });
+    // Offline mines cap at three live; online the server owns the cap and tells
+    // us which one expired (trap-gone).
+    if (!netId) {
+      while (this.traps.filter((t) => !t.netId).length > TRAP_MAX_LIVE) {
+        const i = this.traps.findIndex((t) => !t.netId);
+        if (i < 0) break;
+        this.dropTrap(i);
+      }
+    }
   }
 
   private updateTraps() {
@@ -1749,6 +1770,8 @@ export class Game {
       const s = 1 + pulse * 0.4;
       trap.ring.scale.set(s, s, 1);
       if (now < trap.armedAt) continue;
+      // Server-owned mines are triggered (and detonated) by the server.
+      if (trap.netId) continue;
       if (!this.trapTriggered(trap.pos)) continue;
       this.dropTrap(i);
       this.detonateTrap(trap.pos);
@@ -1797,6 +1820,29 @@ export class Game {
 
   private clearTraps() {
     for (let i = this.traps.length - 1; i >= 0; i--) this.dropTrap(i);
+  }
+
+  // A mine the server planted for the room (its echo of ours included): draw it
+  // here, and leave triggering to the server.
+  private handleNetTrap(t: { id: string; owner: string; x: number; y: number; z: number }) {
+    if (this.traps.some((m) => m.netId === t.id)) return;
+    this.spawnTrap(new THREE.Vector3(t.x, t.y, t.z), t.id);
+  }
+
+  private dropNetTrap(id: string) {
+    const i = this.traps.findIndex((m) => m.netId === id);
+    if (i >= 0) this.dropTrap(i);
+  }
+
+  private handleNetTrapBoom(b: { id: string; x: number; y: number; z: number }) {
+    this.dropNetTrap(b.id);
+    const at = new THREE.Vector3(b.x, b.y, b.z);
+    this.spawnKillEffect(at, false, this.killEffectStyle);
+    this.audio.play('kill', 0.5);
+    this.addShake(SHAKE_KILL * 0.6);
+    // Practice bots are client-side filler the server can't see, so the same
+    // blast takes out any bot caught in it.
+    this.blastBots({ x: at.x, y: at.y, z: at.z }, TRAP_RADIUS + 0.8, 120, 120);
   }
 
   // ── Phantom: Cloak ──────────────────────────────────────────────────────
@@ -2896,6 +2942,9 @@ export class Game {
           },
           onTaunt: (id, look) => this.handleNetTaunt(id, look),
           onCloak: (id, ms) => this.handleNetCloak(id, ms),
+          onTrap: (t) => this.handleNetTrap(t),
+          onTrapBoom: (b) => this.handleNetTrapBoom(b),
+          onTrapGone: (id) => this.dropNetTrap(id),
         },
       });
       if (this.localUidsKey) this.net.setLocalLoadout(this.localTokens);
@@ -2903,6 +2952,7 @@ export class Game {
     } else if (!this.wantMultiplayer && this.net) {
       this.net.dispose();
       this.net = null;
+      this.clearTraps(); // server-owned mines are gone with the connection
       this.vote = null;
       this.netMode = 'ffa';
       this.ranked = false;
@@ -3914,9 +3964,8 @@ export class Game {
     this.setLoadout({ ...this.localLoadout, primary: normalizeLoadout(id, this.localLoadout.secondary).primary });
   }
 
-  // The menu's character pick: the RMB ability changes with it. Abilities run
-  // on this client (they change where your own aim points and what you see —
-  // nothing the server resolves), so there is no net message to send.
+  // The menu's character pick: the RMB ability changes with it. Most abilities
+  // are purely local; a Trip Mine is planted by the server (see placeTrap).
   setCharacter(id: unknown) {
     const next = characterById(id);
     if (next === this.character) return;
@@ -3930,7 +3979,7 @@ export class Game {
 
   // RMB edge. Vanguard's Boost Jump belongs to the player (it needs the surface
   // probe); 8 Eyes and Cloak are timed windows this class owns; a Trip Mine is
-  // an instant placement.
+  // an instant placement (online the server does the planting).
   private useAbility() {
     const def = characterDef(this.character);
     if (def.ability === 'boost' || this.abilityCooldownLeft > 0) return;
