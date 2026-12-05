@@ -7,6 +7,7 @@ import { DeckButton, SegButton, UtilButton } from '../deck';
 import { ReplayViewer, type ReplayViewerState } from '../game/replay-viewer';
 import { decodeReplay, type ReplayData, type ReplayKill } from '../game/replay-codec';
 import { replayShareUrl, uploadReplayForShare, downloadReplayFile, copyToClipboard } from '../game/replay-share';
+import { CanvasClipRecorder, clipFileName, clipSupported, saveClip } from '../game/clip-recorder';
 import { mapById } from '../game/map';
 import { fmtChallengeTime } from './shared';
 
@@ -47,6 +48,12 @@ export function ReplayViewerOverlay({
   const link = createdLink ?? (shareId ? replayShareUrl(shareId) : null);
   const [sharing, setSharing] = useState(false);
   const [shareMsg, setShareMsg] = useState<string | null>(null);
+  // Clip export: records the canvas through the browser's own encoder, so a
+  // replay becomes a store/social video without a screen recorder.
+  const recorderRef = useRef<CanvasClipRecorder | null>(null);
+  const recordingRef = useRef(false);
+  const [recording, setRecording] = useState(false);
+  const [clipMsg, setClipMsg] = useState<string | null>(null);
   const bytesRef = useRef<Uint8Array | null>(null);
   const sharingRef = useRef(false);
   // Snapshot the graphics settings once so the viewer matches the game's look
@@ -246,6 +253,56 @@ export function ReplayViewerOverlay({
     downloadReplayFile(bytes, `lined-${map}-${shareId ?? playerId ?? 'run'}.igr`);
   }, [info?.mapId, shareId, playerId]);
 
+  const stopClip = useCallback(async () => {
+    const rec = recorderRef.current;
+    recorderRef.current = null;
+    recordingRef.current = false;
+    setRecording(false);
+    if (!rec) return;
+    const blob = await rec.stop();
+    if (!blob.size) {
+      setClipMsg('Clip came out empty');
+      return;
+    }
+    saveClip(blob, clipFileName(info?.mapId ?? 'replay', rec.format.ext));
+    setClipMsg(`Clip saved · ${(blob.size / 1e6).toFixed(1)} MB`);
+  }, [info?.mapId]);
+
+  const toggleClip = useCallback(() => {
+    if (recordingRef.current) {
+      void stopClip();
+      return;
+    }
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    if (!clipSupported()) {
+      setClipMsg('This browser cannot record a clip');
+      return;
+    }
+    try {
+      recorderRef.current = new CanvasClipRecorder(canvas);
+    } catch {
+      setClipMsg('This browser cannot record a clip');
+      return;
+    }
+    recordingRef.current = true;
+    setRecording(true);
+    setClipMsg(null);
+    // A still frame is a wasted take — start the run with the recording.
+    viewerRef.current?.play();
+  }, [stopClip]);
+
+  // A take ends with the run: save instead of recording a frozen end frame.
+  useEffect(() => {
+    if (state?.atEnd && recordingRef.current) void stopClip();
+  }, [state?.atEnd, stopClip]);
+
+  // Leaving mid-take must not leave a capture stream holding the canvas.
+  useEffect(() => () => {
+    recorderRef.current?.dispose();
+    recorderRef.current = null;
+  }, []);
+
   const duration = state?.duration ?? 0;
   const t = state?.t ?? 0;
   const playing = state?.playing ?? false;
@@ -302,7 +359,21 @@ export function ReplayViewerOverlay({
           </div>
         </div>
         <div className='flex shrink-0 items-center gap-2'>
-          {shareMsg && <span className='font-mono text-[10px] text-cyan-200/90'>{shareMsg}</span>}
+          {(clipMsg || shareMsg) && (
+            <span className='font-mono text-[10px] text-cyan-200/90'>{clipMsg ?? shareMsg}</span>
+          )}
+          <UtilButton
+            onClick={toggleClip}
+            aria-label={recording ? 'Stop recording and save the clip' : 'Record a clip of this replay'}
+            title={
+              recording
+                ? 'Stop and save the clip'
+                : 'Record the 3D view to a video file (no UI). Use a 1920×1080 window or fullscreen for a 16:9 master.'
+            }
+            className={recording ? 'text-rose-200' : ''}
+          >
+            {recording ? '● Stop' : 'Record clip'}
+          </UtilButton>
           <UtilButton onClick={onShare} aria-label='Copy share link' title='Copy a permanent link to this replay'>
             {sharing ? 'Sharing…' : link ? 'Copy link' : 'Share'}
           </UtilButton>
