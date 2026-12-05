@@ -299,6 +299,11 @@ export type HudState = {
   fragRecharge: number; // 0..1 toward the next frag
   railCooldown: number;
   railCooldownTotal: number; // seconds a shot locks the rail for (shorter in Flick)
+  // The active gun's magazine, and the reload in progress (0 / false for melee).
+  ammo: number;
+  magSize: number;
+  reloading: boolean;
+  reloadProgress: number; // 0..1 through the reload; 0 when not reloading
   dashCooldown: number;
   airJumpsLeft: number;
   boostReady: boolean; // a boostable surface is in range under the crosshair

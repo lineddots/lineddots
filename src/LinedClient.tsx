@@ -320,6 +320,10 @@ const INITIAL_HUD: HudState = {
   fragRecharge: 1,
   railCooldown: 0,
   railCooldownTotal: RAIL_COOLDOWN,
+  ammo: 5,
+  magSize: 5,
+  reloading: false,
+  reloadProgress: 0,
   dashCooldown: 0,
   airJumpsLeft: AIR_JUMPS,
   boostReady: false,
@@ -1902,6 +1906,10 @@ function HudVitals() {
       slot: s.slot,
       loadout: s.loadout,
       fragCharges: s.fragCharges,
+      ammo: s.ammo,
+      magSize: s.magSize,
+      reloading: s.reloading,
+      reloadProgress: s.reloadProgress,
       hidden: s.spectator !== null,
     }),
     shallowEqual,
@@ -1915,6 +1923,10 @@ function HudVitals() {
       slot={v.slot}
       loadout={v.loadout}
       fragCharges={v.fragCharges}
+      ammo={v.ammo}
+      magSize={v.magSize}
+      reloading={v.reloading}
+      reloadProgress={v.reloadProgress}
     />
   );
 }
@@ -3220,7 +3232,7 @@ function ClickToPlay({
   const ability = CHARACTERS[settings.character]?.short.toLowerCase() ?? 'ability';
   const controls = touch
     ? 'Left stick moves · drag anywhere to aim · hold FIRE'
-    : `${moveKeys} move · ${keyLabel(kb.jump)} jump · ${keyLabel(kb.dash)} dash · RMB ${ability} · LMB fire · ${keyLabel(kb.scoreboard)} scores · Esc menu`;
+    : `${moveKeys} move · ${keyLabel(kb.jump)} jump · ${keyLabel(kb.dash)} dash · RMB ${ability} · LMB fire · ${keyLabel(kb.restart) || 'R'} reload · ${keyLabel(kb.scoreboard)} scores · Esc menu`;
   // The pause menu: a dimmed sheet over the live arena with the deck's big
   // display type. Clicking anywhere (the canvas underneath) re-locks the
   // pointer; the buttons are the explicit paths. Menu toasts (e.g. from the

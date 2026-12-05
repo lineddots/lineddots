@@ -6,7 +6,8 @@
 export const CONTROLS: ReadonlyArray<readonly [string, string]> = [
   ['WASD', 'Move'],
   ['Mouse', 'Aim'],
-  ['Left click', 'Fire railgun — recharges after each shot'],
+  ['Left click', 'Fire — the gun recharges and runs a magazine'],
+  ['R', 'Reload'],
   ['Space', 'Jump (double-jump in the air)'],
   ['Shift', 'Dash (directional, short cooldown)'],
   ['Ctrl', 'Slide (hold while running — jump out of it to keep the speed)'],

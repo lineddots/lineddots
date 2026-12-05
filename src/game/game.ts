@@ -58,6 +58,7 @@ import {
   loadoutSlotWeapon,
   normalizeLoadout,
   shotgunDirections,
+  type GunId,
   type GunLoadout,
   type LoadoutSlot,
   type WeaponId,
@@ -446,6 +447,12 @@ export class Game {
   private activeSlot: LoadoutSlot = 'primary';
   private fragCharges = 1;
   private fragRechargeAt = 0; // performance.now() ms when the next frag is ready
+  // Magazines (rounds left per gun) + the running reload. A gun never fills two
+  // slots, so one map is enough; the server mirrors it for online ammo.
+  private mags = new Map<GunId, number>();
+  private reloadUntil = 0; // performance.now() ms; 0 = not reloading
+  private reloadStartedAt = 0;
+  private reloadGun: GunId | null = null;
   private grenades: {
     mesh: THREE.Mesh;
     path: GrenadeVec[];
@@ -713,7 +720,11 @@ export class Game {
     if (e.repeat) return;
     if (e.code === this.tauntCode) this.tryTaunt();
     else if (e.code === this.inspectCode) this.tryInspect();
-    else if (e.code === this.restartCode) this.tryTrainingRestart();
+    else if (e.code === this.restartCode) {
+      // One key, two jobs: restart a training run, reload in a match.
+      if (this.trainingRange) this.tryTrainingRestart();
+      else this.tryReload();
+    }
   };
   // Weapon inspect (first-person gun look-over): the HUD card listens.
   private inspectShown = false;
@@ -1267,6 +1278,7 @@ export class Game {
     this.localRespawnInvuln = 1;
     this.weapon.cooldown = 0;
     this.weaponWasReady = true;
+    this.resetMags(); // a fresh spawn comes with loaded magazines
 
     // The human spawns with their side; bots spawn on theirs and are revived
     // (no auto-respawn inside a round).
@@ -3033,6 +3045,7 @@ export class Game {
     this.player.onGround = false;
     this.killcam = null;
     this.localHp = PLAYER_MAX_HP;
+    this.resetMags();
     this.matchSubmitted = false;
     this.wonLastMatch = false;
     // Recolor any already-present remotes for the new mode (team colors in TDM).
@@ -3080,6 +3093,7 @@ export class Game {
     this.player.vel = { x: 0, y: 0, z: 0 };
     this.player.onGround = false;
     this.localHp = PLAYER_MAX_HP;
+    this.resetMags();
     this.emitHud();
   }
 
@@ -4079,6 +4093,75 @@ export class Game {
     this.emitHud();
   }
 
+  // ── Ammo & reload ──────────────────────────────────────────────────────
+  // Each gun has a magazine and a reload. The cooldown still paces individual
+  // shots; the mag is the reason to break off. The client paces the reload and
+  // draws the HUD bar, while the server owns online ammo (see handleShoot /
+  // handleReload) so a modified client can't skip the pause.
+  private roundsOf(gun: GunId): number {
+    const have = this.mags.get(gun);
+    if (have !== undefined) return have;
+    const full = WEAPONS[gun].mag;
+    this.mags.set(gun, full);
+    return full;
+  }
+
+  private isReloading(gun: GunId): boolean {
+    return this.reloadGun === gun && this.reloadUntil > performance.now();
+  }
+
+  // One reload at a time: starting another gun's reload before this one lands
+  // would strand the first magazine empty.
+  private get reloadBusy(): boolean {
+    return this.reloadGun !== null && this.reloadUntil > performance.now();
+  }
+
+  private resetMags() {
+    this.mags.clear();
+    this.reloadUntil = 0;
+    this.reloadGun = null;
+  }
+
+  // Spend a round for a shot that is about to happen; false means "don't fire".
+  // An empty magazine starts the reload, so a click at slide-lock is never a
+  // dead input.
+  private spendRound(gun: GunId): boolean {
+    if (this.isReloading(gun)) return false;
+    const left = this.roundsOf(gun);
+    if (left <= 0) {
+      this.tryReload();
+      return false;
+    }
+    this.mags.set(gun, left - 1);
+    return true;
+  }
+
+  private tryReload() {
+    if (!this.locked || this.spectator || this.killcam || this.matchOver || this.replay) return;
+    if (this.activeSlot !== 'primary' && this.activeSlot !== 'secondary') return;
+    const gun = this.effectiveWeapon();
+    if (gun === 'blade') return;
+    if (this.reloadBusy) return;
+    if (this.roundsOf(gun) >= WEAPONS[gun].mag) return;
+    this.reloadStartedAt = performance.now();
+    this.reloadUntil = this.reloadStartedAt + WEAPONS[gun].reload * 1000;
+    this.reloadGun = gun;
+    this.emitHud();
+    // Online the server refills its copy on the same timer.
+    this.net?.sendReload(gun);
+  }
+
+  // Finish a reload once its window closes (stepped every frame).
+  private updateReload(nowMs: number) {
+    if (this.reloadUntil <= 0 || nowMs < this.reloadUntil) return;
+    const gun = this.reloadGun;
+    if (gun) this.mags.set(gun, WEAPONS[gun].mag);
+    this.reloadUntil = 0;
+    this.reloadGun = null;
+    if (gun && !this.killcam && !this.matchOver) this.audio.play('reload-ready', 0.4);
+    this.emitHud();
+  }
+
   // The weapon actually fired: Gun Game forces the ladder gun for the two gun
   // slots; the blade is the blade whatever the mode.
   private effectiveWeapon(): WeaponId {
@@ -4269,6 +4352,7 @@ export class Game {
   private fireRocket() {
     if (!this.locked || this.spectator || this.killcam || this.matchOver || this.replay) return;
     if (this.weapon.cooldown > 0) return;
+    if (!this.spendRound('rpg')) return;
     const stats = WEAPONS.rpg;
     this.tmpEuler.set(this.player.pitch, this.player.yaw, 0, 'YXZ');
     this.tmpForward.set(0, 0, -1).applyEuler(this.tmpEuler);
@@ -4399,6 +4483,13 @@ export class Game {
       return;
     }
     const isMelee = fireWeapon === 'blade';
+    // Every gun shot spends a round; an empty mag starts the reload instead of
+    // firing. Melee has no magazine. The cooldown check comes first so a click
+    // the recharge blocks never costs ammo.
+    if (!isMelee) {
+      if (this.weapon.cooldown > 0) return;
+      if (!this.spendRound(fireWeapon)) return;
+    }
     this.tmpEuler.set(this.player.pitch, this.player.yaw, 0, 'YXZ');
     this.tmpForward.set(0, 0, -1).applyEuler(this.tmpEuler);
     this.tmpRight.set(1, 0, 0).applyEuler(this.tmpEuler);
@@ -4899,6 +4990,7 @@ export class Game {
     this.player.onGround = false;
     this.weapon.cooldown = 0;
     this.weaponWasReady = true;
+    this.resetMags(); // a fresh spawn comes with loaded magazines
     this.audio.death(0.6); // (also cuts the recharge hum)
     this.addShake(SHAKE_DEATH);
     if (!this.reducedEffects) this.damageFlash = 1;
@@ -5779,6 +5871,14 @@ export class Game {
       };
     }
 
+    // Ammo readout: the active gun's magazine + the reload bar (null for melee).
+    const heldWeapon = this.effectiveWeapon();
+    const activeGun = heldWeapon === 'blade' ? null : heldWeapon;
+    const hudNow = performance.now();
+    // The bar is for the gun in hand: a reload that finishes while it is
+    // holstered is refilled silently (same as the server's copy).
+    const hudReloading = activeGun !== null && this.reloadGun === activeGun && this.reloadUntil > hudNow;
+    const reloadSpan = Math.max(1, this.reloadUntil - this.reloadStartedAt);
     this.onHud({
       frags: this.playerFrags,
       health: this.localHp,
@@ -5793,6 +5893,12 @@ export class Game {
           : Math.max(0, Math.min(1, 1 - (this.fragRechargeAt - performance.now()) / (FRAG_RECHARGE_S * 1000))),
       railCooldown: this.weapon.cooldown,
       railCooldownTotal: this.weapon.cooldownTotal,
+      ammo: activeGun ? this.roundsOf(activeGun) : 0,
+      magSize: activeGun ? WEAPONS[activeGun].mag : 0,
+      reloading: hudReloading,
+      reloadProgress: hudReloading
+        ? Math.max(0, Math.min(1, 1 - (this.reloadUntil - hudNow) / reloadSpan))
+        : 0,
       dashCooldown: this.player.dashCooldown,
       airJumpsLeft: this.player.airJumpsLeft,
       // Only Vanguard carries the boost, so the crosshair's range ring is a
@@ -6096,6 +6202,7 @@ export class Game {
     }
     this.updateGrenades(performance.now());
     this.updateRockets(performance.now());
+    this.updateReload(performance.now());
     this.updateItemViewmodel(fdt);
     // Track the HRTF audio listener to the (now finalized) camera so spatial
     // sounds — other players' rail fire etc. — pan to where they actually are.

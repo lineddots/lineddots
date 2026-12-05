@@ -760,6 +760,13 @@ export class NetClient {
     });
   }
 
+  // Ask the server to reload the given gun. It owns online ammo (rounds are only
+  // spent on accepted shots) and blocks firing until the reload window ends.
+  sendReload(weapon: WeaponId) {
+    if (this.spectate) return;
+    this.send({ type: 'reload', weapon });
+  }
+
   estimatedServerNow(): number {
     return performance.now() + this.clockOffset;
   }

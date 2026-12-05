@@ -361,6 +361,8 @@ type ClientRecord = {
   fireGraceMs: number; // when the gate last forgave a flushed (arrival-compressed) shot
   fireDrops: number; // consecutive early shots dropped since the last accepted one
   lastThrowMs: number; // frag throw gate (one frag per recharge)
+  mags: Map<string, number>; // rounds left per gun id — the server owns ammo
+  reloadUntilMs: number; // firing is blocked until this passes (reload window)
   lastPosMs: number; // for the pos-update speed clamp
   lastPosRxMono: number; // monotonic ms of the last RECEIVED pos (accepted or not)
   posCreditMs: number; // movement time the speed clamp allows (see POS_SILENT_CREDIT_MS)
@@ -532,7 +534,8 @@ type ClientMessage =
       dx: number;
       dy: number;
       dz: number;
-    };
+    }
+  | { type: 'reload'; weapon?: string };
 
 // Server→client lobby social payloads (presence list + global chat). Identity
 // fields are SERVER-set from the account, never the client, so chat can't be
@@ -1284,6 +1287,9 @@ export function attachLinedWs(wss: WebSocketServer) {
   // nothing. Accounts are persisted; guests get the same computation as a
   // preview (saved: false). Each player is sent `{ type: 'progression', … }`.
   const resetMatchStats = (c: ClientRecord, now: number) => {
+    // A new match starts with loaded magazines.
+    c.mags.clear();
+    c.reloadUntilMs = 0;
     c.mShots = 0;
     c.mHits = 0;
     c.mKills = 0;
@@ -2293,6 +2299,8 @@ export function attachLinedWs(wss: WebSocketServer) {
       // KILL_RESPAWN_INVULN_MS) so they're protected the whole time they can't act.
       victim.invulnUntilMs = now + KILL_RESPAWN_INVULN_MS;
       victim.hp = PLAYER_MAX_HP; // back to full at the respawn (hidden meanwhile)
+      victim.mags.clear(); // respawn with loaded magazines
+      victim.reloadUntilMs = 0;
 
       // LMS: the dead stay dead until the next match (the round ends when one
       // player is left). Hide them for good by parking respawnAt far in the future.
@@ -2411,6 +2419,17 @@ export function attachLinedWs(wss: WebSocketServer) {
       // The client eye may lead a received position, but cannot cross a wall.
       const between = rayBox({ x: ex, y: ey, z: ez }, originDelta, box);
       if (between !== null && between <= 1) return;
+    }
+
+    // Ammo: the magazine is server-owned. A shot during the reload window or
+    // out of rounds is dropped — otherwise a modified client could skip the
+    // reload entirely (the fire-rate gate alone allows endless up-time).
+    if (weapon !== 'blade') {
+      if (now < shooter.reloadUntilMs) return;
+      const size = WEAPONS[weapon].mag;
+      const left = shooter.mags.get(weapon) ?? size;
+      if (left <= 0) return;
+      shooter.mags.set(weapon, left - 1);
     }
 
     // The RPG fires a slow, visible rocket instead of a hitscan ray. The server
@@ -2636,6 +2655,30 @@ export function attachLinedWs(wss: WebSocketServer) {
     if (killed.length === 0) return; // chip damage: the fight continues
 
     scoreKills(shooter, room, killed, now, weapon !== 'blade');
+  };
+
+  // ── Reload ────────────────────────────────────────────────────────────
+  // The magazine is server-owned: a reload refills it at once, but firing stays
+  // blocked for the reload window, so the only thing a modified client can do is
+  // request a reload it still has to sit through. The window is a hair shorter
+  // than the client's so honest shots at the end of a reload are never dropped
+  // by network timing.
+  const handleReload = (
+    shooter: ClientRecord,
+    msg: Extract<ClientMessage, { type: 'reload' }>,
+  ) => {
+    if (!shooter.roomId || shooter.respawnAt > Date.now()) return;
+    const room = rooms.get(shooter.roomId);
+    if (!room || room.state !== 'active') return;
+    const now = Date.now();
+    const weapon = weaponById(msg.weapon);
+    if (weapon === 'blade') return;
+    const size = WEAPONS[weapon].mag;
+    if (now < shooter.reloadUntilMs) return; // already reloading
+    if ((shooter.mags.get(weapon) ?? size) >= size) return; // already full
+    shooter.mags.set(weapon, size);
+    shooter.reloadUntilMs = now + Math.max(0, WEAPONS[weapon].reload * 1000 - 100);
+    shooter.lastActiveMs = now;
   };
 
   // ── Frags ──────────────────────────────────────────────────────────────
@@ -2900,6 +2943,8 @@ export function attachLinedWs(wss: WebSocketServer) {
     c.deaths += 1;
     c.mStreak = 0;
     c.hp = PLAYER_MAX_HP;
+    c.mags.clear();
+    c.reloadUntilMs = 0;
     c.history.length = 0;
     c.invulnUntilMs = now + SPAWN_INVULN_MS;
     sendRaw(c.socket, { type: 'respawn', x: spawn.x, y: spawn.y, z: spawn.z, reason: 'void' });
@@ -2952,6 +2997,8 @@ export function attachLinedWs(wss: WebSocketServer) {
       fireGraceMs: 0,
       fireDrops: 0,
       lastThrowMs: 0,
+      mags: new Map(),
+      reloadUntilMs: 0,
       lastPosMs: 0,
       lastPosRxMono: 0,
       posCreditMs: 0,
@@ -3611,6 +3658,10 @@ export function attachLinedWs(wss: WebSocketServer) {
 
         case 'throw':
           handleThrow(record, msg);
+          break;
+
+        case 'reload':
+          handleReload(record, msg);
           break;
 
         case 'trap':

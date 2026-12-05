@@ -152,6 +152,10 @@ export type WeaponStats = {
   // Hold-to-fire (the weapon's cooldown paces it). Everything else is one shot
   // per click.
   auto?: boolean;
+  // Magazine: rounds per mag and the reload time in seconds. The cooldown still
+  // paces single shots; a mag is what forces you to stop and reload.
+  mag: number;
+  reload: number;
 };
 export const LOADOUT_SLOTS: readonly LoadoutSlot[] = ['primary', 'secondary', 'melee', 'utility'];
 export const SLOT_LABEL: Record<LoadoutSlot, string> = {
@@ -176,22 +180,23 @@ export const GUN_ORDER: readonly GunId[] = [...PRIMARY_GUNS, ...SECONDARY_GUNS];
 export const WEAPON_ORDER: readonly GunId[] = GUN_ORDER;
 export const DEFAULT_LOADOUT: GunLoadout = { primary: 'rail', secondary: 'handgun' };
 export const WEAPONS: Record<WeaponId, WeaponStats> = {
-  rail: { id: 'rail', name: 'Railgun', damage: 80, headshotDamage: 150, cooldown: RAIL_COOLDOWN, range: RAIL_RANGE },
-  rifle: { id: 'rifle', name: 'Pulse Rifle', damage: 18, headshotDamage: 27, cooldown: 0.12, range: 120, auto: true },
+  rail: { id: 'rail', name: 'Railgun', damage: 80, headshotDamage: 150, cooldown: RAIL_COOLDOWN, range: RAIL_RANGE, mag: 5, reload: 1.9 },
+  rifle: { id: 'rifle', name: 'Pulse Rifle', damage: 18, headshotDamage: 27, cooldown: 0.12, range: 120, auto: true, mag: 30, reload: 1.7 },
   // Per pellet: a full close-range blast is 7 × 15 = 105 body / 126 head.
-  shotgun: { id: 'shotgun', name: 'Shotgun', damage: 15, headshotDamage: 18, cooldown: 0.9, range: 40 },
+  shotgun: { id: 'shotgun', name: 'Shotgun', damage: 15, headshotDamage: 18, cooldown: 0.9, range: 40, mag: 6, reload: 2.2 },
   // A scoped one-shot rifle: heavy single hits, a long reach and a slow bolt.
   // A body shot leaves a target at 8 HP (clean up with the sidearm).
-  sniper: { id: 'sniper', name: 'Sniper', damage: 92, headshotDamage: 150, cooldown: 1.5, range: RAIL_RANGE },
+  sniper: { id: 'sniper', name: 'Sniper', damage: 92, headshotDamage: 150, cooldown: 1.5, range: RAIL_RANGE, mag: 5, reload: 2.3 },
   // A slow rocket with a radial blast (game/rocket constants below). The table's
   // damage is the blast's centre value; the server applies falloff.
-  rpg: { id: 'rpg', name: 'RPG', damage: ROCKET_MAX_DAMAGE, headshotDamage: ROCKET_MAX_DAMAGE, cooldown: 1.4, range: 140 },
+  rpg: { id: 'rpg', name: 'RPG', damage: ROCKET_MAX_DAMAGE, headshotDamage: ROCKET_MAX_DAMAGE, cooldown: 1.4, range: 140, mag: 2, reload: 2.6 },
   // Sidearms: the handgun is fast and forgiving, the revolver hits like a truck.
-  handgun: { id: 'handgun', name: 'Handgun', damage: 26, headshotDamage: 40, cooldown: 0.26, range: 90 },
-  revolver: { id: 'revolver', name: 'Revolver', damage: 55, headshotDamage: 95, cooldown: 0.8, range: 110 },
+  handgun: { id: 'handgun', name: 'Handgun', damage: 26, headshotDamage: 40, cooldown: 0.26, range: 90, mag: 12, reload: 1.2 },
+  revolver: { id: 'revolver', name: 'Revolver', damage: 55, headshotDamage: 95, cooldown: 0.8, range: 110, mag: 6, reload: 1.8 },
   // Melee: a short, hard-hitting swing. Range is eye-to-hitbox (2.6 m), so you
   // have to close the distance; a hit is a hit (no headshot bonus).
-  blade: { id: 'blade', name: 'Blade', damage: 55, headshotDamage: 55, cooldown: 0.65, range: 2.6 },
+  // The blade has no magazine (the fields are unused; melee never spends a round).
+  blade: { id: 'blade', name: 'Blade', damage: 55, headshotDamage: 55, cooldown: 0.65, range: 2.6, mag: 1, reload: 0 },
 };
 
 // ── Frag (utility) ──────────────────────────────────────────────────────────
@@ -673,7 +678,7 @@ export const KEYBIND_ACTIONS: ReadonlyArray<{ id: KeybindAction; label: string }
   { id: 'taunt', label: 'Taunt (equipped emote)' },
   { id: 'inspect', label: 'Inspect weapon' },
   { id: 'use', label: 'Plant / defuse (bomb mode)' },
-  { id: 'restart', label: 'Restart challenge (training range)' },
+  { id: 'restart', label: 'Reload (restarts a training run)' },
 ];
 
 // Saved binds merged over the defaults. An action missing from the save (one

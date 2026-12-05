@@ -119,6 +119,10 @@ export const Vitals = memo(function Vitals({
   slot,
   loadout,
   fragCharges,
+  ammo,
+  magSize,
+  reloading,
+  reloadProgress,
 }: {
   health: number;
   maxHealth: number;
@@ -126,6 +130,10 @@ export const Vitals = memo(function Vitals({
   slot: LoadoutSlot;
   loadout: GunLoadout;
   fragCharges: number;
+  ammo: number;
+  magSize: number;
+  reloading: boolean;
+  reloadProgress: number;
 }) {
   const hp = Math.max(0, Math.min(maxHealth, Math.round(health)));
   const pct = maxHealth > 0 ? (hp / maxHealth) * 100 : 0;
@@ -133,6 +141,9 @@ export const Vitals = memo(function Vitals({
   // The active slot's readout: guns and blade come from the weapon table; the
   // frag shows its charges instead of a name repeat.
   const held = slot === 'utility' ? 'Frag' : WEAPONS[weapon].name;
+  // Magazine readout — only for the two gun slots (blade and frag have none).
+  const gunSlot = slot === 'primary' || slot === 'secondary';
+  const low = magSize > 0 && ammo <= Math.max(1, Math.ceil(magSize * 0.25));
   const slots: { id: LoadoutSlot; key: number; label: string }[] = [
     { id: 'primary', key: 1, label: WEAPONS[loadout.primary].name.replace('Pulse ', '') },
     { id: 'secondary', key: 2, label: WEAPONS[loadout.secondary].name.replace('Pulse ', '') },
@@ -162,6 +173,22 @@ export const Vitals = memo(function Vitals({
         <div className='font-display text-[14px] uppercase tracking-[0.08em] text-white/85'>
           {held}
         </div>
+        {gunSlot && (
+          <div className='mt-0.5 flex items-baseline justify-end gap-1 font-mono text-[11px] tabular-nums leading-none'>
+            <span className={ammo === 0 ? 'text-rose-300' : low ? 'text-amber-300' : 'text-white/80'}>
+              {ammo}
+            </span>
+            <span className='text-white/30'>/ {magSize}</span>
+          </div>
+        )}
+        {reloading && (
+          <div className='ml-auto mt-1 h-[3px] w-[104px] overflow-hidden rounded-sm bg-white/10'>
+            <div
+              className='h-full rounded-sm bg-cyan-300'
+              style={{ width: `${Math.round(reloadProgress * 100)}%` }}
+            />
+          </div>
+        )}
         <div className='mt-1 grid grid-cols-2 justify-items-end gap-x-2 gap-y-0.5 text-[10px] uppercase tracking-[0.12em]'>
           {slots.map((s) => {
             const active = s.id === slot;
