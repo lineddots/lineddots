@@ -9,7 +9,7 @@
 
 import * as THREE from 'three';
 import { loadBotModel } from './bots';
-import { buildMapMesh, mapById } from './map';
+import { buildMapMesh, mapById, rayAabb } from './map';
 import { EffectsManager } from './effects';
 import { ReplayPlayer, type ReplaySource } from './replay';
 import { createCamera, createRenderer, createScene } from './renderer';
@@ -17,7 +17,8 @@ import type { ReplayData } from './replay-codec';
 import { SoundManager, type AnnouncerPackId } from './audio';
 import { makeReplaySfx } from './replay-audio';
 import { spawnEffectById } from './cosmetics';
-import type { Vec3 } from './types';
+import type { AABB, Vec3 } from './types';
+import { CINEMA_ASPECT, ReplayCinema } from './replay-cinema';
 
 const BEAM_LIFE = 0.14; // seconds a replayed rail trace lingers before fading
 const STATE_EMIT_MS = 80; // throttle the progress callback (≈12.5 Hz) for React
@@ -69,6 +70,15 @@ export class ReplayViewer {
   private disposed = false;
   private ready = false;
   private lastEmit = -1;
+  // Cinematic clip mode: a derived camera with hard cuts, per-frag close-ups
+  // and a slow-motion dip, letterboxed to CINEMA_ASPECT (replay-cinema.ts).
+  private cinema: ReplayCinema | null = null;
+  private cinemaOn = false;
+  private userSpeed = 1; // what the speed buttons asked for, before the dip
+  private baseFov = 74;
+  private mapBoxes: AABB[] = [];
+  private bounds: AABB | null = null;
+  private readonly clearScratch = new THREE.Color();
   private resizeHandler: () => void;
   private up = new THREE.Vector3(0, 1, 0);
 
@@ -167,6 +177,11 @@ export class ReplayViewer {
     // Start paused on the first frame so the user presses play deliberately.
     player.pause();
     this.player = player;
+    // The director works off the same decoded data: kills define the cut points.
+    this.cinema = new ReplayCinema({ start: 0, end: this.endT, kills: this.data.kills });
+    this.mapBoxes = arena.boxes;
+    this.bounds = arena.bounds;
+    this.baseFov = this.camera.fov;
     this.ready = true;
     this.handleResize();
     this.loop();
@@ -178,8 +193,26 @@ export class ReplayViewer {
   pause() { this.player?.pause(); this.emit(true); }
   togglePlay() { this.player?.togglePause(); this.emit(true); }
   seek(t: number) { this.player?.seek(t); this.emit(true); }
-  setSpeed(s: number) { this.player?.setSpeed(s); this.emit(true); }
+  setSpeed(s: number) {
+    this.userSpeed = s > 0 ? s : 1;
+    this.player?.setSpeed(this.userSpeed);
+    this.emit(true);
+  }
   get duration(): number { return this.endT; }
+
+  // Cinematic camera on/off (the clip recorder uses whatever is on screen).
+  setCinematic(on: boolean) {
+    if (this.cinemaOn === on) return;
+    this.cinemaOn = on;
+    this.camera.fov = this.baseFov;
+    if (!on) {
+      // Hand the clock and the full-frame aspect back to the normal viewer.
+      this.player?.setSpeed(this.userSpeed);
+      this.handleResize();
+    }
+    this.emit(true);
+  }
+  get cinematic(): boolean { return this.cinemaOn; }
 
   dispose() {
     if (this.disposed) return;
@@ -216,6 +249,7 @@ export class ReplayViewer {
     // leave a white canvas — advance defensively, then ALWAYS render.
     try {
       this.player?.update(dt);
+      if (this.cinemaOn) this.applyCinema();
       this.effects.step(dt, this.scene);
       this.stepBeams(dt);
       // Spatial audio follows the replay camera.
@@ -227,11 +261,92 @@ export class ReplayViewer {
     } catch {
       /* keep rendering the last good state */
     }
-    this.renderer.render(this.scene, this.camera);
+    this.renderFrame();
 
     // Throttle the progress callback so React isn't re-rendered every frame.
     if (now - this.lastEmit >= STATE_EMIT_MS) this.emit(false);
   };
+
+  // Place the derived camera for this frame. The player has just set the
+  // first-person camera; this overrides it and owns the playback speed (the
+  // director's slow-motion dip rides on top of whatever the buttons asked for).
+  private applyCinema(): void {
+    const p = this.player;
+    const cinema = this.cinema;
+    if (!p || !cinema) return;
+    const star = p.poseOf(p.starId);
+    if (!star) return;
+    const frame = cinema.frame(p.currentT, star, (id) => p.poseOf(id));
+    const pos = this.clearCamera(frame.pos, frame.target);
+    this.camera.position.set(pos.x, pos.y, pos.z);
+    const dx = frame.target.x - pos.x;
+    const dy = frame.target.y - pos.y;
+    const dz = frame.target.z - pos.z;
+    this.camera.rotation.set(Math.atan2(dy, Math.hypot(dx, dz)), Math.atan2(-dx, -dz), 0, 'YXZ');
+    this.camera.fov = frame.fov;
+    this.camera.updateProjectionMatrix();
+    p.setSpeed(this.userSpeed * frame.speed);
+  }
+
+  // Keep the camera out of the geometry: clamp it inside the arena, then pull it
+  // in along the boom until the line from what it is looking at is clear. The
+  // look-at target is untouched, so a pulled shot still frames its subject —
+  // only the distance changes.
+  private clearCamera(pos: Vec3, target: Vec3): Vec3 {
+    let { x, y, z } = pos;
+    const b = this.bounds;
+    if (b) {
+      x = Math.min(b.max.x - 0.35, Math.max(b.min.x + 0.35, x));
+      z = Math.min(b.max.z - 0.35, Math.max(b.min.z + 0.35, z));
+      y = Math.max(b.min.y + 0.4, y);
+    }
+    let dx = x - target.x;
+    let dy = y - target.y;
+    let dz = z - target.z;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist < 0.45) return { x, y, z };
+    dx /= dist;
+    dy /= dist;
+    dz /= dist;
+    let hit = dist;
+    for (const box of this.mapBoxes) {
+      const t = rayAabb(target, { x: dx, y: dy, z: dz }, box);
+      if (t !== null && t > 0.05 && t < hit) hit = t;
+    }
+    if (hit >= dist) return { x, y, z };
+    const safe = Math.max(0.55, hit - 0.3);
+    return { x: target.x + dx * safe, y: target.y + dy * safe, z: target.z + dz * safe };
+  }
+
+  // Draw a frame. In cinema mode the world renders into a 2.39:1 band and the
+  // renderer itself paints the bars, so they are part of the recorded file
+  // (a DOM overlay would be left out of a canvas capture).
+  private renderFrame(): void {
+    const r = this.renderer;
+    if (!this.cinemaOn) {
+      r.render(this.scene, this.camera);
+      return;
+    }
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
+    const bar = Math.max(0, Math.round((h - w / CINEMA_ASPECT) / 2));
+    const vh = Math.max(1, h - bar * 2);
+    const prevClear = r.getClearColor(this.clearScratch);
+    const prevAlpha = r.getClearAlpha();
+    r.setScissorTest(false);
+    r.setViewport(0, 0, w, h);
+    r.setClearColor(0x000000, 1);
+    r.clear();
+    r.setScissorTest(true);
+    r.setScissor(0, bar, w, vh);
+    r.setViewport(0, bar, w, vh);
+    this.camera.aspect = w / vh;
+    this.camera.updateProjectionMatrix();
+    r.render(this.scene, this.camera);
+    r.setScissorTest(false);
+    r.setViewport(0, 0, w, h);
+    r.setClearColor(prevClear, prevAlpha);
+  }
 
   private emit(force: boolean) {
     if (!this.onState || (!force && this.disposed)) return;

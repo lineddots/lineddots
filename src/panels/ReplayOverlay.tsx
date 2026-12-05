@@ -54,6 +54,10 @@ export function ReplayViewerOverlay({
   const recordingRef = useRef(false);
   const [recording, setRecording] = useState(false);
   const [clipMsg, setClipMsg] = useState<string | null>(null);
+  // Cinematic camera: cuts between framed shots, close-ups on frags, slow motion
+  // on the kill, letterboxed. Off = the plain first-person rewatch.
+  const [cinema, setCinema] = useState(false);
+  const cinemaRef = useRef(false);
   const bytesRef = useRef<Uint8Array | null>(null);
   const sharingRef = useRef(false);
   // Snapshot the graphics settings once so the viewer matches the game's look
@@ -128,6 +132,8 @@ export function ReplayViewerOverlay({
         );
         viewerRef.current = viewer;
         await viewer.start(); // starts paused on the first frame
+        // A new replay in the same overlay keeps the camera the operator picked.
+        if (cinemaRef.current) viewer.setCinematic(true);
       } catch {
         if (!cancelled) setError('This replay could not be loaded.');
       }
@@ -253,6 +259,13 @@ export function ReplayViewerOverlay({
     downloadReplayFile(bytes, `lined-${map}-${shareId ?? playerId ?? 'run'}.igr`);
   }, [info?.mapId, shareId, playerId]);
 
+  const toggleCinema = useCallback(() => {
+    const next = !cinemaRef.current;
+    cinemaRef.current = next;
+    setCinema(next);
+    viewerRef.current?.setCinematic(next);
+  }, []);
+
   const stopClip = useCallback(async () => {
     const rec = recorderRef.current;
     recorderRef.current = null;
@@ -362,6 +375,14 @@ export function ReplayViewerOverlay({
           {(clipMsg || shareMsg) && (
             <span className='font-mono text-[10px] text-cyan-200/90'>{clipMsg ?? shareMsg}</span>
           )}
+          <UtilButton
+            onClick={toggleCinema}
+            aria-label={cinema ? 'Turn the cinematic camera off' : 'Turn the cinematic camera on'}
+            title='Film-style camera: hard cuts between framed shots, a close-up on every frag, slow motion on the kill, 2.39:1 letterbox'
+            className={cinema ? 'text-cyan-100' : ''}
+          >
+            {cinema ? 'Cinema on' : 'Cinema'}
+          </UtilButton>
           <UtilButton
             onClick={toggleClip}
             aria-label={recording ? 'Stop recording and save the clip' : 'Record a clip of this replay'}

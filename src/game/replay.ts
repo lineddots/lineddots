@@ -430,6 +430,9 @@ export class ReplayPlayer {
   private camYaw = 0;
   private camPitch = 0;
   private tmpPose: Record<string, ReplayPose> = {};
+  // Last frame's sampled poses, kept so a cinematic camera can frame actors the
+  // first-person camera never needs (see ReplayCinema).
+  private lastPoses: Record<string, ReplayPose> = {};
   // Slow-mo + freeze state.
   private timeScale = 1;
   private freezeSec = 0;
@@ -477,6 +480,11 @@ export class ReplayPlayer {
   // Match-seconds since the star's last shot in the clip (large before the
   // first one) — drives the first-person gun's coil recharge.
   get starSinceShot(): number { return this.t - this.lastStarShotT; }
+  // The actor whose eyes first person rides — the star of the recording.
+  get starId(): string { return this.clip?.starId ?? ''; }
+  // An actor's pose at the current replay time (cubic-sampled, the same poses
+  // the bodies are drawn from). Null before start / after dispose.
+  poseOf(id: string): ReplayPose | null { return this.lastPoses[id] ?? null; }
 
   pause() { this.paused = true; }
   resume() {
@@ -661,6 +669,7 @@ export class ReplayPlayer {
     // snap that hides (gibs) them plays the right death.
     const advancing = !this.frozen && !this.paused && !this.seekSnap;
     const poses = this.sampleAll();
+    this.lastPoses = poses;
     for (let i = this.nextKillIdx; i < this.kills.length && this.kills[i].t <= this.t; i++) {
       const k = this.kills[i];
       const victim = this.actors.get(k.victimId);
