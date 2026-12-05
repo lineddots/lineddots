@@ -2,6 +2,7 @@ import { apiFetch } from './backend';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { DeckButton, DeckTab, ModalShell, TextButton } from './deck';
 import { Field } from './panels/parts';
+import { RobotCheck } from './robot-check';
 
 // Client auth: guest by default, optional account. The session lives in an
 // httpOnly cookie set by the server, so the client only holds the username (or
@@ -12,8 +13,9 @@ export type Account = { username: string; isAdmin: boolean; isVerified: boolean 
 export type AuthApi = {
   account: Account;
   ready: boolean; // false until the initial /me check resolves
-  login: (username: string, password: string) => Promise<string | null>; // returns error code or null
-  register: (username: string, password: string, email: string) => Promise<string | null>;
+  // Both take the robot-check ticket: the server refuses them without one.
+  login: (username: string, password: string, robot: string) => Promise<string | null>; // returns error code or null
+  register: (username: string, password: string, email: string, robot: string) => Promise<string | null>;
   logout: () => Promise<void>;
   // Account recovery: redeem a code on a new browser, or mint one for this account.
   redeemRecovery: (code: string) => Promise<string | null>;
@@ -66,8 +68,8 @@ export function useAuth(): AuthApi {
     };
   }, []);
 
-  const login = useCallback(async (username: string, password: string) => {
-    const r = await post('/api/auth/login', { username, password });
+  const login = useCallback(async (username: string, password: string, robot: string) => {
+    const r = await post('/api/auth/login', { username, password, robot });
     if (r.ok) {
       setAccount(accountFrom(r.data?.user, username));
       return null;
@@ -75,8 +77,8 @@ export function useAuth(): AuthApi {
     return r.error ?? 'invalid';
   }, []);
 
-  const register = useCallback(async (username: string, password: string, email: string) => {
-    const r = await post('/api/auth/register', { username, password, email: email || undefined });
+  const register = useCallback(async (username: string, password: string, email: string, robot: string) => {
+    const r = await post('/api/auth/register', { username, password, email: email || undefined, robot });
     if (r.ok) {
       setAccount(accountFrom(r.data?.user, username));
       return null;
@@ -119,6 +121,9 @@ const ERRORS: Record<string, { field?: 'username' | 'password' | 'code'; text: s
   banned: { text: 'This account has been banned. Contact staff if you think this is a mistake.' },
   invalid: { text: 'Wrong username or password.' },
   rate_limited: { text: 'Too many attempts. Wait a minute and try again.' },
+  robot_required: { text: 'Verify that you’re not a robot first.' },
+  robot_expired: { text: 'That check timed out. Verify again.' },
+  robot_failed: { text: 'The robot check didn’t pass. Try again.' },
   network: { text: 'Network error. Check your connection and try again.' },
 };
 
@@ -179,6 +184,10 @@ export function LoginModal({
   const [touched, setTouched] = useState<Partial<Record<keyof FieldErrors, boolean>>>({});
   const [serverErr, setServerErr] = useState<{ field?: 'username' | 'password' | 'code'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // Robot-check ticket (register spends it, login keeps it for the session's
+  // attempts) and a key that forces the widget to run a fresh challenge.
+  const [ticket, setTicket] = useState<string | null>(null);
+  const [robotKey, setRobotKey] = useState(0);
   const formId = useId();
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -197,16 +206,25 @@ export function LoginModal({
       formRef.current?.querySelector<HTMLInputElement>(`[name="${bad}"]`)?.focus();
       return;
     }
+    if (mode !== 'recover' && !ticket) {
+      setServerErr({ text: 'Verify that you’re not a robot first.' });
+      return;
+    }
     setBusy(true);
     setServerErr(null);
     const failure =
       mode === 'recover'
         ? await auth.redeemRecovery(code)
         : mode === 'login'
-          ? await auth.login(username.trim(), password)
-          : await auth.register(username.trim(), password, email.trim());
+          ? await auth.login(username.trim(), password, ticket ?? '')
+          : await auth.register(username.trim(), password, email.trim(), ticket ?? '');
     setBusy(false);
     if (failure) {
+      // An expired or spent check can't be reused: run a fresh one.
+      if (failure.startsWith('robot_')) {
+        setTicket(null);
+        setRobotKey((k) => k + 1);
+      }
       const e = ERRORS[failure] ?? { text: 'Something went wrong. Try again.' };
       setServerErr(e);
       if (e.field) formRef.current?.querySelector<HTMLInputElement>(`[name="${e.field}"]`)?.focus();
@@ -233,6 +251,8 @@ export function LoginModal({
                 setMode(m);
                 setServerErr(null);
                 setTouched({});
+                setTicket(null);
+                setRobotKey((k) => k + 1);
               }}
             >
               {MODE_LABEL[m]}
@@ -385,6 +405,10 @@ export function LoginModal({
                 />
               )}
             </Field>
+          )}
+
+          {mode !== 'recover' && (
+            <RobotCheck key={`${mode}-${robotKey}`} onVerify={setTicket} disabled={busy} />
           )}
 
           {formLevelErr && (

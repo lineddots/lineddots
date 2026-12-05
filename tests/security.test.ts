@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage } from 'node:http';
 import { WebSocket } from 'ws';
 
@@ -47,7 +47,7 @@ before(async () => {
   const port = (probe.address() as { port: number }).port;
   await new Promise<void>((resolve) => probe.close(() => resolve()));
   url = `http://127.0.0.1:${port}`;
-  server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', MAX_WS_PER_IP: '5' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', MAX_WS_PER_IP: '5', ROBOT_POW_BITS: '8' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let logs = '';
   server.stdout?.on('data', (data) => { logs += data; });
   server.stderr?.on('data', (data) => { logs += data; });
@@ -75,6 +75,38 @@ async function request(path: string, body?: unknown, id?: string, extra: Record<
     headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json', Origin: 'https://arena.test' }), ...(id ? { Cookie: `igsession=${tokens[id]}` } : {}), ...extra },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+}
+// Solve the in-house robot check the way the browser does for real, rather than
+// bypassing it: fetch a challenge, grind the proof of work, redeem the ticket.
+function leadingZeroBits(buf: Buffer): number {
+  let bits = 0;
+  for (const byte of buf) {
+    if (byte === 0) {
+      bits += 8;
+      continue;
+    }
+    bits += Math.clz32(byte) - 24;
+    break;
+  }
+  return bits;
+}
+async function robotTicket(): Promise<string> {
+  const challenge = (await (await request('/auth/robot/challenge', {})).json()) as {
+    id: string;
+    seed: string;
+    bits: number;
+    holdMs: number;
+  };
+  let nonce = 0;
+  for (;;) {
+    if (leadingZeroBits(createHash('sha256').update(`${challenge.seed}:${nonce}`).digest()) >= challenge.bits) break;
+    nonce++;
+  }
+  const verified = (await (
+    await request('/auth/robot/verify', { id: challenge.id, heldMs: challenge.holdMs, nonce: String(nonce) })
+  ).json()) as { ticket?: string };
+  assert.ok(verified.ticket, 'robot check should issue a ticket');
+  return verified.ticket ?? '';
 }
 async function socket(id?: string, cookie?: string) {
   const ws = new WebSocket(`${url.replace('http:', 'ws:')}/ws/lined`, { origin: 'https://arena.test', headers: { Cookie: cookie ?? (id ? `igsession=${tokens[id]}` : '') } });
@@ -190,16 +222,65 @@ test('the first account on a fresh database is made admin; later accounts are no
   }
 });
 test('configured admins must already exist; public registration grants no admin role', async () => {
-  const denied = await request('/auth/register', { username: 'UnclaimedAdmin', password: 'audit-password' });
+  // Without a robot-check ticket nothing is created, before any other check.
+  const noCheck = await request('/auth/register', { username: 'NewAuditUser', password: 'audit-password' });
+  assert.equal(noCheck.status, 400);
+  assert.equal((await noCheck.json()).error, 'robot_required');
+  const denied = await request('/auth/register', {
+    username: 'UnclaimedAdmin',
+    password: 'audit-password',
+    robot: await robotTicket(),
+  });
   assert.equal(denied.status, 400);
   assert.equal((await denied.json()).error, 'reserved');
-  const registered = await request('/auth/register', { username: 'NewAuditUser', password: 'audit-password' });
+  const registered = await request('/auth/register', {
+    username: 'NewAuditUser',
+    password: 'audit-password',
+    robot: await robotTicket(),
+  });
   assert.equal(registered.status, 200);
   assert.equal((await registered.json()).user.isAdmin, false);
   assert.match(registered.headers.get('set-cookie') ?? '', /HttpOnly/);
   assert.match(registered.headers.get('set-cookie') ?? '', /Secure/);
   assert.match(registered.headers.get('set-cookie') ?? '', /SameSite=Lax/);
   assert.equal(db.findUserById('admin')?.isAdmin, true);
+});
+test('the robot check is required, unforgeable and spent by signup', async () => {
+  // A made-up ticket is refused before any account work happens.
+  const forged = await request('/auth/register', {
+    username: 'ForgeAudit',
+    password: 'audit-password',
+    robot: 'deadbeefdeadbeefdead.9999999999999.00',
+  });
+  assert.equal(forged.status, 400);
+  assert.equal((await forged.json()).error, 'robot_failed');
+
+  // A proof of work that misses the difficulty fails, and burns the challenge.
+  const challenge = (await (await request('/auth/robot/challenge', {})).json()) as {
+    id: string;
+    seed: string;
+    bits: number;
+    holdMs: number;
+  };
+  let bad = 0;
+  while (leadingZeroBits(createHash('sha256').update(`${challenge.seed}:${bad}`).digest()) >= challenge.bits) bad++;
+  const weak = await request('/auth/robot/verify', { id: challenge.id, heldMs: challenge.holdMs, nonce: String(bad) });
+  assert.equal(weak.status, 400);
+  assert.equal((await weak.json()).error, 'robot_failed');
+  const replayed = await request('/auth/robot/verify', {
+    id: challenge.id,
+    heldMs: challenge.holdMs,
+    nonce: String(bad),
+  });
+  assert.equal(replayed.status, 400);
+  assert.equal((await replayed.json()).error, 'robot_expired');
+
+  // One ticket, one account.
+  const ticket = await robotTicket();
+  assert.equal((await request('/auth/register', { username: 'OnceAudit', password: 'audit-password', robot: ticket })).status, 200);
+  const reuse = await request('/auth/register', { username: 'TwiceAudit', password: 'audit-password', robot: ticket });
+  assert.equal(reuse.status, 400);
+  assert.equal((await reuse.json()).error, 'robot_expired');
 });
 test('API rejects cross-origin writes and never caches personalized data', async () => {
   assert.equal((await request('/auth/logout', {}, 'alice', { Origin: 'https://evil.test' })).status, 403);
@@ -227,7 +308,11 @@ test('metrics token cannot mutate admin state', async () => {
   assert.equal((await request('/admin/codes', undefined, 'alice')).status, 403);
 });
 test('admin bans revoke sessions and block login until unbanned', async () => {
-  const registered = await request('/auth/register', { username: 'BanAudit', password: 'ban-audit-password' });
+  const registered = await request('/auth/register', {
+    username: 'BanAudit',
+    password: 'ban-audit-password',
+    robot: await robotTicket(),
+  });
   assert.equal(registered.status, 200);
   const token = /igsession=([^;]+)/.exec(registered.headers.get('set-cookie') ?? '')?.[1] ?? '';
   const acct = db.findAccountByName('banaudit');
@@ -264,7 +349,11 @@ test('admin bans revoke sessions and block login until unbanned', async () => {
     // without revealing the reason.
     assert.equal(db.findUserById(acct.id)?.isBanned, true);
     assert.equal(db.userIdFromSession(token), '');
-    const login = await request('/auth/login', { username: 'BanAudit', password: 'ban-audit-password' });
+    const login = await request('/auth/login', {
+      username: 'BanAudit',
+      password: 'ban-audit-password',
+      robot: await robotTicket(),
+    });
     assert.equal(login.status, 403);
     assert.equal((await login.json()).error, 'banned');
     const lookup = await request('/admin/lookup?username=BanAudit', undefined, 'admin');
@@ -278,7 +367,11 @@ test('admin bans revoke sessions and block login until unbanned', async () => {
     const lifted = await request('/admin/ban', { username: 'BanAudit', banned: false }, 'admin');
     assert.equal(lifted.status, 200);
     assert.equal(db.findUserById(acct.id)?.isBanned, false);
-    const again = await request('/auth/login', { username: 'BanAudit', password: 'ban-audit-password' });
+    const again = await request('/auth/login', {
+      username: 'BanAudit',
+      password: 'ban-audit-password',
+      robot: await robotTicket(),
+    });
     assert.equal(again.status, 200);
     assert.equal((await again.json()).user.username, 'BanAudit');
   } finally {
@@ -490,7 +583,10 @@ test('game server blocks shots through walls and still awards clear-line hits', 
 });
 test('auth attempts share limits even when callers rotate forged forwarding headers', async () => {
   const statuses = [];
-  for (let i = 0; i < 14; i++) statuses.push((await request('/auth/login', { username: 'NobodyAudit', password: 'wrong-password' }, undefined, { 'CF-Connecting-IP': `1.2.3.${i}`, 'X-Forwarded-For': `2.3.4.${i}` })).status);
+  // One ticket covers the burst: login does not spend it, and every attempt
+  // comes from the same (unforwarded) client IP.
+  const robot = await robotTicket();
+  for (let i = 0; i < 14; i++) statuses.push((await request('/auth/login', { username: 'NobodyAudit', password: 'wrong-password', robot }, undefined, { 'CF-Connecting-IP': `1.2.3.${i}`, 'X-Forwarded-For': `2.3.4.${i}` })).status);
   assert.ok(statuses.includes(401));
   assert.equal(statuses.at(-1), 429);
 });

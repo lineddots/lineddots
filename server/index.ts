@@ -28,6 +28,7 @@ import { mountTicketPages } from './tickets';
 import { economyRouter } from './economy-routes';
 import { startTradeSweep } from './trades';
 import { authRouter, adminUsernamesFromEnv } from './auth';
+import { robotRouter } from './robot';
 import { friendsRouter, setFriendPresenceSource } from './friends';
 import { mountProfilePages } from './profile-pages';
 import { adminApiTokenEnabled, adminRouter, setLiveCountsSource } from './admin';
@@ -121,6 +122,7 @@ let liveCounts: () => {
 });
 app.get('/api/live', (_req, res) => res.json(liveCounts()));
 app.use('/api', authRouter);
+app.use('/api', robotRouter);
 app.use('/api', friendsRouter);
 app.use('/api', statsRouter);
 app.use('/api', leaderboardRouter);

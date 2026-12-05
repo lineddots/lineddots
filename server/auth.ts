@@ -20,6 +20,7 @@ import {
 } from './db';
 import { containsProfanity, isReservedName } from './profanity';
 import { clientIp, RateLimiter } from './security';
+import { consumeRobotTicket, robotError } from './robot';
 
 // Usernames designated as admins via the ADMIN_USERNAMES env var (comma- or
 // space-separated, case-insensitive). Only existing accounts are promoted at
@@ -219,6 +220,15 @@ authRouter.post('/auth/register', async (req, res, next) => {
     const password = typeof body.password === 'string' ? body.password : '';
     const email =
       typeof body.email === 'string' && body.email.trim() ? body.email.trim().slice(0, 200) : null;
+    // The robot check comes before anything is validated or written: no ticket,
+    // no account. It is spent once the account is actually created (below), so a
+    // taken username doesn't cost the visitor another hold.
+    const robot = body.robot;
+    const robotIssue = robotError(req, robot);
+    if (robotIssue) {
+      res.status(400).json({ error: robotIssue });
+      return;
+    }
     if (!USERNAME_RE.test(username)) {
       res.status(400).json({ error: 'bad_username' });
       return;
@@ -263,6 +273,7 @@ authRouter.post('/auth/register', async (req, res, next) => {
       email,
       createdAt: Date.now(),
     });
+    consumeRobotTicket(robot);
     const token = genToken();
     createSession(token, id, Date.now());
     res.cookie(SESSION_COOKIE, token, cookieOpts);
@@ -285,6 +296,13 @@ authRouter.post('/auth/login', async (req, res, next) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const username = typeof body.username === 'string' ? body.username.trim() : '';
     const password = typeof body.password === 'string' ? body.password : '';
+    // Logging in needs a robot check too. The ticket is not spent here: a wrong
+    // password shouldn't make someone pass another check to correct a typo.
+    const robotIssue = robotError(req, body.robot);
+    if (robotIssue) {
+      res.status(400).json({ error: robotIssue });
+      return;
+    }
     if (!USERNAME_RE.test(username) || password.length < 6 || password.length > 200) {
       res.status(401).json({ error: 'invalid' });
       return;
