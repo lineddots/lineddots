@@ -2437,17 +2437,40 @@ export function attachLinedWs(wss: WebSocketServer) {
     // the flight, and applies the radial blast when the rocket lands. As with a
     // frag, the client never names a blast position.
     if (weapon === 'rpg') {
-      let wallT = Math.min(stats.range, KILL_MAX_RANGE);
+      // Where the rocket lands: the nearest wall, or a player in its path. A body
+      // stops it just short of the hitbox (the same 0.3 m the client uses), so the
+      // blast lands on the target instead of sailing past to the wall behind —
+      // that fly-through is why a direct RPG hit dealt no damage.
+      const rocketRt = Number.isFinite(msg.renderTime)
+        ? Math.max(now - MAX_REWIND_MS, Math.min(now, msg.renderTime as number))
+        : now - MAX_REWIND_MS;
+      let impactT = Math.min(stats.range, KILL_MAX_RANGE);
       for (const box of boxes) {
         const hit = rayBox(origin, direction, box);
-        if (hit !== null && hit < wallT) wallT = hit;
+        if (hit !== null && hit < impactT) impactT = hit;
+      }
+      for (const id of room.members) {
+        if (id === shooter.id) continue;
+        const target = clients.get(id);
+        if (!target) continue;
+        if ((room.mode === 'tdm' || room.mode === 'ctf') && target.team != null && target.team === shooter.team) continue;
+        if (target.invulnUntilMs > now || target.respawnAt > now) continue;
+        if (target.disconnectedAt > 0) continue;
+        const pp = rewind(target, rocketRt);
+        const hit = rayAabb(
+          origin.x, origin.y, origin.z,
+          direction.x, direction.y, direction.z,
+          { x: pp.x - PLAYER_RADIUS, y: pp.y, z: pp.z - PLAYER_RADIUS },
+          { x: pp.x + PLAYER_RADIUS, y: pp.y + PLAYER_HEIGHT, z: pp.z + PLAYER_RADIUS },
+        );
+        if (hit !== null && hit > 0 && hit < impactT) impactT = Math.max(0.3, hit - 0.3);
       }
       const end: Vec = {
-        x: origin.x + direction.x * wallT,
-        y: origin.y + direction.y * wallT,
-        z: origin.z + direction.z * wallT,
+        x: origin.x + direction.x * impactT,
+        y: origin.y + direction.y * impactT,
+        z: origin.z + direction.z * impactT,
       };
-      const flightMs = Math.max(40, Math.round((wallT / ROCKET_SPEED) * 1000));
+      const flightMs = Math.max(40, Math.round((impactT / ROCKET_SPEED) * 1000));
       broadcastRoom(
         room,
         {

@@ -3965,8 +3965,8 @@ export class Game {
     origin: THREE.Vector3,
     dir: THREE.Vector3,
     maxDist: number,
-  ): { hit: boolean; headshot: boolean } {
-    if (!this.net) return { hit: false, headshot: false };
+  ): { hit: boolean; headshot: boolean; t: number } {
+    if (!this.net) return { hit: false, headshot: false, t: maxDist };
     const tdm = this.net.mode === 'tdm';
     const localTeam = this.net.localTeam;
     let bestT = maxDist;
@@ -3994,7 +3994,7 @@ export class Game {
       const hitY = origin.y + dir.y * t;
       headshot = hitY >= py + PLAYER_HEIGHT * BOT_HEADSHOT_THRESHOLD;
     }
-    return { hit, headshot };
+    return { hit, headshot, t: bestT };
   }
 
   // Training range: put the player on a challenge's start mark (or back at the
@@ -4379,6 +4379,14 @@ export class Game {
       if (this.localTeam != null && b.getTeam() === this.localTeam) continue;
       const t = rayAabb(o, d, b.bounds());
       if (t !== null && t > 0 && t < dist) dist = Math.max(0.3, t - 0.3);
+    }
+    // Online the bodies on screen aren't bots: clamp on the remote players too,
+    // so the rocket stops on the body it hit instead of flying to the wall behind
+    // (the server resolves the same stop and owns the damage).
+    if (this.net) {
+      this.net.interpolate(0);
+      const pred = this.predictRemoteHit(muzzle, this.tmpForward, dist);
+      if (pred.hit) dist = Math.max(0.3, pred.t - 0.3);
     }
     const end: Vec3 = { x: o.x + d.x * dist, y: o.y + d.y * dist, z: o.z + d.z * dist };
 
