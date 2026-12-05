@@ -99,6 +99,9 @@ const GROUND_RATE = 12; // 1/s — ground velocity response (≈ the player's sn
 const TRAVERSE_AIR_RATE = 9; // 1/s — air steering while executing a planned jump
 const RANGE_MIN = 8; // combat range band (m) with hysteresis
 const RANGE_MAX = 20;
+// Break-off top-up: seconds without a target before a bot with a partial
+// magazine reloads. The beat keeps a quick re-peek from catching it empty-armed.
+const BREAK_OFF_RELOAD = 0.4;
 const PERCEIVE_DT = 0.05; // LOS/perception refresh (s) — 20 Hz, staggered per bot
 const CHEST = BOT_HEIGHT * 0.62; // where bots aim on a body (upper chest)
 const HEAD = BOT_HEIGHT * 0.9;
@@ -236,6 +239,7 @@ export class BotBrain {
   // so a long fight still forces them to break off and reload.
   private mag = WEAPONS.rail.mag;
   private reloadLeft = 0; // seconds left in the current reload (0 = loaded)
+  private disengagedT = 0; // seconds since the last target (break-off top-up)
   private lookPoint: Vec3 | null = null; // where to look while not fighting
   private glanceT = 0;
 
@@ -310,6 +314,7 @@ export class BotBrain {
     this.shootCooldown = 0;
     this.mag = WEAPONS.rail.mag; // a respawn comes with a full magazine
     this.reloadLeft = 0;
+    this.disengagedT = 0;
     this.goal = null;
     this.path = [];
     this.trav = null;
@@ -420,6 +425,7 @@ export class BotBrain {
     let wishZ = 0;
     let airRate = this.mv.airRate;
     if (target) {
+      this.disengagedT = 0;
       if (this.engagedId !== target.id) this.onEngage();
       this.engagedId = target.id;
       this.trackPerceived(dt, target);
@@ -431,6 +437,13 @@ export class BotBrain {
       if (this.engagedId) this.onDisengage();
       this.engagedId = null;
       this.percId = null;
+      // Break-off top-up: once the fight lets go, a player reloads before the
+      // next one. A short beat first, so a target that reappears straight away
+      // (a jiggle peek) doesn't catch the bot mid-reload.
+      this.disengagedT += dt;
+      if (this.disengagedT > BREAK_OFF_RELOAD && this.reloadLeft === 0 && this.mag < WEAPONS.rail.mag) {
+        this.reloadLeft = WEAPONS.rail.reload;
+      }
       const w = this.navigate(dt, nav);
       wishX = w.x;
       wishZ = w.z;
