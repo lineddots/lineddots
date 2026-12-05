@@ -38,6 +38,8 @@ export class InputManager {
     crouchPressed: false,
     boost: false,
     boostPressed: false,
+    ability: false,
+    abilityPressed: false,
     fire: false,
     firePressed: false,
     fireHeld: false,
@@ -55,6 +57,7 @@ export class InputManager {
   private prevDash = false;
   private prevCrouch = false;
   private prevBoost = false;
+  private prevAbility = false;
   private prevFire = false;
   private accumYaw = 0;
   private accumPitch = 0;
@@ -178,6 +181,7 @@ export class InputManager {
     s.dashPressed = !this.prevDash && this.state.dash;
     s.crouchPressed = !this.prevCrouch && this.state.crouch;
     s.boostPressed = !this.prevBoost && this.state.boost;
+    s.abilityPressed = !this.prevAbility && this.state.ability;
     s.firePressed = !this.prevFire && this.state.fire;
     s.fireHeld = this.state.fire; // held trigger — automatic weapons
     s.chatPressed = this.chatQueued; // one-shot: the chat key was tapped this frame
@@ -186,6 +190,7 @@ export class InputManager {
     this.prevDash = this.state.dash;
     this.prevCrouch = this.state.crouch;
     this.prevBoost = this.state.boost;
+    this.prevAbility = this.state.ability;
     this.prevFire = this.state.fire;
     return s;
   }
@@ -312,13 +317,21 @@ export class InputManager {
   private onMousedown = (e: MouseEvent) => {
     if (!this.locked || this.chatting) return;
     if (e.button === 0) this.state.fire = true;
-    else if (e.button === 2) this.state.boost = true; // RMB → boost jump
+    else if (e.button === 2) {
+      // RMB is the character's ability: the boost jump for Vanguard, the
+      // timed window for the others. Both fields come off the same button.
+      this.state.boost = true;
+      this.state.ability = true;
+    }
   };
 
   private onMouseup = (e: MouseEvent) => {
     if (this.chatting) return;
     if (e.button === 0) this.state.fire = false;
-    else if (e.button === 2) this.state.boost = false;
+    else if (e.button === 2) {
+      this.state.boost = false;
+      this.state.ability = false;
+    }
   };
 
   // Suppress the browser context menu so RMB is a clean game input.
@@ -354,6 +367,7 @@ export class InputManager {
     this.state.dash = false;
     this.state.crouch = false;
     this.state.boost = false;
+    this.state.ability = false;
     this.state.fire = false;
     this.state.zoom = false;
     this.accumYaw = 0;

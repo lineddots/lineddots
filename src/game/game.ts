@@ -79,6 +79,15 @@ import { EffectsManager, prewarmFx } from './effects';
 import { prewarmGuns } from './gun/prewarm';
 import { prewarmPodiumTextures } from './podium-textures';
 import { setRailBeamsReduced, type RailBeamMode } from './fx/rail-beam';
+import {
+  AIMBOT_CONE_DEG,
+  AIMBOT_SNAP,
+  characterById,
+  characterDef,
+  DEFAULT_CHARACTER,
+  type AbilityHud,
+  type CharacterId,
+} from './characters';
 import { TrainingRange, type TrainingTeleport } from './training';
 import { TRAINING_LAYOUT } from './maps/training';
 import { InputManager } from './input';
@@ -622,6 +631,12 @@ export class Game {
   private nextEventId = 1;
   private fireWasAirborne = false;
   private weaponWasReady = true; // tracks cooldown-to-ready transition
+  // Character ability state (see characters.ts): the picked character, the
+  // cooldown left, and how much of an open window (Aimbot / 8 Eyes) remains.
+  private character: CharacterId = DEFAULT_CHARACTER;
+  private abilityCooldownLeft = 0;
+  private abilityActiveLeft = 0;
+  private abilityUseId = 0;
 
   private fps = 60;
   private fpsFrames = 0;
@@ -3485,6 +3500,10 @@ export class Game {
     }
     if (!this.locked || this.matchOver) return;
     this.elapsed += dt;
+    // Ability timers tick whether you are alive or not; an open window closes
+    // on its own.
+    if (this.abilityCooldownLeft > 0) this.abilityCooldownLeft = Math.max(0, this.abilityCooldownLeft - dt);
+    if (this.abilityActiveLeft > 0) this.abilityActiveLeft = Math.max(0, this.abilityActiveLeft - dt);
 
     let input = this.input.consume();
     // Taunting: movement + fire are locked for the clip (gravity still applies);
@@ -3495,7 +3514,8 @@ export class Game {
       else {
         input = {
           ...input, forward: false, back: false, left: false, right: false, jump: false, jumpPressed: false,
-          dash: false, dashPressed: false, boost: false, boostPressed: false, fire: false, firePressed: false, zoom: false,
+          dash: false, dashPressed: false, boost: false, boostPressed: false,
+          ability: false, abilityPressed: false, fire: false, firePressed: false, zoom: false,
           crouch: false, crouchPressed: false,
         };
       }
@@ -3619,6 +3639,15 @@ export class Game {
     }
     this.weaponWasReady = ready;
 
+    // Character ability (RMB). Vanguard's boost is the player's own (Player.step
+    // above, gated on boostEnabled); Aimbot and 8 Eyes are windows started here.
+    if (input.abilityPressed && !dead && !this.inCountdown && !(this.taunt && !this.taunt.cancelled)) {
+      this.useAbility();
+    }
+    // Aimbot pulls the aim onto its lock before the shot below is resolved, so
+    // the rail leaves along the crosshair the player can actually see.
+    this.aimbotStep(dt);
+
     // A cancelled taunt (jump) hands aim and fire back at once, while the camera glides home.
     // The Pulse Rifle is automatic: hold fire and the weapon's cooldown paces it.
     const autoFire = this.effectiveWeapon() === 'rifle' && input.fireHeld && this.weapon.cooldown <= 0;
@@ -3734,6 +3763,134 @@ export class Game {
   // Legacy single-gun entry point (old callers): it sets the primary.
   setStartingWeapon(id: unknown) {
     this.setLoadout({ ...this.localLoadout, primary: normalizeLoadout(id, this.localLoadout.secondary).primary });
+  }
+
+  // The menu's character pick: the RMB ability changes with it. Abilities run
+  // on this client (they change where your own aim points and what you see —
+  // nothing the server resolves), so there is no net message to send.
+  setCharacter(id: unknown) {
+    const next = characterById(id);
+    if (next === this.character) return;
+    this.character = next;
+    this.player.boostEnabled = characterDef(next).ability === 'boost';
+    this.abilityActiveLeft = 0;
+    this.abilityCooldownLeft = 0;
+    this.emitHud();
+  }
+
+  // RMB edge. Vanguard's Boost Jump belongs to the player (it needs the surface
+  // probe); Aimbot and 8 Eyes are timed windows this class owns.
+  private useAbility() {
+    const def = characterDef(this.character);
+    if (def.ability === 'boost' || this.abilityCooldownLeft > 0) return;
+    this.abilityActiveLeft = def.duration;
+    this.abilityCooldownLeft = def.cooldown;
+    this.abilityUseId += 1;
+    this.audio.play('reload-ready', 0.5); // a short charge blip (no new clip)
+  }
+
+  private abilityHud(): AbilityHud {
+    const def = characterDef(this.character);
+    if (def.ability === 'boost') {
+      // Vanguard's pip mirrors the player's own boost cooldown.
+      return {
+        id: def.ability,
+        name: def.abilityName,
+        short: def.short,
+        accent: def.accent,
+        cooldown: this.player.boostCooldown,
+        cooldownTotal: def.cooldown,
+        active: false,
+        ready: this.player.boostCooldown <= 0,
+        useId: this.abilityUseId,
+      };
+    }
+    return {
+      id: def.ability,
+      name: def.abilityName,
+      short: def.short,
+      accent: def.accent,
+      cooldown: this.abilityCooldownLeft,
+      cooldownTotal: def.cooldown,
+      active: this.abilityActiveLeft > 0,
+      ready: this.abilityCooldownLeft <= 0,
+      useId: this.abilityUseId,
+    };
+  }
+
+  // Deadeye's Aimbot: while the window is open, pull the aim onto the nearest
+  // visible enemy. Runs per sim tick, after movement and before the shot is
+  // resolved, so the rail leaves along the crosshair the player can see. Only
+  // what is already inside AIMBOT_CONE_DEG is considered (an assist, not a
+  // spinbot) and the target body centre needs a clear line of sight.
+  private aimbotStep(dt: number) {
+    if (this.abilityActiveLeft <= 0 || characterDef(this.character).ability !== 'aimbot') return;
+    if (this.killcam !== null || this.spectator) return; // no aim while dead / watching
+    const p = this.player;
+    const ex = p.pos.x;
+    const ey = p.pos.y + EYE_HEIGHT;
+    const ez = p.pos.z;
+    const cp = Math.cos(p.pitch);
+    const ax = -Math.sin(p.yaw) * cp;
+    const ay = Math.sin(p.pitch);
+    const az = -Math.cos(p.yaw) * cp;
+    const minDot = Math.cos((AIMBOT_CONE_DEG * Math.PI) / 180);
+    let bestDist = Infinity;
+    // A holder, not a bare `let`: TS cannot see a closure assign it.
+    const found: { at: { x: number; y: number; z: number } | null } = { at: null };
+    const consider = (x: number, y: number, z: number) => {
+      const dx = x - ex;
+      const dy = y - ey;
+      const dz = z - ez;
+      const d = Math.hypot(dx, dy, dz);
+      if (d < 0.25 || d > RAIL_RANGE) return;
+      const dot = (dx * ax + dy * ay + dz * az) / d;
+      if (dot < minDot) return; // outside the cone
+      if (d >= bestDist) return; // a closer visible target already won
+      // Line of sight: no wall between the eye and the target.
+      const eye = { x: ex, y: ey, z: ez };
+      const dir = { x: dx / d, y: dy / d, z: dz / d };
+      const boxes = this.map.boxes;
+      for (let i = 0; i < boxes.length; i++) {
+        const t = rayAabb(eye, dir, boxes[i]);
+        if (t !== null && t > 0.05 && t < d - 0.3) return;
+      }
+      bestDist = d;
+      found.at = { x, y, z };
+    };
+    for (const b of this.bots?.bots ?? []) {
+      if (!b.state.alive) continue;
+      if (this.localTeam != null && b.getTeam() === this.localTeam) continue;
+      consider(b.state.pos.x, b.centerY(), b.state.pos.z);
+    }
+    if (this.trainingRange) {
+      for (const t of this.trainingRange.targets()) {
+        consider((t.bounds.min.x + t.bounds.max.x) / 2, t.centerY, (t.bounds.min.z + t.bounds.max.z) / 2);
+      }
+    }
+    if (this.net) {
+      const team = this.net.localTeam;
+      const tdm = this.net.mode === 'tdm';
+      for (const [, snap] of this.net.remotes) {
+        if (snap.invulnMs > 0) continue;
+        if (tdm && team != null && snap.team === team) continue;
+        consider(snap.pos.x, snap.pos.y + PLAYER_HEIGHT * 0.55, snap.pos.z);
+      }
+    }
+    const target = found.at;
+    if (!target) return;
+    const dx = target.x - ex;
+    const dy = target.y - ey;
+    const dz = target.z - ez;
+    const wantYaw = Math.atan2(-dx, -dz);
+    const wantPitch = Math.atan2(dy, Math.hypot(dx, dz));
+    let dyaw = wantYaw - p.yaw;
+    while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+    while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+    const k = 1 - Math.exp(-AIMBOT_SNAP * dt);
+    p.yaw += dyaw * k;
+    p.pitch += (wantPitch - p.pitch) * k;
+    p.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, p.pitch));
   }
 
   setActiveSlot(slot: LoadoutSlot) {
@@ -5346,7 +5503,11 @@ export class Game {
       railCooldownTotal: this.weapon.cooldownTotal,
       dashCooldown: this.player.dashCooldown,
       airJumpsLeft: this.player.airJumpsLeft,
-      boostReady: this.player.boostInRange,
+      // Only Vanguard carries the boost, so the crosshair's range ring is a
+      // Vanguard-only readout.
+      boostReady: this.player.boostInRange && this.player.boostEnabled,
+      character: this.character,
+      ability: this.abilityHud(),
       speed,
       locked: this.locked,
       currentStreak: this.medals.currentStreak,
@@ -5660,6 +5821,17 @@ export class Game {
     this.syncEnemyOutlines();
     this.gateEnemyPlates();
     this.postFx.render();
+    // 8 Eyes: the peripheral views are drawn last, straight over the finished
+    // frame (while the enemy plates are still hidden).
+    if (
+      this.abilityActiveLeft > 0 &&
+      this.killcam === null &&
+      !this.spectator &&
+      !this.replay &&
+      characterDef(this.character).ability === 'eightEyes'
+    ) {
+      this.postFx.renderEyes(this.player.yaw, this.player.pitch);
+    }
     for (const g of this.plateHidden) g.visible = true;
     this.plateHidden.length = 0;
     for (const g of this.tauntHidden) g.visible = true;

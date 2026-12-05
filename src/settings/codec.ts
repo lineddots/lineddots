@@ -16,6 +16,7 @@ import {
   normalizeLoadout,
 } from '../game/constants';
 import { DEFAULT_ANNOUNCER_PACK } from '../game/audio';
+import { characterById, DEFAULT_CHARACTER } from '../game/characters';
 import {
   DEFAULT_CARD,
   DEFAULT_EMOTE,
@@ -78,6 +79,7 @@ export const DEFAULT_SETTINGS: Settings = {
   serverUrl: '',
   playerName: '',
   loadout: DEFAULT_LOADOUT,
+  character: DEFAULT_CHARACTER,
   mapId: 'causeway',
   difficulty: DEFAULT_BOT_DIFFICULTY,
   crosshair: DEFAULT_CROSSHAIR,
@@ -207,6 +209,7 @@ export function decodeSettings(code: string): Settings | null {
       crosshair: { ...DEFAULT_CROSSHAIR, ...(parsed.crosshair ?? {}) },
       keybinds: mergeKeybinds(parsed.keybinds),
       viewmodelOffset: { ...DEFAULT_VIEWMODEL_OFFSET, ...(parsed.viewmodelOffset ?? {}) },
+      character: characterById(parsed.character),
     };
   } catch {
     return null;

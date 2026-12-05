@@ -59,6 +59,19 @@ export const VIGNETTE_TUNING = {
 };
 
 export const SUN_DIRECTION = new THREE.Vector3(20, 40, 12).normalize();
+
+// ── 8 Eyes (the Oracle character) ─────────────────────────────────────────
+// Three small views across the top of the frame — left, behind and right of
+// the player — as fractions of the viewport (from the top-left), and the yaw
+// each looks at relative to where the player faces. The view is drawn into
+// each rectangle by PostFxPipeline.renderEyes.
+const EYE_PANELS: ReadonlyArray<{ x: number; y: number; w: number; h: number; yaw: number }> = [
+  { x: 0.035, y: 0.025, w: 0.19, h: 0.125, yaw: Math.PI / 2 }, // left
+  { x: 0.405, y: 0.025, w: 0.19, h: 0.125, yaw: Math.PI }, // behind
+  { x: 0.775, y: 0.025, w: 0.19, h: 0.125, yaw: -Math.PI / 2 }, // right
+];
+const EYE_FOV = 70; // vertical; the wide panel aspect gives ~120° horizontally
+const EYE_RIM = 2; // dark border around each view, in CSS px
 const UP = new THREE.Vector3(0, 1, 0);
 const ORIGIN = new THREE.Vector3();
 
@@ -489,6 +502,12 @@ export class PostFxPipeline {
   private readonly basis = new THREE.Matrix4();
   private sunVersion = -1;
   private lowDetailExplicit: boolean | null = null;
+  private readonly eyeCams: THREE.PerspectiveCamera[] = [];
+  private readonly tmpEyePos = new THREE.Vector3();
+  private readonly tmpEyeSize = new THREE.Vector2();
+  private readonly tmpEyeClear = new THREE.Color();
+  private readonly tmpEyeViewport = new THREE.Vector4();
+  private readonly tmpEyeScissor = new THREE.Vector4();
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -662,6 +681,80 @@ export class PostFxPipeline {
       r.setRenderTarget(prev); // compile itself is synchronous; only the wait is async
     }
     await pending;
+  }
+
+  // 8 Eyes: left / behind / right views in small panels across the top of the
+  // frame. Drawn straight onto the canvas AFTER the main pass, each into its
+  // own viewport — the post chain is not re-run at this size, and the sun's
+  // shadow maps are not rebuilt per view, so the burst costs three world draws
+  // instead of three full frames. Each panel is cleared first and the view is
+  // rendered inset inside it, which gives the view a dark rim without any HUD
+  // element having to line up with these rectangles.
+  renderEyes(yaw: number, pitch: number) {
+    const r = this.renderer;
+    const cam = this.camera as THREE.PerspectiveCamera;
+    cam.getWorldPosition(this.tmpEyePos);
+    const size = r.getSize(this.tmpEyeSize);
+    const dpr = r.getPixelRatio();
+    const w = Math.max(1, Math.round(size.x * dpr));
+    const h = Math.max(1, Math.round(size.y * dpr));
+    const prevTarget = r.getRenderTarget();
+    const prevAutoClear = r.autoClear;
+    const prevScissorTest = r.getScissorTest();
+    const prevShadowAuto = r.shadowMap.autoUpdate;
+    r.getViewport(this.tmpEyeViewport);
+    r.getScissor(this.tmpEyeScissor);
+    r.getClearColor(this.tmpEyeClear);
+    const prevClearAlpha = r.getClearAlpha();
+    r.setRenderTarget(null);
+    r.autoClear = false;
+    r.setScissorTest(true);
+    r.shadowMap.autoUpdate = false; // the main pass already drew them this frame
+    r.setClearColor(0x05070c, 1);
+    const inset = Math.max(1, Math.round(EYE_RIM * dpr));
+    for (let i = 0; i < EYE_PANELS.length; i++) {
+      const p = EYE_PANELS[i];
+      const px = Math.round(p.x * w);
+      const py = Math.round((1 - p.y - p.h) * h);
+      const pw = Math.max(2, Math.round(p.w * w));
+      const ph = Math.max(2, Math.round(p.h * h));
+      r.setViewport(px, py, pw, ph);
+      r.setScissor(px, py, pw, ph);
+      r.clear(true, true, false); // the rim (only this rectangle: scissor is on)
+      const vx = px + inset;
+      const vy = py + inset;
+      const vw = Math.max(1, pw - inset * 2);
+      const vh = Math.max(1, ph - inset * 2);
+      r.setViewport(vx, vy, vw, vh);
+      r.setScissor(vx, vy, vw, vh);
+      const eye = this.eyeCamera(i);
+      eye.fov = EYE_FOV;
+      eye.aspect = vw / vh;
+      eye.updateProjectionMatrix();
+      eye.position.copy(this.tmpEyePos);
+      // A touch of the player's pitch keeps the horizon readable without making
+      // the side views lurch every time you look at the floor.
+      eye.rotation.set(pitch * 0.35, yaw + p.yaw, 0, 'YXZ');
+      r.render(this.scene, eye);
+    }
+    // Hand the renderer back exactly as the main pass left it.
+    r.setScissorTest(prevScissorTest);
+    r.setViewport(this.tmpEyeViewport.x, this.tmpEyeViewport.y, this.tmpEyeViewport.z, this.tmpEyeViewport.w);
+    r.setScissor(this.tmpEyeScissor.x, this.tmpEyeScissor.y, this.tmpEyeScissor.z, this.tmpEyeScissor.w);
+    r.setClearColor(this.tmpEyeClear, prevClearAlpha);
+    r.autoClear = prevAutoClear;
+    r.shadowMap.autoUpdate = prevShadowAuto;
+    r.setRenderTarget(prevTarget);
+  }
+
+  private eyeCamera(i: number): THREE.PerspectiveCamera {
+    let cam = this.eyeCams[i];
+    if (!cam) {
+      cam = new THREE.PerspectiveCamera(EYE_FOV, 1, 0.1, 1000);
+      cam.rotation.order = 'YXZ';
+      this.eyeCams[i] = cam;
+    }
+    return cam;
   }
 
   dispose() {

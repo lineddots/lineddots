@@ -119,6 +119,8 @@ import { RankedResultOverlay } from './ui/RankedResult';
 import { PlayerCard } from './ui/player-card';
 import { buildCardPayload } from './ui/player-card-data';
 import { WeaponPicker } from './menu/WeaponPicker';
+import { CharacterPicker } from './menu/CharacterPicker';
+import { CHARACTERS, characterById, DEFAULT_CHARACTER, idleAbilityHud } from './game/characters';
 import { SettingsModal, type SettingsTab } from './settings/SettingsModal';
 import { keyLabel } from './settings/keys';
 import { DEFAULT_CROSSHAIR, DEFAULT_SETTINGS, clampOutlineWidth, decodeCrosshair, encodeCrosshair, sanitizeHex } from './settings/codec';
@@ -180,6 +182,8 @@ function loadSettings(): Settings {
       crosshair: { ...DEFAULT_CROSSHAIR, ...(parsed.crosshair ?? {}) },
       keybinds: mergeKeybinds(parsed.keybinds),
       viewmodelOffset: { ...DEFAULT_VIEWMODEL_OFFSET, ...(parsed.viewmodelOffset ?? {}) },
+      // Older saves have no character; unknown ids fall back to the default.
+      character: characterById(parsed.character),
     };
     // Migrate legacy sensitivity: the old model stored radians/pixel (~0.0022).
     // Anything below the new minimum is a legacy value → convert to the
@@ -237,6 +241,7 @@ function applySettingsToGame(game: Game, s: Settings) {
   game.setAnnouncerEnabled?.(s.announcerEnabled);
   game.setAnnouncerPack?.(s.announcerPack);
   game.setPlayerName?.(s.playerName);
+  game.setCharacter?.(s.character);
   game.setWorldStyle?.(s.worldColor, s.worldBrightness);
   game.setEnemyStyle?.(s.enemyBright ? s.enemyColor : null);
   game.setEnemyOutline?.(
@@ -310,6 +315,8 @@ const INITIAL_HUD: HudState = {
   dashCooldown: 0,
   airJumpsLeft: AIR_JUMPS,
   boostReady: false,
+  character: DEFAULT_CHARACTER,
+  ability: idleAbilityHud(DEFAULT_CHARACTER),
   speed: 0,
   locked: false,
   currentStreak: 0,
@@ -2959,9 +2966,45 @@ function StreakReadout() {
 function HudCooldowns() {
   return (
     <div className='absolute bottom-6 right-6 flex items-end gap-3'>
+      <HudAbilityPip />
       <HudRailPip />
       <HudDashPip />
       <HudAirJumps />
+    </div>
+  );
+}
+
+// The character ability's pip: the same charge gauge as the rail and dash,
+// labelled with the ability's short name. Aimbot / 8 Eyes also show an "ON"
+// tag while their window is open (the gauge behind it counts the cooldown).
+function HudAbilityPip() {
+  const accent = useHudSlice((s) => s.ability.accent);
+  const short = useHudSlice((s) => s.ability.short);
+  const active = useHudSlice((s) => s.ability.active);
+  const ready = useHudSlice((s) => s.ability.ready);
+  const text = useHudSlice((s) => s.ability.cooldown.toFixed(1));
+  const total = useHudSlice((s) => s.ability.cooldownTotal);
+  const useId = useHudSlice((s) => s.ability.useId);
+  const elapsedMs = useHudLatched(useId, (s) => (s.ability.cooldownTotal - s.ability.cooldown) * 1000);
+  return (
+    <div className='relative'>
+      <CooldownPip
+        label={short}
+        eventId={useId}
+        ready={ready}
+        text={text}
+        total={total}
+        elapsedMs={elapsedMs}
+        accent={accent}
+      />
+      {active && (
+        <span
+          className='absolute -top-1 right-0 px-1 font-mono text-[8px] font-bold uppercase tracking-[0.1em] text-black'
+          style={{ background: accent }}
+        >
+          on
+        </span>
+      )}
     </div>
   );
 }
@@ -3144,7 +3187,8 @@ function ClickToPlay({
   // Build the controls hint from the actual bindings so it stays correct after a
   // rebind (#26f). Move = the 4 movement keys; the rest follow their bindings.
   const moveKeys = [kb.forward, kb.left, kb.back, kb.right].map(keyLabel).join('');
-  const controls = `${moveKeys} move · ${keyLabel(kb.jump)} jump · ${keyLabel(kb.dash)} dash · RMB boost · LMB fire · ${keyLabel(kb.scoreboard)} scores · Esc menu`;
+  const ability = CHARACTERS[settings.character]?.short.toLowerCase() ?? 'ability';
+  const controls = `${moveKeys} move · ${keyLabel(kb.jump)} jump · ${keyLabel(kb.dash)} dash · RMB ${ability} · LMB fire · ${keyLabel(kb.scoreboard)} scores · Esc menu`;
   // The pause menu: a dimmed sheet over the live arena with the deck's big
   // display type. Clicking anywhere (the canvas underneath) re-locks the
   // pointer; the buttons are the explicit paths. Menu toasts (e.g. from the
@@ -3729,6 +3773,13 @@ function Lobby({
               )}
 
               <div className='menu-in mt-6' style={{ ['--d' as string]: 2 }}>
+                <CharacterPicker
+                  value={settings.character}
+                  onChange={(character) => onChangeSettings({ ...settings, character })}
+                />
+              </div>
+
+              <div className='menu-in mt-3' style={{ ['--d' as string]: 2 }}>
                 <WeaponPicker
                   value={settings.loadout}
                   onChange={(loadout) => onChangeSettings({ ...settings, loadout })}

@@ -1,3 +1,4 @@
+import type { AbilityHud, CharacterId } from './characters';
 import type { GameMode, GunLoadout, LoadoutSlot, WeaponId } from './constants';
 
 export type Vec3 = { x: number; y: number; z: number };
@@ -19,6 +20,8 @@ export type InputState = {
   crouchPressed: boolean; // edge
   boost: boolean;
   boostPressed: boolean;
+  ability: boolean; // RMB held — the equipped character's ability (boost too)
+  abilityPressed: boolean; // edge
   fire: boolean;
   firePressed: boolean;
   fireHeld: boolean;
@@ -299,6 +302,8 @@ export type HudState = {
   dashCooldown: number;
   airJumpsLeft: number;
   boostReady: boolean; // a boostable surface is in range under the crosshair
+  character: CharacterId; // the picked character (and so the RMB ability)
+  ability: AbilityHud; // the ability's cooldown / open window, for the HUD pip
   speed: number;
   locked: boolean;
   currentStreak: number;

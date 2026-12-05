@@ -55,6 +55,9 @@ export class Player {
   boostInRange = false;
   didBoost = false;
   boostContact: Vec3 = { x: 0, y: 0, z: 0 };
+  // Only the Vanguard character carries the boost jump; the others spend RMB
+  // on their own ability (Game.setCharacter flips this).
+  boostEnabled = true;
   // Per-step movement events for audio / game feel. Reset at the start of every
   // step() and read by the Game right after it. Pure outputs — nothing here
   // feeds back into the simulation.
@@ -249,6 +252,7 @@ export class Player {
     // a damage-free rocket-jump. Cancel any velocity going INTO the surface
     // first so a fast approach doesn't eat the launch, then add the impulse.
     if (
+      this.boostEnabled &&
       input.boostPressed &&
       this.boostCooldown <= 0 &&
       boostProbe &&
