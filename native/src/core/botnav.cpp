@@ -492,6 +492,7 @@ void buildGraph(const Arena& arena, NavGraph& g) {
   // Flatten to the final graph.
   const int n = static_cast<int>(b.nodes.size());
   g.arena = &arena;
+  g.id = arena.id ? arena.id : "";
   g.index = b.index;
   g.nodes.assign(static_cast<size_t>(n), NavNode{});
   g.links.clear();
@@ -601,8 +602,15 @@ void buildGraph(const Arena& arena, NavGraph& g) {
 
 const NavGraph& navFor(const Arena& arena) {
   static std::vector<std::unique_ptr<NavGraph>> cache;
+  const char* id = arena.id ? arena.id : "";
   for (const auto& g : cache) {
-    if (g->arena == &arena) return *g;
+    // Keyed by id, not by address: a caller can build an arena that lands on an
+    // address an earlier one used. A stale graph would then hand the bot the
+    // wrong collision index — line of sight straight through walls.
+    if (g->id == id) {
+      g->arena = &arena; // point the graph at the live arena again
+      return *g;
+    }
   }
   auto g = std::make_unique<NavGraph>();
   buildGraph(arena, *g);

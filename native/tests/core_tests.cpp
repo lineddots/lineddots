@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 #include "arena.h"
 #include "font.h"
@@ -631,18 +632,35 @@ void testMatchLoop() {
   check(g.scoreboardSize() == 1 + g.botCount, "the scoreboard has a row per player");
 
   // Fragging a bot scores, feeds the kill feed and schedules its respawn.
+  // Stand at a short, unobstructed distance before pulling the trigger: where a
+  // bot has wandered to is chaotic, and the shot has to connect on every
+  // compiler and every run, not just when it happens to stand in the open.
   g.botCount = 1;
   g.botHealth[0] = 1;
   g.bots[0].difficulty = g.difficulty;
-  // Aim at the bot and pull the trigger until the rail connects with it.
   const int fragsBefore = g.frags;
   for (int attempt = 0; attempt < 240 && g.frags == fragsBefore; ++attempt) {
-    if (g.botAlive[0]) {
-      const Vec3 eye = playerEye(g.player);
+    if (g.botAlive[0] && g.alive) {
       const Vec3 target = botEye(g.bots[0]);
-      const Vec3 d = target - eye;
-      g.yaw = std::atan2(d.x, d.z);
-      g.pitch = std::atan2(d.y, std::hypot(d.x, d.z));
+      bool placed = false;
+      for (const float radius : {4.0f, 6.0f, 8.0f, 10.0f}) {
+        for (int k = 0; k < 12 && !placed; ++k) {
+          const float ang = static_cast<float>(k) * 0.5235988f; // 30° steps
+          const Vec3 eye = {target.x + std::sin(ang) * radius, target.y,
+                            target.z + std::cos(ang) * radius};
+          const Vec3 d = target - eye;
+          const float len = length(d);
+          // The lane has to be clear for the whole way (castRay also rejects a
+          // standing spot inside a wall, which would let the beam start there).
+          if (castRay(*g.arena, target, d * (1.0f / len), len - 0.1f).hit) continue;
+          g.player.pos = {eye.x, eye.y - kEyeHeight, eye.z};
+          g.player.vel = {};
+          g.yaw = std::atan2(d.x, d.z);
+          g.pitch = std::atan2(d.y, std::hypot(d.x, d.z));
+          placed = true;
+        }
+        if (placed) break;
+      }
       g.cooldown = 0.0f;
       g.shoot();
     }

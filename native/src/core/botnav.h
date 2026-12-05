@@ -23,6 +23,7 @@
 #include "arena.h"
 #include "math3d.h"
 
+#include <string>
 #include <vector>
 
 namespace lined {
@@ -64,6 +65,9 @@ struct BoxIndex {
 
 struct NavGraph {
   const Arena* arena = nullptr;
+  // The arena's id, owned: the cache is keyed on it rather than on the arena's
+  // address, which a caller can reuse for a different arena.
+  std::string id;
   BoxIndex index;
   std::vector<NavNode> nodes;
   std::vector<NavLink> links; // links of node i are [firstLink, firstLink+linkCount)
