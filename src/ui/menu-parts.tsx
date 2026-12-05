@@ -112,16 +112,18 @@ export function MenuLink({
   onClick,
   children,
   badge,
+  badgeTitle,
 }: {
   onClick: () => void;
   children: ReactNode;
   badge?: number;
+  badgeTitle?: string; // tooltip; defaults to the challenge-reward wording
 }) {
   return (
     <button type='button' onClick={onClick} {...sfxProps('uiClick')} className='menu-link'>
       {children}
       {badge != null && badge > 0 && (
-        <span className='menu-link-badge' title={`${badge} reward${badge > 1 ? 's' : ''} ready to claim`}>
+        <span className='menu-link-badge' title={badgeTitle ?? `${badge} reward${badge > 1 ? 's' : ''} ready to claim`}>
           {badge}
         </span>
       )}

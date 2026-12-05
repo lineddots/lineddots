@@ -34,6 +34,8 @@ import { AccountMenu } from './menu/AccountMenu';
 import { InboxButton } from './inbox/InboxButton';
 import { HeroSlot } from './menu/HeroSlot';
 import { ChallengesModal, ChallengesStrip } from './menu/Challenges';
+import { UpdateLogModal } from './menu/UpdatesLog';
+import { UPDATE_LOG, loadSeenUpdates, saveSeenUpdates, unseenUpdateCount } from './menu/update-log';
 import { CareerRoad } from './menu/CareerRoad';
 import { LastMatchBanner } from './menu/LastMatch';
 import { fetchChallenges, useMedia, useRefetchAtReset } from './menu/menu-hooks';
@@ -3422,6 +3424,11 @@ function Lobby({
   const [statsOpen, setStatsOpen] = useState(false);
   const [challengesOpen, setChallengesOpen] = useState(false);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+  // Update log: the entries read so far (null = never opened) and the snapshot
+  // shown while the dialog is open, so this visit still marks what is new.
+  const [updatesOpen, setUpdatesOpen] = useState(false);
+  const [updatesSeen, setUpdatesSeen] = useState<Set<string> | null>(loadSeenUpdates);
+  const [updatesSeenOnOpen, setUpdatesSeenOnOpen] = useState<Set<string> | null>(null);
   const [adminOpen, setAdminOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('controls');
@@ -3659,6 +3666,19 @@ function Lobby({
     setSettingsOpen(true);
   };
 
+  // Opening the log clears the menu badge for these entries (the dialog still
+  // shows which ones were new on this visit).
+  const unreadUpdates = unseenUpdateCount(updatesSeen);
+  const openUpdateLog = () => {
+    setUpdatesSeenOnOpen(updatesSeen);
+    setUpdatesOpen(true);
+    if (unreadUpdates > 0) {
+      const next = new Set([...(updatesSeen ?? []), ...UPDATE_LOG.map((e) => e.id)]);
+      saveSeenUpdates(next);
+      setUpdatesSeen(next);
+    }
+  };
+
   const online = lobbyStatus === 'open';
 
 
@@ -3875,6 +3895,9 @@ function Lobby({
                   Challenges
                 </MenuLink>
                 <MenuLink onClick={() => setLeaderboardOpen(true)}>Leaderboard</MenuLink>
+                <MenuLink onClick={openUpdateLog} badge={unreadUpdates} badgeTitle={`${unreadUpdates} unread update${unreadUpdates === 1 ? '' : 's'}`}>
+                  Update log
+                </MenuLink>
                 <MenuLink onClick={() => window.location.assign('/editor')}>Map editor</MenuLink>
                 <MenuLink onClick={() => openSettingsAt('controls')}>Settings</MenuLink>
               </div>
@@ -4083,6 +4106,7 @@ function Lobby({
         />
       )}
       {leaderboardOpen && <LeaderboardModal onClose={() => setLeaderboardOpen(false)} />}
+      {updatesOpen && <UpdateLogModal seen={updatesSeenOnOpen} onClose={() => setUpdatesOpen(false)} />}
       {rankedOpen && (
         <RankedModal
           account={account}
