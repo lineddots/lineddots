@@ -10,8 +10,7 @@ import type * as THREE from 'three';
 //    last fired a real shot (so a second, idle Railgun instance elsewhere can
 //    never overwrite it); unowned, the first Railgun that steps claims it, and
 //    Railgun.disposeAll releases it back to a full charge.
-//  • `shots` bumps on every real local shot — the coils flash on a change, even
-//    when the training range zeroes the cooldown straight after the shot.
+//  • `shots` bumps on every real local shot — the coils flash on a change.
 //  • `muzzle` — the first-person viewmodel's barrel-tip marker, registered each
 //    frame it renders (`muzzleSeenMs`). The local beam + discharge leave from it
 //    so the trail starts at the gun the player actually sees.

@@ -20,8 +20,8 @@ import { TargetField } from './targets';
 //   Strafers  45 s, player models strafing + hopping along lanes, real cooldown
 //   Course    time trial through the checkpoint gates, race your ghost
 //   Gauntlet  the course with targets along it, +2 s per target left up
-// Free practice (no challenge): static targets on the gallery anchors and
-// no rail cooldown, so flicks can be drilled back to back.
+// Free practice (no challenge): static targets on the gallery anchors, fired
+// with the real weapon cooldown, so practice matches an actual match.
 // Everything is local: bests + ghosts live in localStorage (best.ts); nothing
 // is reported to the server.
 // ─────────────────────────────────────────────────────────────────────────
@@ -390,11 +390,6 @@ export class TrainingRange {
   // No shooting during the 3-2-1.
   canFire(): boolean {
     return !this.run || this.run.phase === 'running';
-  }
-
-  // Free practice drops the rail cooldown; challenges use the real one.
-  freeFire(): boolean {
-    return !this.run;
   }
 
   // The rail cooldown for the next shot: Flick runs a fast rail, everything

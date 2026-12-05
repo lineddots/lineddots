@@ -3990,10 +3990,6 @@ export class Game {
     // Training-range targets are raycast just like bots (collateral allowed).
     if (this.trainingRange) targets.push(...this.trainingRange.targets());
 
-    // Training range free practice: drop the rail cooldown so players can drill
-    // fast flick shots. firePressed is edge-triggered, so this is one shot per
-    // click — not full-auto. Challenges keep the real cooldown. (See the
-    // matching reset after the shot lands.)
     const fireStats = WEAPONS[fireWeapon];
     // The shotgun is a real spread: every pellet gets its own cast + beam. The
     // centre pellet is the aim ray, so its wall distance caps the server shot.
@@ -4001,8 +3997,6 @@ export class Game {
       fireWeapon === 'shotgun'
         ? shotgunDirections(this.tmpForward).map((d) => new THREE.Vector3(d.x, d.y, d.z))
         : [this.tmpForward];
-    const trainingShot = this.trainingRange?.freeFire() ?? false;
-    if (trainingShot) this.weapon.cooldown = 0;
     // Flick runs a fast rail; everything else (matches included) the real one.
     // Only between shots: a click the cooldown blocks must not rescale it.
     const fastRail = this.trainingRange?.shotCooldown() ?? null;
@@ -4028,10 +4022,6 @@ export class Game {
     if (this.localRespawnInvuln > 0) this.localRespawnInvuln = 0;
 
     // Real shot: play fire SFX exactly once. The weapon already set cooldown.
-    // In training, clear the cooldown again and keep weaponWasReady true so the
-    // reload-ready ping doesn't replay after every shot.
-    this.weaponWasReady = trainingShot;
-    if (trainingShot) this.weapon.cooldown = 0;
     this.fireWasAirborne = !this.player.onGround;
     this.playerShotsFired += 1;
     if (!isMelee) {
@@ -4059,7 +4049,7 @@ export class Game {
       this.viewKick = this.reducedEffects ? 0 : 0.012;
     } else {
       this.audio.play('fire', 0.55);
-      if (!trainingShot) this.audio.chargeStart(this.weapon.cooldown); // coils recharge hum
+      this.audio.chargeStart(this.weapon.cooldown); // coils recharge hum
       this.addShake(SHAKE_FIRE);
       // Weapon feedback: two-stage gun kick + muzzle bloom (viewmodelMotion), punch
       // the view up, flash the muzzle, and spike the gun's energy glow (all decay
