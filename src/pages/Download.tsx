@@ -4,11 +4,11 @@ import { GITHUB_URL } from '../links';
 import './download.css';
 
 // ── Hero footage ─────────────────────────────────────────────────────────
-// Add the clips once they're cut: drop the files in public/video/ and list
-// them here. The banner cross-fades through them in order, muted, and loops.
-// Empty today, so the banner shows its still gradient stand-in.
-const CLIPS: string[] = [];
-// const CLIPS = ['/video/clip1.mp4', '/video/clip2.mp4', '/video/clip3.mp4'];
+// The banner plays a replay clip hosted with the app: drop the file at
+// public/media/replay.mp4 and it is served from /media/replay.mp4. List more
+// paths to cycle through them; a path that 404s is skipped, and with nothing
+// loaded the banner keeps its still gradient.
+const CLIPS: string[] = ['/media/replay.mp4'];
 
 const RELEASES_URL = `${GITHUB_URL}/releases`;
 
@@ -18,11 +18,6 @@ type Load =
   | { status: 'loading' }
   | { status: 'ready'; release: Release }
   | { status: 'error' };
-
-function macUserAgent(): boolean {
-  const ua = navigator.userAgent;
-  return /Mac/.test(ua) && !/iPhone|iPad/.test(ua);
-}
 
 // The latest installer, fetched once from our own server (the CSP is
 // same-origin; /api/release caches the GitHub lookup for everyone).
@@ -46,55 +41,60 @@ function useDesktopRelease(): Load {
 }
 
 function HeroReels({ clips }: { clips: string[] }) {
-  const [current, setCurrent] = useState(0);
-  const videos = useRef<Array<HTMLVideoElement | null>>([]);
+  const [index, setIndex] = useState(0);
+  const [failed, setFailed] = useState<string[]>([]);
+  const videos = useRef<Record<string, HTMLVideoElement | null>>({});
+
+  const playable = clips.filter((src) => !failed.includes(src));
+  const current = playable.length > 0 ? playable[index % playable.length] : null;
 
   useEffect(() => {
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    videos.current.forEach((video, index) => {
-      if (!video) return;
-      if (still || index !== current) {
+    for (const [src, video] of Object.entries(videos.current)) {
+      if (!video) continue;
+      if (still || src !== current) {
         video.pause();
-        return;
+        continue;
       }
       video.currentTime = 0;
       void video.play().catch(() => {});
-    });
-  }, [current, clips]);
+    }
+  }, [current]);
 
-  if (clips.length === 0) return <div className="dl-media" aria-hidden="true" />;
+  if (!current) return <div className="dl-media" aria-hidden="true" />;
 
   return (
     <div className="dl-media" aria-hidden="true">
-      {clips.map((src, index) => (
+      {playable.map((src) => (
         <video
           key={src}
           ref={(el) => {
-            videos.current[index] = el;
+            videos.current[src] = el;
           }}
-          className={index === current ? 'dl-reel on' : 'dl-reel'}
+          className={src === current ? 'dl-reel on' : 'dl-reel'}
           src={src}
           muted
           playsInline
-          preload={index === 0 ? 'auto' : 'metadata'}
-          onEnded={() => setCurrent((n) => (n + 1) % clips.length)}
+          loop={playable.length === 1}
+          preload={src === current ? 'auto' : 'metadata'}
+          onError={() => setFailed((prev) => (prev.includes(src) ? prev : [...prev, src]))}
+          onEnded={() => setIndex((n) => n + 1)}
         />
       ))}
     </div>
   );
 }
 
-function PlatformButton({ url, alt, children }: { url: string | null; alt?: boolean; children: ReactNode }) {
-  const className = alt ? 'dl-btn alt' : 'dl-btn';
+function PlatformButton({ url, children }: { url: string | null; children: ReactNode }) {
   if (!url) {
     return (
-      <span className={className} aria-disabled="true">
+      <span className="dl-btn" aria-disabled="true">
         {children}
       </span>
     );
   }
   return (
-    <a className={className} href={url}>
+    <a className="dl-btn" href={url}>
       {children}
     </a>
   );
@@ -103,9 +103,9 @@ function PlatformButton({ url, alt, children }: { url: string | null; alt?: bool
 function noteFor(load: Load): string {
   if (load.status === 'loading') return 'Checking the latest release…';
   if (load.status === 'error') return 'Downloads are unavailable right now. Please try again soon.';
-  const { tag, exe, dmg } = load.release;
-  if (!exe && !dmg) return 'Downloads are coming soon.';
-  return `Free. Windows and Mac.${tag ? ` Version ${tag}` : ''}`;
+  const { tag, exe } = load.release;
+  if (!exe) return 'The Windows build is coming soon.';
+  return `Free. Windows.${tag ? ` Version ${tag}` : ''}`;
 }
 
 type Weapon = { name: string; blurb: string; stats: Array<[string, number]>; icon: ReactNode };
@@ -161,27 +161,23 @@ const WEAPONS: Weapon[] = [
 
 const FAQ: Array<[string, string]> = [
   ['Is Lined free?', 'Yes. Download it from this page and play.'],
-  [
-    'Which systems does it run on?',
-    'Windows and Mac. Use the buttons above; the one for your system is shown first.',
-  ],
+  ['Which systems does it run on?', 'Windows 10 and 11.'],
   [
     'Why does my computer warn me when I open the installer?',
-    'Windows and macOS show a warning for apps from developers they don’t recognize yet. The steps in the Installing section get you past it.',
+    'Windows shows a warning for apps from developers it doesn’t recognize yet. The steps in the Installing section get you past it.',
   ],
   [
     'How do I get the latest version?',
-    'The download buttons always point to the newest release, and the version number appears under them. Download again to update.',
+    'The download button always points to the newest release, and the version number appears under it. Download again to update.',
   ],
   [
-    'The download buttons are greyed out. What now?',
-    'The release files couldn’t be loaded. Refresh the page in a minute, or get the files from the releases page on GitHub.',
+    'The download button is greyed out. What now?',
+    'The release file couldn’t be loaded. Refresh the page in a minute, or get the installer from the releases page on GitHub.',
   ],
 ];
 
 export default function Download() {
   const [stuck, setStuck] = useState(false);
-  const [macFirst] = useState(macUserAgent);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const load = useDesktopRelease();
   const release = load.status === 'ready' ? load.release : null;
@@ -207,17 +203,6 @@ export default function Download() {
     nodes.forEach((node) => io.observe(node));
     return () => io.disconnect();
   }, []);
-
-  const win = (
-    <PlatformButton url={release?.exe ?? null} alt={macFirst}>
-      Download for Windows
-    </PlatformButton>
-  );
-  const mac = (
-    <PlatformButton url={release?.dmg ?? null} alt={!macFirst}>
-      Download for Mac
-    </PlatformButton>
-  );
 
   return (
     <div className="dl-page">
@@ -272,17 +257,7 @@ export default function Download() {
             <div className="dl-wrap">
               <p className="dl-tag">Railgun. Pulse rifle. Shotgun. One arena.</p>
               <div className="dl-btns">
-                {macFirst ? (
-                  <>
-                    {mac}
-                    {win}
-                  </>
-                ) : (
-                  <>
-                    {win}
-                    {mac}
-                  </>
-                )}
+                <PlatformButton url={release?.exe ?? null}>Download for Windows</PlatformButton>
               </div>
               <p role="status" className="dl-note">
                 {noteFor(load)}
@@ -338,23 +313,12 @@ export default function Download() {
           <section className="dl-section" id="install">
             <div className="dl-wrap">
               <h2 className="dl-h2">Installing</h2>
-              <div className="dl-grid two">
-                <div className="dl-card dl-rv" style={{ '--d': 0 } as CSSProperties}>
-                  <h3>Windows</h3>
-                  <p>Run the setup file and follow the steps.</p>
-                  <p>
-                    If Windows says “Windows protected your PC,” click <b>More info</b>, then{' '}
-                    <b>Run anyway</b>.
-                  </p>
-                </div>
-                <div className="dl-card dl-rv" style={{ '--d': 1 } as CSSProperties}>
-                  <h3>Mac</h3>
-                  <p>Open the .dmg and drag Lined into Applications.</p>
-                  <p>
-                    If macOS says the developer can’t be verified, right-click the app, choose <b>Open</b>, then{' '}
-                    <b>Open</b> again.
-                  </p>
-                </div>
+              <div className="dl-card dl-rv dl-install-card" style={{ '--d': 0 } as CSSProperties}>
+                <h3>Windows</h3>
+                <p>Run the setup file and follow the steps.</p>
+                <p>
+                  If Windows says “Windows protected your PC,” click <b>More info</b>, then <b>Run anyway</b>.
+                </p>
               </div>
             </div>
           </section>

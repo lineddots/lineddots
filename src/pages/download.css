@@ -345,19 +345,8 @@
 .dl-btn:active {
   transform: translateY(1px) scale(0.99);
 }
-.dl-btn.alt {
-  background: #1b2430;
-  color: var(--dl-text);
-}
-.dl-btn.alt::after {
-  background: linear-gradient(100deg, transparent, rgba(94, 224, 245, 0.25), transparent);
-}
-.dl-btn.alt:hover {
-  background: #26323f;
-}
 /* No release yet: read as unavailable, not as a dimmed call to action. */
-.dl-btn[aria-disabled='true'],
-.dl-btn.alt[aria-disabled='true'] {
+.dl-btn[aria-disabled='true'] {
   background: #161d26;
   color: #6b7787;
   pointer-events: none;
@@ -408,8 +397,8 @@
   grid-template-columns: repeat(3, 1fr);
   gap: 14px;
 }
-.dl-grid.two {
-  grid-template-columns: 1fr 1fr;
+.dl-install-card {
+  max-width: 34rem;
 }
 .dl-card {
   position: relative;
@@ -599,9 +588,6 @@
 
 @media (max-width: 860px) {
   .dl-grid {
-    grid-template-columns: 1fr;
-  }
-  .dl-grid.two {
     grid-template-columns: 1fr;
   }
 }
