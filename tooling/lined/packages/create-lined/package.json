@@ -1,0 +1,32 @@
+{
+  "name": "create-lined",
+  "version": "1.9.0",
+  "description": "Create a new Lined project",
+  "keywords": [
+    "lined"
+  ],
+  "homepage": "https://viteplus.dev/guide/create",
+  "bugs": {
+    "url": "https://github.com/voidzero-dev/vite-plus/issues"
+  },
+  "license": "MIT",
+  "author": "VoidZero Inc.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/voidzero-dev/vite-plus.git",
+    "directory": "packages/create-lined"
+  },
+  "bin": {
+    "create-lined": "./bin/create-lined"
+  },
+  "files": [
+    "bin"
+  ],
+  "type": "module",
+  "dependencies": {
+    "lined": "workspace:*"
+  },
+  "engines": {
+    "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
+  }
+}

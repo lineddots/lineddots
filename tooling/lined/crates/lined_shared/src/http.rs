@@ -1,0 +1,570 @@
+//! Process-wide shared `reqwest::Client` instances.
+//!
+//! Built lazily and reused for HTTP calls lined makes. The default client follows
+//! redirects; a second client lets package-registry callers recheck credentials
+//! on each redirect. Both use the same proxy and custom-CA setup so
+//! HTTPS-intercepting tools like Socket Firewall Free (sfw) and corporate MITM
+//! proxies work without per-call setup.
+//!
+//! Configuration sources (read when the pair is first built):
+//! - `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` — honored automatically by
+//!   reqwest. With the `system-proxy` feature enabled, macOS System Settings
+//!   proxies and Windows registry proxies are also picked up.
+//! - `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS` — each may point to a PEM bundle.
+//!   Parsed via `reqwest::Certificate::from_pem_bundle` and merged into the
+//!   trust store as *additional* roots. Note: the system store is **kept**
+//!   (matches Node's `NODE_EXTRA_CA_CERTS` semantics, *not* OpenSSL/curl/git
+//!   which use `SSL_CERT_FILE` as the sole bundle). Users who need strict
+//!   isolation should enforce it at the network layer.
+//! - `LINED_INSECURE_TLS` — when set to a *truthy* value (`1`, `true`, `yes`,
+//!   `on`, case-insensitive), disables cert verification entirely. Diagnostic
+//!   escape hatch only; emits a loud stderr warning. Any other value
+//!   (including `0`, `false`, `no`, `off`, empty string) leaves verification
+//!   enabled.
+//!
+//! If the client cannot be built because the trust store is empty (Debian
+//! slim and distroless images ship no `ca-certificates` package), the build
+//! is retried once with the Mozilla root store compiled into lined, the same
+//! list Node ships. Like Node, the fallback is silent apart from a
+//! debug-level trace. A populated system store is used as-is; the bundled
+//! roots are never merged over it.
+//!
+//! Note: both clients read env vars once when first built. In long-lived
+//! processes (e.g. the NAPI binding embedded in Node), later
+//! `process.env.SSL_CERT_FILE = ...` mutations do *not* re-configure them.
+
+use std::{ffi::OsStr, path::Path, sync::OnceLock, time::Duration};
+
+use vt_str::Str;
+
+use crate::{env_vars, error::format_error_chain, output};
+
+/// The process-wide HTTP client could not be built.
+///
+/// Building the client is where TLS and proxy configuration is first resolved,
+/// so every failure here is an environment condition the user can fix: an
+/// unusable proxy setting or an unparsable extra CA bundle. An empty system
+/// CA store no longer reaches this error; the bundled-roots fallback handles
+/// it. `cause` carries the full `source()` chain, flattened by
+/// [`crate::format_error_chain`] because `reqwest::Error` is not `Clone`.
+#[derive(Debug, Clone, thiserror::Error)]
+#[error(
+    "could not initialize the HTTP client: {cause}\nCheck that HTTPS_PROXY / HTTP_PROXY and any \
+     bundle named by SSL_CERT_FILE or NODE_EXTRA_CA_CERTS are valid."
+)]
+pub struct HttpClientError {
+    cause: Str,
+}
+
+/// Per-request total timeout. Long enough for slow tarball downloads on
+/// constrained CI runners, short enough that a single stuck stream doesn't
+/// silently hang a build.
+const REQUEST_TIMEOUT: Duration = Duration::from_mins(2);
+
+/// Total time budget for a metadata request, including redirects.
+#[must_use]
+pub const fn request_timeout() -> Duration {
+    REQUEST_TIMEOUT
+}
+
+/// TCP connect timeout. Distinct from the request timeout above — without
+/// this, a black-holed proxy can stall every HTTP call for kernel-level
+/// retries (multiple minutes).
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Default per-request timeout for large file downloads (Node.js runtimes,
+/// package-manager tarballs). Those archives are tens of megabytes, so on
+/// slow or flaky connections the shared [`REQUEST_TIMEOUT`] aborts an
+/// otherwise healthy transfer; this budget is far more forgiving while still
+/// bounding a stuck stream. Overridable via `LINED_DOWNLOAD_TIMEOUT`.
+const DEFAULT_DOWNLOAD_TIMEOUT: Duration = Duration::from_mins(10);
+
+/// Largest accepted `LINED_DOWNLOAD_TIMEOUT` value. Longer budgets are
+/// absurd for a download — and extreme values (e.g. `u64::MAX`) overflow when
+/// reqwest computes the request deadline: `Instant + Duration` panics, which
+/// the release profile turns into an abort.
+const MAX_DOWNLOAD_TIMEOUT: Duration = Duration::from_hours(24);
+
+/// Per-request timeout for large file downloads.
+///
+/// Returns [`DEFAULT_DOWNLOAD_TIMEOUT`] unless `LINED_DOWNLOAD_TIMEOUT` is
+/// set to a positive integer number of seconds no larger than
+/// [`MAX_DOWNLOAD_TIMEOUT`]. A set-but-invalid value (non-numeric, zero,
+/// negative, above the maximum) warns and falls back to the default. The
+/// value is a plain number of seconds today; duration formats like `10m`
+/// may be supported later.
+///
+/// Call sites apply this per request rather than raising the shared client's
+/// [`REQUEST_TIMEOUT`], which stays short so a single stuck metadata fetch
+/// cannot hang a build.
+#[must_use]
+pub fn download_timeout() -> Duration {
+    let Some(value) = std::env::var_os(env_vars::LINED_DOWNLOAD_TIMEOUT) else {
+        return DEFAULT_DOWNLOAD_TIMEOUT;
+    };
+    if os_str_is_blank(&value) {
+        return DEFAULT_DOWNLOAD_TIMEOUT;
+    }
+    match value.to_str().and_then(|s| s.trim().parse::<u64>().ok()) {
+        Some(secs) if secs > 0 && secs <= MAX_DOWNLOAD_TIMEOUT.as_secs() => {
+            Duration::from_secs(secs)
+        }
+        _ => {
+            output::warn(&vt_str::format!(
+                "ignoring invalid {}={value:?}: expected a number of seconds between 1 and {}",
+                env_vars::LINED_DOWNLOAD_TIMEOUT,
+                MAX_DOWNLOAD_TIMEOUT.as_secs()
+            ));
+            DEFAULT_DOWNLOAD_TIMEOUT
+        }
+    }
+}
+
+/// Replace the username and password in `url` with `***`, so logs and errors
+/// do not expose credentials from a configured mirror or registry URL.
+#[must_use]
+pub fn redact_url_credentials(url: &str) -> Str {
+    match reqwest::Url::parse(url) {
+        Ok(mut parsed) if !parsed.username().is_empty() || parsed.password().is_some() => {
+            // These only fail for URLs without a host, which cannot carry credentials.
+            let _ = parsed.set_username("***");
+            let _ = parsed.set_password(None);
+            parsed.as_str().into()
+        }
+        _ => url.into(),
+    }
+}
+
+/// Lined version reported in the `User-Agent` header.
+static USER_AGENT_VERSION: OnceLock<&'static str> = OnceLock::new();
+
+/// Record the Lined version for the `User-Agent` header of the shared clients.
+///
+/// `lined_shared` is versioned `0.0.0`, so each executable passes its own
+/// `CARGO_PKG_VERSION`. Call this before the first request: the clients read
+/// the value once when they are built. Later calls have no effect.
+pub fn set_user_agent_version(version: &'static str) {
+    let _ = USER_AGENT_VERSION.set(version);
+}
+
+/// Some servers reject requests without a `User-Agent`. For example,
+/// `mirrors.aliyun.com/nodejs-release` returns 403 (issue #3422). npm and pnpm
+/// send `<name>/<version>`, so lined does the same.
+fn user_agent(version: Option<&str>) -> Str {
+    version.map_or_else(|| Str::from("lined"), |version| vt_str::format!("lined/{version}"))
+}
+
+/// Get the process-wide `reqwest::Client`.
+///
+/// The client is built on first call and reused thereafter. See module docs
+/// for the env vars it honors.
+///
+/// Returns [`HttpClientError`] if the client cannot be built (unusable
+/// `HTTPS_PROXY`, bad `SSL_CERT_FILE`, …). The outcome is cached, so later
+/// calls report the same error without retrying.
+pub fn shared_http_client() -> Result<&'static reqwest::Client, HttpClientError> {
+    Ok(&shared_clients()?.0)
+}
+
+/// Shared client for callers that must inspect each redirect before sending another request.
+pub fn shared_http_client_without_redirects() -> Result<&'static reqwest::Client, HttpClientError> {
+    Ok(&shared_clients()?.1)
+}
+
+fn shared_clients() -> Result<&'static (reqwest::Client, reqwest::Client), HttpClientError> {
+    static CLIENTS: OnceLock<Result<(reqwest::Client, reqwest::Client), HttpClientError>> =
+        OnceLock::new();
+    CLIENTS.get_or_init(build_clients).as_ref().map_err(Clone::clone)
+}
+
+fn build_clients() -> Result<(reqwest::Client, reqwest::Client), HttpClientError> {
+    crate::ensure_tls_provider();
+
+    let extra_certs = extra_certs_from_env();
+
+    let insecure = is_env_truthy(env_vars::LINED_INSECURE_TLS);
+    if insecure {
+        output::warn(
+            "LINED_INSECURE_TLS is set — TLS certificate verification is disabled. \
+             Do not use this in production.",
+        );
+    }
+
+    match build_pair(extra_certs.clone(), insecure) {
+        Ok(clients) => Ok(clients),
+        Err(err) => build_pair_with_bundled_roots(extra_certs, insecure)
+            .ok_or_else(|| HttpClientError { cause: format_error_chain(&err).into() }),
+    }
+}
+
+/// Extra root certs named by `SSL_CERT_FILE` / `NODE_EXTRA_CA_CERTS`.
+/// An unreadable or unparsable bundle warns and is skipped.
+fn extra_certs_from_env() -> Vec<reqwest::Certificate> {
+    let mut extra_certs = Vec::new();
+    for var in [env_vars::SSL_CERT_FILE, env_vars::NODE_EXTRA_CA_CERTS] {
+        let Some(value) = std::env::var_os(var) else { continue };
+        if value.is_empty() || os_str_is_blank(&value) {
+            continue;
+        }
+        let path = Path::new(&value);
+        let bytes = match std::fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                output::warn(&vt_str::format!(
+                    "failed to read CA bundle from {var}={}: {err}",
+                    path.display()
+                ));
+                continue;
+            }
+        };
+        match reqwest::Certificate::from_pem_bundle(&bytes) {
+            Ok(certs) if certs.is_empty() => {
+                output::warn(&vt_str::format!(
+                    "no PEM certificate blocks found in {var}={}",
+                    path.display()
+                ));
+            }
+            Ok(certs) => {
+                tracing::debug!("added {} extra root certs from {var}", certs.len());
+                extra_certs.extend(certs);
+            }
+            Err(err) => {
+                output::warn(&vt_str::format!(
+                    "failed to parse CA bundle from {var}={}: {err}",
+                    path.display()
+                ));
+            }
+        }
+    }
+    extra_certs
+}
+
+fn build_pair(
+    extra_certs: Vec<reqwest::Certificate>,
+    insecure: bool,
+) -> Result<(reqwest::Client, reqwest::Client), reqwest::Error> {
+    let default = build_with(extra_certs.clone(), insecure, true)?;
+    let without_redirects = build_with(extra_certs, insecure, false)?;
+    Ok((default, without_redirects))
+}
+
+fn build_with(
+    extra_certs: Vec<reqwest::Certificate>,
+    insecure: bool,
+    follow_redirects: bool,
+) -> Result<reqwest::Client, reqwest::Error> {
+    let mut builder = reqwest::Client::builder()
+        .timeout(REQUEST_TIMEOUT)
+        .connect_timeout(CONNECT_TIMEOUT)
+        .user_agent(user_agent(USER_AGENT_VERSION.get().copied()).as_str());
+    if !extra_certs.is_empty() {
+        builder = builder.tls_certs_merge(extra_certs);
+    }
+    if insecure {
+        builder = builder.tls_danger_accept_invalid_certs(true);
+    }
+    if !follow_redirects {
+        builder = builder.redirect(reqwest::redirect::Policy::none());
+    }
+    // Each `#[tokio::test]` runs on its own runtime, but this client is shared by
+    // the whole test binary. An idle connection belongs to the runtime that opened
+    // it, and httpmock reuses server ports across tests, so another test can send
+    // on it just as that runtime shuts down. The request then fails with "runtime
+    // dropped the dispatch task" after the server has counted it, and the retry
+    // counts it again.
+    #[cfg(feature = "test-utils")]
+    {
+        builder = builder.pool_max_idle_per_host(0);
+    }
+    builder.build()
+}
+
+/// Retry the build with the Mozilla root store compiled into lined merged in.
+///
+/// Succeeds exactly when the first build failed only because the trust store
+/// is empty: rustls-platform-verifier tolerates an empty system store once
+/// extra roots are present. Any other failure (malformed proxy, bad
+/// `SSL_CERT_FILE`) is still present on the retry, so the caller reports the
+/// original error.
+#[cfg(not(target_os = "windows"))]
+fn build_pair_with_bundled_roots(
+    mut extra_certs: Vec<reqwest::Certificate>,
+    insecure: bool,
+) -> Option<(reqwest::Client, reqwest::Client)> {
+    extra_certs.extend(bundled_root_certs());
+    let clients = build_pair(extra_certs, insecure).ok()?;
+    tracing::debug!(
+        "system CA store is empty; using the bundled Mozilla root certificates for TLS \
+         verification"
+    );
+    Some(clients)
+}
+
+/// Windows uses native-tls over SChannel, whose store is never empty; the
+/// bundled roots stay out of the binary there.
+#[cfg(target_os = "windows")]
+fn build_pair_with_bundled_roots(
+    _extra_certs: Vec<reqwest::Certificate>,
+    _insecure: bool,
+) -> Option<(reqwest::Client, reqwest::Client)> {
+    None
+}
+
+#[cfg(not(target_os = "windows"))]
+fn bundled_root_certs() -> impl Iterator<Item = reqwest::Certificate> {
+    webpki_root_certs::TLS_SERVER_ROOT_CERTS
+        .iter()
+        .filter_map(|der| reqwest::Certificate::from_der(der.as_ref()).ok())
+}
+
+/// Returns `true` only for clearly affirmative env-var values
+/// (`1`, `true`, `yes`, `on`, case-insensitive).
+///
+/// Avoids the footgun where `LINED_INSECURE_TLS=0` or `LINED_INSECURE_TLS=false`
+/// is interpreted as "the variable is set, so feature on" — users naturally
+/// expect those values to *disable* the flag.
+fn is_env_truthy(var: &str) -> bool {
+    let Some(value) = std::env::var_os(var) else { return false };
+    let Some(s) = value.to_str() else { return false };
+    let trimmed = s.trim();
+    ["1", "true", "yes", "on"].iter().any(|v| trimmed.eq_ignore_ascii_case(v))
+}
+
+fn os_str_is_blank(value: &OsStr) -> bool {
+    value.to_str().is_some_and(|s| s.trim().is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsString;
+
+    use super::*;
+
+    #[test]
+    fn redacts_url_credentials() {
+        assert_eq!(
+            redact_url_credentials("https://user:secret@mirror.example/node/index.json"),
+            "https://***@mirror.example/node/index.json"
+        );
+        assert_eq!(
+            redact_url_credentials("https://token@mirror.example/node"),
+            "https://***@mirror.example/node"
+        );
+        assert_eq!(
+            redact_url_credentials("https://mirror.example/node"),
+            "https://mirror.example/node"
+        );
+    }
+
+    /// Valid PEM, invalid DER: `from_pem_bundle` accepts it, `build` rejects
+    /// it. Portable way into the build-failure branch, unlike an empty trust
+    /// store.
+    const PEM_WITH_INVALID_DER: &[u8] =
+        b"-----BEGIN CERTIFICATE-----\nbm90IGEgY2VydGlmaWNhdGU=\n-----END CERTIFICATE-----\n";
+
+    /// Writes the invalid-DER fixture, points `SSL_CERT_FILE` at it around
+    /// `f`, and cleans up. Callers must hold the `serial(env)` lock.
+    fn with_invalid_ssl_cert_file<T>(tag: &str, f: impl FnOnce() -> T) -> T {
+        let bundle = std::env::temp_dir()
+            .join(vt_str::format!("lined-invalid-ca-{tag}-{}.pem", std::process::id()).as_str());
+        std::fs::write(&bundle, PEM_WITH_INVALID_DER).expect("write CA bundle fixture");
+        // SAFETY: env access in this module's tests is serialized.
+        unsafe {
+            std::env::set_var(env_vars::SSL_CERT_FILE, &bundle);
+        }
+        let result = f();
+        unsafe {
+            std::env::remove_var(env_vars::SSL_CERT_FILE);
+        }
+        let _ = std::fs::remove_file(&bundle);
+        result
+    }
+
+    /// Callers already treat "no HTTP client" as a handled outcome, but a panic
+    /// never reaches them: `[profile.release]` sets `panic = "abort"`, so this
+    /// is a SIGABRT, not a recoverable unwind. Reported in the wild as
+    /// "No CA certificates were loaded from the system" in an image with no CA
+    /// bundle. Unwinds here only because the `test` profile unwinds.
+    #[test]
+    #[serial_test::serial(env)]
+    fn client_build_failure_reaches_the_caller_instead_of_panicking() {
+        // Discard the value: only *how* the failure is reported is under test.
+        let outcome = with_invalid_ssl_cert_file("panic", || {
+            std::panic::catch_unwind(|| {
+                let _ = shared_http_client();
+            })
+        });
+
+        assert!(
+            outcome.is_ok(),
+            "building the shared HTTP client failed and panicked; a build failure has to be \
+             returned to the caller so it can be reported or handled"
+        );
+    }
+
+    /// Every bundled root has to survive the DER conversion, or the fallback
+    /// silently ships a smaller trust store than intended.
+    #[cfg(not(target_os = "windows"))]
+    #[test]
+    fn bundled_roots_all_convert_to_reqwest_certificates() {
+        let total = webpki_root_certs::TLS_SERVER_ROOT_CERTS.len();
+        assert!(total > 0);
+        assert_eq!(bundled_root_certs().count(), total);
+    }
+
+    /// The bundled-roots retry must not paper over failures the bundle cannot
+    /// fix: a bad `SSL_CERT_FILE` poisons the retry as well, and the original
+    /// error surfaces. Exercises `build_clients` directly because
+    /// `shared_http_client` caches its first outcome process-wide.
+    ///
+    /// Non-Windows only, like the fallback itself: native-tls rejects the bad
+    /// PEM at parse time (skipped with a warning), so the build succeeds and
+    /// there is no failure for a retry to mask.
+    #[cfg(not(target_os = "windows"))]
+    #[test]
+    #[serial_test::serial(env)]
+    fn bundled_roots_fallback_does_not_mask_other_build_failures() {
+        let result = with_invalid_ssl_cert_file("fallback", build_clients);
+
+        assert!(
+            result.is_err(),
+            "a bad extra CA bundle has to fail the build even with the bundled-roots retry in \
+             place"
+        );
+    }
+
+    #[test]
+    fn user_agent_names_vp_and_its_version() {
+        assert_eq!(user_agent(Some("1.5.1")), "lined/1.5.1");
+        assert_eq!(user_agent(None), "lined");
+    }
+
+    /// Regression for #3422: `mirrors.aliyun.com` returns 403 to requests
+    /// without a `User-Agent`. Both shared clients must send one.
+    #[tokio::test]
+    async fn clients_send_a_user_agent() {
+        use std::io::{Read, Write};
+
+        // `build_with` skips the provider setup in `build_clients`.
+        crate::ensure_tls_provider();
+        let expected = user_agent(USER_AGENT_VERSION.get().copied());
+        for follow_redirects in [true, false] {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+            let addr = listener.local_addr().expect("local addr");
+            let server = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().expect("accept");
+                let mut buf = [0_u8; 4096];
+                let len = stream.read(&mut buf).expect("read request");
+                stream
+                    .write_all(b"HTTP/1.1 204 No Content\r\nconnection: close\r\n\r\n")
+                    .expect("write response");
+                buf[..len].to_vec()
+            });
+            let client = build_with(Vec::new(), false, follow_redirects).expect("build client");
+            client
+                .get(vt_str::format!("http://{addr}/").as_str())
+                .send()
+                .await
+                .expect("send request");
+            let request = server.join().expect("server thread");
+            let request = std::str::from_utf8(&request).expect("UTF-8 request");
+            // HTTP field names are case-insensitive; field values are not.
+            let actual = request.lines().skip(1).find_map(|line| {
+                let (name, value) = line.split_once(':')?;
+                name.eq_ignore_ascii_case("user-agent").then(|| value.trim())
+            });
+            assert_eq!(actual, Some(expected.as_str()), "{request}");
+        }
+    }
+
+    #[test]
+    fn error_reports_the_cause_and_a_remedy() {
+        let cause = "builder error: proxy scheme is not supported";
+        let message = HttpClientError { cause: cause.into() }.to_string();
+        assert!(message.contains(cause), "{message}");
+        assert!(message.contains("HTTPS_PROXY"), "{message}");
+        assert!(message.contains(env_vars::NODE_EXTRA_CA_CERTS), "{message}");
+    }
+
+    #[test]
+    #[serial_test::serial(env)]
+    fn download_timeout_defaults_to_ten_minutes() {
+        // SAFETY: tests are run serially within this module for env vars.
+        unsafe {
+            std::env::remove_var(env_vars::LINED_DOWNLOAD_TIMEOUT);
+        }
+        assert_eq!(download_timeout(), DEFAULT_DOWNLOAD_TIMEOUT);
+        assert_eq!(download_timeout(), Duration::from_mins(10));
+        // The download budget must stay more forgiving than the shared
+        // per-request default, or slow tarball downloads keep timing out.
+        assert!(DEFAULT_DOWNLOAD_TIMEOUT > REQUEST_TIMEOUT);
+    }
+
+    #[test]
+    #[serial_test::serial(env)]
+    fn download_timeout_honors_override_and_rejects_invalid_values() {
+        // SAFETY: tests are run serially within this module for env vars.
+        unsafe {
+            std::env::set_var(env_vars::LINED_DOWNLOAD_TIMEOUT, "1800");
+        }
+        assert_eq!(download_timeout(), Duration::from_mins(30));
+        unsafe {
+            std::env::set_var(env_vars::LINED_DOWNLOAD_TIMEOUT, " 120 ");
+        }
+        assert_eq!(download_timeout(), Duration::from_secs(120));
+        // Boundary: the maximum itself is accepted...
+        unsafe {
+            std::env::set_var(env_vars::LINED_DOWNLOAD_TIMEOUT, "86400");
+        }
+        assert_eq!(download_timeout(), MAX_DOWNLOAD_TIMEOUT);
+        // ...anything beyond it is not. Regression for extreme parseable
+        // values (u64::MAX) overflowing the request-deadline computation
+        // (`Instant + Duration` panics; the release profile aborts), which
+        // crashed every download instead of falling back with a warning.
+        for invalid in ["0", "-1", "abc", "1.5", "", "  ", "86401", "18446744073709551615"] {
+            unsafe {
+                std::env::set_var(env_vars::LINED_DOWNLOAD_TIMEOUT, invalid);
+            }
+            assert_eq!(
+                download_timeout(),
+                DEFAULT_DOWNLOAD_TIMEOUT,
+                "should fall back to the default: {invalid:?}"
+            );
+        }
+        unsafe {
+            std::env::remove_var(env_vars::LINED_DOWNLOAD_TIMEOUT);
+        }
+    }
+
+    #[test]
+    fn os_str_is_blank_matches_whitespace_only() {
+        assert!(os_str_is_blank(&OsString::from("")));
+        assert!(os_str_is_blank(&OsString::from("   ")));
+        assert!(os_str_is_blank(&OsString::from("\t\n")));
+        assert!(!os_str_is_blank(&OsString::from("/etc/ssl/cert.pem")));
+    }
+
+    #[test]
+    #[serial_test::serial(env)]
+    fn is_env_truthy_accepts_only_affirmative_values() {
+        // Use unique var names per case to avoid test-ordering interference
+        // when std::env is process-global.
+        for affirmative in ["1", "true", "TRUE", "True", "yes", "Yes", "on", "ON", " 1 "] {
+            // SAFETY: tests are run serially within this module for env vars.
+            unsafe {
+                std::env::set_var("LINED_TEST_TRUTHY_VALUE", affirmative);
+            }
+            assert!(is_env_truthy("LINED_TEST_TRUTHY_VALUE"), "should be truthy: {affirmative:?}");
+        }
+        for negative in ["0", "false", "FALSE", "no", "off", "", "  "] {
+            unsafe {
+                std::env::set_var("LINED_TEST_TRUTHY_VALUE", negative);
+            }
+            assert!(!is_env_truthy("LINED_TEST_TRUTHY_VALUE"), "should be falsy: {negative:?}");
+        }
+        unsafe {
+            std::env::remove_var("LINED_TEST_TRUTHY_VALUE");
+        }
+        assert!(!is_env_truthy("LINED_TEST_TRUTHY_VALUE"));
+    }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "lined-test-upper",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "bin": {
+    "lined-test-upper": "cli.cjs"
+  }
+}

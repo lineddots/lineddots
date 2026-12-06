@@ -1,0 +1,34 @@
+export {
+  defineConfig,
+  defineProject,
+  lazyPlugins,
+  resolveConfigFromFile,
+} from './define-config.ts';
+export type { ResolveConfigFromFileOptions } from './define-config.ts';
+
+// oxlint-disable-next-line import/export -- The explicit Lined defineConfig export takes precedence over Vite's star export.
+export * from 'vite';
+
+export {
+  configDefaults,
+  coverageConfigDefaults,
+  defaultBrowserPort,
+  defaultExclude,
+  defaultInclude,
+} from 'vitest/config';
+
+export type {
+  TestProjectConfiguration,
+  TestProjectInlineConfiguration,
+  TestTagDefinition,
+  TestUserConfig,
+  UserProjectConfigExport,
+  UserProjectConfigFn,
+  UserWorkspaceConfig,
+  ViteUserConfig,
+  ViteUserConfigExport,
+  ViteUserConfigFn,
+  ViteUserConfigFnObject,
+  ViteUserConfigFnPromise,
+  WatcherTriggerPattern,
+} from 'vitest/config';

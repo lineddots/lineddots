@@ -32,6 +32,17 @@ Build tool (tooling/vite/)
 ────────────────────────────────────────────────────────────────────────────
 
 ────────────────────────────────────────────────────────────────────────────
+Toolchain source (tooling/lined/)
+  Forked from Vite+ — https://github.com/voidzero-dev/vite-plus
+  Copyright (c) 2026-present, VoidZero Inc. MIT licensed; see
+  tooling/lined/LICENSE, retained verbatim. Crate names, npm packages, the
+  `lined` command and the LINED_* variables are Lined's; upstream project URLs
+  and the names of the tools it bundles (Vite, Vitest, Oxlint, Oxfmt, Rolldown,
+  tsdown, oxc-node) are kept so attribution and links stay correct.
+  Regenerate it with `npm run lined:build`; see tooling/lined/README-LINED.md.
+────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────
 Rendering engine (engine/)
   Based on three.js 0.184.0 — https://threejs.org
   Copyright 2010-2026 Three.js Authors. MIT licensed; see engine/LICENSE.

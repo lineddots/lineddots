@@ -1,0 +1,251 @@
+#!/usr/bin/env node
+import module from 'node:module';
+import path from 'node:path';
+
+import { cac } from 'cac';
+import type { InlineConfig, ResolvedConfig, TsdownHandle } from 'vite/pack';
+import { buildWithConfigs, resolveUserConfig, globalLogger, enableDebug } from 'vite/pack';
+
+import {
+  bundledTsrsVersion,
+  createDtsGeneratorEnvironment,
+  selectDtsGenerator,
+  usesBundledTsrs,
+  withTsrsWarningSuppressed,
+} from './pack-dts.ts';
+import { resolveViteConfig } from './resolve-vite-config.ts';
+
+// Matches a `.d.ts` / `.d.mts` / `.d.cts` importer.
+const RE_DTS = /\.d\.[cm]?ts$/;
+// Bare specifier for postcss / lightningcss / vitest / `@vitest/*` /
+// lined (root or any subpath).
+const EXTERNAL_DTS_PKG_RE = /^(?:postcss|lightningcss|vitest|@vitest\/[^/]+|lined)(?:\/|$)/;
+
+/**
+ * Rolldown plugin that keeps `postcss` / `lightningcss` / `vitest` / `@vitest/*`
+ * / `lined` external to the DTS bundle.
+ *
+ * The DTS bundler resolves these packages and tries to inline their `.d.ts`
+ * files. postcss ships its public types as a CJS `export = postcss` over a
+ * `declare namespace postcss { export { AtRule, ... } }` (see
+ * postcss/lib/postcss.d.ts), and its ESM types entry (postcss.d.mts) re-exports
+ * those names with `export { AtRule, ... } from './postcss.js'`. The bundler
+ * cannot map named imports onto an `export =`'d namespace's members, so every
+ * consumer `import type { AtRule } from 'postcss'` becomes a MISSING_EXPORT
+ * error.
+ *
+ * vitest fails for a different reason: `vitest@4.1.9`'s `dist/index.d.ts`
+ * re-exports `ExpectPollOptions` from `@vitest/expect`, but `@vitest/expect`
+ * does not actually export that name. `tsc` tolerates the dangling re-export
+ * because it only resolves re-exports lazily on use, but the DTS bundler
+ * eagerly resolves every re-export while inlining and so hits the missing
+ * export. `@vitest/browser/matchers.d.ts` then re-imports the same name from
+ * `vitest`, propagating the failure. Established lined projects reach
+ * these files through the `lined/test*` shims, which re-export `vitest` /
+ * `@vitest/*` from declaration files.
+ *
+ * `lined` itself (root and `lined/test*` shims) is kept external so the
+ * PUBLIC specifier survives in the emitted declarations. If the shim were
+ * inlined instead, its private `vitest` / `@vitest/*` re-exports would be the
+ * ones externalized above and the published `.d.ts` would carry bare `vitest`
+ * specifiers — unresolvable for consumers under strict pnpm / Yarn PnP layouts,
+ * where `vitest` is a dependency of `lined` and not of the packed package.
+ *
+ * Marking these packages external for `.d.ts` importers leaves the import
+ * untouched in the emitted declarations (`import type { AtRule } from 'postcss'`),
+ * which is how third-party packages should be treated in a DTS bundle anyway.
+ * They are only externalized when imported *from a declaration file*, so runtime
+ * bundling is unaffected.
+ */
+function externalDtsTypeOnlyPlugin() {
+  return {
+    name: 'lined:external-dts-type-only',
+    resolveId: {
+      order: 'pre' as const,
+      handler(id: string, importer: string | undefined) {
+        // Normalize Windows backslash paths to forward slashes for regex matching
+        const normalizedImporter = importer?.replaceAll('\\', '/');
+        if (normalizedImporter && RE_DTS.test(normalizedImporter) && EXTERNAL_DTS_PKG_RE.test(id)) {
+          return { id, external: true };
+        }
+        return undefined;
+      },
+    },
+  };
+}
+
+const cli = cac('lined pack');
+cli.help();
+
+// support `TSDOWN_` for migration compatibility
+const DEFAULT_ENV_PREFIXES = ['VITE_PACK_', 'TSDOWN_'];
+
+cli
+  .command('[...files]', 'Bundle files', {
+    ignoreOptionDefaultValue: true,
+    allowUnknownOptions: true,
+  })
+  // Only support config file in vite.config.ts
+  // .option('-c, --config <filename>', 'Use a custom config file')
+  .option('--config-loader <loader>', 'Config loader to use: auto, native, tsx, unrun', {
+    default: 'auto',
+  })
+  .option('--no-config', 'Disable config file')
+  .option('-f, --format <format>', 'Bundle format: esm, cjs, iife, umd', {
+    default: 'esm',
+  })
+  .option('--clean', 'Clean output directory, --no-clean to disable')
+  .option('--deps.never-bundle <module>', 'Mark dependencies as external')
+  .option('--minify', 'Minify output')
+  .option('--devtools', 'Enable devtools integration')
+  .option('--debug [feat]', 'Show debug logs')
+  .option('--target <target>', 'Bundle target, e.g "es2015", "esnext"')
+  .option('-l, --logLevel <level>', 'Set log level: info, warn, error, silent')
+  .option('--fail-on-warn', 'Fail on warnings')
+  .option('--no-write', 'Disable writing files to disk, incompatible with watch mode')
+  .option('-d, --out-dir <dir>', 'Output directory', { default: 'dist' })
+  .option('--treeshake', 'Tree-shake bundle', { default: true })
+  .option('--sourcemap', 'Generate source map', { default: false })
+  .option('--shims', 'Enable cjs and esm shims', { default: false })
+  .option('--platform <platform>', 'Target platform', {
+    default: 'node',
+  })
+  .option('--dts', 'Generate dts files')
+  .option('--publint', 'Enable publint', { default: false })
+  .option('--attw', 'Enable Are the types wrong integration', {
+    default: false,
+  })
+  .option('--unused', 'Enable unused dependencies check', { default: false })
+  .option('-w, --watch [path]', 'Watch mode')
+  .option('--ignore-watch <path>', 'Ignore custom paths in watch mode')
+  .option('--from-vite [vitest]', 'Reuse config from Vite or Vitest')
+  .option('--report', 'Size report', { default: true })
+  .option('--env.* <value>', 'Define compile-time env variables')
+  .option('--env-file <file>', 'Load environment variables from a file, can be repeated')
+  .option('--env-prefix <prefix>', 'Prefix for env variables to inject into the bundle', {
+    default: DEFAULT_ENV_PREFIXES,
+  })
+  .option('--on-success <command>', 'Command to run on success')
+  .option('--copy <dir>', 'Copy files to output dir')
+  // NOTE: `--public-dir` (deprecated alias for `--copy`) was removed from the
+  // tsdown CLI in v0.23.0, so it is no longer forwarded.
+  .option('--tsconfig <tsconfig>', 'Set tsconfig path')
+  .option('--unbundle', 'Unbundle mode')
+  .option('--root <dir>', 'Root directory of input files')
+  .option('--exe', 'Bundle as executable')
+  .option('-W, --workspace [dir]', 'Enable workspace mode')
+  .option('--concurrency <count>', 'Maximum number of Rolldown builds to run in parallel')
+  .option('-F, --filter <pattern>', 'Filter configs (cwd or name), e.g. /pkg-name$/ or pkg-name')
+  .option('--exports', 'Generate export-related metadata for package.json (experimental)')
+  .action(async (input: Array<string>, flags: InlineConfig) => {
+    if (input.length > 0) {
+      flags.entry = input;
+    }
+
+    async function runBuild(): Promise<TsdownHandle> {
+      const viteConfig =
+        flags.config === false
+          ? undefined
+          : await resolveViteConfig(process.cwd(), { traverseUp: true });
+
+      const configDeps = new Set<string>();
+      if (viteConfig?.configFile) {
+        // Vite uses forward slashes, but watcher events use native path separators.
+        configDeps.add(path.normalize(viteConfig.configFile));
+        for (const dependency of viteConfig.configFileDependencies) {
+          configDeps.add(path.normalize(dependency));
+        }
+      }
+
+      const configs: Array<ResolvedConfig> = [];
+      const packConfigs = Array.isArray(viteConfig?.pack)
+        ? viteConfig.pack
+        : [viteConfig?.pack ?? {}];
+      const dtsEnvironment = createDtsGeneratorEnvironment();
+      // The first config that uses tsrs with its notice, and the `typescript` path
+      // that kept upstream selection.
+      let tsrsNotice: { config: ResolvedConfig; message: () => string } | undefined;
+      let typescriptPath: string | undefined;
+      for (const packConfig of packConfigs) {
+        const merged = { ...packConfig, ...flags };
+        // Default after merging so `pack.envPrefix` from the config file is kept.
+        merged.envPrefix ??= DEFAULT_ENV_PREFIXES;
+        // When Lined supplies its own tsrs, the plugin's experimental notice must
+        // not fail a `failOnWarn` build, and an info line replaces it. tsdown builds
+        // its logger during resolution, so add the entry before resolution.
+        if (usesBundledTsrs(merged.dts)) {
+          merged.suppressWarnings = withTsrsWarningSuppressed(merged.suppressWarnings);
+        }
+        // Keep postcss/lightningcss external to the dts bundle (see plugin doc)
+        if (merged.dts) {
+          const existingPlugins = Array.isArray(merged.plugins) ? merged.plugins : [];
+          merged.plugins = [...existingPlugins, externalDtsTypeOnlyPlugin()];
+        }
+        const resolvedConfig = await resolveUserConfig(merged, flags, configDeps);
+        for (const config of resolvedConfig) {
+          config.configDeps.forEach((dep) => configDeps.add(dep));
+          // tsdown has resolved declaration enablement, including inference from package.json.
+          const selection = selectDtsGenerator(config, dtsEnvironment);
+          config.dts = selection.dts;
+          if (selection.kind === 'tsrs' || selection.kind === 'explicit-tsrs') {
+            const reason =
+              selection.kind === 'tsrs' ? ' because `typescript` is not installed' : '';
+            if (selection.bundled) {
+              tsrsNotice ??= {
+                config,
+                message: () =>
+                  `Generating declarations with bundled tsrs v${bundledTsrsVersion()} (experimental)${reason}`,
+              };
+            } else if (reason) {
+              // The user's tsrs keeps the upstream warning. Still name the reason.
+              tsrsNotice ??= {
+                config,
+                message: () =>
+                  `Generating declarations with the tsrs in dts.tsrs.moduleUrl (experimental)${reason}`,
+              };
+            }
+          } else if (selection.kind === 'unchanged') {
+            typescriptPath ??= selection.typescriptPath;
+          }
+        }
+        configs.push(...resolvedConfig);
+      }
+      if (tsrsNotice) {
+        tsrsNotice.config.logger.info(tsrsNotice.message());
+      } else if (typescriptPath && cli.options.debug) {
+        globalLogger.info(
+          `Declarations use the default generator selection because \`typescript\` resolves to ${typescriptPath}`,
+        );
+      }
+
+      return buildWithConfigs(configs, configDeps, runBuild);
+    }
+
+    await runBuild();
+  });
+
+export async function runCLI(): Promise<void> {
+  cli.parse(process.argv, { run: false });
+
+  const debug: unknown = cli.options.debug;
+  if (
+    typeof debug === 'boolean' ||
+    typeof debug === 'string' ||
+    (Array.isArray(debug) && debug.every((feature: unknown) => typeof feature === 'string'))
+  ) {
+    enableDebug(debug);
+  }
+
+  try {
+    await cli.runMatchedCommand();
+  } catch (error) {
+    globalLogger.error(error instanceof Error ? error.stack || error.message : error);
+    process.exit(1);
+  }
+}
+
+if (module.enableCompileCache) {
+  module.enableCompileCache();
+}
+
+await runCLI();

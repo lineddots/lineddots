@@ -1,0 +1,10 @@
+{
+  "name": "lined-test-classic-ts",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "main": "index.cjs",
+  "peerDependencies": {
+    "typescript": ">=5.0.0 <7"
+  }
+}

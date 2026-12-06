@@ -1,0 +1,479 @@
+# Migration Rules
+
+This reference describes exactly what `lined migrate` does to a project: how it updates dependencies, rewrites source imports and package scripts, and adjusts package-manager configuration. See the [migration guide](./migrate.md) for the command overview and workflow.
+
+Except for [Before You Migrate](#before-you-migrate), which lists steps you take yourself, everything below describes automatic behavior.
+
+## Before You Migrate
+
+1. Run `lined upgrade` so the global CLI has the latest migration rules. A stale local `lined` is not a blocker: when the project's local copy is older, migration delegates to the global CLI.
+2. Upgrade the project to Vite 7+ and Vitest 4+ when necessary.
+3. Run `lined migrate` from the workspace root. Use `--no-interactive` in automated environments.
+4. Review every changed manifest, package-manager config, source rewrite, and generated lockfile.
+5. Validate with `lined install`, `lined check`, `lined test`, and `lined build`.
+
+Migration is idempotent: running it again after a successful migration should not produce another diff.
+
+## Upgrade vs. Full Setup
+
+On a project that already depends on `lined`, `lined migrate` performs an upgrade only: it updates dependencies and package-manager configuration and finalizes imports. It does not touch project setup.
+
+- `--full` also runs the setup actions: git hooks, editor config, agent files, ESLint, Prettier, tsup, and tsx migration, framework shims, the tsconfig `baseUrl` fix, and the Volta to `.node-version` conversion.
+- `--full` checks an existing Renovate config for the `group:lined` preset. See [Dependency Bots](./upgrade-project.md#dependency-bots).
+- `--hooks`, `--agent`, and `--editor` opt into a single setup action without `--full`.
+
+When a default upgrade skips setup actions that would apply, it prints a hint to run `lined migrate --full`. Fresh (non Lined) projects always run the full migration.
+
+## Oxlint JSON Inheritance
+
+When `.oxlintrc.json` or `.oxlintrc.jsonc` uses `extends`, `lined migrate` resolves each file path relative to the config that declares it. It creates shared TypeScript configs and imports them through `lint.extends`, including nested inheritance. Oxlint applies the existing merge order, rule severities, and overrides. Plain `lined lint` uses the migrated rules without a `-c` flag.
+
+Migration assumes ESM projects. Shared configs become sibling `.ts` files. Imports from JavaScript and TypeScript configs use `.js` specifiers, which Vite and TypeScript resolve to the generated source files without changing compiler settings. File-level TypeScript pragmas stay before generated imports. Workspace consumers reuse the same generated modules, including the workspace that owns a shared config. Migration defaults stay in each workspace's local `lint` block. Edit these TypeScript files to update shared settings. Original shared JSON and JSONC files remain available to other consumers; edits to those originals do not update the migrated configs.
+
+JS-plugin declarations stay in their original config or override. Relative plugin paths become absolute paths at runtime through `fileURLToPath(new URL(..., import.meta.url))`. Explicit inherited `typeAware` and `typeCheck` settings take precedence over migration defaults.
+
+Cleanup removes each completed workspace symlink independently. Shared aliases that remain on disk keep their targets and dependencies available.
+
+A shared config's owner keeps `env`, `globals`, `settings`, and `ignorePatterns` at the top level of its `lint` block through references to the shared module. Edits to these fields apply to the owner. Other consumers do not inherit them.
+
+Generated modules include a source marker. A later migration attempt reuses these modules without replacing user edits, so a preserved consumer can migrate after its conflict is resolved. Existing modules without a matching marker remain conflicts.
+
+Failed merges and existing `lint` blocks record a pending marker in the Vite config, so an isolated failure can be retried after the conflict is resolved. A successful merge removes this marker. Completed workspace merges record a completion marker, including configs merged inline. After fixing an unreadable config, run `lined migrate` again to migrate the remaining consumers and remove JSON files that are no longer needed.
+
+Shared config imports use literal paths so Vite and TypeScript can resolve filenames containing `#` or `%`. A relative import path containing `?` or a literal backslash requires a manual migration: Vite treats `?` as a query delimiter, and TypeScript treats backslashes as path separators. Migration preserves the JSON config and reports a warning in these cases.
+
+Missing files, invalid JSON, inheritance cycles, conflicting output files, and package-local plugins that resolve differently from the Vite config directory produce a warning and leave the original config in place. Configs outside the project or workspace, configs inside `node_modules`, CommonJS Vite configs, and an existing `lint` block require a manual merge. Workspace JSON removal waits until all migration outcomes are known. Preserved JSON consumers retain their transitive dependencies, including configs whose owners migrated successfully. If an inheritance graph cannot be read, workspace JSON files are kept and their owners use shared modules, because the unreadable consumer can reference them. `lined lint` continues to reject string paths in `lint.extends`; path resolution happens only during migration.
+
+## Pack Configuration
+
+`lined migrate` updates static `pack` objects in `vite.config.*` and exported objects in `tsdown.config.*` for [tsdown 0.23](https://github.com/rolldown/tsdown/releases/tag/v0.23.0). This also runs on existing Lined projects without `--full`, including workspace packages. Arrays and direct objects returned by `defineConfig` callbacks are supported. JSON tsdown configs receive the same updates after they merge into `vite.config.ts`.
+
+| Previous option                                                    | Updated option                                                                        |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| `bundle: false`                                                    | `unbundle: true`                                                                      |
+| `bundle: true`                                                     | Removed; bundling remains the default                                                 |
+| `outExtension`                                                     | `outExtensions`                                                                       |
+| `publicDir`                                                        | `copy`                                                                                |
+| `removeNodeProtocol: true`                                         | `nodeProtocol: 'strip'`                                                               |
+| `injectStyle`                                                      | `css.inject`                                                                          |
+| `inlineOnly` / `deps.onlyAllowBundle`                              | `deps.onlyBundle`                                                                     |
+| `noExternal`                                                       | `deps.alwaysBundle`                                                                   |
+| `skipNodeModulesBundle: true` / `deps.skipNodeModulesBundle: true` | `deps.neverBundle: true`                                                              |
+| `dts.tsgo` / `dts.oxc`                                             | Select with `dts.generator`; retain generator option objects and remove boolean flags |
+| `dts.cjsReexport`                                                  | Removed; tsdown generates CJS declarations separately                                 |
+| `--public-dir` in `tsdown` or `lined pack` scripts                    | `--copy`                                                                              |
+
+Migration checks the project's installed tsdown version before the final dependency install. For Lined pack configs, it reads the installed `lined/dist/toolchain.json`. This includes `tsdown.config.*` files that already import `lined/pack` before migration rewrites imports. Standalone tsdown configs use their installed tsdown version. Older Lined installations without this manifest retain the legacy defaults. For tsdown 0.23 or later, it does not insert compatibility defaults. For older or unknown versions, it preserves the previous defaults by setting `deps.resolveDepSubpath` to `true` when absent. Enabled ATTW checks receive `profile: 'strict'` when no profile is set. Explicit values, including `false`, remain unchanged.
+
+The inserted settings include comments with documentation links and instructions for adopting the new defaults. Remove `deps.resolveDepSubpath: true` to [preserve external subpath imports as written](https://tsdown.dev/options/dependencies#deps-resolvedepsubpath). Remove the inserted `attw.profile: 'strict'` to use the new `esm-only` [resolution profile](https://tsdown.dev/options/lint#profiles). This skips `node10` and CommonJS resolution checks. Keep either setting if your package requires the previous behavior. Migration does not add these comments to explicit settings.
+
+`noExternal` moves to `deps.alwaysBundle`, preserving matcher expressions, references, and callback methods. Existing `deps.alwaysBundle` values remain unchanged.
+
+When `external` accompanies either `skipNodeModulesBundle` form, static matchers and references to local constants move to `inputOptions.external` before `deps.neverBundle` is set. Constant declarations and references stay intact. This preserves the original matching rules, including external file paths. Unsupported matchers, conflicting `inputOptions`, and declaration-specific dependency rules leave the pack object unchanged and produce a manual-migration warning.
+
+The transform does not evaluate configuration code. Objects with spreads, computed keys, or duplicate keys, and conflicting old and new options require manual review. Dynamic boolean selectors remain unchanged. Unrelated Vite and plugin options remain unchanged. Run `lined pack` after migration to check the result. Node.js requirements, TypeScript module resolution, and programmatic `build()` return values require separate review.
+
+### TypeScript Go declaration builds
+
+If a package uses TypeScript 5 or 6 and selects `@typescript/native-preview` for declaration builds, run `lined migrate` when you upgrade Lined. Migration recognizes `pack.dts.generator: 'tsgo'` and the older `dts.tsgo: true` syntax. It installs TypeScript 7.1 or later in the package that supplies the compiler and removes the preview dependency when it finds no other use. Lined selects the stable release that its bundled declaration plugin supports, or a beta or release candidate until that stable release exists. The migration report shows the installed version. Packages that share that compiler also get the new `tsc` command. Projects already building declarations with `typescript@7.0` can keep using it.
+
+Migration keeps TypeScript 6 or older when something needs the classic TypeScript API. This applies to a package that imports that API, a package or direct dependency whose `typescript` peer range excludes the new version, and a config that selects `generator: 'tsc'` with the same compiler. Migration then changes `generator: 'tsgo'` to `generator: 'tsc'`, which builds declarations with the existing compiler, and reports the change. When another package already builds the same config with TypeScript 7, which cannot run `tsc`, migration keeps the config and `@typescript/native-preview` unchanged and reports the conflict. To use `tsgo` later, upgrade `typescript` to 7.1 or later and select `generator: 'tsgo'` again.
+
+Migration reports these configs for review: a config with a dynamic compiler selection or a custom `tsgo.path`, and a config function with statements other than variable declarations and one final `return`. After variable declarations, a returned `defineConfig` call counts as the config helper only when the file imports `defineConfig` from `lined`, `vite`, `vitest/config`, `lined/pack`, or `tsdown`, and no local declaration replaces it. Otherwise, migration reports the config for review. On TypeScript 7.1, `tsgo.path` identifies the API server executable. Migration does not change the compiler of a config that it reports for review, and it also reports each other config that loads the same compiler. When another package builds that config with TypeScript 7, after an upgrade or already before migration, the report asks for TypeScript 7.1 for the reviewed compiler and keeps `generator: 'tsgo'`. When declarations use source maps, set `compilerOptions.declarationMap: true` in the tsconfig. With TypeScript 7, `lined pack` needs it to write declaration maps that point to the TypeScript sources. [Upstream migration notes](https://github.com/rolldown/tsdown/releases/tag/v0.23.5)
+
+#### Without `lined migrate`
+
+If you upgrade Lined without `lined migrate`, `lined pack` stops with an error such as this one for a package that still uses `@typescript/native-preview`:
+
+```
+The selected TypeScript version does not support tsgo. Install `typescript@7.1.0-beta` or newer, or set `tsgo.moduleUrl` to a compatible version.
+```
+
+Make the same changes as the migration:
+
+1. In the pack config, replace `dts.tsgo: true` with `dts.generator: 'tsgo'`.
+2. Find the `typescript` that `lined pack` loads. It is the one that resolves from the installed `@lined/core`. Usually it belongs to the workspace root. With pnpm, a package that declares its own `lined` and `typescript` loads its own compiler, also when `lined run` starts its `lined pack`.
+3. If nothing needs the classic TypeScript API, upgrade `typescript` in that package to 7.1 or later and keep `generator: 'tsgo'`.
+4. If code that imports `typescript`, a tool such as `knip` or TypeDoc, or a library peer range needs TypeScript 6 or older, keep that version and change `generator: 'tsgo'` to `generator: 'tsc'`.
+5. Remove `@typescript/native-preview` when no script runs `tsgo` and no code imports the package.
+6. When declarations use source maps with `generator: 'tsgo'`, set `compilerOptions.declarationMap: true` in the tsconfig.
+
+To keep TypeScript 6 and still build declarations with `tsgo`, install TypeScript 7.1 or later under a second package name, for example `typescript-next` as an `npm:typescript` alias. Then point `pack.dts.tsgo.moduleUrl` at it:
+
+```ts [vite.config.ts]
+import { defineConfig } from 'lined';
+
+export default defineConfig({
+  pack: {
+    dts: {
+      generator: 'tsgo',
+      tsgo: { moduleUrl: import.meta.resolve('typescript-next') },
+    },
+  },
+});
+```
+
+Both packages install a `tsc` executable, and the package manager can link the one from `typescript-next`. Existing `tsc` scripts then run TypeScript 7. To keep the classic compiler in scripts, run it by path in the package that declares `typescript`, for example `node ./node_modules/typescript/bin/tsc --noEmit`.
+
+## Task Cache Configuration
+
+`lined migrate` moves `env`, `untrackedEnv`, `input`, and `output` from the top level of each task into the task's [`cache`](/config/run#cache) object. It updates static `run.tasks` objects in `vite.config.*`. This also runs on existing Lined projects without `--full`, including workspace packages.
+
+| Previous task config | Updated task config                            |
+| -------------------- | ---------------------------------------------- |
+| No `cache`           | Adds `cache` with the moved settings           |
+| `cache: true`        | Replaces `true` with the moved settings        |
+| `cache: { ... }`     | Adds the moved settings to the existing object |
+
+```ts
+// Before
+build: {
+  command: 'lined build',
+  env: ['NODE_ENV'],
+  input: [{ auto: true }, '!dist/**'],
+},
+
+// After
+build: {
+  command: 'lined build',
+  cache: {
+    env: ['NODE_ENV'],
+    input: [{ auto: true }, '!dist/**'],
+  },
+},
+```
+
+Moved settings keep their text and indentation, and the formatting step described in [After the Migration](#after-the-migration) indents them inside `cache`. Comments on their own line above a moved setting, and `//` comments that follow it on the same line, move with it.
+
+The transform does not evaluate configuration code. It leaves a task unchanged and prints a manual-migration warning when the task has:
+
+- spreads, or computed, escaped, or duplicate keys;
+- a moved setting written as a method, such as `input() { ... }`;
+- a comment between a moved setting and its comma, or after the last setting in `cache`;
+- a moved setting that already exists in `cache`;
+- a `cache` value other than `true` or an object literal.
+
+It also warns about tasks in a `vite.config.*` object that is not the exported config itself, such as a variable the config refers to or an object passed to `mergeConfig`. Tasks created in other modules, for example by a shared helper function, are not detected. Move their settings by hand; `lined run` lists every task that still needs it.
+
+With `cache: false`, the moved settings would have no effect, so decide whether to remove them or enable caching. On a project that is otherwise up to date, `lined migrate` prints these warnings without running the rest of the migration.
+
+## Dependency Rules
+
+Migration preserves the project's package-manager declaration policy. An
+existing `packageManager` or `devEngines.packageManager` field remains the
+source of truth, while a project that relies only on its lockfile remains
+unpinned. In particular, migration does not turn the package-manager version
+used for its own install into a new exact requirement for contributors or CI.
+When migration infers an undeclared package manager, it prints a warning and
+points to `lined env pin` for projects that want to opt into an explicit pin.
+
+What happens to each toolchain dependency, at a glance:
+
+| Dependency                     | What happens                                                                                                                                                                |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lined`                    | Added where the package is migrated; plain ranges re-pinned to the concrete target, directly or through a catalog.                                                          |
+| `vite`                         | Existing declarations kept and pointed at the core alias. pnpm packages that use only `lined` need no new `vite` entry (see [Vite and Overrides](#vite-and-overrides)). |
+| `vitest`                       | Removed in the common node-mode case because `lined` provides it transitively. Kept or added only when [directly required](#when-vitest-is-directly-required).          |
+| `@vitest/*`                    | Directly installed lockstep packages aligned to the bundled Vitest version (see [Vitest Ecosystem Packages](#vitest-ecosystem-packages)).                                   |
+| `@lined/test` | Removed everywhere: dependencies, overrides, resolutions, and catalog aliases. Imports are rewritten to the current `lined/test*` surface.                              |
+
+Lined bundles Oxlint, Oxfmt, tsdown, `@vitest/browser`, and `@vitest/browser-preview`, so migration removes their `devDependencies` entries. A package that also lists one of them in `dependencies`, `optionalDependencies`, or `peerDependencies` keeps every declaration of it, including the development copy. Such a package publishes or runs the tool, and its consumers may not use Lined. A tsdown plugin, for example, keeps `tsdown` as a peer and as the devDependency it tests against. Its `tsdown` imports also stay unchanged instead of moving to `lined/pack`. Migration also keeps the catalog entries for these declarations, so a kept `catalog:` reference still resolves.
+
+The same rule applies to the tools that migration replaces: ESLint and its plugins, Prettier and `prettier-plugin-*`, lint-staged, tsup, tsx, oxnode, and ts-node. A package that keeps tsup also keeps its tsup config and scripts, because migration does not run `tsdown-migrate` there.
+
+### Version Selection
+
+- `lined` is pinned to the concrete version of the CLI running the migration, never the `latest` dist-tag.
+- The `vite` alias targets `@lined/core` from the same Lined release.
+- A catalog-backed manifest may contain `catalog:` or a named catalog reference. Migration keeps the reference and updates the referenced catalog value to the concrete toolchain target.
+- Deliberate protocol pins are preserved: `workspace:`, `file:`, `link:`, `npm:`, `github:`, Git URLs, and HTTP URLs.
+- Migration reconciles every workspace package, not only the root manifest. Shared overrides and catalogs stay at the workspace root; dependencies that provide a peer belong in each package that needs them.
+
+### Vite and Overrides
+
+You can use `lined` in a pnpm package without declaring `vite`. The `lined` package includes a `vite` dependency aliased to its core, which provides Vitest's required peer. Migration keeps the workspace override for other Vite consumers but does not add `vite` to a package solely because it uses `lined`.
+
+When a package directly installs Lined-managed `vitest`, pnpm 11.18.0 and later apply the workspace override to Vitest's auto-installed Vite peer. On older pnpm, migration adds the core alias to `devDependencies.vite` if the package has no `vite` declaration. This lets plugins such as `@cloudflare/vitest-plugin` register tests with the same Vitest runner that `lined test` uses.
+
+Migration uses the resolved pnpm version when available. Otherwise, it uses the same workaround if the declared range allows an older release or the version is unknown. If a later migration removes `vitest`, you can remove `vite` manually once the package no longer uses it.
+
+Migration preserves the package's public `peerDependencies.vite` range. If this is the package's only Vite declaration, pnpm 8 and 9 can leave Vitest without its Vite peer when `auto-install-peers=false`. With automatic peer installation enabled, pnpm 8 can install upstream Vite. In either case, add the workspace's Lined core alias to the package's `devDependencies.vite` and keep its public peer range.
+
+Related rules:
+
+- A direct `vite` declaration is never removed merely because a root override exists.
+- Plain or stale aliases are normalized; named catalog references are kept.
+- When migration sets or removes a package's own pin (`"."`) in an npm or Bun override, child entries such as `overrides.vite.postcss` stay in `package.json`.
+- Under pnpm the managed override keys use an explicit `@*` range (`vite@*`, `vitest@*`). pnpm applies an override by replacing the declared spec on every manifest, importer manifests included. A bare key matches any spec, including `catalog:`, and `lined up` then rewrites that reference to a concrete version. The `@*` range keeps the override on the semver ranges that transitive and peer declarations use. It leaves `catalog:` references to the catalog, which already resolves them to Lined core. Migration re-keys a project that still holds the bare key, and keeps its named-catalog choice.
+- Bun mirrors its core alias as a direct dependency for its peer resolver, and npm browser-provider layouts may need a top-level `vite` edge so nested Vitest packages can resolve `vite`.
+
+### When Vitest Is Directly Required
+
+Migration keeps or adds a package-local `vitest` at the exact bundled version when any of the following is true:
+
+- an installed dependency has a non-optional `vitest` peer, whether exact or a range;
+- the package uses Vitest browser mode or an opt-in browser provider;
+- source or TypeScript configuration retains an upstream `vitest` reference;
+- the package declares `@nuxt/test-utils`; or
+- dependency metadata is unavailable and an existing direct `vitest` might be satisfying an unknown required peer.
+
+Detection reads installed peer metadata, so integrations such as `vite-plugin-gherkin` are handled even though their names do not contain `vitest`.
+
+When a package qualifies, migration:
+
+- adds `vitest` to that package, not indiscriminately to every workspace package;
+- uses the existing catalog reference when supported, otherwise the exact bundled version; and
+- keeps a matching workspace override or resolution so the graph resolves a single Vitest version.
+
+A peer declaration alone does not install Vitest. If a surviving `peerDependencies.vitest` uses a catalog entry that migration will remove, it is resolved to the public peer range first.
+
+### Vitest Ecosystem Packages
+
+Official current `@vitest/*` packages generally publish in lockstep with Vitest. Migration aligns the ones the project directly installs, including `@vitest/coverage-v8`, `@vitest/coverage-istanbul`, `@vitest/ui`, and `@vitest/web-worker`:
+
+- when the package manager supports catalogs, they are referenced through the toolchain catalog: an existing `catalog:` / `catalog:<name>` reference is preserved, a catalog entry is added for any package that lacks one, and each entry is updated to the bundled Vitest version;
+- when catalogs are unsupported (npm, a standalone bun project, or a pre-catalog pnpm/Yarn), the concrete bundled version is written instead.
+
+Packages that are **not** aligned:
+
+- `@vitest/eslint-plugin` follows its own version line;
+- `@vitest/coverage-c8` stopped at an older release and has no Vitest 4 version; and
+- third-party `vitest-*` integrations keep their own compatible versions, though their required Vitest peer may still trigger [direct provisioning](#when-vitest-is-directly-required).
+
+For browser mode, Lined bundles the base `@vitest/browser` runtime and `@vitest/browser-preview`. Migration keeps a declaration for either package if a preserved import uses it. For example, an import from `@vitest/browser/context` needs `@vitest/browser`. Otherwise, migration removes these bundled packages from the project's direct dependencies. The Playwright provider stays opt-in. Migration uses the bundled Vitest version for `@vitest/browser-playwright`, through the preferred toolchain catalog or the dependency entry, and installs its `playwright` peer alongside.
+
+Migration detects Playwright usage before it rewrites imports, including legacy `vitest/browser-playwright`, `vitest/browser/providers/playwright`, and `vitest/plugins/browser-playwright` aliases.
+
+`lined migrate` restores removed Lined WebDriverIO aliases to `@vitest/browser-webdriverio` and adds `^5.0.0` if the provider is missing. It upgrades older versions, narrows ranges that allow versions below `5.0.0`, updates referenced catalog entries, and removes overrides that force an older provider. Versions and ranges that meet the minimum stay unchanged. Migration ensures the required `webdriverio` peer and adds an `@vitest/browser` override matching bundled Vitest (`resolutions` for Yarn). You manage later community provider upgrades. See [Community WebDriverIO provider](./vitest-v5.md#community-webdriverio-provider).
+
+## Source Rewrite Rules
+
+Migration skips Vite and Vitest import rewrites in files where the root lint
+config disables `lined/prefer-lined-imports`. If a template outside the
+workspace relies on an ancestor's dependency for a preserved Vitest import,
+migration keeps that declaration. See [Keeping upstream imports in templates and examples](./migrate.md#keeping-upstream-imports-in-templates-and-examples).
+
+### `vite` Imports
+
+`vite` and `vite/*` imports are rewritten to `lined` **only in config entry files**: `vite.config.*`, `vitest.config.*`, and any config file the migration resolved. Every other file keeps its `vite` imports, for two reasons:
+
+- `lined` is not a guaranteed superset of Vite's exposed surface. It owns only `defineConfig`, `defineProject`, `lazyPlugins`, and `resolveConfigFromFile`, so rewriting a pass-through symbol such as `createBuilder` or `loadConfigFromFile` (including in `typeof import('vite')` type positions) can break.
+- An unrewritten `vite` import still resolves through the `@lined/core` alias in a Lined project.
+
+Plugin packages (an unscoped name starting with `vite-plugin-` or `unplugin-`, or `vite` in `peerDependencies`/`dependencies`) skip the rewrite even in config files. Only the `vite` specifier is in scope for this rule.
+
+`vite/rolldown` and `vite/rolldown/*` are never rewritten, because `lined` does not export those subpaths; they keep resolving through the core alias.
+
+`declare module 'vite'` augmentations follow the same rule and are preserved outside config files. Through the core alias they reach the same `@lined/core` module whose `UserConfig` types `defineConfig` from `lined`, so they keep working after migration; `lined` itself exports no `UserConfig` symbol, so a rewritten `declare module 'lined'` augmentation would merge with nothing. Extensions aimed at `lined`'s own surface are written against `lined` by hand.
+
+### `vitest` and Browser Imports
+
+- Ordinary `vitest` and `vitest/*` imports are rewritten to `lined/test*`.
+- Legacy Playwright and WebdriverIO provider imports are detected before this rewrite so their optional provider dependencies are not lost.
+- Scoped `@vitest/browser*` imports are rewritten to the corresponding `lined/test/browser*` exports, provisioning opt-in providers when needed.
+- Existing `lined/test*` imports are left unchanged.
+
+### Oxlint JS Plugin Imports
+
+Lined bundles Oxlint, so the migration removes a standalone `oxlint` dependency. Your own Oxlint JS plugins import the authoring API by name. That import stops resolving when the dependency goes away. `lined lint` then fails to load the plugin.
+
+The migration repoints those imports at Lined:
+
+- It rewrites `@oxlint/plugins` to `lined/lint/plugins`.
+- It rewrites `oxlint/plugins-dev` to `lined/lint/plugins-dev`.
+- It rewrites `oxlint` to `lined/lint/plugins` when the import names a binding from the authoring API, such as `defineRule`, `definePlugin`, or `Context`. Older Oxlint releases exposed that API from the main entry. It now lives in `@oxlint/plugins`.
+
+An import through Lined always matches the version of Oxlint that Lined bundles. You pin no second package. The import also resolves from any package that already depends on `lined`.
+
+The migration leaves three forms alone:
+
+- `oxlint` imports that name only the config surface, such as `defineConfig`, `OxlintConfig`, or `OxlintOverride`. These still resolve against the standalone package.
+- Default and namespace `oxlint` imports. They name no binding, so the migration cannot tell the two surfaces apart.
+- Bare side-effect `oxlint` imports, for the same reason.
+
+The migration also skips a package that declares `oxlint` or `@oxlint/plugins` in `dependencies`, `optionalDependencies`, or `peerDependencies`. These dependencies can supply a published Oxlint plugin. Its consumers may not run Lined.
+
+The cleanup retains a development dependency on `@oxlint/plugins` when source, package import aliases, or built plugins still reference it. This includes ignored output in directories such as `dist`, `build`, and `out`.
+
+### What Is Never Rewritten
+
+- `declare module 'vitest'` and `declare module '@vitest/browser*'`: module augmentation must retain the upstream module identity.
+- References that stay behind, such as `compilerOptions.types`, `require.resolve`, `import.meta.resolve`, and `vitest/package.json`, require package-local Vitest (see [When Vitest Is Directly Required](#when-vitest-is-directly-required)).
+- In a package that declares `@nuxt/test-utils`, every `vitest` and `vitest/*` module specifier is preserved package-wide: the Nuxt transform requires the upstream identity and can otherwise inject a duplicate `vi` import. This exception does not apply to sibling packages or to scoped `@vitest/browser*` imports.
+
+The `prefer-lined-imports` lint rule follows the same Nuxt exception, so lint autofix preserves these imports too.
+
+## Package Script Rewrite Rules
+
+Migration rewrites commands provided by the Lined toolchain in `package.json` scripts while preserving their arguments:
+
+| Before        | After                                        |
+| ------------- | -------------------------------------------- |
+| `vite`        | `lined dev`, or the matching `lined` subcommand    |
+| `vitest`      | `lined test`                                    |
+| `oxlint`      | `lined lint`                                    |
+| `oxfmt`       | `lined fmt`                                     |
+| `tsdown`      | `lined pack`                                    |
+| `lint-staged` | `lined staged`                                  |
+| `eslint`      | `lined lint`, when its optional migration runs  |
+| `prettier`    | `lined fmt`, when its optional migration runs   |
+| `tsup`        | `lined pack`, when its optional migration runs  |
+| `tsx`         | `linedx`, when its optional migration runs      |
+| `oxnode`      | `linedx`, when its optional migration runs      |
+| `ts-node`     | `linedx`, for supported transpile-only commands |
+
+For commands launched through `bunx`, migration preserves `bunx` and its `--bun` flag (keeping the user's chosen runtime) and rewrites only the managed command. tsx is the exception: `bunx tsx` becomes `linedx`, and `bunx --bun tsx` keeps tsx (see [tsx to `linedx`](#tsx-to-linedx)). This also works when `bunx` follows a command-launcher delimiter such as `run` or `--`:
+
+| Before                                                  | After                                                    |
+| ------------------------------------------------------- | -------------------------------------------------------- |
+| `bunx --bun vite build`                                 | `bunx --bun lined build`                                    |
+| `bunx --bun vitest run`                                 | `bunx --bun lined test run`                                 |
+| `portless --tailscale run bunx --bun vite`              | `portless --tailscale run bunx --bun lined dev`             |
+| `dotenv -e .env.test -- bunx --bun oxlint --type-aware` | `dotenv -e .env.test -- bunx --bun lined lint --type-aware` |
+
+Unrelated `bunx` commands and other package-executor forms remain unchanged.
+
+### tsx to `linedx`
+
+When a `package.json` script, a lint-staged task, or a `#!/usr/bin/env tsx` shebang runs [tsx](https://tsx.is), migration offers to move it to [`linedx`](/guide/linedx), Lined's TypeScript script runner. It rewrites scripts and lint-staged tasks in `package.json` and JSON lint-staged files, and `#!/usr/bin/env tsx` shebangs in script files:
+
+| Before                                                                     | After                                              |
+| -------------------------------------------------------------------------- | -------------------------------------------------- |
+| `tsx src/seed.ts --rows 10`                                                | `linedx src/seed.ts --rows 10`                        |
+| `tsx watch --include "*.json" src/a.ts`                                    | `linedx --watch --include "*.json" src/a.ts`          |
+| `npx tsx a.ts`, `pnpm exec tsx a.ts`, `pnpm dlx tsx a.ts`, `bunx tsx a.ts` | `linedx a.ts`                                         |
+| `node --import tsx ./a.ts`                                                 | `node --import lined/register ./a.ts`          |
+| `node --import=tsx --test`                                                 | `node --import=lined/register --test`          |
+| `NODE_OPTIONS='--import tsx' mocha`                                        | `NODE_OPTIONS='--import lined/register' mocha` |
+| `cross-env NODE_ENV=dev tsx a.ts`                                          | `cross-env NODE_ENV=dev linedx a.ts`                  |
+| `concurrently "tsx watch a.ts" "lined dev"`                                   | `concurrently "linedx --watch a.ts" "lined dev"`         |
+
+`tsx watch` becomes `linedx --watch`, never `linedx watch`, which runs the npm package `watch`. Node.js options and tsx watch options keep their order, and `--no-cache` is dropped. A quoted command is rewritten only for programs that run it, such as `concurrently`, `nodemon --exec`, `sh -c`, and `cross-env-shell`; a quoted argument of other programs, as in `echo "tsx a.ts"`, is data. `linedx` needs the same Node.js versions as Lined itself, and migration already upgrades incompatible runtime pins to them (see [Vitest 5](/guide/vitest-v5)).
+
+The plain `node --import tsx` and `node --import=tsx` forms keep Node.js, its options, wrappers, and arguments. They use [`lined/register`](/guide/linedx#using-nodejs-directly), so Node.js retains its eval, test discovery, and native watch behavior. Literal `NODE_OPTIONS` assignments also migrate, including assignments through `cross-env` and known command launchers. `lined/register` accepts `TSX_TSCONFIG_PATH` as a fallback. Assignments that also load a legacy tsx hook, or reach a command that still needs tsx, stay unchanged.
+
+For the tsx executable and legacy loader forms such as `--loader tsx/esm` and `-r tsx/cjs`, migration keeps the existing `linedx` rules. It keeps tsx, with a warning, for `--eval`, `--print`, or `--check`, the REPL, `--test` without files or in watch mode, an entry without a file extension, or commands that load tsx through `NODE_OPTIONS`. Commands with pipes, variables, or subshells also stay unchanged. `linedx` accepts `TSX_TSCONFIG_PATH` as a fallback too; an explicit `--tsconfig` takes priority.
+
+Both migration paths read the scripts a command names, including local `--require` and `--import` modules. They keep tsx when a script does not exist yet, as when an earlier command generates it, or when the Lined loader would fail on it: a `require()` of `./a.js` that only tsx resolves to `a.ts`, a `.cts` file with `import` or `export`, or a file that mixes `import` with `__dirname`, `__filename`, `require()`, or `module.exports` in a package without `"type": "module"`. This check skips globs and scripts after a `cd` or another shell state change, and reads only the files a command names, not the modules they import. It does not look for other compiler differences, such as standard decorators, tsconfig `paths` in `require()`, or a tsconfig `module` of `node16` or `nodenext`; the loader reports those when the script runs. A package that lists tsx in `dependencies`, `optionalDependencies`, or `peerDependencies` keeps it too, since the replacement comes from the `lined` devDependency.
+
+Migration removes the `tsx` devDependency only when nothing uses tsx anymore: no kept script, no import of `tsx` or its subpaths such as `tsx/esm/api` (in source, build output, or a `package.json` `imports` alias), no shebang, no tool setting such as `--import=tsx` in `package.json` or a JSON or JavaScript config, and no tsx command in CI workflows, git hooks, or shell scripts. The root's dependency stays while any workspace package still uses tsx, and a package's dependency stays while a nested package under it does. When tsx stays, the warning names what still uses it.
+
+Tool configurations and source files need manual edits. For example, change `nodeArguments: ['--import=tsx']` to `nodeArguments: ['--import=lined/register']`, or Mocha's `"import": "tsx"` setting to `"import": "lined/register"`. Keep tsx if the project uses its programmatic APIs.
+
+See [Coming from tsx](/guide/linedx#coming-from-tsx) for the other differences.
+
+### oxnode to `linedx`
+
+Migration offers to replace `oxnode`, the command from `@oxc-node/cli`, with `linedx`. It rewrites `package.json` scripts, lint-staged tasks in `package.json` and JSON files, and `#!/usr/bin/env oxnode` shebangs. Node.js preload shebangs such as `#!/usr/bin/env -S node --import @oxc-node/core/register` keep Node.js and use `lined/register`, including in extensionless scripts. The migration preserves the shebang's `env` syntax, flags, and relative paths. On a project that already uses Lined, run `lined migrate --full` to include this migration.
+
+| Before                                                    | After                                                |
+| --------------------------------------------------------- | ---------------------------------------------------- |
+| `oxnode ./scripts/seed.ts`                                | `linedx ./scripts/seed.ts`                              |
+| `oxnode -C dev ./build.ts`                                | `linedx -C dev ./build.ts`                              |
+| `oxnode watch --include "config/*.json" ./server.ts`      | `linedx --watch --include "config/*.json" ./server.ts`  |
+| `node --import @oxc-node/core/register ./scripts/seed.ts` | `node --import lined/register ./scripts/seed.ts` |
+| `NODE_OPTIONS='--import @oxc-node/core/register' mocha`   | `NODE_OPTIONS='--import lined/register' mocha`   |
+
+The `node --import @oxc-node/core/register` and `register.mjs` forms keep Node.js, its wrappers, arguments, and native watch, eval, and test modes. Literal `NODE_OPTIONS` assignments also use the public preload. Commands that use the `oxnode` executable follow the `linedx` rules instead: `oxnode --watch` stays unchanged because it starts Node.js's watcher, while `oxnode watch` and `linedx --watch` use oxc-node's watcher.
+
+Commands that explicitly set `OXC_TRANSFORM_ALL` to anything other than `typescript` stay unchanged. Nonempty `LINED_SCRIPT_TSCONFIG` and `TSX_TSCONFIG_PATH` assignments also stay unchanged because they would change config selection. Commands that read an environment file stay unchanged because it can select a different transform mode. Migration checks the named script and local preloads for standalone oxc-node API usage, which would configure a different loader after migration; it does not follow their imports.
+
+Custom asynchronous `--loader` and `--experimental-loader` hooks stay in their original order when the register import changes. This supports project loaders for resolution and assets alongside the Lined TypeScript loader. It does not establish compatibility with a second TypeScript transformer or arbitrary synchronous `module.registerHooks()` chains.
+
+Direct `oxnode` commands and Node.js preload commands stay unchanged when an additional `--require` or `--import` can change loader settings. Node.js commands also stay unchanged when inline code still calls standalone oxc-node APIs. Migration checks explicit local shebang loaders relative to the owning package for standalone API references, without following their imports. It leaves the paths unchanged: at runtime, relative loader paths use the caller's working directory, not the script's directory.
+
+The `@oxc-node/cli` and `@oxc-node/core` development dependencies are removed only when no remaining use needs them. Loader references, API imports, CI commands, hooks, and shell scripts can keep these dependencies installed. Migration also checks files named by `--env-file` and `--env-file-if-exists`, regardless of their filename. If it cannot resolve or read an environment file, it keeps the dependencies for manual review. Runtime and peer dependencies stay in place.
+
+### ts-node to `linedx`
+
+Migration offers to replace supported ts-node commands with `linedx` only when type-checking is explicitly disabled. Plain `ts-node` type-checks before execution; `linedx` does not. Commands that still type-check stay unchanged with a warning, even when another option enables transpile-only mode.
+
+| Before                                                                            | After                                                               |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `ts-node --transpileOnly ./scripts/seed.ts`                                       | `linedx ./scripts/seed.ts`                                             |
+| `ts-node -T -P tsconfig.scripts.json ./scripts/seed.ts`                           | `linedx --tsconfig=tsconfig.scripts.json ./scripts/seed.ts`            |
+| `ts-node-transpile-only ./scripts/seed.ts`                                        | `linedx ./scripts/seed.ts`                                             |
+| `node -r ts-node/register/transpile-only ./scripts/seed.ts`                       | `node --import lined/register ./scripts/seed.ts`                |
+| `node --loader ts-node/esm/transpile-only ./scripts/seed.ts`                      | `node --import lined/register ./scripts/seed.ts`                |
+| `NODE_OPTIONS='--require ts-node/register/transpile-only' node ./scripts/seed.ts` | `NODE_OPTIONS='--import lined/register' node ./scripts/seed.ts` |
+
+The migration also reads `transpileOnly` and `typeCheck` from local JSONC tsconfig files, local `extends` chains, and literal `TS_NODE_TRANSPILE_ONLY` / `TS_NODE_TYPE_CHECK` assignments. `-P`, `--project`, and `TS_NODE_PROJECT` select the configuration. A directory passed to `-P` or `--project` resolves to its `tsconfig.json`; a directory in `TS_NODE_PROJECT` stays unchanged. When ts-node discovers a config implicitly, migration pins that file with `--tsconfig` so `linedx` uses it for the whole run. `ts-node-esm` and `--esm` are supported when type-checking is disabled.
+
+If an existing config and its local `extends` chain omit both `target` and `useDefineForClassFields`, the command stays unchanged with a warning. ts-node defaults to assignment semantics for class fields in this case, while `linedx` defaults to define semantics. Set `compilerOptions.useDefineForClassFields` to `false` to preserve assignment semantics before migrating.
+
+Supported Node.js preload commands keep Node.js and replace both the old loader option and module with `--import lined/register`. Literal `NODE_OPTIONS` assignments also migrate when they reach a known `node` command and pass the same checks. An existing `TS_NODE_PROJECT` file selection stays in place. A preload that needs an implicit config pinned stays unchanged: set `TS_NODE_PROJECT` to the config file before migration, because Node.js cannot take `--tsconfig`.
+
+Preloads also stay unchanged when the working directory has no config but the entry file would discover a different one. Migration does not scan imported modules for additional config files.
+
+Custom compilers, transpilers, SWC, ts-node compiler overrides, unsupported configuration inheritance, eval, and REPL usage stay unchanged. Environment files, Node.js config files, additional preloads, and unsupported `NODE_OPTIONS` assignments also keep the original command because they can change ts-node settings before registration. Nonempty `LINED_SCRIPT_TSCONFIG`, `TSX_TSCONFIG_PATH`, or `OXC_TSCONFIG_PATH` assignments stay unchanged because they would select a different config. Migration checks named scripts for known module incompatibilities; it does not follow their imports. Migrated scripts use the [tsconfig and module rules of `linedx`](/guide/linedx#tsconfig).
+
+Entries with static imports or re-exports of CommonJS values also stay unchanged. This includes named, namespace, and default bindings, `.js` files in CommonJS packages, and package entry points. Migration checks both import and require resolution without executing dependencies. Unresolved targets and targets that differ between these modes stay unchanged for manual review. Even `esModuleInterop: true` can unwrap a CommonJS `__esModule.default` value differently from Node.js, so that setting alone does not make a default import safe. Type-only imports and exports, imports used only for side effects, checked ES module targets, and named Node.js built-in bindings do not trigger this check.
+
+As with oxnode, migration rewrites package scripts, JSON lint-staged tasks, and supported env shebangs. Shebangs that need a pinned config stay unchanged because the config path depends on the caller's working directory. Existing Lined projects use `lined migrate --full`. The `ts-node` development dependency is removed only when no remaining command, loader, API import, or config reference needs it. Runtime and peer dependencies remain, and `typescript` is not removed.
+
+## Continuous Integration Rules
+
+Migration replaces exact `voidzero-dev/setup-vp@v1` references in GitHub Actions workflows and composite actions under `.github` with the latest exact `setup-vp` release known to that Lined version. The frozen `v1` tag does not receive new releases. Existing exact versions and commit SHAs are left unchanged.
+
+## Node.js Version Rules
+
+Migration converts the Volta `volta.node` pin to `.node-version`, because Lined does not read Volta. On an existing Lined project this conversion is part of the full setup bucket, so it runs with `lined migrate --full`; fresh migrations run it unconditionally.
+
+- When `.node-version` or `.nvmrc` exists, migration keeps it and skips the Volta conversion. Lined reads both files directly (see [Node.js Selection](/guide/env#node-js-selection)).
+
+## Package-Manager Rules
+
+### pnpm
+
+**Root settings location.** pnpm 10.6.2+ uses `pnpm-workspace.yaml` as the single source for supported root settings. Migration moves recognized `package.json#pnpm` fields there, including overrides, peer rules, patch settings, package extensions, architecture and build policy, audit/update configuration, and configuration dependencies. It removes the `pnpm` object when it becomes empty and preserves unknown keys that may belong to other tooling.
+
+- When both files define the same migrated setting, object entries are merged recursively and unique array entries are retained. Values from `package.json#pnpm` win at conflicting scalar leaves, while workspace-only sibling entries are preserved.
+- Before pnpm 10.6.2, these settings stay in `package.json#pnpm`. (Workspace settings support arrived incrementally: 10.5.0 in general, 10.5.1 for overrides, 10.6.2 for `peerDependencyRules`. pnpm 11 no longer reads the legacy `package.json` settings.)
+
+**Catalogs.** Catalogs are a separate feature, supported from pnpm 9.5.0, independent of the settings boundary above. Even below 10.6.2, where overrides stay in `package.json#pnpm`, migration still rewrites the workspace catalog off stale wrapper aliases and keeps `catalog:` overrides as references rather than inlining them to concrete versions.
+
+- Dependency references, default and named catalogs, overrides, and `peerDependencyRules` are kept consistent with each other.
+- pnpm accepts the logical default catalog as either top-level `catalog` or `catalogs.default`, but not both. Migration preserves the existing form and never creates the other form beside it.
+- When an existing named catalog already owns `lined`, `vite`, or `vitest`, migration reuses that managed toolchain catalog for newly added dependencies and overrides. It creates a top-level default catalog only when no managed or default catalog can be reused.
+
+**Peer rules.** The core version encodes the bundled Vite version: core `8.3.5000` bundles Vite `8.3.5` (see the [RFC](https://github.com/voidzero-dev/vite-plus/blob/main/rfcs/core-version-alignment.md)). pnpm checks `vite` peer ranges against the `vite` alias, so a plugin that supports the bundled Vite passes, and a plugin that does not support it fails.
+
+- Migration does not add `vite` to `peerDependencyRules.allowAny` or `peerDependencyRules.allowedVersions`.
+- Migration removes `vite` from `allowAny` and removes `allowedVersions.vite` when its value is `'*'`, also when you wrote the entry. Those entries accepted the `1.x` core alias. Another `allowedVersions.vite` range, such as `'7 || 8'`, stays. Migration removes a field, or `peerDependencyRules`, when no entry remains. Other entries stay. The migrate summary names the removed rule.
+- For a preview build (`0.0.0-commit.<sha>`) or a Lined prerelease core (such as `8.4.0-lined.0`), migration keeps writing the `vite` rule. Package managers do not accept these versions for ranges such as `^8.0.0`.
+- On pnpm before 10.2.0, migration also keeps writing the `vite` rule because these versions apply the `vite@*` alias override to peer ranges. pnpm 10.0 and 10.1 can reject the resulting `npm:` peer spec with `ERR_PNPM_INVALID_PEER_DEPENDENCY_SPECIFICATION` before peer rules take effect. Upgrade to [pnpm 10.2.0](https://github.com/pnpm/pnpm/releases/tag/v10.2.0) or later to use the alias.
+- After migration, a plugin whose `vite` peer range excludes the bundled Vite (for example `^7.0.0`) produces a peer warning. With `strictPeerDependencies`, the install fails. Update the plugin, or widen the peer range of that plugin only:
+  - pnpm 12.17.0 and later: add the override `'vite-plugin-foo>vite:peer': '*'`. pnpm deprecated `peerDependencyRules` in this version.
+  - Earlier pnpm versions: add the rule `allowedVersions: { 'vite-plugin-foo>vite': '*' }`.
+
+  Migration removes only the plain `vite` key, so both forms stay.
+
+**Other rules.**
+
+- Packages without a `vite` declaration keep that layout unless their pnpm version needs a direct Vite peer for Lined-managed Vitest. See [Vite and Overrides](#vite-and-overrides).
+- Unrelated selector-shaped and object-valued overrides are preserved.
+
+### npm
+
+- Direct aliases are normalized before the matching override is added, so npm does not fail with `EOVERRIDE`.
+- When a real Vite installation changes to the core alias, stale Vite install and lockfile state is removed before reinstalling.
+- Opt-in browser-provider layouts get a top-level `vite` edge when nested Vitest packages otherwise cannot resolve it.
+
+### Yarn
+
+- Lined does not support Plug'n'Play. Migration detects explicit and implicit PnP and converts the project to `nodeLinker: node-modules`, preserving all unrelated `.yarnrc.yml` settings. `--no-interactive` accepts the conversion; a process-level `YARN_NODE_LINKER=pnp` must be fixed by the caller.
+- Catalog references and user hoisting settings are preserved.
+- Migration avoids split Vitest copies under workspace hoisting isolation: it applies a package-level fix where possible and warns when the isolation cannot be changed safely.
+
+### Bun
+
+- Bun catalogs only resolve inside a workspace, which is a root `package.json` with a `workspaces` field. An empty `workspaces` field also counts. In a bun workspace, existing top-level or workspace catalog locations and named catalog references are preserved. A standalone bun project without `workspaces` keeps concrete specs and gets no catalog field, because `bun install` cannot resolve `catalog:` outside a workspace.
+- Bun before 1.2.21 reads only catalogs under `workspaces`. On those versions, migration uses catalogs only when the project already has one under `workspaces`, and keeps concrete specs otherwise.
+- When an existing named catalog already owns `lined`, `vite`, or `vitest`, migration adds missing toolchain entries to that catalog instead of creating a default catalog beside it.
+- The core alias is mirrored as a direct `vite` dependency so Bun sees the peer provider before applying overrides.
+
+## After the Migration
+
+- Each Vite config is inspected for Rolldown-incompatible patterns (such as `manualChunks`). Anything found is reported as a warning; the config is not changed.
+- Dependencies are reinstalled once to refresh the lockfile. If installation fails, migration reports the error and exits with a nonzero status.
+- After a successful migration, `lined fmt` runs on the files changed during migration, excluding paths that were already dirty in the Git worktree. Oxfmt selects the supported formats; non-Git projects retain full-project formatting. Formatting is skipped while the project still uses Prettier. A formatter failure is reported as a warning so the migration result and the manual formatting command remain available.

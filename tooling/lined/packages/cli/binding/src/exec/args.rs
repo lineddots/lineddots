@@ -1,0 +1,42 @@
+use vt_workspace::package_filter::PackageQueryArgs;
+
+/// Parsed exec arguments (clap-derived).
+#[derive(Debug, clap::Args)]
+#[command(
+    about = "Execute a command from local node_modules/.bin",
+    after_help = "\
+Examples:
+  lined exec node --version                             # Run local node
+  lined exec tsc --noEmit                               # Run local TypeScript compiler
+  lined exec -c 'tsc --noEmit && prettier --check .'    # Shell mode
+  lined exec -r -- tsc --noEmit                         # Run in all workspace packages
+  lined exec --filter 'app...' -- tsc                   # Run in filtered packages"
+)]
+pub(crate) struct ExecArgs {
+    #[clap(flatten)]
+    pub packages: PackageQueryArgs,
+
+    /// Execute the command within a shell environment
+    #[clap(short = 'c', long = "shell-mode")]
+    pub shell_mode: bool,
+
+    /// Run concurrently without topological ordering
+    #[clap(long)]
+    pub parallel: bool,
+
+    /// Reverse execution order
+    #[clap(long)]
+    pub reverse: bool,
+
+    /// Resume from a specific package
+    #[clap(long = "resume-from")]
+    pub resume_from: Option<String>,
+
+    /// Save results to lined-exec-summary.json
+    #[clap(long = "report-summary")]
+    pub report_summary: bool,
+
+    /// Command and arguments to execute
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+    pub command: Vec<String>,
+}

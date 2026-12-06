@@ -1,0 +1,33 @@
+[package]
+name = "lined_installer"
+version = "0.0.0"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+rust-version.workspace = true
+
+[[bin]]
+name = "lined-setup"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true, features = ["derive"] }
+console = { workspace = true }
+indicatif = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["full"] }
+lined_pm_cli = { workspace = true }
+vt_path = { workspace = true }
+lined_setup = { workspace = true }
+lined_shared = { workspace = true }
+which = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+winreg = { workspace = true }
+
+[dev-dependencies]
+lined_shared = { workspace = true, features = ["test-utils"] }
+
+[lints]
+workspace = true

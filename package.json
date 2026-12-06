@@ -9,6 +9,7 @@
   },
   "scripts": {
     "engine:build": "node scripts/build-engine.mjs",
+    "lined:build": "node scripts/build-lined.mjs",
     "predev": "node scripts/ensure-native.mjs",
     "dev": "concurrently -k -n web,server -c cyan,magenta \"lined\" \"tsx watch server/index.ts\"",
     "predev:lan": "node scripts/ensure-native.mjs && node scripts/lan-url.mjs",

@@ -1,0 +1,100 @@
+//! CLI argument parsing for `lined-setup`.
+
+use clap::Parser;
+
+/// Lined Installer — standalone installer for the lined CLI.
+#[derive(Parser, Debug)]
+#[command(name = "lined-setup", about = "Install the Lined CLI")]
+pub struct Options {
+    /// Accept defaults without prompting (for CI/unattended installs)
+    #[arg(short = 'y', long = "yes")]
+    pub yes: bool,
+
+    /// Suppress all output except errors
+    #[arg(short = 'q', long = "quiet")]
+    pub quiet: bool,
+
+    /// Install a specific version (default: latest)
+    #[arg(long = "version")]
+    pub version: Option<String>,
+
+    /// npm dist-tag to install (default: latest)
+    #[arg(long = "tag", default_value = "latest")]
+    pub tag: String,
+
+    /// Custom npm registry URL
+    #[arg(long = "registry")]
+    pub registry: Option<String>,
+
+    /// Skip Node.js version manager setup
+    #[arg(long = "no-node-manager")]
+    pub no_node_manager: bool,
+
+    /// Resolved Node.js and package-manager management choice. `run` derives
+    /// it from `--no-node-manager`, `LINED_NODE_MANAGER` and auto-detection.
+    #[arg(skip)]
+    pub node_manager: NodeManager,
+
+    /// Do not modify the User PATH
+    #[arg(long = "no-modify-path")]
+    pub no_modify_path: bool,
+}
+
+/// Node.js management choice passed to the installed binary's self-setup.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum NodeManager {
+    /// Lined manages Node.js (`LINED_NODE_MANAGER=yes`).
+    #[default]
+    Enabled,
+    /// Prefer the system Node.js (`LINED_NODE_MANAGER=no`).
+    Disabled,
+    /// Lined manages no Node.js or package manager. Only `LINED_ENV_FORBIDDEN=1`
+    /// selects it, and the interactive menu cannot change it. Self-setup
+    /// receives `LINED_NODE_MANAGER=no`, which places the shims after the system
+    /// tools.
+    EnvForbidden,
+}
+
+impl NodeManager {
+    /// The `LINED_NODE_MANAGER` value for this choice.
+    #[must_use]
+    pub const fn env_value(self) -> &'static str {
+        match self {
+            Self::Enabled => "yes",
+            Self::Disabled | Self::EnvForbidden => "no",
+        }
+    }
+
+    /// The menu label for this choice.
+    #[must_use]
+    pub fn label(self) -> String {
+        match self {
+            Self::Enabled => "enabled".to_string(),
+            Self::Disabled => "disabled".to_string(),
+            Self::EnvForbidden => {
+                format!("disabled (set by {})", lined_shared::env_vars::LINED_ENV_FORBIDDEN)
+            }
+        }
+    }
+}
+
+/// Parse CLI arguments, merging with environment variables.
+/// CLI flags take precedence over environment variables.
+pub fn parse() -> Options {
+    let mut opts = Options::parse();
+
+    // Merge env var overrides (CLI flags already set take precedence)
+    if opts.version.is_none() {
+        opts.version = std::env::var("LINED_VERSION").ok();
+    }
+    // `LINED_HOME` / `LINED_*_DIR` / `XDG_*` are owned by [`lined_shared::EnvConfig`].
+    if opts.registry.is_none() {
+        opts.registry = std::env::var("NPM_CONFIG_REGISTRY").ok().filter(|r| !r.is_empty());
+    }
+    // CI and quiet both imply non-interactive (no prompts)
+    if opts.quiet || std::env::var_os("CI").is_some() {
+        opts.yes = true;
+    }
+
+    opts
+}

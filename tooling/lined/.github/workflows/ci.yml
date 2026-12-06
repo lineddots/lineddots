@@ -1,0 +1,1723 @@
+name: CI
+
+permissions:
+  # Doing it explicitly because the default permission only includes metadata: read.
+  contents: read
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, labeled]
+  push:
+    branches:
+      - main
+    # `paths` with negations instead of paths-ignore: PTY snapshot baselines
+    # are .md files (crates/lined_cli_snapshots/**/snapshots/*.md) and a
+    # baseline-only push must still run CI. Later patterns win.
+    paths:
+      - '**'
+      - '!**/*.md'
+      - 'crates/lined_cli_snapshots/**'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.ref_name != 'main' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # Change the repository Actions variable to switch managed Node.js downloads.
+  LINED_NODE_DIST_MIRROR: ${{ vars.LINED_NODE_DIST_MIRROR || 'https://nodejs.org/dist' }}
+
+jobs:
+  detect-changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      # snapshots is OR-ed in because the PTY runner stores its assertions
+      # as .md files (fixtures/**/snapshots/*.md), which the code filter's
+      # markdown exclusion would otherwise classify as docs-only.
+      code-changed: ${{ steps.filter.outputs.code == 'true' || steps.filter.outputs.snapshots == 'true' }}
+      node-version: ${{ steps.node-version.outputs.version }}
+      homebrew-published: ${{ steps.homebrew.outputs.required }}
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - name: Read Node.js version
+        id: node-version
+        run: |
+          node_version=$(< .node-version)
+          if [[ ! "$node_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo '::error::.node-version must contain an exact Node.js version'
+            exit 1
+          fi
+          echo "version=$node_version" >> "$GITHUB_OUTPUT"
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '!**/*.md'
+              - '!docs/**'
+              - '!.github/workflows/deploy-docs-preview.yml'
+              - '!.github/workflows/deploy-docs.yml'
+            snapshots:
+              - 'crates/lined_cli_snapshots/**'
+            homebrew:
+              - 'HomebrewFormula/**'
+
+      - name: Check whether published Homebrew tests are required
+        id: homebrew
+        if: github.event_name == 'pull_request'
+        env:
+          RELEASE_PR: ${{ startsWith(github.head_ref, 'release/homebrew-v') }}
+          FORMULA_CHANGED: ${{ steps.filter.outputs.homebrew }}
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const formula = fs.readFileSync('HomebrewFormula/lined.rb', 'utf8');
+          const enabled = !/^\s*disable!\s/m.test(formula);
+          const required = process.env.RELEASE_PR === 'true' ||
+            (process.env.FORMULA_CHANGED === 'true' && enabled);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `required=${required}\n`);
+          JS
+
+  homebrew-published:
+    name: Homebrew release
+    needs: detect-changes
+    if: needs.detect-changes.outputs.homebrew-published == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test-homebrew-published.yml
+
+  docs-fmt:
+    name: Docs format check
+    needs: detect-changes
+    # Docs-only changes skip the full CI matrix, so nothing else format-checks
+    # them (code changes get `lined check` in cli-e2e-test). The required `done`
+    # job waits for this check and propagates failures.
+    if: needs.detect-changes.outputs.code-changed == 'false'
+    runs-on: namespace-profile-linux-x64-default
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - uses: ./.github/actions/clone
+
+      - uses: ./.github/actions/setup-rust
+        with:
+          # Shares the Cargo cache with the Linux CLI test build job, which
+          # builds the same target. Only that job saves it.
+          save-cache: false
+          cache-key: cli-snapshot-test-x86_64-unknown-linux-gnu-ci
+
+      - uses: ./.github/actions/setup-ci-node
+
+      # Format-check with the oxfmt of this commit instead of the released one.
+      # A release carries the oxfmt it shipped with, which trails the catalog
+      # pin the repo is formatted with, and then flags files the workspace
+      # formatter accepts. build-upstream restores the NAPI binding cache the
+      # code jobs fill, so a docs-only run reuses their binaries instead of
+      # compiling Rust.
+      - name: Build with upstream
+        uses: ./.github/actions/build-upstream
+        with:
+          profile: ci
+          target: x86_64-unknown-linux-gnu
+
+      - name: Run lined fmt --check
+        run: pnpm lined fmt --check
+
+  test:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.code-changed == 'true'
+    name: Test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: namespace-profile-linux-x64-default
+            target: x86_64-unknown-linux-gnu
+          - os: namespace-profile-mac-default
+            target: aarch64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - uses: ./.github/actions/clone
+
+      - uses: ./.github/actions/setup-rust
+        with:
+          save-cache: ${{ github.ref_name == 'main' }}
+          cache-key: test
+          tools: just
+
+      - run: cargo check --all-targets --all-features
+        env:
+          RUSTFLAGS: '-D warnings --cfg tokio_unstable' # also update .cargo/config.toml
+
+      - run: just test
+
+  # Windows tests are cross-compiled on a fast Linux runner with cargo-xwin
+  # (clang-cl + lld-link against the xwin-downloaded MSVC CRT/Windows SDK)
+  # and packed into a portable nextest archive. The test-windows job then
+  # only downloads the archive and runs it: no Rust toolchain, dev drive, or
+  # compilation on the slow Windows runner. Same approach as
+  # voidzero-dev/vite-task#443.
+  build-windows-tests:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.code-changed == 'true'
+    name: Build Windows tests
+    runs-on: namespace-profile-linux-x64-default
+    timeout-minutes: 20
+    env:
+      XWIN_ACCEPT_LICENSE: '1'
+      # The MSVC STL from xwin's VS17 manifest static-asserts a minimum Clang
+      # version newer than what runner images ship. Microsoft's documented
+      # escape hatch lets Detours (C++, via the fspy git dependency) compile
+      # with the runner's clang-cl; cargo-xwin folds a pre-set CXXFLAGS into
+      # the per-target CXXFLAGS it generates.
+      CXXFLAGS: -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - uses: ./.github/actions/clone
+
+      - uses: ./.github/actions/setup-xwin
+        with:
+          save-cache: ${{ github.ref_name == 'main' }}
+          cache-key: windows-cross
+          tools: cargo-nextest
+
+      # Unset the empty RUSTFLAGS from `cargo xwin env` so Cargo merges
+      # xwin's target flags with the Windows flags in .cargo/config.toml.
+      - name: Check Windows target
+        run: |
+          eval "$(cargo xwin env --target x86_64-pc-windows-msvc | grep '^export ')"
+          unset RUSTFLAGS
+          export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS="$CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS -D warnings"
+          cargo rustc -Z unstable-options --target x86_64-pc-windows-msvc --print cfg | grep -Fx tokio_unstable
+          cargo check --all-targets --all-features --target x86_64-pc-windows-msvc
+
+      # Keep the package selection in sync with the `test` recipe in justfile.
+      # lined_cli_snapshots is excluded there too: its snapshot suite needs a
+      # built lined and node at runtime and joins the Windows archive later.
+      # lined_trampoline is not a workspace member.
+      # Run its portable parser and layout tests on Unix.
+      # The Windows CLI snapshot suite tests Windows shim behavior.
+      - name: Build test archive
+        run: |
+          eval "$(cargo xwin env --target x86_64-pc-windows-msvc | grep '^export ')"
+          unset RUSTFLAGS
+          cargo nextest archive $(for d in crates/*/; do n=$(basename $d); [ "$n" = "lined_cli_snapshots" ] || [ "$n" = "lined_trampoline" ] || echo -n "-p $n "; done) -p lined-cli \
+            --target x86_64-pc-windows-msvc --archive-file windows-tests.tar.zst
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-test-archive
+          path: windows-tests.tar.zst
+          retention-days: 7
+
+      # Separate archive for the PTY snapshot suite (excluded from the
+      # unit-test archive above): its suite needs lined, node, and a built
+      # packages/cli/dist at runtime, which only cli-snapshot-test-windows
+      # provides. The archive carries the cli_snapshots test binary plus the
+      # vpt helper; nextest rewrites CARGO_MANIFEST_DIR/CARGO_BIN_EXE_vpt at
+      # run time so the relocated binaries find fixtures and helpers.
+      - name: Build snapshot test archive
+        run: |
+          eval "$(cargo xwin env --target x86_64-pc-windows-msvc | grep '^export ')"
+          unset RUSTFLAGS
+          cargo nextest archive -p lined_cli_snapshots \
+            --target x86_64-pc-windows-msvc --archive-file windows-snapshot-tests.tar.zst
+          # Verify that the linker applied /STACK:8388608 to the snapshot helper.
+          objdump -p "${CARGO_TARGET_DIR:-target}/x86_64-pc-windows-msvc/debug/vpt.exe" \
+            | grep -E '^SizeOfStackReserve[[:space:]]+0*800000$'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-snapshot-test-archive
+          path: windows-snapshot-tests.tar.zst
+          retention-days: 7
+
+  test-windows:
+    needs: build-windows-tests
+    name: Test (Windows)
+    runs-on: namespace-profile-windows-4c-8g
+    timeout-minutes: 20
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - uses: ./.github/actions/clone
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-test-archive
+
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-nextest
+
+      # `cargo-nextest` is invoked directly so the job never depends on the
+      # runner's Rust toolchain.
+      # Cross-compiled archives may also contain host-built proc-macro tests;
+      # filter them out before Windows tries to list their ELF binaries.
+      # --test-threads=1: nextest runs each test in its own process, so
+      # serial_test's in-process locks no longer serialize tests that contend
+      # on cross-process shared state (fixed temp paths, e.g.
+      # `lined-test-custom-home` in lined_shared::home tests). The whole suite is
+      # only ~1 minute of test time, so full serialization is cheap
+      # insurance; revisit if it becomes the bottleneck.
+      - name: Run tests
+        run: cargo-nextest nextest run -E 'platform(target)' --archive-file windows-tests.tar.zst --workspace-remap . --test-threads 1
+        env:
+          RUST_MIN_STACK: '8388608'
+          # Keep Windows env parity with the `test` recipe in justfile.
+          __COMPAT_LAYER: RunAsInvoker
+          # Snapshot assertions resolve paths from the Linux build machine's
+          # workspace root baked in at compile time; point insta at this
+          # checkout instead (without it, insta shells out to a `cargo` that
+          # is not installed here).
+          INSTA_WORKSPACE_ROOT: ${{ github.workspace }}
+
+  test-musl:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.code-changed == 'true'
+    name: Test (Linux x64 musl)
+    runs-on: namespace-profile-linux-x64-default
+    timeout-minutes: 20
+    container:
+      image: node:${{ needs.detect-changes.outputs.node-version }}-alpine
+    env:
+      # Mirrors of official Node.js releases do not provide musl archives.
+      LINED_NODE_DIST_MIRROR: https://unofficial-builds.nodejs.org/download/release
+      # GitHub Actions sets HOME=/github/home in containers, but the euid home is /root.
+      # Pin Rust tooling paths to avoid $HOME mismatch issues.
+      CARGO_HOME: /root/.cargo
+      RUSTUP_HOME: /root/.rustup
+      # `-crt-static`: vite-task's `fspy_preload_unix` cdylib (unconditional
+      # build-dep since voidzero-dev/vite-task#344) can't link against a
+      # static musl libc. vite+ ships as a NAPI module that links musl libc
+      # dynamically anyway, so matching here is correct.
+      # Must mirror `.cargo/config.toml` rustflags — RUSTFLAGS env overrides
+      # both [build] and [target.*] levels.
+      RUSTFLAGS: --cfg tokio_unstable -C target-feature=-crt-static
+    steps:
+      - name: Install Alpine dependencies
+        shell: sh {0}
+        run: apk add --no-cache bash curl git just musl-dev gcc g++ python3 cmake make
+
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+
+      - name: Record Alpine Node.js runtime
+        run: node -p "'ALPINE_NODE=' + process.execPath" >> "$GITHUB_ENV"
+
+      - uses: ./.github/actions/clone
+        with:
+          # setup-node's Linux binaries require glibc; keep the container's musl build.
+          setup-node: 'false'
+
+      - name: Verify clone preserves the Alpine Node.js runtime
+        run: |
+          node -e "require('node:assert/strict').equal(process.execPath, process.env.ALPINE_NODE)"
+          node --version
+
+      - name: Install rustup
+        run: |
+          # GitHub Actions sets HOME=/github/home in containers, but rustup expects euid home (/root)
+          export HOME=/root
+          # Retry connection resets, and run only a complete installer download.
+          curl --proto '=https' --tlsv1.2 -sSf --retry 3 --retry-all-errors \
+            --retry-delay 2 --connect-timeout 30 --max-time 120 \
+            --output "$RUNNER_TEMP/rustup-init.sh" https://sh.rustup.rs
+          sh "$RUNNER_TEMP/rustup-init.sh" -y --default-toolchain none
+          echo "/root/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Install Rust toolchain
+        run: rustup show
+
+      # Skip separate cargo check — cargo test already compiles everything.
+      - run: just test
+
+  lint:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.code-changed == 'true'
+    name: Lint
+    runs-on: namespace-profile-linux-x64-default
+    timeout-minutes: 20
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - uses: ./.github/actions/clone
+
+      - uses: ./.github/actions/setup-ci-node
+
+      - uses: ./.github/actions/setup-rust
+        with:
+          save-cache: ${{ github.ref_name == 'main' }}
+          cache-key: lint
+          tools: just,cargo-shear
+          components: clippy rust-docs rustfmt
+
+      - name: Rust lint
+        id: rust-lint
+        background: true
+        run: |
+          cargo shear
+          cargo fmt --check
+          cargo fmt --manifest-path crates/lined_trampoline/Cargo.toml --check
+          just lint
+          # RUSTDOCFLAGS='-D warnings' cargo doc --no-deps --document-private-items
+
+      - uses: crate-ci/typos@7f9d0819ca1c008ade73f4b41fa9d258d48f605b # v1.51.1
+        with:
+          files: .
+
+      - name: Install docs dependencies
+        run: pnpm -C docs install --frozen-lockfile
+
+      # Retry once because `pnpm dedupe --check` re-resolves all dependencies and
+      # can non-deterministically flag optional transitive peers (e.g. oxc-resolver
+      # via dts-resolver) as dedup-able depending on async resolution order.
+      - name: Deduplicate dependencies
+        run: pnpm dedupe --check || pnpm dedupe --check
+
+      - wait: rust-lint
+
+  # Cross-compiles the Windows release NAPI binding (lined .node) and CLI
+  # binaries (lined.exe, lined-shim.exe, lined-setup.exe) on a fast Linux runner with
+  # cargo-xwin, then publishes them as the windows-cli-binaries artifact. The
+  # Windows entries of cli-e2e-test and install-e2e-test-sfw
+  # download that artifact instead of each spending ~24 minutes rebuilding the
+  # same binaries on slow windows-latest runners whenever build-upstream's
+  # NAPI binding cache misses. Release builds are unaffected: they keep
+  # building natively on Windows via reusable-release-build.yml (their cache
+  # keys differ through RELEASE_BUILD/VERSION).
+  build-windows-cli:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.code-changed == 'true'
+    name: Build Windows CLI binaries
+    runs-on: namespace-profile-linux-x64-default
+    timeout-minutes: 20
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - uses: ./.github/actions/clone
+      - uses: ./.github/actions/build-windows-cli
+        with:
+          profile: ci
+          save-cache: ${{ github.ref_name == 'main' }}
+
+  cli-e2e-test:
+    name: CLI E2E test
+    needs:
+      - build-windows-cli
+      - build-cli-test-binaries
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: namespace-profile-linux-x64-default
+            target: x86_64-unknown-linux-gnu
+            test-node: 22.18.0
+          - os: namespace-profile-mac-default
+            target: aarch64-apple-darwin
+            test-node: 24.11.0
+          - os: namespace-profile-windows-4c-8g
+            target: x86_64-pc-windows-msvc
+            test-node: 26.0.0
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - uses: ./.github/actions/clone
+
+      - uses: ./.github/actions/setup-ci-node
+
+      - name: Install docs dependencies
+        run: pnpm -C docs install --frozen-lockfile
+
+      # Prebuilt by build-windows-cli (Linux + cargo-xwin); the artifact
+      # paths are workspace-relative, so this places the binding into
+      # packages/cli/binding/ and the CLI binaries into
+      # target/x86_64-pc-windows-msvc/release/ where
+      # `tool install-global-cli` finds them.
+      - name: Download prebuilt Windows binaries
+        if: runner.os == 'Windows'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-cli-binaries
+
+      - uses: ./.github/actions/download-cli-test-binaries
+        if: runner.os != 'Windows'
+        with:
+          target: ${{ matrix.target }}
+
+      - name: Build with upstream
+        uses: ./.github/actions/build-upstream
+        with:
+          target: ${{ matrix.target }}
+          skip-native: true
+
+      - name: Ensure no unexpected file changes after build
+        if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' }}
+        run: |
+          if [[ -n "$(git status --porcelain)" ]]; then
+            echo "::error::Unexpected file changes detected after build"
+            git status
+            git diff
+            exit 1
+          fi
+
+      - name: Check TypeScript types
+        if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' }}
+        run: pnpm tsgo
+
+      - name: Install Global CLI lined
+        run: |
+          pnpm bootstrap-cli:ci
+          if [[ "$RUNNER_OS" != "Windows" ]]; then
+            . "$HOME/.lined/env"
+            # GITHUB_PATH prepends entries, but fallback shims must remain last.
+            echo "PATH=$PATH" >> "$GITHUB_ENV"
+          fi
+
+      - name: Load Windows CLI environment
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          . (Join-Path $HOME '.lined/env.ps1')
+          "PATH=$env:Path" >> $env:GITHUB_ENV
+
+      - name: Verify lined installation
+        run: |
+          which lined
+          lined --version
+          lined -h
+
+      - name: Run lined check
+        run: lined check
+
+      - name: Run unit tests
+        run: lined env exec --node ${{ matrix.test-node }} node packages/cli/dist/bin.js test run
+        env:
+          RUST_BACKTRACE: '1'
+          RUST_MIN_STACK: 8388608
+
+      - name: Test completion integration
+        run: lined env exec --node ${{ matrix.test-node }} node packages/tools/src/test-completion.ts
+        env:
+          LINED_COMPLETION_CONSUMER_BIN: ${{ github.workspace }}/target/${{ matrix.target }}/release/lined${{ runner.os == 'Windows' && '.exe' || '' }}
+          RUST_BACKTRACE: '1'
+          RUST_MIN_STACK: 8388608
+
+      - name: Test global package install (powershell)
+        if: ${{ runner.os != 'Linux' }}
+        shell: pwsh
+        run: |
+          $linedHome = Join-Path $HOME ".lined"
+          $vpBin = Join-Path $linedHome "bin"
+          . (Join-Path $linedHome 'env.ps1')
+
+          Write-Host "PATH: $env:Path"
+          Get-Command node
+          Get-Command npm
+          Get-Command npx
+          Get-Command lined
+          lined env doctor
+
+          # Test 1: Install a JS-based CLI (typescript)
+          lined install -g typescript
+          tsc --version
+          Get-Command tsc
+
+          # Test 2: Verify the package was installed correctly
+          Get-ChildItem $vpBin
+
+          # Test 3: Uninstall
+          lined uninstall -g typescript
+
+          # Test 4: Verify uninstall removed shim
+          Write-Host "Checking bin dir after uninstall:"
+          Get-ChildItem $vpBin
+          $shimPath = if ($IsWindows) { Join-Path $vpBin "tsc.cmd" } else { Join-Path $vpBin "tsc" }
+          if (Test-Path $shimPath) {
+            Write-Error "tsc shim file still exists at $shimPath"
+            exit 1
+          }
+          Write-Host "tsc shim removed successfully"
+
+          # Test 5: use session
+          lined env use 18
+          node --version
+          lined env doctor
+          lined env use --unset
+          node --version
+
+      - name: Test global package install (cmd)
+        if: ${{ runner.os == 'Windows' }}
+        shell: cmd
+        run: |
+          echo "PATH: %PATH%"
+          where.exe node
+          where.exe npm
+          where.exe npx
+          where.exe lined
+
+          lined env use 18
+          node --version
+          lined env use --unset
+          node --version
+
+          lined env doctor
+
+          REM Test 1: Install a JS-based CLI (typescript)
+          lined install -g typescript
+          tsc --version
+          where.exe tsc
+
+          REM Test 2: Verify the package was installed correctly
+          dir "%USERPROFILE%\.lined\packages\typescript\"
+          dir "%USERPROFILE%\.lined\bin\"
+
+          REM Test 3: Uninstall
+          lined uninstall -g typescript
+
+          REM Test 4: Verify uninstall removed shim (.cmd wrapper)
+          echo Checking bin dir after uninstall:
+          dir "%USERPROFILE%\.lined\bin\"
+          if exist "%USERPROFILE%\.lined\bin\tsc.cmd" (
+            echo Error: tsc.cmd shim file still exists
+            exit /b 1
+          )
+          echo tsc.cmd shim removed successfully
+
+          REM Test 5: Verify shell script was also removed (for Git Bash)
+          if exist "%USERPROFILE%\.lined\bin\tsc" (
+            echo Error: tsc shell script still exists
+            exit /b 1
+          )
+          echo tsc shell script removed successfully
+
+          REM Test 6: use session
+          lined env use 18
+          node --version
+          lined env doctor
+          lined env use --unset
+          node --version
+
+      - name: Test global package install (bash)
+        run: |
+          echo "PATH: $PATH"
+          ls -la ~/.lined/
+          ls -la ~/.lined/bin/
+          which node
+          which npm
+          which npx
+          which lined
+          lined env doctor
+
+          # Test 1: Install a JS-based CLI (typescript)
+          lined install -g typescript
+          tsc --version
+          which tsc
+
+          # Test 2: Verify the package was installed correctly
+          ls -la ~/.lined/bin/
+
+          # Test 3: Uninstall
+          lined uninstall -g typescript
+
+          # Test 4: Verify uninstall removed shim
+          echo "Checking bin dir after uninstall:"
+          ls -la ~/.lined/bin/
+          if [ -f ~/.lined/bin/tsc ]; then
+            echo "Error: tsc shim file still exists at ~/.lined/bin/tsc"
+            exit 1
+          fi
+          echo "tsc shim removed successfully"
+
+          # Test 5: use session
+          lined env use 18
+          node --version
+          lined env doctor
+          lined env use --unset
+          node --version
+
+      # Upgrade tests (merged from separate job to avoid duplicate build)
+      - name: Test upgrade (bash)
+        shell: bash
+        run: |
+          # Resolve `current` (symlink on Unix, junction on Windows) and return
+          # the install dir basename — "local-dev-<timestamp>" for the dev
+          # build, "<version>" for a downloaded release. Node's realpathSync
+          # handles symlinks and junctions uniformly.
+          get_current_dirname() {
+            node -p "require('path').basename(require('fs').realpathSync(require('path').resolve(process.env.USERPROFILE || process.env.HOME, '.lined', 'current')))"
+          }
+
+          # Assert on the `current` target dir, not the version: right after a
+          # release commit on main, the dev build's version equals npm latest,
+          # so `lined upgrade --force` succeeds but the version is unchanged.
+          # The dir flip (dev → release → dev) is the real signal that the
+          # download/extract/swap and rollback flows ran end-to-end.
+          INITIAL_DIR=$(get_current_dirname)
+          echo "Initial install dir: $INITIAL_DIR"
+
+          # --check queries npm registry and prints update status
+          lined upgrade --check
+
+          # full upgrade: download, extract, swap
+          lined upgrade --force
+          lined --version
+          lined env doctor
+
+          ls -la ~/.lined/
+
+          UPDATED_DIR=$(get_current_dirname)
+          echo "Updated install dir: $UPDATED_DIR"
+          if [ "$UPDATED_DIR" == "$INITIAL_DIR" ]; then
+            echo "Error: current install dir should have changed after upgrade (still $INITIAL_DIR)"
+            exit 1
+          fi
+
+          # rollback to the previous install
+          lined upgrade --rollback
+          lined --version
+          lined env doctor
+
+          ROLLBACK_DIR=$(get_current_dirname)
+          echo "Rollback install dir: $ROLLBACK_DIR"
+          if [ "$ROLLBACK_DIR" != "$INITIAL_DIR" ]; then
+            echo "Error: current install dir should have been restored after rollback (expected $INITIAL_DIR, got $ROLLBACK_DIR)"
+            exit 1
+          fi
+
+      - name: Test upgrade (powershell)
+        if: ${{ runner.os != 'Linux' }}
+        shell: pwsh
+        run: |
+          $linedHome = Join-Path $HOME ".lined"
+          . (Join-Path $linedHome 'env.ps1')
+          Get-ChildItem $linedHome
+
+          # See bash block above for why we assert on the install dir basename.
+          function Get-CurrentDirname {
+            node -p "require('path').basename(require('fs').realpathSync(require('path').resolve(process.env.USERPROFILE || process.env.HOME, '.lined', 'current')))"
+          }
+
+          $initialDir = Get-CurrentDirname
+          Write-Host "Initial install dir: $initialDir"
+
+          # --check queries npm registry and prints update status
+          lined upgrade --check
+
+          # full upgrade: download, extract, swap
+          lined upgrade --force
+          lined --version
+          lined env doctor
+
+          Get-ChildItem $linedHome
+
+          $updatedDir = Get-CurrentDirname
+          Write-Host "Updated install dir: $updatedDir"
+          if ($updatedDir -eq $initialDir) {
+            Write-Error "Error: current install dir should have changed after upgrade (still $initialDir)"
+            exit 1
+          }
+
+          # rollback to the previous install
+          lined upgrade --rollback
+          lined --version
+          lined env doctor
+
+          $rollbackDir = Get-CurrentDirname
+          Write-Host "Rollback install dir: $rollbackDir"
+          if ($rollbackDir -ne $initialDir) {
+            Write-Error "Error: current install dir should have been restored after rollback (expected $initialDir, got $rollbackDir)"
+            exit 1
+          }
+
+      - name: Test upgrade (cmd)
+        if: ${{ runner.os == 'Windows' }}
+        shell: cmd
+        run: |
+          REM See bash block above for why we assert on the install dir basename.
+          for /f "usebackq delims=" %%v in (`node -p "require('path').basename(require('fs').realpathSync(require('path').resolve(process.env.USERPROFILE, '.lined', 'current')))"`) do set INITIAL_DIR=%%v
+          echo Initial install dir: %INITIAL_DIR%
+
+          REM --check queries npm registry and prints update status
+          lined upgrade --check
+
+          REM full upgrade: download, extract, swap
+          lined upgrade --force
+          lined --version
+          lined env doctor
+
+          dir "%USERPROFILE%\.lined\"
+
+          for /f "usebackq delims=" %%v in (`node -p "require('path').basename(require('fs').realpathSync(require('path').resolve(process.env.USERPROFILE, '.lined', 'current')))"`) do set UPDATED_DIR=%%v
+          echo Updated install dir: %UPDATED_DIR%
+          if "%UPDATED_DIR%"=="%INITIAL_DIR%" (
+            echo Error: current install dir should have changed after upgrade, still %INITIAL_DIR%
+            exit /b 1
+          )
+
+          REM rollback to the previous install
+          lined upgrade --rollback
+          lined --version
+          lined env doctor
+
+          for /f "usebackq delims=" %%v in (`node -p "require('path').basename(require('fs').realpathSync(require('path').resolve(process.env.USERPROFILE, '.lined', 'current')))"`) do set ROLLBACK_DIR=%%v
+          echo Rollback install dir: %ROLLBACK_DIR%
+          if not "%ROLLBACK_DIR%"=="%INITIAL_DIR%" (
+            echo Error: current install dir should have been restored after rollback, expected %INITIAL_DIR%, got %ROLLBACK_DIR%
+            exit /b 1
+          )
+
+      - name: Test same-version forced upgrade (Windows)
+        if: ${{ runner.os == 'Windows' }}
+        shell: pwsh
+        run: |
+          # Force-reinstall the published `latest` version rather than the local
+          # build's version: mid-release-cycle the build can be ahead of the
+          # registry, and `lined upgrade <version>` must download <version> from npm.
+          $version = "$(npm view lined version)".Trim()
+          if (-not $version) {
+            Write-Error "Failed to resolve latest published lined version"
+            exit 1
+          }
+
+          $realVpHome = Join-Path $HOME ".lined"
+          $currentVp = Join-Path $realVpHome "current/bin/lined.exe"
+
+          $tempVpHome = Join-Path $env:RUNNER_TEMP "lined-same-version-force"
+          if (Test-Path $tempVpHome) {
+            Remove-Item $tempVpHome -Recurse -Force
+          }
+
+          $initialVersionDir = Join-Path $tempVpHome $version
+          $initialBinDir = Join-Path $initialVersionDir "bin"
+          New-Item -ItemType Directory -Path $initialBinDir | Out-Null
+          Copy-Item $currentVp (Join-Path $initialBinDir "lined.exe")
+          # Preserve installed state so the first invocation executes upgrade.
+          Copy-Item (Join-Path (Split-Path $currentVp) ".lined-setup-complete") $initialBinDir
+          New-Item -ItemType Junction -Path (Join-Path $tempVpHome "current") -Target $initialVersionDir | Out-Null
+
+          $env:LINED_HOME = $tempVpHome
+          & (Join-Path $tempVpHome "current/bin/lined.exe") upgrade $version --force
+
+          $currentTarget = (Get-Item (Join-Path $tempVpHome "current")).Target
+          if ($currentTarget -is [array]) {
+            $currentTarget = $currentTarget[0]
+          }
+          $updatedDir = Split-Path -Leaf $currentTarget
+          Write-Host "Updated install dir: $updatedDir"
+          if (-not $updatedDir.StartsWith("$version+force.")) {
+            Write-Error "Expected current to point at a forced reinstall dir for $version, got $updatedDir"
+            exit 1
+          }
+
+          if (-not (Test-Path (Join-Path $tempVpHome "$version/bin/lined.exe"))) {
+            Write-Error "Original same-version install directory was unexpectedly removed"
+            exit 1
+          }
+
+          $previousVersion = Get-Content (Join-Path $tempVpHome ".previous-version") -Raw
+          if ($previousVersion.Trim() -ne $version) {
+            Write-Error "Expected .previous-version to be $version, got $previousVersion"
+            exit 1
+          }
+
+      - name: Test same-version forced upgrade (Unix)
+        if: ${{ runner.os != 'Windows' }}
+        shell: bash
+        run: |
+          # Unix mirror of the Windows same-version forced-upgrade test above.
+          # Overwriting the running binary in place does not fail on macOS or
+          # modern Linux the way it does on Windows, but the fix still changes
+          # the on-disk layout on every platform (current must repoint at a
+          # `<version>+force.*` dir, the original version tree must survive, and
+          # `.previous-version` must be recorded), so we assert that here too.
+          #
+          # Force-reinstall the published `latest` version rather than the local
+          # build's version: mid-release-cycle the build can be ahead of the
+          # registry, and `lined upgrade <version>` must download <version> from npm.
+          version=$(npm view lined version)
+          if [ -z "$version" ]; then
+            echo "Failed to resolve latest published lined version"
+            exit 1
+          fi
+
+          real_vp_home="$HOME/.lined"
+          current_vp="$real_vp_home/current/bin/lined"
+          temp_vp_home="${RUNNER_TEMP:?RUNNER_TEMP must be set}/lined-same-version-force"
+          rm -rf "$temp_vp_home"
+
+          initial_bin_dir="$temp_vp_home/$version/bin"
+          mkdir -p "$initial_bin_dir"
+          cp "$current_vp" "$initial_bin_dir/lined"
+          # Preserve installed state so the first invocation executes upgrade.
+          cp "$(dirname "$current_vp")/.lined-setup-complete" "$initial_bin_dir/"
+          chmod +x "$initial_bin_dir/lined"
+          # Relative symlink, matching swap_current_link's `current -> <version>`.
+          ln -s "$version" "$temp_vp_home/current"
+
+          LINED_HOME="$temp_vp_home" "$temp_vp_home/current/bin/lined" upgrade "$version" --force
+
+          updated_dir=$(basename "$(readlink "$temp_vp_home/current")")
+          echo "Updated install dir: $updated_dir"
+          case "$updated_dir" in
+            "$version+force."*) ;;
+            *)
+              echo "Expected current to point at a forced reinstall dir for $version, got $updated_dir"
+              exit 1
+              ;;
+          esac
+
+          if [ ! -f "$temp_vp_home/$version/bin/lined" ]; then
+            echo "Original same-version install directory was unexpectedly removed"
+            exit 1
+          fi
+
+          previous_version=$(tr -d '[:space:]' < "$temp_vp_home/.previous-version")
+          if [ "$previous_version" != "$version" ]; then
+            echo "Expected .previous-version to be $version, got $previous_version"
+            exit 1
+          fi
+
+      - name: Test implode (bash)
+        shell: bash
+        run: |
+          # Retry on Windows — file locks can cause transient "Access is denied" errors
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            for i in 1 2 3; do
+              lined implode --yes && break
+              echo "Retry $i: lined implode failed, waiting 5s..."
+              sleep 5
+            done
+          else
+            lined implode --yes
+          fi
+          ls -la ~/
+          LINED_HOME="${USERPROFILE:-$HOME}/.lined"
+          if [ -d "$LINED_HOME" ]; then
+            echo "Error: $LINED_HOME still exists after implode"
+            exit 1
+          fi
+          # Reinstall
+          pnpm bootstrap-cli:ci
+          lined --version
+
+      - name: Test implode (powershell)
+        if: ${{ runner.os != 'Linux' }}
+        shell: pwsh
+        run: |
+          $linedHome = Join-Path $HOME ".lined"
+          . (Join-Path $linedHome 'env.ps1')
+
+          if ($IsWindows) {
+            # Retry — Windows file locks can cause transient "Access is denied" errors
+            foreach ($i in 1..3) {
+              lined implode --yes
+              if ($LASTEXITCODE -eq 0) { break }
+              Write-Host "Retry $i`: lined implode failed, waiting 5s..."
+              Start-Sleep -Seconds 5
+            }
+            Start-Sleep -Seconds 5
+          } else {
+            lined implode --yes
+          }
+
+          Get-ChildItem $HOME
+          if (Test-Path $linedHome) {
+            Write-Error "$linedHome still exists after implode"
+            exit 1
+          }
+          pnpm bootstrap-cli:ci
+          lined --version
+
+      - name: Test implode (cmd)
+        if: ${{ runner.os == 'Windows' }}
+        shell: cmd
+        run: |
+          REM Retry — Windows file locks can cause transient "Access is denied" errors
+          REM lined.exe renames its own parent directory; cmd.exe may report
+          REM "The system cannot find the path specified" on exit — ignore it.
+          for /L %%i in (1,1,3) do (
+            lined implode --yes || ver >NUL
+            if not exist "%USERPROFILE%\.lined" goto implode_done
+            echo Retry %%i: lined implode failed, waiting 5s...
+            timeout /T 5 /NOBREAK >NUL
+          )
+          :implode_done
+          timeout /T 5 /NOBREAK >NUL
+          dir "%USERPROFILE%\"
+          if exist "%USERPROFILE%\.lined" (
+            echo Error: .lined still exists after implode
+            exit /b 1
+          )
+          pnpm bootstrap-cli:ci
+          lined --version
+
+  # Build the native CLI and snapshot runner once per platform, then share
+  # them across the E2E job and snapshot shards. Tar preserves permissions.
+  build-cli-test-binaries:
+    name: Build CLI test binaries (${{ matrix.target }})
+    needs: detect-changes
+    if: needs.detect-changes.outputs.code-changed == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: namespace-profile-linux-x64-default
+            target: x86_64-unknown-linux-gnu
+          - os: namespace-profile-mac-default
+            target: aarch64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - uses: ./.github/actions/clone
+
+      - uses: ./.github/actions/setup-rust
+        with:
+          save-cache: ${{ github.ref_name == 'main' }}
+          cache-key: cli-snapshot-test-${{ matrix.target }}-ci
+
+      - uses: ./.github/actions/setup-ci-node
+
+      - name: Build with upstream
+        uses: ./.github/actions/build-upstream
+        with:
+          profile: ci
+          target: ${{ matrix.target }}
+
+      - name: Ensure no unexpected file changes after build
+        if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' }}
+        run: |
+          if [[ -n "$(git status --porcelain)" ]]; then
+            echo "::error::Unexpected file changes detected after build"
+            git status
+            git diff
+            exit 1
+          fi
+
+      - name: Build snapshot test binaries
+        run: cargo test -p lined_cli_snapshots --no-run --message-format=json > "$RUNNER_TEMP/snapshot-test-build.json"
+
+      - name: Test snapshot runner utilities
+        run: cargo test -p lined_cli_snapshots --test redact_unit --test shard_unit --test registry_pack_unit --test report_unit --test schedule_unit
+
+      - name: Package CLI test binaries
+        run: |
+          artifact_dir="$(mktemp -d)"
+          trap 'rm -rf "$artifact_dir"' EXIT
+          binding_dir="$artifact_dir/packages/cli/binding"
+          cli_dir="$artifact_dir/target/$BUILD_TARGET/release"
+          snapshot_dir="$artifact_dir/target/snapshot-tests"
+          mkdir -p "$binding_dir" "$cli_dir" "$snapshot_dir"
+
+          cp packages/cli/binding/*.node packages/cli/binding/lined.build-time "$binding_dir/"
+          cargo metadata --locked --format-version 1 \
+            | jq '{packages: [.packages[] | {name, version, source}]}' \
+            > "$binding_dir/lined.cargo-metadata.json"
+          cp "${CARGO_TARGET_DIR:-target}/$BUILD_TARGET/release/lined" "$cli_dir/"
+          for binary in cli_snapshots vpt; do
+            binary_path="$(jq -er --arg name "$binary" \
+              'select(.reason == "compiler-artifact" and .target.name == $name and .executable != null) | .executable' \
+              "$RUNNER_TEMP/snapshot-test-build.json")"
+            cp "$binary_path" "$snapshot_dir/$binary"
+          done
+          tar -czf "$RUNNER_TEMP/cli-test-binaries.tar.gz" -C "$artifact_dir" .
+        env:
+          BUILD_TARGET: ${{ matrix.target }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-test-binaries-${{ matrix.target }}
+          path: ${{ runner.temp }}/cli-test-binaries.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  # Each shard reuses the native CLI and test binaries from the platform's
+  # build job. Only the TypeScript packages are built here for local-flavor
+  # cases. Windows uses its cross-compiled artifacts in the separate job.
+  cli-snapshot-test:
+    name: CLI snapshot test (${{ matrix.target }}, shard ${{ matrix.shard }}/3)
+    needs:
+      - build-cli-test-binaries
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [namespace-profile-linux-x64-default, namespace-profile-mac-default]
+        shard: [1, 2, 3]
+        include:
+          - os: namespace-profile-linux-x64-default
+            target: x86_64-unknown-linux-gnu
+          - os: namespace-profile-mac-default
+            target: aarch64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - uses: ./.github/actions/clone
+
+      # Fish and Zsh can both use apt or Homebrew; keep their installs sequential.
+      - name: Install snapshot shells
+        id: snapshot-shells
+        background: true
+        run: |
+          for snapshot_shell in fish zsh; do
+            if ! command -v "$snapshot_shell" >/dev/null 2>&1; then
+              if [ "$RUNNER_OS" = 'Linux' ]; then
+                sudo apt-get update
+                sudo apt-get install --yes "$snapshot_shell"
+              else
+                brew install "$snapshot_shell"
+              fi
+            fi
+            "$snapshot_shell" --version
+          done
+
+      # Includes release lookup retries: https://github.com/hustcer/setup-nu/pull/225.
+      - name: Install Nushell
+        uses: hustcer/setup-nu@eacad52a4634c4f8d17a94916f93be6856861b9c # v3.29
+        with:
+          # renovate: datasource=github-releases depName=nushell/nushell
+          version: '0.116.1'
+
+      - uses: ./.github/actions/setup-ci-node
+
+      - uses: ./.github/actions/download-cli-test-binaries
+        with:
+          target: ${{ matrix.target }}
+
+      - name: Install Playwright Chromium
+        id: playwright
+        background: true
+        run: pnpm exec playwright install chromium
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: '0'
+
+      - name: Build with upstream
+        uses: ./.github/actions/build-upstream
+        with:
+          target: ${{ matrix.target }}
+          skip-native: true
+
+      - name: Install Global CLI lined
+        run: pnpm bootstrap-cli:ci
+
+      # Seed the repository pin, aliases, and shared fixture selectors before
+      # command timers start. Keep the version list shared across platforms.
+      - name: Prewarm managed runtimes
+        run: bash .github/scripts/prewarm-node.sh "$HOME/.lined/bin/lined"
+        env:
+          LINED_LOG: lined_js_runtime=info
+
+      - wait: [snapshot-shells, playwright]
+
+      - name: Run PTY snapshot tests
+        run: |
+          export LINED_SNAP_SH_BIN="$(command -v sh)"
+          export LINED_SNAP_BASH_BIN="$(command -v bash)"
+          export LINED_SNAP_ZSH_BIN="$(command -v zsh)"
+          export LINED_SNAP_GLOBAL_VP="$HOME/.lined/bin/lined"
+          export LINED_SNAP_JS_RUNTIME_DIR="$HOME/.lined/js_runtime"
+          # Missing optional shells must leave their overrides unset.
+          if LINED_SNAP_FISH_BIN="$(command -v fish)"; then
+            export LINED_SNAP_FISH_BIN
+          else
+            unset LINED_SNAP_FISH_BIN
+          fi
+          if LINED_SNAP_NU_BIN="$(command -v nu)"; then
+            export LINED_SNAP_NU_BIN
+          else
+            unset LINED_SNAP_NU_BIN
+          fi
+          # Fetch pinned package-manager archives before command timers start.
+          # Cases still download from the registry into their isolated homes.
+          LINED_SNAP_PREWARM_MANIFEST="$RUNNER_TEMP/snapshot-prewarm.json" \
+            ./target/snapshot-tests/cli_snapshots --list > "$RUNNER_TEMP/snapshot-test-list.txt"
+          node packages/tools/src/local-npm-registry.ts \
+            --snapshot-cache "$LINED_SNAP_REGISTRY_CACHE_DIR" \
+            --request-log "$LINED_SNAP_ARTIFACTS_DIR/prewarm/registry.jsonl" \
+            --prewarm-manifest "$RUNNER_TEMP/snapshot-prewarm.json"
+          ./target/snapshot-tests/cli_snapshots --test-threads 8
+        env:
+          RUST_BACKTRACE: '1'
+          # Relocate fixture and helper paths while keeping the same test
+          # process and LINED_SNAP_SHARD partitioning as cargo test.
+          CARGO_MANIFEST_DIR: ${{ github.workspace }}/crates/lined_cli_snapshots
+          CARGO_BIN_EXE_vpt: ${{ github.workspace }}/target/snapshot-tests/vpt
+          LINED_SNAP_SHARD: ${{ matrix.shard }}/3
+          LINED_SNAP_ARTIFACTS_DIR: ${{ runner.temp }}/snapshot-artifacts
+          LINED_SNAP_REGISTRY_CACHE_DIR: ${{ runner.temp }}/snapshot-registry-cache
+
+      - name: Upload snapshot diagnostics and timings
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: snapshot-diagnostics-${{ matrix.target }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/snapshot-artifacts
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Runs the PTY snapshot suite (crates/lined_cli_snapshots) on Windows with
+  # BOTH lined flavors, without a Rust toolchain on the runner: the test binary
+  # and vpt arrive cross-compiled in the nextest archive from
+  # build-windows-tests, the global lined comes prebuilt from build-windows-cli,
+  # and the JS CLI is built here (skip-native) for the local flavor.
+  cli-snapshot-test-windows:
+    name: CLI snapshot test (Windows, shard ${{ matrix.shard }}/3)
+    needs:
+      - build-windows-cli
+      - build-windows-tests
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    # Runs on the Namespace Windows runner. This is a PTY snapshot suite that
+    # opens a pseudo-console (ConPTY) and spawns lined into it. It previously stayed
+    # on GitHub-hosted windows-latest because Namespace's Windows runners ran
+    # under a Session-0 service account with no interactive console, where the
+    # ConPTY spawn blocked and every case timed out at 60s. #2126 (vite-task
+    # bump) resolved that; revert to windows-latest if it recurs.
+    runs-on: namespace-profile-windows-4c-8g
+    timeout-minutes: 20
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - uses: ./.github/actions/clone
+
+      # Route TEMP/TMP onto a Dev Drive (ReFS): staged fixture workspaces
+      # live under os.tmpdir() and must resolve pnpm junction reparse points
+      # cleanly. NTFS-on-C: preserves the junction-target backslashes during
+      # resolution, which produces mixed `\` / `/` paths that break Node's
+      # ESM subpath-import walk-up (`#module-sync-enabled` inside
+      # `@lined/core` -> `ERR_PACKAGE_IMPORT_NOT_DEFINED`).
+      - name: Setup Dev Drive
+        uses: samypr100/setup-dev-drive@562171fe8df7401fdf582d766cd3b6ab80d5b1a0 # v4.1.0
+        with:
+          drive-size: 12GB
+          drive-format: ReFS
+          env-mapping: |
+            TEMP,{{ DEV_DRIVE }}/Temp
+            TMP,{{ DEV_DRIVE }}/Temp
+
+      - name: Create TEMP/TMP on Dev Drive
+        shell: bash
+        run: mkdir -p "$TEMP" "$TMP"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-snapshot-test-archive
+
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-nextest
+
+      - uses: ./.github/actions/setup-ci-node
+
+      # See the cli-e2e-test job for details on the prebuilt binaries.
+      - name: Download prebuilt Windows binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-cli-binaries
+
+      - name: Install Playwright Chromium
+        id: playwright
+        background: true
+        run: pnpm exec playwright install chromium
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: '0'
+
+      - name: Build with upstream
+        uses: ./.github/actions/build-upstream
+        with:
+          target: x86_64-pc-windows-msvc
+          skip-native: true
+
+      - name: Install Global CLI lined
+        shell: bash
+        run: pnpm bootstrap-cli:ci
+
+      # Seed the repository pin, aliases, and shared fixture selectors before
+      # command timers start. Keep the version list shared across platforms.
+      - name: Prewarm managed runtimes
+        shell: bash
+        run: bash .github/scripts/prewarm-node.sh "$USERPROFILE/.lined/bin/lined.exe"
+        env:
+          LINED_LOG: lined_js_runtime=info
+
+      # Keep fixtures outside runner.temp: setup-node writes an .npmrc there,
+      # which Yarn Classic discovers when walking parent directories.
+      - name: Create NTFS temp directory for case-sensitive shim snapshots
+        if: matrix.shard == 1
+        id: snapshot-temp
+        shell: pwsh
+        run: |
+          $volume = [System.IO.Path]::GetPathRoot($env:RUNNER_TEMP)
+          $snapshotTemp = Join-Path $volume ('lined-snapshots-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $snapshotTemp | Out-Null
+          "directory=$snapshotTemp" >> $env:GITHUB_OUTPUT
+
+      - wait: playwright
+
+      # `cargo-nextest` is invoked directly so the job never depends on the
+      # runner's Rust toolchain. --workspace-remap makes nextest rewrite
+      # CARGO_MANIFEST_DIR and CARGO_BIN_EXE_vpt to this checkout, which is
+      # how the relocated test binary finds fixtures and helpers.
+      - name: Run PTY snapshot tests
+        shell: bash
+        run: |
+          # current/bin, not bin: on Windows bin\lined.exe is the trampoline,
+          # which re-execs %LINED_HOME%\current\bin\lined.exe; the runner gives
+          # each case an isolated LINED_HOME with no install inside, so the
+          # trampoline would fail. current\bin\lined.exe is the real CLI.
+          export LINED_SNAP_GLOBAL_VP="$USERPROFILE/.lined/current/bin/lined.exe"
+          export LINED_SNAP_JS_RUNTIME_DIR="$USERPROFILE/.lined/js_runtime"
+          export LINED_SNAP_CMD_BIN="$(cygpath -w "$(command -v cmd.exe)")"
+          # Keep pwsh at its canonical installation path; copying pwsh.exe
+          # alone can break its adjacent runtime dependencies.
+          export LINED_SNAP_PWSH_BIN="$(cygpath -w "$(command -v pwsh.exe)")"
+          # Reserve all nextest workers for cases that need the execution gate.
+          # Generate the overrides from the fixtures, including automatic Ctrl-C
+          # isolation, so this configuration cannot drift from the runner.
+          LINED_SNAP_NEXTEST_CONFIG="$RUNNER_TEMP/snapshot-nextest.toml" \
+            LINED_SNAP_PREWARM_MANIFEST="$RUNNER_TEMP/snapshot-prewarm.json" \
+            cargo-nextest nextest list --archive-file windows-snapshot-tests.tar.zst --workspace-remap . \
+            > "$RUNNER_TEMP/snapshot-test-list.txt"
+          # Derive package-manager archives from the same fixtures as the test list, so
+          # version changes need no matching CI edit. Only response bytes are shared.
+          node packages/tools/src/local-npm-registry.ts \
+            --snapshot-cache "$LINED_SNAP_REGISTRY_CACHE_DIR" \
+            --request-log "$LINED_SNAP_ARTIFACTS_DIR/prewarm/registry.jsonl" \
+            --prewarm-manifest "$RUNNER_TEMP/snapshot-prewarm.json"
+          nextest_run_args=(
+            --test-threads 8 --config-file "$RUNNER_TEMP/snapshot-nextest.toml"
+            --archive-file windows-snapshot-tests.tar.zst --workspace-remap . --no-fail-fast
+          )
+          snapshot_registry=(
+            node packages/tools/src/local-npm-registry.ts --snapshot-runner
+            --snapshot-fixtures "$GITHUB_WORKSPACE/crates/lined_cli_snapshots/tests/cli_snapshots/registry"
+            --snapshot-cache "$LINED_SNAP_REGISTRY_CACHE_DIR"
+          )
+          run_snapshots() {
+            # Keep both registries alive across nextest's one-process-per-case
+            # workers. Only local-registry cases receive checkout packages.
+            "${snapshot_registry[@]}" --request-log "$LINED_SNAP_ARTIFACTS_DIR/shared-registry/registry.jsonl" -- \
+              "${snapshot_registry[@]}" --packages-dir "$LINED_SNAP_PACKAGES_DIR/packages" \
+                --request-log "$LINED_SNAP_ARTIFACTS_DIR/packed-registry/registry.jsonl" -- \
+                cargo-nextest nextest run "${nextest_run_args[@]}" "$@"
+          }
+          # --no-fail-fast: on a snapshot suite every diff is diagnostic
+          # signal; cancelling on the first failure hides the rest.
+          test_exit=0
+          # This fixture requires case-sensitive directory support, which the
+          # default temp directory on these runners does not provide.
+          run_snapshots --partition hash:${{ matrix.shard }}/3 \
+            -E 'not test(windows_case_sensitive_shims)' || test_exit=$?
+
+          if [[ '${{ matrix.shard }}' == '1' ]]; then
+            # Run both flavors on NTFS once. Rust's GetTempPath2 ignores
+            # TEMP/TMP under the SYSTEM account, so override SystemTemp.
+            SystemTemp='${{ steps.snapshot-temp.outputs.directory }}' \
+              run_snapshots \
+                -E 'test(windows_case_sensitive_shims)' || test_exit=$?
+
+            # Exercise the same environment wrapper under Windows PowerShell 5.1.
+            LINED_SNAP_PWSH_BIN="$(cygpath -w "$(command -v powershell.exe)")" \
+              run_snapshots \
+                -E 'test(command_env_powershell)' || test_exit=$?
+          fi
+          exit "$test_exit"
+        env:
+          RUST_BACKTRACE: '1'
+          # Share immutable tarballs across nextest processes in this job.
+          LINED_SNAP_PACKAGES_DIR: ${{ runner.temp }}/snapshot-packages
+          LINED_SNAP_REGISTRY_CACHE_DIR: ${{ runner.temp }}/snapshot-registry-cache
+          LINED_SNAP_ARTIFACTS_DIR: ${{ runner.temp }}/snapshot-artifacts
+          # Keep Windows env parity with the `test` recipe in justfile.
+          __COMPAT_LAYER: RunAsInvoker
+
+      - name: Upload snapshot diagnostics and timings
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: snapshot-diagnostics-windows-${{ matrix.shard }}
+          path: ${{ runner.temp }}/snapshot-artifacts
+          if-no-files-found: ignore
+          retention-days: 7
+
+  cli-e2e-test-musl:
+    name: CLI E2E test (Linux x64 musl)
+    needs: detect-changes
+    if: needs.detect-changes.outputs.code-changed == 'true'
+    runs-on: namespace-profile-linux-x64-default
+    timeout-minutes: 20
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - uses: ./.github/actions/clone
+
+      - uses: ./.github/actions/setup-rust
+        with:
+          save-cache: ${{ github.ref_name == 'main' }}
+          cache-key: cli-e2e-test-musl-ci
+
+      - uses: ./.github/actions/setup-ci-node
+
+      # Cross-compile for musl on the glibc host
+      - name: Build with upstream (musl)
+        uses: ./.github/actions/build-upstream
+        with:
+          profile: ci
+          target: x86_64-unknown-linux-musl
+
+      # Run bootstrap-cli:ci and E2E tests inside an Alpine container where musl is native.
+      # Can't run on the glibc host because NAPI .node files are musl-linked.
+      - name: Run E2E in Alpine container
+        env:
+          # Mirrors of official Node.js releases do not provide musl archives.
+          LINED_NODE_DIST_MIRROR: https://unofficial-builds.nodejs.org/download/release
+        run: |
+          node_version=$(< .node-version)
+          docker run --rm \
+            -e CI=true \
+            -e GITHUB_ACTIONS=true \
+            -e LINED_NODE_DIST_MIRROR \
+            -v "${{ github.workspace }}:/workspace" \
+            -w /workspace \
+            "node:${node_version}-alpine" sh -ec "
+              apk add --no-cache bash curl ca-certificates git zip unzip
+
+              # Install pnpm and re-resolve optional dependencies for musl.
+              # The host node_modules has glibc bindings; pnpm store holds both
+              # but we need to re-link the musl variants.
+              # The image's Corepack expects pnpm's removed JavaScript entry point.
+              npm install --global \"\$(node -p \"require('./package.json').packageManager\")\"
+              pnpm install --frozen-lockfile --force
+
+              # Download musl rolldown binding (host downloaded glibc variant)
+              ROLLDOWN_VERSION=\$(node -p \"require('./rolldown/packages/rolldown/package.json').version\")
+              npm pack \"@rolldown/binding-linux-x64-musl@\${ROLLDOWN_VERSION}\"
+              tar -xzf \"rolldown-binding-linux-x64-musl-\${ROLLDOWN_VERSION}.tgz\"
+              cp ./package/rolldown-binding.linux-x64-musl.node ./packages/core/dist/rolldown/shared/
+              cp ./package/rolldown-binding.linux-x64-musl.node ./rolldown/packages/rolldown/dist/shared/
+              rm -rf package *.tgz
+
+              pnpm bootstrap-cli:ci
+              . \"\$HOME/.lined/env\"
+
+              lined --version
+              lined -h
+              lined env doctor
+
+              # Verify shims work
+              which node
+              which npm
+              node --version
+
+              # Test global package install
+              lined install -g typescript
+              tsc --version
+              lined uninstall -g typescript
+
+              git config --global --add safe.directory /workspace
+              RUST_BACKTRACE=1 pnpm test:unit
+            "
+
+  # Regression test for #2278: Debian slim images ship no ca-certificates
+  # package, and every lined command that touched the network aborted there
+  # (0.1.23 to 0.2.6) or failed with a handled error (#2273). The global lined
+  # is built inside a bookworm container so the binary's glibc floor matches
+  # the runtime image, then runs in node:24-bookworm-slim (the image from the
+  # report) where HTTPS must work through the bundled Mozilla roots fallback.
+  certless-image-test:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.code-changed == 'true'
+    name: Cert-less image E2E test
+    runs-on: namespace-profile-linux-x64-default
+    timeout-minutes: 30
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - uses: ./.github/actions/clone
+
+      - uses: ./.github/actions/setup-rust
+        with:
+          save-cache: ${{ github.ref_name == 'main' }}
+          cache-key: certless-image-test
+
+      # Mounting the host rustup and cargo homes reuses the pinned nightly
+      # that setup-rust installed and the restored registry cache, so the
+      # container downloads nothing on a warm run (rustup dist binaries
+      # target glibc 2.17 and run on bookworm's 2.36). `rustup show` still
+      # installs the toolchain if the mount misses it.
+      - name: Build the global lined in a bookworm container
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/work" \
+            -v "$HOME/.rustup:/usr/local/rustup" \
+            -v "$HOME/.cargo/registry:/usr/local/cargo/registry" \
+            -v "$HOME/.cargo/git:/usr/local/cargo/git" \
+            -w /work rust:1-bookworm bash -c '
+              set -e
+              apt-get update -qq && apt-get install -y -qq --no-install-recommends cmake python3
+              rustup show
+              cargo build -p lined_global_cli
+            '
+
+      # Docker creates files as root. The host cache action must read and clean them.
+      - name: Restore Cargo cache ownership
+        run: sudo chown -R "$(id -u):$(id -g)" "$HOME/.cargo/registry" "$HOME/.cargo/git" target
+
+      - name: Run lined in node:24-bookworm-slim without a CA store
+        run: |
+          docker run --rm \
+            -e LINED_NODE_DIST_MIRROR \
+            -v "${{ github.workspace }}/target/debug/lined:/usr/local/bin/lined:ro" \
+            node:24-bookworm-slim bash -c '
+              set -ex
+              # The image must actually lack the CA bundle, or this job stops
+              # guarding anything.
+              test ! -e /etc/ssl/certs/ca-certificates.crt
+              # Exercise commands on the mounted build without installing a published package.
+              touch /usr/local/bin/.lined-setup-complete
+              lined --version
+              # HTTPS to the Node.js mirror through the shared client; exits nonzero
+              # without the bundled-roots fallback.
+              lined env list-remote --lts --json > /tmp/lined-versions.json
+              node -e "const versions = require(\"/tmp/lined-versions.json\"); if (!versions.node?.length) process.exit(1)"
+            '
+
+  install-e2e-test:
+    name: Local CLI `lined install` E2E test
+    needs:
+      - build-cli-test-binaries
+    runs-on: namespace-profile-linux-x64-default
+    timeout-minutes: 20
+    # Run if: not a PR, OR PR has 'test: install-e2e' label
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'test: install-e2e')
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - uses: ./.github/actions/clone
+
+      - uses: ./.github/actions/setup-ci-node
+
+      - uses: ./.github/actions/download-cli-test-binaries
+        with:
+          target: x86_64-unknown-linux-gnu
+
+      - name: Build with upstream
+        uses: ./.github/actions/build-upstream
+        with:
+          target: x86_64-unknown-linux-gnu
+          skip-native: true
+
+      - name: Build CLI
+        run: |
+          pnpm bootstrap-cli:ci
+          echo "$HOME/.lined/bin" >> $GITHUB_PATH
+
+      - name: Run local CLI `lined install`
+        run: |
+          export PATH=$PWD/node_modules/.bin:$PATH
+          lined -h
+          # Test lined install on various repositories with different package managers
+          # Entry format: "owner/repo:dir" or "owner/repo:dir:ref" (tag or branch to clone)
+          repos=(
+            # pnpm workspace
+            # Keep a fixed pnpm 11 workspace for compatibility coverage.
+            "pnpm/pnpm:pnpm:v11.11.0"
+            "vitejs/vite:vite"
+            # yarn workspace
+            "napi-rs/napi-rs:napi-rs"
+            "toeverything/AFFiNE:AFFiNE"
+            # npm workspace
+            "npm/cli:npm"
+            "redhat-developer/vscode-extension-tester:vscode-extension-tester"
+          )
+
+          for repo_info in "${repos[@]}"; do
+            IFS=':' read -r repo dir_name ref <<< "$repo_info"
+            echo "Testing lined install on $repo${ref:+ ($ref)}…"
+            # remove the directory if it exists
+            if [ -d "$RUNNER_TEMP/$dir_name" ]; then
+              rm -rf "$RUNNER_TEMP/$dir_name"
+            fi
+            clone_args=(--depth 1)
+            if [ -n "$ref" ]; then
+              clone_args+=(--branch "$ref")
+            fi
+            git clone "${clone_args[@]}" "https://github.com/$repo.git" "$RUNNER_TEMP/$dir_name"
+            cd "$RUNNER_TEMP/$dir_name"
+            lined install --no-frozen-lockfile
+            # run again to show install cache increase by time
+            time lined install
+            echo "✓ Successfully installed dependencies for $repo"
+            echo ""
+          done
+
+  install-e2e-test-sfw:
+    name: Local CLI `lined install` E2E test (Socket Firewall Free)
+    env:
+      # Includes nodejs/node#61999 (first backported in Node 24.20.0).
+      # Override lined's project pins; sfw's embedded Node runtime is separate.
+      LINED_NODE_VERSION: '24.22.1'
+    needs:
+      - build-cli-test-binaries
+    # Run if: not a PR (push-to-main / workflow_dispatch), OR PR has 'test: sfw' label.
+    # Heavy job (real registry traffic) — gated to avoid running on every PR.
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'test: sfw')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            sfw_asset: sfw-free-linux-x86_64
+            lined_bin: lined
+            # Only Linux needs the TLS-bypass: the ubuntu-latest runner
+            # doesn't preinstall Node 22.18 into lined's cache, so lined's HttpClient
+            # (rustls) fetches `nodejs.org/.../SHASUMS256.txt` through sfw and
+            # hits the upstream EKU bug. macOS/Windows runners ship Node in
+            # lined's cache already, so lined never calls its HttpClient through sfw
+            # in this test — leave the verification on there.
+            lined_insecure_tls: '1'
+          - os: namespace-profile-mac-default
+            target: aarch64-apple-darwin
+            sfw_asset: sfw-free-macos-arm64
+            lined_bin: lined
+            lined_insecure_tls: ''
+          # TODO: Restore Windows in a separate job that needs build-windows-cli
+          # when SFW's embedded Node includes
+          # https://github.com/nodejs/node/pull/61999 (Node 24.20.0 / 26.7.0).
+          # SFW 1.15.2 embeds Node 24.9.0 and hits UV_HANDLE_CLOSING at shutdown.
+          # LINED_NODE_VERSION only changes the child runtime, not SFW's runtime.
+          # - os: namespace-profile-windows-4c-8g
+          #   target: x86_64-pc-windows-msvc
+          #   sfw_asset: sfw-free-windows-x86_64.exe
+          #   # SFW spawns directly without PATHEXT, so use lined.exe on Windows.
+          #   lined_bin: lined.exe
+          #   lined_insecure_tls: ''
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - uses: ./.github/actions/clone
+
+      - uses: ./.github/actions/setup-ci-node
+
+      - uses: ./.github/actions/download-cli-test-binaries
+        with:
+          target: ${{ matrix.target }}
+
+      - name: Build with upstream
+        uses: ./.github/actions/build-upstream
+        with:
+          target: ${{ matrix.target }}
+          skip-native: true
+
+      - name: Build CLI
+        run: |
+          pnpm bootstrap-cli:ci
+          # Mirror the per-OS path form used by the `test` job (ci.yml ~L266):
+          # GITHUB_PATH on Windows needs a Windows-style path, otherwise child
+          # processes spawned by tools like sfw (which use CreateProcess and
+          # not bash's PATH munging) can't resolve `lined.exe`.
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            echo "$USERPROFILE\.lined\bin" >> $GITHUB_PATH
+          else
+            echo "$HOME/.lined/bin" >> $GITHUB_PATH
+          fi
+
+      - name: Prepare Node.js for SFW tests
+        # Download the selected runtime before entering sfw's proxy.
+        run: lined env exec node --version
+
+      - name: Download sfw
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sfw-bin"
+          # `--remove-on-error` (curl 7.83+) prevents leaving a zero-byte file
+          # on failure so the next step's `sfw --version` fails clearly rather
+          # than with "exec format error" on an empty binary.
+          curl --fail --location --remove-on-error --retry 3 --retry-delay 2 \
+            --output "$RUNNER_TEMP/sfw-bin/sfw${{ runner.os == 'Windows' && '.exe' || '' }}" \
+            "https://github.com/SocketDev/sfw-free/releases/latest/download/${{ matrix.sfw_asset }}"
+          if [[ "${{ runner.os }}" != "Windows" ]]; then
+            chmod +x "$RUNNER_TEMP/sfw-bin/sfw"
+          fi
+          echo "$RUNNER_TEMP/sfw-bin" >> "$GITHUB_PATH"
+
+      - name: Verify sfw and embedded Node versions
+        run: |
+          printf '%s\n' 'console.error("SFW embedded Node:", process.version, process.execPath);' \
+            > "$RUNNER_TEMP/sfw-node-version.cjs"
+          NODE_OPTIONS="--require=\"$RUNNER_TEMP/sfw-node-version.cjs\"" sfw --version
+
+      - name: Run `sfw lined install` against a real repo
+        # TODO(SocketDev/sfw-free#30, SocketDev/sfw-free#43): drop `lined_insecure_tls`
+        # from the Linux matrix entry once sfw ships the EKU fix. Verified
+        # against sfw v1.11.0 (releases/latest as of 2026-05-28): on Linux,
+        # lined's HTTPS request to nodejs.org through sfw still fails with
+        # "invalid peer certificate: UnknownIssuer" because sfw's CA carries a
+        # present-but-empty Extended Key Usage extension that rustls rejects.
+        # macOS/Windows runners cache Node 22.18 in lined's directory, so lined
+        # doesn't call its HttpClient through sfw — leaving TLS verification
+        # enabled there gives us coverage that the bypass *isn't* used on
+        # those platforms.
+        env:
+          LINED_INSECURE_TLS: ${{ matrix.lined_insecure_tls }}
+        run: |
+          set -euo pipefail
+          sfw "${{ matrix.lined_bin }}" env exec node --version
+          # Force the registry-fetch path: install a pinned pnpm globally so
+          # lined downloads it (and therefore traverses sfw) rather than reusing
+          # whatever's preinstalled on the runner.
+          sfw "${{ matrix.lined_bin }}" i -g pnpm@9.15.0
+          # Then exercise `lined install` inside a real repo, also through sfw.
+          git clone --depth 1 https://github.com/vitejs/vite.git "$RUNNER_TEMP/vite"
+          cd "$RUNNER_TEMP/vite"
+          sfw "${{ matrix.lined_bin }}" install --no-frozen-lockfile
+
+  done:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: always()
+    needs:
+      - detect-changes
+      - homebrew-published
+      - docs-fmt
+      - test
+      - build-windows-tests
+      - test-windows
+      - build-windows-cli
+      - test-musl
+      - lint
+      - cli-e2e-test
+      - cli-e2e-test-musl
+      - certless-image-test
+      - build-cli-test-binaries
+      - cli-snapshot-test
+      - cli-snapshot-test-windows
+      # Skipped on unlabeled PRs; counted on push-to-main and labeled PRs.
+      # `contains(needs.*.result, 'failure')` ignores "skipped" results.
+      - install-e2e-test
+      - install-e2e-test-sfw
+    steps:
+      - name: Require published Homebrew checks for formula PRs
+        if: >-
+          needs.detect-changes.outputs.homebrew-published == 'true' &&
+          needs.homebrew-published.result != 'success'
+        run: exit 1
+      - run: exit 1
+        # Thank you, next https://github.com/vercel/next.js/blob/canary/.github/workflows/build_and_test.yml#L379
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}

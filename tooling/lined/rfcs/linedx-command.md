@@ -1,0 +1,477 @@
+# RFC: `linedx` Command
+
+## Summary
+
+Add `linedx` command that runs a command from a local, globally installed, or remote npm package (like `npx`), with a multi-step resolution chain before falling back to remote download.
+
+The existing `lined dlx` command remains unchanged — it always downloads from the registry without checking local packages (like `pnpm dlx`).
+
+## Motivation
+
+Currently, `lined dlx` always downloads packages from the remote registry, even when the desired binary already exists in `node_modules/.bin`. There is no way to run a locally installed package binary with automatic remote fallback.
+
+Every major package manager provides this capability:
+
+```bash
+# npm - checks local, falls back to remote
+npx eslint .
+
+# pnpm - local only (no remote fallback)
+pnpm exec eslint .
+
+# bun - checks local, falls back to remote
+bunx eslint .
+```
+
+### Current Pain Points
+
+```bash
+# Developer has eslint installed locally, but lined dlx always downloads it again
+lined dlx eslint .                     # Downloads from registry (slow, wasteful)
+
+# To run local binary, developer must use full path
+./node_modules/.bin/eslint .        # Verbose, not portable
+
+# Or use the underlying package manager
+pnpm exec eslint .                  # Defeats the purpose of lined
+```
+
+### Proposed Solution
+
+```bash
+# Uses local eslint if installed, otherwise downloads
+linedx eslint .
+
+# Always downloads from registry (unchanged)
+lined dlx eslint .
+```
+
+## Command Syntax
+
+```bash
+linedx <pkg>[@<version>] [args...]
+linedx --package=<pkg>[@<version>] <cmd> [args...]
+linedx -c '<cmd> [args...]'
+```
+
+All flags must come before positional arguments (like `npx`).
+
+**Options:**
+
+- `--package, -p <name>`: Specifies which package(s) to install if not found locally. Can be specified multiple times.
+- `--shell-mode, -c`: Executes the command within a shell environment (`/bin/sh` on UNIX, `cmd.exe` on Windows).
+- `--silent, -s`: Suppresses all output except the executed command's output.
+
+### Usage Examples
+
+```bash
+# Run locally installed binary (or download if not found)
+linedx eslint .
+
+# Run specific version (always remote — version doesn't match local)
+linedx typescript@5.5.4 tsc --version
+
+# Separate package and command (when binary name differs from package name)
+linedx --package @pnpm/meta-updater meta-updater --help
+
+# Multiple packages
+linedx --package yo --package generator-webapp yo webapp
+
+# Shell mode (pipe commands)
+linedx -p cowsay -p lolcatjs -c 'echo "hi lined" | cowsay | lolcatjs'
+
+# Silent mode
+linedx -s create-vue my-app
+```
+
+## Lookup Order
+
+When `linedx` is invoked:
+
+1. **Walk up from cwd** looking for `node_modules/.bin/<cmd>`
+   - Check `./node_modules/.bin/<cmd>`
+   - Check `../node_modules/.bin/<cmd>`
+   - Continue until reaching the filesystem root
+2. **Check lined global packages** (installed via `lined install -g`)
+   - Uses `BinConfig` for O(1) lookup of which package provides the binary
+   - Executes with the Node.js version used at install time
+3. **Check system PATH** (excluding lined bin directory)
+   - Filters out `~/.lined/bin/` to avoid finding lined shims
+   - Finds commands like `git`, `cargo`, etc. without downloading
+4. **Fall back to remote download** via `lined dlx` behavior (remote download via detected package manager)
+
+Before executing any found binary, `linedx` prepends all `node_modules/.bin` directories (from cwd upward) to PATH so that sub-processes also resolve local binaries first.
+
+### Special Cases
+
+- When a version is specified (e.g., `linedx eslint@9`), local/global/PATH lookup is skipped — always use remote
+- When only a package name is specified without a version (e.g., `linedx eslint`), prefer local if available
+- Shell mode (`-c`) skips local/global/PATH lookup and delegates directly to `lined dlx`
+- `--package` flag skips local/global/PATH lookup and delegates directly to `lined dlx`
+
+## Relationship Between Commands
+
+| Command  | Local lookup | Global lookup | PATH lookup | Remote download | Use case                                          |
+| -------- | ------------ | ------------- | ----------- | --------------- | ------------------------------------------------- |
+| `linedx`    | Yes (1st)    | Yes (2nd)     | Yes (3rd)   | Yes (fallback)  | Run local, global, PATH, or remote package binary |
+| `lined dlx` | No           | No            | No          | Always          | Always fetch latest from registry                 |
+
+### When to use which
+
+- **`linedx eslint .`** — "Run eslint, preferring my local version"
+- **`lined dlx create-vue my-app`** — "Download and run create-vue from the registry"
+- **`linedx create-vue my-app`** — Same as `lined dlx` in practice, since `create-vue` is never installed locally
+
+## Binary Implementation
+
+### Symlink Approach
+
+`linedx` is delivered as a symlink to `lined`, detected via `argv[0]`:
+
+```
+~/.lined/bin/linedx → ~/.lined/bin/lined   (symlink)
+```
+
+This follows the same pattern already used for `node`, `npm`, and `npx` shims.
+
+### Detection
+
+In `shim/mod.rs`, when `argv[0]` resolves to `linedx`:
+
+```rust
+let argv0_tool = extract_tool_name(argv0);
+if argv0_tool == "linedx" {
+    return Some("linedx".to_string());
+}
+```
+
+In `shim/dispatch.rs`, `linedx` is handled early and delegates to `commands/linedx.rs`:
+
+```rust
+if tool == "linedx" {
+    return crate::commands::linedx::execute_vpx(args, &cwd).await;
+}
+```
+
+### Windows
+
+On Windows, `linedx.exe` is a trampoline executable (consistent with existing `node.exe`, `npm.exe`, `npx.exe` shims). It detects its tool name from its own filename (`linedx`), sets `LINED_SHIM_TOOL=linedx`, and spawns `lined.exe`. See [RFC: Trampoline EXE for Shims](./trampoline-exe-for-shims.md).
+
+### Setup
+
+The `lined env setup` command creates the `linedx` symlink/wrapper alongside existing shims:
+
+```
+~/.lined/bin/
+├── lined          → ../current/bin/lined
+├── linedx         → lined                   ← NEW
+├── node        → lined
+├── npm         → lined
+└── npx         → lined
+```
+
+## Comparison with npx
+
+| Behavior            | `npx`                                      | `linedx`                                              |
+| ------------------- | ------------------------------------------ | -------------------------------------------------- |
+| Local lookup        | Walk up `node_modules/.bin`                | Walk up `node_modules/.bin`                        |
+| Global lookup       | Checks npm global installs                 | Checks lined global packages (`lined install -g`)        |
+| PATH lookup         | Checks system PATH                         | Checks system PATH (excluding `~/.lined/bin/`) |
+| Remote fallback     | Download to npm cache                      | Delegate to `lined dlx` (uses detected PM)            |
+| Confirmation prompt | Prompts before installing unknown packages | Auto-confirms (like `lined dlx` with `--yes`)         |
+| `--package` flag    | Specifies additional packages              | Same                                               |
+| Shell mode (`-c`)   | Runs in shell with packages in PATH        | Same                                               |
+| Cache               | npm cache                                  | Package manager's cache (via `lined dlx`)             |
+
+### Key Difference: Auto-confirm
+
+`npx` prompts the user before downloading unknown packages. `linedx` always auto-confirms (aligns with `lined dlx` behavior and pnpm's approach). This avoids inconsistent behavior across package managers.
+
+## Design Decisions
+
+### 1. Why Walk Up Directories
+
+**Decision**: Walk up from cwd to filesystem root looking for `node_modules/.bin`, like `npx`.
+
+**Rationale**:
+
+- In monorepos, a command may be installed at the workspace root, not the current package
+- `npx` walks up directories — matching this behavior meets developer expectations
+- `pnpm exec` only looks in `./node_modules/.bin` — too restrictive for monorepos
+
+### 2. Why `linedx` is Separate from `lined dlx`
+
+**Decision**: Keep `linedx` (local-first) and `lined dlx` (remote-only) as separate commands.
+
+**Rationale**:
+
+- Different mental models: "run what I have" vs "download and run"
+- `lined dlx` already exists with well-defined remote-only behavior — changing it would break expectations
+- Explicit is better than implicit — developers should choose their intent
+
+### 3. Why `linedx` is a Symlink
+
+**Decision**: `linedx` is a symlink to `lined`, not a separate binary.
+
+**Rationale**:
+
+- Zero additional binary size
+- Same pattern used for `node`/`npm`/`npx` shims — proven approach
+- `argv[0]` detection is already implemented in `shim/mod.rs`
+- Single binary to update when upgrading
+
+### 4. Why Not Add `lined exec` Subcommand
+
+**Decision**: Only provide `linedx` as a standalone command, no `lined exec` subcommand for now.
+
+**Rationale**:
+
+- `linedx` covers the primary use case — quick execution of local/remote binaries
+- Adding `lined exec` introduces complexity (argument parsing with `--` separator, potential confusion with `lined env exec`)
+- `lined exec` can be added later as a follow-up if needed
+- Keeps the initial implementation simple and focused
+
+## Edge Cases
+
+### Monorepo Sub-packages
+
+When running `linedx eslint` from `packages/app/`:
+
+```
+monorepo/
+├── node_modules/.bin/eslint    ← found here (workspace root)
+├── packages/
+│   └── app/
+│       └── node_modules/.bin/  ← checked first (empty)
+└── package.json
+```
+
+The walker continues up from cwd until it finds the binary or reaches the filesystem root.
+
+### Native vs JS Binaries
+
+Both native (compiled) and JS binaries in `node_modules/.bin` are supported. The lookup only checks for file existence and executability, not file type.
+
+For globally installed packages, the metadata tracks whether a binary is JavaScript (`js_bins` field in `PackageMetadata`). JS binaries are executed via `node <path>`, while native binaries are executed directly.
+
+### Platform Differences
+
+- **Unix**: `node_modules/.bin/<cmd>` is typically a symlink to the package's bin script
+- **Windows**: `node_modules/.bin/<cmd>.cmd` wrapper scripts — lookup checks for `.cmd` extension
+
+### Version Mismatch
+
+```bash
+# Local eslint is v8, but user wants v9
+linedx eslint@9 .
+# → Version specified, so local/global/PATH lookup is skipped → delegates to lined dlx
+```
+
+When a version is explicitly specified in the package spec, the command skips all local resolution and always uses remote download.
+
+## Implementation Architecture
+
+### 1. Shim Detection
+
+**File**: `crates/lined_global_cli/src/shim/mod.rs`
+
+Add `linedx` recognition to `detect_shim_tool()`:
+
+```rust
+let argv0_tool = extract_tool_name(argv0);
+if argv0_tool == "lined" {
+    return None;
+}
+if argv0_tool == "linedx" {
+    return Some("linedx".to_string());
+}
+```
+
+### 2. Dispatch Handler
+
+**File**: `crates/lined_global_cli/src/shim/dispatch.rs`
+
+Handle `linedx` in the dispatch logic (delegates to `commands/linedx.rs`):
+
+```rust
+if tool == "linedx" {
+    return crate::commands::linedx::execute_vpx(args, &cwd).await;
+}
+```
+
+The dispatch module also exposes helper functions as `pub(crate)` for linedx to reuse:
+
+- `find_package_for_binary()` — looks up which globally installed package provides a binary
+- `locate_package_binary()` — locates the actual binary path inside a package
+- `ensure_installed()` — ensures a Node.js version is installed and returns its executable path
+
+### 3. Binary Resolution (`commands/linedx.rs`)
+
+**File**: `crates/lined_global_cli/src/commands/linedx.rs`
+
+Resolution order (when no version spec, no --package flag, and not shell mode):
+
+```rust
+// 1. Local node_modules/.bin — walk up from cwd
+if let Some(local_bin) = find_local_binary(cwd, &cmd_name) { ... }
+
+// 2. Global lined packages — uses dispatch::find_package_for_binary()
+if let Some(global_bin) = find_global_binary(&cmd_name).await { ... }
+
+// 3. System PATH — uses lined_command::resolve_bin() with filtered PATH
+if let Some(path_bin) = find_on_path(&cmd_name) { ... }
+
+// 4. Remote download — delegates to DlxCommand
+```
+
+Before executing a binary found through local, global, or system PATH lookup, `prepend_node_modules_bin_to_path()` walks up from cwd and adds existing `node_modules/.bin` directories to a child `ToolPathEnv`. It prepends missing directories and preserves the position of directories already on PATH. Inherited tool markers are retained; these local directories do not add tools to `LINED_PATH_INJECTED_TOOLS`.
+
+For a globally installed binary, linedx first injects the directory for the package's recorded Node.js version and records `node` in `LINED_PATH_INJECTED_TOOLS`. Execution passes the prepared PATH and tool markers together to the child process.
+
+### 4. Setup
+
+**File**: `crates/lined_global_cli/src/commands/env/setup.rs`
+
+Add `linedx` to the shim creation:
+
+```rust
+// After creating lined symlink, also create linedx
+create_symlink(&bin_dir.join("linedx"), &bin_dir.join("lined")).await?;
+```
+
+### 5. Reuses Existing `DlxCommand`
+
+The remote fallback path delegates entirely to the existing `DlxCommand`, which handles package manager detection, command resolution, and execution. No changes needed to `lined dlx` behavior.
+
+## CLI Help Output
+
+```bash
+$ linedx --help
+Execute a command from a local or remote npm package
+
+Usage: linedx [OPTIONS] <pkg[@version]> [args...]
+
+Arguments:
+  <pkg[@version]>  Package binary to execute
+  [args...]        Arguments to pass to the command
+
+Options:
+  -p, --package <NAME>  Package(s) to install if not found locally
+  -c, --shell-mode      Execute the command within a shell environment
+  -s, --silent          Suppress all output except the command's output
+  -h, --help            Print help
+
+Examples:
+  linedx eslint .                                           # Run local eslint (or download)
+  linedx create-vue my-app                                  # Download and run create-vue
+  linedx typescript@5.5.4 tsc --version                     # Run specific version
+  linedx -p cowsay -c 'echo "hi" | cowsay'                  # Shell mode with package
+```
+
+## Error Handling
+
+### Missing Command
+
+```bash
+$ linedx
+Error: linedx requires a command to run
+
+Usage: linedx <pkg[@version]> [args...]
+
+Examples:
+  linedx eslint .
+  linedx create-vue my-app
+```
+
+### Not Found Locally or Globally (Falls Back to Remote)
+
+```bash
+$ linedx some-tool --version
+# Not found in node_modules/.bin, global packages, or PATH
+# Falls back to remote download via lined dlx
+Running: pnpm dlx some-tool --version
+some-tool v1.2.3
+```
+
+### No package.json
+
+```bash
+$ cd /tmp
+$ linedx cowsay hello
+# No package.json — linedx delegates to lined dlx, which falls back to npx
+ _______
+< hello >
+ -------
+        \   ^__^
+         \  (oo)\_______
+            (__)\       )\/\
+                ||----w |
+                ||     ||
+```
+
+`linedx` works in directories without a `package.json` because `lined dlx` falls back to `npx` when no package manager can be detected.
+
+### Remote Package Not Found
+
+```bash
+$ linedx non-existent-package-xyz
+# Not found anywhere, remote download also fails
+Running: pnpm dlx non-existent-package-xyz
+ ERR_PNPM_NO_IMPORTER_MANIFEST_FOUND  No package.json was found
+Exit code: 1
+```
+
+## Security Considerations
+
+1. **Local-first is safer**: `linedx` prefers local binaries, reducing the risk of running unexpected remote code for packages that are already project dependencies.
+
+2. **Global packages are trusted**: Globally installed packages (via `lined install -g`) were explicitly installed by the user, so executing them is safe.
+
+3. **PATH lookup excludes lined shims**: The PATH search filters out `~/.lined/bin/` to prevent `linedx` from finding itself or other managed shims.
+
+4. **Auto-confirm for remote**: When falling back to remote download, `linedx` auto-confirms (like `lined dlx`). This means unknown packages are downloaded without prompting — consistent with `lined dlx` behavior.
+
+5. **Version pinning**: Specifying an explicit version (e.g., `linedx eslint@9`) bypasses all local resolution and always downloads from the registry, ensuring the exact requested version is used.
+
+## Backward Compatibility
+
+This is a new feature with no breaking changes:
+
+- `lined dlx` behavior is completely unchanged
+- `linedx` binary is a new symlink created by `lined env setup`
+- Existing `node`/`npm`/`npx` shims are unaffected
+- No changes to configuration format
+
+## Future Enhancements
+
+### 1. `lined exec` Subcommand
+
+Add `lined exec` as an alternative way to invoke `linedx` from within `lined`, using `--` separator for argument parsing (like `npm exec`).
+
+### 2. Workspace-aware Lookup
+
+```bash
+linedx --workspace=app eslint .    # Look in app's node_modules first
+```
+
+### 3. Local-only / Remote-only Modes
+
+```bash
+linedx --prefer-local eslint .     # Only use local, never download
+linedx --prefer-remote eslint .    # Always download, ignore local
+```
+
+## Conclusion
+
+This RFC proposes adding `linedx` to complete the package execution story in Lined:
+
+- `lined dlx` — always remote (like `pnpm dlx`)
+- `linedx` — local-first with global and PATH fallback, then remote (like `npx`)
+
+The design:
+
+- Follows established `npx` conventions for familiar developer experience
+- Reuses existing `lined dlx` infrastructure for the remote fallback path
+- Uses the proven symlink + `argv[0]` detection pattern for delivery
+- Maintains clear separation between local-first (`linedx`) and remote-only (`lined dlx`)
+- Is purely additive with no breaking changes to existing behavior

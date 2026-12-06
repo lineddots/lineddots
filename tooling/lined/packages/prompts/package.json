@@ -1,0 +1,41 @@
+{
+  "name": "@lined/prompts",
+  "version": "1.9.0",
+  "description": "The Unified Toolchain for the Web",
+  "homepage": "https://viteplus.dev/guide",
+  "bugs": {
+    "url": "https://github.com/voidzero-dev/vite-plus/issues"
+  },
+  "license": "MIT",
+  "author": "VoidZero Inc.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/voidzero-dev/vite-plus.git",
+    "directory": "packages/prompts"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "main": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "exports": {
+    "types": "./dist/index.d.mts",
+    "default": "./dist/index.mjs"
+  },
+  "scripts": {
+    "build": "tsdown"
+  },
+  "dependencies": {
+    "@clack/core": "catalog:",
+    "picocolors": "^1.0.0",
+    "sisteransi": "^2.0.0"
+  },
+  "devDependencies": {
+    "fast-string-width": "^3.0.0",
+    "fast-wrap-ansi": "^0.2.0",
+    "is-unicode-supported": "^2.0.0",
+    "signal-exit": "catalog:",
+    "tsdown": "catalog:"
+  }
+}

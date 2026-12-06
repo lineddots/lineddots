@@ -1,0 +1,18 @@
+[env]
+# Required by rolldown_workspace crate - points to the rolldown subproject root
+WORKSPACE_DIR = { value = "rolldown", relative = true }
+
+[build]
+rustflags = ["--cfg", "tokio_unstable"] # also update .github/workflows/ci.yml
+
+# Increase stack size on Windows to avoid stack overflow
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["--cfg", "tokio_unstable", "-C", "link-arg=/STACK:8388608"]
+[target.'cfg(all(windows, target_env = "gnu"))']
+rustflags = ["--cfg", "tokio_unstable", "-C", "link-arg=-Wl,--stack,8388608"]
+
+[unstable]
+bindeps = true
+
+[net]
+git-fetch-with-cli = true #  use git CLI to authenticate for vite-task git dependencies

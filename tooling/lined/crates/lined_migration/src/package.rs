@@ -1,0 +1,765 @@
+use ast_grep_config::RuleConfig;
+use ast_grep_language::SupportLang;
+use serde_json::{Map, Value};
+use lined_error::Error;
+
+use crate::{
+    ast_grep,
+    eslint::rewrite_eslint_script,
+    prettier::rewrite_prettier_script,
+    script_rewrite::{rewrite_bunx_commands, rewrite_pack_flags},
+};
+
+// Marker to replace "cross-env " before ast-grep processing
+// Using a fake env var assignment that won't match our rules
+const CROSS_ENV_MARKER: &str = "__CROSS_ENV__=1 ";
+const CROSS_ENV_REPLACEMENT: &str = "cross-env ";
+
+/// rewrite a single script command string using rules
+fn rewrite_script(script: &str, rules: &[RuleConfig<SupportLang>]) -> String {
+    // Only handle cross-env replacement if it's present in the script
+    let has_cross_env = script.contains(CROSS_ENV_REPLACEMENT);
+
+    // Step 1: Replace "cross-env " with marker so ast-grep can see the actual commands
+    let preprocessed = if has_cross_env {
+        script.replace(CROSS_ENV_REPLACEMENT, CROSS_ENV_MARKER)
+    } else {
+        script.to_string()
+    };
+
+    // Step 2: Rewrite commands behind bunx only when their inner command
+    // matches an active rule, then process ordinary commands.
+    let rewritten_bunx =
+        rewrite_bunx_commands(&preprocessed, |inner| ast_grep::apply_loaded_rules(inner, rules));
+    let result = rewrite_pack_flags(&ast_grep::apply_loaded_rules(&rewritten_bunx, rules));
+
+    // Step 3: Replace cross-env marker back with "cross-env " (only if we replaced it)
+
+    if has_cross_env { result.replace(CROSS_ENV_MARKER, CROSS_ENV_REPLACEMENT) } else { result }
+}
+
+/// Transform all script strings in a JSON object using the provided function.
+/// Handles both string values and arrays of strings (lint-staged format).
+/// Returns the updated JSON if any scripts were modified, or None if unchanged.
+fn transform_scripts_json(
+    scripts_json: &str,
+    mut transform_fn: impl FnMut(&str) -> String,
+) -> Result<Option<String>, Error> {
+    let mut scripts: Map<String, Value> = serde_json::from_str(scripts_json)?;
+    let mut updated = false;
+
+    for value in scripts.values_mut() {
+        if value.is_array() {
+            // lint-staged scripts can be an array of strings
+            // https://github.com/lint-staged/lint-staged?tab=readme-ov-file#packagejson-example
+            if let Some(sub_scripts) = value.as_array_mut() {
+                for sub_script in sub_scripts.iter_mut() {
+                    if sub_script.is_string()
+                        && let Some(raw_script) = sub_script.as_str()
+                    {
+                        let new_script = transform_fn(raw_script);
+                        if new_script != raw_script {
+                            updated = true;
+                            *sub_script = Value::String(new_script);
+                        }
+                    }
+                }
+            }
+        } else if value.is_string()
+            && let Some(raw_script) = value.as_str()
+        {
+            let new_script = transform_fn(raw_script);
+            if new_script != raw_script {
+                updated = true;
+                *value = Value::String(new_script);
+            }
+        }
+    }
+
+    if updated {
+        let new_content = serde_json::to_string_pretty(&scripts)?;
+        Ok(Some(new_content))
+    } else {
+        Ok(None)
+    }
+}
+
+/// Rewrite `ESLint` scripts in JSON content: rename `eslint` → `lined lint` and strip ESLint-only flags.
+///
+/// Uses brush-parser to parse shell commands, so it correctly handles env var prefixes,
+/// compound commands (`&&`, `||`, `|`), and quoted arguments.
+pub fn rewrite_eslint(scripts_json: &str) -> Result<Option<String>, Error> {
+    transform_scripts_json(scripts_json, rewrite_eslint_script)
+}
+
+/// Rewrite Prettier scripts in JSON content: rename `prettier` → `lined fmt` and strip Prettier-only flags.
+///
+/// Uses brush-parser to parse shell commands, so it correctly handles env var prefixes,
+/// compound commands (`&&`, `||`, `|`), and quoted arguments.
+pub fn rewrite_prettier(scripts_json: &str) -> Result<Option<String>, Error> {
+    transform_scripts_json(scripts_json, rewrite_prettier_script)
+}
+
+/// rewrite scripts json content using rules from `rules_yaml`
+pub fn rewrite_scripts(scripts_json: &str, rules_yaml: &str) -> Result<Option<String>, Error> {
+    let rules = ast_grep::load_rules(rules_yaml)?;
+    transform_scripts_json(scripts_json, |raw_script| rewrite_script(raw_script, &rules))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assert_bash_syntax(script: &str) {
+        #[cfg(unix)]
+        {
+            let output = std::process::Command::new("bash")
+                .args(["-n", "-c", script])
+                .output()
+                .expect("bash is required to check migrated script syntax");
+            assert!(
+                output.status.success(),
+                "invalid Bash script: {script}\n{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+        #[cfg(not(unix))]
+        let _ = script;
+    }
+
+    fn assert_conditional_redirects(
+        rewrite: impl Fn(&str) -> Result<Option<String>, lined_error::Error>,
+        command: &str,
+        replacement: &str,
+    ) {
+        for (input, expected) in [
+            ("[[ -d src ]] 2>/dev/null && COMMAND", "[[ -d src ]] 2> /dev/null && REPLACEMENT"),
+            (
+                "[[ -d src ]] 2>/dev/null 1>&2 && COMMAND",
+                "[[ -d src ]] 2> /dev/null 1>& 2 && REPLACEMENT",
+            ),
+            ("[[ -d src ]] >/dev/null && COMMAND", "[[ -d src ]] > /dev/null && REPLACEMENT"),
+            (
+                "if [[ -d src ]] 2>/dev/null; then COMMAND; fi",
+                "if [[ -d src ]] 2> /dev/null; then REPLACEMENT; fi",
+            ),
+            (
+                "([[ -d src ]] 2>/dev/null && COMMAND)",
+                "( [[ -d src ]] 2> /dev/null && REPLACEMENT )",
+            ),
+            (
+                "[[ -d src ]] 2>/dev/null && bunx COMMAND",
+                "[[ -d src ]] 2> /dev/null && bunx REPLACEMENT",
+            ),
+            (
+                "echo '[[ -d src ]]2>/dev/null' && [[ -d src ]] 2>/dev/null && COMMAND",
+                "echo '[[ -d src ]]2>/dev/null' && [[ -d src ]] 2> /dev/null && REPLACEMENT",
+            ),
+            (
+                "[[ -n ']]2>' ]] 2>/dev/null && COMMAND",
+                "[[ -n ']]2>' ]] 2> /dev/null && REPLACEMENT",
+            ),
+            ("echo \"literal ]]2>\" && COMMAND", "echo \"literal ]]2>\" && REPLACEMENT"),
+        ] {
+            let input = input.replace("COMMAND", command);
+            let expected = expected.replace("REPLACEMENT", replacement);
+            assert_bash_syntax(&input);
+            let scripts = serde_json::json!({ "check": input }).to_string();
+            let rewritten = rewrite(&scripts).unwrap().expect("script should be migrated");
+            let value: Value = serde_json::from_str(&rewritten).unwrap();
+            let actual = value["check"].as_str().unwrap();
+            assert_eq!(actual, expected, "input: {input}");
+            assert_bash_syntax(actual);
+            assert!(rewrite(&rewritten).unwrap().is_none(), "migration should be idempotent");
+        }
+
+        let unchanged =
+            serde_json::json!({ "check": "[[ -d src ]] 2>/dev/null && echo  unchanged" })
+                .to_string();
+        assert!(rewrite(&unchanged).unwrap().is_none());
+    }
+
+    #[test]
+    fn eslint_preserves_conditional_redirects() {
+        assert_conditional_redirects(crate::rewrite_eslint, "eslint --cache .", "lined lint .");
+    }
+
+    #[test]
+    fn prettier_preserves_conditional_redirects() {
+        assert_conditional_redirects(crate::rewrite_prettier, "prettier --write .", "lined fmt .");
+    }
+
+    #[test]
+    fn pack_preserves_conditional_redirects() {
+        assert_conditional_redirects(
+            |scripts| {
+                crate::rewrite_scripts(
+                    scripts,
+                    include_str!("../../../packages/cli/rules/vite-tools.yml"),
+                )
+            },
+            "lined pack --public-dir public",
+            "lined pack --copy public",
+        );
+    }
+
+    #[test]
+    fn migrate_pack_copy_flag() {
+        let rules =
+            ast_grep::load_rules(include_str!("../../../packages/cli/rules/vite-tools.yml"))
+                .unwrap();
+        for (input, expected) in [
+            ("tsdown --public-dir public", "lined pack --copy public"),
+            ("lined pack --public-dir=public", "lined pack --copy=public"),
+            (
+                "MODE=prod lined pack --public-dir 'public files'",
+                "MODE=prod lined pack --copy 'public files'",
+            ),
+            (
+                "cross-env MODE=prod tsdown --public-dir public",
+                "cross-env MODE=prod lined pack --copy public",
+            ),
+            ("bunx tsdown --public-dir public", "bunx lined pack --copy public"),
+            (
+                "lined pack --public-dir one && lined pack --public-dir two",
+                "lined pack --copy one && lined pack --copy two",
+            ),
+            ("lined build --public-dir public", "lined build --public-dir public"),
+            ("echo --public-dir public", "echo --public-dir public"),
+            ("lined pack -- --public-dir public", "lined pack -- --public-dir public"),
+        ] {
+            let actual = rewrite_script(input, &rules);
+            assert_eq!(actual, expected);
+            assert_eq!(rewrite_script(&actual, &rules), actual);
+        }
+    }
+
+    #[test]
+    fn migrate_vite_root_and_serve() {
+        let rules =
+            ast_grep::load_rules(include_str!("../../../packages/cli/rules/vite-tools.yml"))
+                .unwrap();
+        for (input, expected) in [
+            // `vite [root]`: a path is the project root, not a subcommand
+            ("vite .", "lined dev ."),
+            ("vite ./site --open", "lined dev ./site --open"),
+            ("vite ../shared --port 3000", "lined dev ../shared --port 3000"),
+            ("vite src/app", "lined dev src/app"),
+            ("vite /srv/app", "lined dev /srv/app"),
+            ("FOO=bar vite ./site", "FOO=bar lined dev ./site"),
+            // `vite serve` is Vite's alias of `vite dev`
+            ("vite serve", "lined dev"),
+            ("vite serve --port 3000", "lined dev --port 3000"),
+            ("vite serve ./site", "lined dev ./site"),
+            ("NODE_ENV=development vite serve", "NODE_ENV=development lined dev"),
+            ("vite build && vite serve", "lined build && lined dev"),
+            // unchanged behavior
+            ("vite", "lined dev"),
+            ("vite --port 3000", "lined dev --port 3000"),
+            ("vite build", "lined build"),
+            ("vite build ./site", "lined build ./site"),
+            ("vite preview --port 4173", "lined preview --port 4173"),
+            ("vite test", "lined test"),
+            ("vite --version", "lined --version"),
+            ("vite build && serve dist", "lined build && serve dist"),
+            ("npx vite serve", "npx vite serve"),
+        ] {
+            let actual = rewrite_script(input, &rules);
+            assert_eq!(actual, expected, "{input}");
+            assert_eq!(rewrite_script(&actual, &rules), actual, "{input} (idempotent)");
+        }
+    }
+
+    const RULES_YAML: &str = r#"
+# vite serve => lined dev (`serve` is Vite's alias of `dev`; lined has no `serve` command)
+---
+id: replace-vite-serve
+language: bash
+rule:
+  kind: word
+  regex: '^serve$'
+  follows:
+    kind: command_name
+    regex: '^vite$'
+fix: dev
+
+# vite --version / vite -v => lined --version / lined -v (global flags, not dev-specific)
+---
+id: replace-vite-version
+language: bash
+rule:
+  kind: command_name
+  regex: '^vite$'
+  inside:
+    kind: command
+    regex: 'vite\s+(-v|--version)'
+fix: lined
+
+# vite => lined dev (handles all cases: with/without env var prefix and flag args)
+# Match command_name to preserve env var prefix and arguments
+# Excludes subcommands like "vite build", "vite test", etc.
+---
+id: replace-vite
+language: bash
+rule:
+  kind: command_name
+  regex: '^vite$'
+  inside:
+    kind: command
+    not:
+      # ignore subcommands like build, test, etc. A first argument that is a path
+      # (`.`, `./site`, `src/app`) is Vite's `[root]`, so it stays on `lined dev`.
+      regex: 'vite\s+[^-./~\s][^\s/]*(\s|$)'
+fix: lined dev
+
+# vite <subcommand> => lined <subcommand> (handles vite build, vite test, vite dev, etc.)
+# Match command_name when followed by a subcommand, replace only the command name
+---
+id: replace-vite-subcommand
+language: bash
+rule:
+  kind: command_name
+  regex: '^vite$'
+  inside:
+    kind: command
+    regex: 'vite\s+[^-./~\s][^\s/]*(\s|$)'
+fix: lined
+
+# oxlint => lined lint (handles all cases: with/without env var prefix and args)
+# Match command_name to preserve env var prefix and arguments
+---
+id: replace-oxlint
+language: bash
+rule:
+  kind: command_name
+  regex: '^oxlint$'
+fix: lined lint
+
+# oxfmt => lined fmt
+---
+id: replace-oxfmt
+language: bash
+rule:
+  kind: command_name
+  regex: '^oxfmt$'
+fix: lined fmt
+
+# vitest => lined test
+---
+id: replace-vitest
+language: bash
+rule:
+  kind: command_name
+  regex: '^vitest$'
+fix: lined test
+
+# lint-staged => lined staged
+---
+id: replace-lint-staged
+language: bash
+rule:
+  kind: command_name
+  regex: '^lint-staged$'
+fix: lined staged
+
+# tsdown => lined pack
+---
+id: replace-tsdown
+language: bash
+rule:
+  kind: command_name
+  regex: '^tsdown$'
+fix: lined pack
+    "#;
+
+    #[test]
+    fn test_rewrite_script() {
+        let rules = ast_grep::load_rules(RULES_YAML).unwrap();
+        // lined commands should not be rewritten
+        assert_eq!(rewrite_script("lined dev", &rules), "lined dev");
+        assert_eq!(rewrite_script("lined build", &rules), "lined build");
+        assert_eq!(rewrite_script("lined test", &rules), "lined test");
+        assert_eq!(rewrite_script("lined lint", &rules), "lined lint");
+        assert_eq!(rewrite_script("lined fmt", &rules), "lined fmt");
+        assert_eq!(rewrite_script("lined pack", &rules), "lined pack");
+        assert_eq!(rewrite_script("lined dev --port 3000", &rules), "lined dev --port 3000");
+        // vite version flags (global, not dev-specific)
+        assert_eq!(rewrite_script("vite --version", &rules), "lined --version");
+        assert_eq!(rewrite_script("vite -v", &rules), "lined -v");
+        // vite commands
+        assert_eq!(rewrite_script("vite", &rules), "lined dev");
+        assert_eq!(rewrite_script("vite dev", &rules), "lined dev");
+        assert_eq!(rewrite_script("vite i", &rules), "lined i");
+        assert_eq!(rewrite_script("vite install", &rules), "lined install");
+        assert_eq!(rewrite_script("vite test", &rules), "lined test");
+        assert_eq!(rewrite_script("vite lint", &rules), "lined lint");
+        assert_eq!(rewrite_script("vite fmt", &rules), "lined fmt");
+        assert_eq!(rewrite_script("vite pack", &rules), "lined pack");
+        assert_eq!(rewrite_script("vite preview", &rules), "lined preview");
+        assert_eq!(rewrite_script("vite optimize", &rules), "lined optimize");
+        assert_eq!(rewrite_script("vite build -r", &rules), "lined build -r");
+        assert_eq!(rewrite_script("vite --port 3000", &rules), "lined dev --port 3000");
+        assert_eq!(
+            rewrite_script("vite --port 3000 --host 0.0.0.0 --open", &rules),
+            "lined dev --port 3000 --host 0.0.0.0 --open"
+        );
+        assert_eq!(
+            rewrite_script("vite --port 3000 || vite --port 3001", &rules),
+            "lined dev --port 3000 || lined dev --port 3001"
+        );
+        assert_eq!(
+            rewrite_script("npm run lint && vite --port 3000", &rules),
+            "npm run lint && lined dev --port 3000"
+        );
+        assert_eq!(
+            rewrite_script("vite --port 3000 && npm run lint", &rules),
+            "lined dev --port 3000 && npm run lint"
+        );
+        assert_eq!(
+            rewrite_script("vite && tsc --check && vite run -r build", &rules),
+            "lined dev && tsc --check && lined run -r build"
+        );
+        assert_eq!(
+            rewrite_script("vite && tsc --check && vite run test", &rules),
+            "lined dev && tsc --check && lined run test"
+        );
+        assert_eq!(
+            rewrite_script("vite && tsc --check && vite test", &rules),
+            "lined dev && tsc --check && lined test"
+        );
+        assert_eq!(
+            rewrite_script("prettier --write src/** vite", &rules),
+            "prettier --write src/** vite"
+        );
+        // complex examples
+        assert_eq!(
+            rewrite_script("if [ -f file.txt ]; then vite; fi", &rules),
+            "if [ -f file.txt ]; then lined dev; fi"
+        );
+        assert_eq!(
+            rewrite_script("if [ -f file.txt ]; then vite --port 3000; fi", &rules),
+            "if [ -f file.txt ]; then lined dev --port 3000; fi"
+        );
+        assert_eq!(
+            rewrite_script("if [ -f file.txt ]; then vite --port 3000 && npm run lint; fi", &rules,),
+            "if [ -f file.txt ]; then lined dev --port 3000 && npm run lint; fi"
+        );
+        assert_eq!(
+            rewrite_script(
+                "if [ -f file.txt ]; then vite dev --port 3000 && npm run lint; fi",
+                &rules,
+            ),
+            "if [ -f file.txt ]; then lined dev --port 3000 && npm run lint; fi"
+        );
+        // env variable commands
+        assert_eq!(
+            rewrite_script("NODE_ENV=test VITE_CJS_IGNORE_WARNING=true vite", &rules),
+            "NODE_ENV=test VITE_CJS_IGNORE_WARNING=true lined dev"
+        );
+        assert_eq!(
+            rewrite_script("FOO=bar vite --port 3000", &rules),
+            "FOO=bar lined dev --port 3000"
+        );
+        // env variable with oxlint commands
+        assert_eq!(rewrite_script("DEBUG=1 oxlint", &rules), "DEBUG=1 lined lint");
+        assert_eq!(
+            rewrite_script("NODE_ENV=test oxlint --type-aware", &rules),
+            "NODE_ENV=test lined lint --type-aware"
+        );
+        // bunx and its --bun flag are preserved so the user's runtime choice survives
+        assert_eq!(rewrite_script("bunx --bun vite build", &rules), "bunx --bun lined build");
+        assert_eq!(rewrite_script("bunx --bun vite preview", &rules), "bunx --bun lined preview");
+        assert_eq!(rewrite_script("bunx --bun vitest run", &rules), "bunx --bun lined test run");
+        assert_eq!(
+            rewrite_script("bunx --bun oxlint --type-aware", &rules),
+            "bunx --bun lined lint --type-aware"
+        );
+        assert_eq!(
+            rewrite_script("bunx --bun oxfmt --check .", &rules),
+            "bunx --bun lined fmt --check ."
+        );
+        assert_eq!(
+            rewrite_script("bunx --bun tsdown --watch", &rules),
+            "bunx --bun lined pack --watch"
+        );
+        assert_eq!(rewrite_script("bunx --bun lint-staged", &rules), "bunx --bun lined staged");
+        assert_eq!(
+            rewrite_script("NODE_ENV=development portless --tailscale run bunx --bun vite", &rules,),
+            "NODE_ENV=development portless --tailscale run bunx --bun lined dev"
+        );
+        assert_eq!(
+            rewrite_script("dotenv -e .env.test -- bunx --bun vitest run", &rules),
+            "dotenv -e .env.test -- bunx --bun lined test run"
+        );
+        // unrelated executor calls and non-launcher arguments stay unchanged
+        assert_eq!(
+            rewrite_script("bunx --bun playwright test", &rules),
+            "bunx --bun playwright test"
+        );
+        assert_eq!(rewrite_script("bunx --bun jest", &rules), "bunx --bun jest");
+        assert_eq!(rewrite_script("bunx --bun lined build", &rules), "bunx --bun lined build");
+        assert_eq!(
+            rewrite_script("echo bunx --bun vite build", &rules),
+            "echo bunx --bun vite build"
+        );
+        assert_eq!(rewrite_script("npx vite build", &rules), "npx vite build");
+        assert_eq!(rewrite_script("bun x vite build", &rules), "bun x vite build");
+        // oxlint commands
+        assert_eq!(rewrite_script("oxlint", &rules), "lined lint");
+        assert_eq!(rewrite_script("oxlint --type-aware", &rules), "lined lint --type-aware");
+        assert_eq!(
+            rewrite_script("oxlint --type-aware --config .oxlintrc", &rules),
+            "lined lint --type-aware --config .oxlintrc"
+        );
+        assert_eq!(rewrite_script("oxlint && vite dev", &rules), "lined lint && lined dev");
+        assert_eq!(
+            rewrite_script("npm run type-check && oxlint --type-aware", &rules),
+            "npm run type-check && lined lint --type-aware"
+        );
+        // npx/pnpx/bunx eslint wrappers remain unchanged (no preprocessing)
+        assert_eq!(rewrite_script("npx eslint .", &rules), "npx eslint .");
+        assert_eq!(rewrite_script("npx eslint --fix .", &rules), "npx eslint --fix .");
+        assert_eq!(rewrite_script("pnpx eslint .", &rules), "pnpx eslint .");
+        assert_eq!(rewrite_script("bunx eslint .", &rules), "bunx eslint .");
+        assert_eq!(rewrite_script("pnpm exec eslint --fix .", &rules), "pnpm exec eslint --fix .");
+        assert_eq!(rewrite_script("yarn exec eslint --fix .", &rules), "yarn exec eslint --fix .");
+        // npx with non-eslint tools should NOT be affected
+        assert_eq!(rewrite_script("npx prettier .", &rules), "npx prettier .");
+        // npx eslint-plugin-foo should NOT match
+        assert_eq!(rewrite_script("npx eslint-plugin-foo", &rules), "npx eslint-plugin-foo");
+        // husky commands should NOT be rewritten by vite-tools rules
+        // (husky rule is in separate vite-prepare.yml, applied only to scripts.prepare)
+        assert_eq!(rewrite_script("husky", &rules), "husky");
+        assert_eq!(rewrite_script("husky install", &rules), "husky install");
+        assert_eq!(rewrite_script("husky || true", &rules), "husky || true");
+    }
+
+    #[test]
+    fn test_rewrite_package_json_scripts_success() {
+        let package_json_scripts = r#"
+{
+    "dev": "vite"
+}
+        "#;
+        let updated = rewrite_scripts(package_json_scripts, &RULES_YAML)
+            .expect("failed to rewrite package.json scripts");
+        assert!(updated.is_some());
+        assert_eq!(
+            updated.unwrap(),
+            r#"
+{
+  "dev": "lined dev"
+}
+        "#
+            .trim()
+        );
+    }
+
+    #[test]
+    fn test_rewrite_package_json_scripts_with_env_variable_success() {
+        let package_json_scripts = r#"
+{
+  "dev:cjs": "VITE_CJS_IGNORE_WARNING=true vite",
+  "lint": "VITE_CJS_IGNORE_WARNING=true FOO=bar oxlint --fix"
+}
+        "#;
+        let updated = rewrite_scripts(package_json_scripts, &RULES_YAML)
+            .expect("failed to rewrite package.json scripts");
+        assert!(updated.is_some());
+        assert_eq!(
+            updated.unwrap(),
+            r#"
+{
+  "dev:cjs": "VITE_CJS_IGNORE_WARNING=true lined dev",
+  "lint": "VITE_CJS_IGNORE_WARNING=true FOO=bar lined lint --fix"
+}
+        "#
+            .trim()
+        );
+    }
+
+    #[test]
+    fn test_rewrite_package_json_scripts_using_cross_env() {
+        let package_json_scripts = r#"
+{
+  "dev:cjs": "cross-env VITE_CJS_IGNORE_WARNING=true vite && cross-env FOO=bar vitest run",
+  "lint": "cross-env VITE_CJS_IGNORE_WARNING=true FOO=bar oxlint --fix",
+  "test": "vite build && cross-env FOO=bar vitest run && echo ' cross-env test done ' || echo ' cross-env test failed '"
+}
+        "#;
+        let updated = rewrite_scripts(package_json_scripts, &RULES_YAML)
+            .expect("failed to rewrite package.json scripts");
+        assert!(updated.is_some());
+        assert_eq!(
+            updated.unwrap(),
+            r#"
+{
+  "dev:cjs": "cross-env VITE_CJS_IGNORE_WARNING=true lined dev && cross-env FOO=bar lined test run",
+  "lint": "cross-env VITE_CJS_IGNORE_WARNING=true FOO=bar lined lint --fix",
+  "test": "lined build && cross-env FOO=bar lined test run && echo ' cross-env test done ' || echo ' cross-env test failed '"
+}
+        "#
+            .trim()
+        );
+    }
+
+    #[test]
+    fn test_rewrite_package_json_scripts_lint_staged() {
+        let package_json_scripts = r#"
+        {
+            "*.js": ["oxlint --fix --type-aware", "oxfmt --fix"],
+            "*.ts": "oxfmt --fix"
+        }
+        "#;
+        let updated = rewrite_scripts(package_json_scripts, &RULES_YAML)
+            .expect("failed to rewrite package.json scripts");
+        assert!(updated.is_some());
+        assert_eq!(
+            updated.unwrap(),
+            r#"
+{
+  "*.js": [
+    "lined lint --fix --type-aware",
+    "lined fmt --fix"
+  ],
+  "*.ts": "lined fmt --fix"
+}
+        "#
+            .trim()
+        );
+    }
+
+    #[test]
+    fn test_rewrite_package_json_scripts_no_update() {
+        let package_json_scripts = r#"
+        {
+            "foo": "bar"
+        }
+        "#;
+        let updated = rewrite_scripts(package_json_scripts, &RULES_YAML)
+            .expect("failed to rewrite package.json scripts");
+        assert!(updated.is_none());
+    }
+
+    #[test]
+    fn test_rewrite_eslint_json() {
+        let scripts_json = r#"
+{
+  "lint": "eslint --fix --ext .ts,.tsx .",
+  "lint:cached": "eslint --cache --fix .",
+  "build": "vite build"
+}
+        "#;
+        let updated = rewrite_eslint(scripts_json).expect("failed to rewrite eslint");
+        assert!(updated.is_some());
+        assert_eq!(
+            updated.unwrap(),
+            r#"
+{
+  "lint": "lined lint --fix .",
+  "lint:cached": "lined lint --fix .",
+  "build": "vite build"
+}
+        "#
+            .trim()
+        );
+    }
+
+    #[test]
+    fn test_rewrite_eslint_json_no_update() {
+        let scripts_json = r#"
+{
+  "lint": "lined lint --fix .",
+  "build": "vite build"
+}
+        "#;
+        let updated = rewrite_eslint(scripts_json).expect("failed to rewrite eslint");
+        assert!(updated.is_none());
+    }
+
+    #[test]
+    fn test_rewrite_eslint_json_lint_staged_array() {
+        let scripts_json = r#"
+{
+  "*.js": ["eslint --ext .ts --fix", "oxfmt --fix"],
+  "*.ts": "eslint --cache --fix"
+}
+        "#;
+        let updated = rewrite_eslint(scripts_json).expect("failed to rewrite eslint");
+        assert!(updated.is_some());
+        assert_eq!(
+            updated.unwrap(),
+            r#"
+{
+  "*.js": [
+    "lined lint --fix",
+    "oxfmt --fix"
+  ],
+  "*.ts": "lined lint --fix"
+}
+        "#
+            .trim()
+        );
+    }
+
+    #[test]
+    fn test_rewrite_prettier_json() {
+        let scripts_json = r#"
+{
+  "format": "prettier --write .",
+  "format:check": "prettier --check .",
+  "build": "vite build"
+}
+        "#;
+        let updated = rewrite_prettier(scripts_json).expect("failed to rewrite prettier");
+        assert!(updated.is_some());
+        assert_eq!(
+            updated.unwrap(),
+            r#"
+{
+  "format": "lined fmt .",
+  "format:check": "lined fmt --check .",
+  "build": "vite build"
+}
+        "#
+            .trim()
+        );
+    }
+
+    #[test]
+    fn test_rewrite_prettier_json_no_update() {
+        let scripts_json = r#"
+{
+  "format": "lined fmt .",
+  "build": "vite build"
+}
+        "#;
+        let updated = rewrite_prettier(scripts_json).expect("failed to rewrite prettier");
+        assert!(updated.is_none());
+    }
+
+    #[test]
+    fn test_rewrite_prettier_json_lint_staged_array() {
+        let scripts_json = r#"
+{
+  "*.js": ["prettier --write", "eslint --fix"],
+  "*.ts": "prettier --write --single-quote"
+}
+        "#;
+        let updated = rewrite_prettier(scripts_json).expect("failed to rewrite prettier");
+        assert!(updated.is_some());
+        assert_eq!(
+            updated.unwrap(),
+            r#"
+{
+  "*.js": [
+    "lined fmt",
+    "eslint --fix"
+  ],
+  "*.ts": "lined fmt"
+}
+        "#
+            .trim()
+        );
+    }
+}

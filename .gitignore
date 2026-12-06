@@ -1,6 +1,11 @@
 # dependencies
 node_modules/
 
+# Vite+ source fork (tooling/lined): the pristine upstream clone `npm run lined:build` reads,
+# and the stash the generator uses while it rebuilds the tree.
+.lined-src/
+tooling/lined.__preserve/
+
 # build output
 dist/
 .vite/
@@ -36,3 +41,6 @@ design/shots/**/*.png
 design/sounds/
 # Third-party reference previews (Ratz workshop) — local critique only, never committed.
 design/refs/ratz/*.jpg
+
+# tooling/lined is upstream source: its docs theme data is not runtime data (see "data/" above).
+!tooling/lined/docs/.vitepress/theme/data/

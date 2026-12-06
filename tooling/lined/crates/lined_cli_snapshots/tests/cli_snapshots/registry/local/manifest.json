@@ -1,0 +1,67 @@
+{
+  "lined-test-classic-ts": {
+    "name": "lined-test-classic-ts",
+    "dist-tags": {
+      "latest": "1.0.0"
+    },
+    "versions": {
+      "1.0.0": {
+        "name": "lined-test-classic-ts",
+        "version": "1.0.0",
+        "private": true,
+        "license": "MIT",
+        "main": "index.cjs",
+        "peerDependencies": {
+          "typescript": ">=5.0.0 <7"
+        },
+        "dist": {
+          "tarball": "{REGISTRY}/lined-test-classic-ts/-/lined-test-classic-ts-1.0.0.tgz",
+          "integrity": "sha512-EjP/vgbEijHhV1sfJug7I0DLHzJ6Bc1NJf+GYF3h380WafAqAi+8xXtKfxrwnCPN5v55QSaGKvLtRExXkvG/Lw=="
+        }
+      }
+    }
+  },
+  "lined-test-echo": {
+    "name": "lined-test-echo",
+    "dist-tags": {
+      "latest": "1.0.0"
+    },
+    "versions": {
+      "1.0.0": {
+        "name": "lined-test-echo",
+        "version": "1.0.0",
+        "private": true,
+        "license": "MIT",
+        "bin": {
+          "lined-test-echo": "cli.cjs",
+          "lined-test-echo-alias": "cli.cjs"
+        },
+        "dist": {
+          "tarball": "{REGISTRY}/lined-test-echo/-/lined-test-echo-1.0.0.tgz",
+          "integrity": "sha512-LH7sCetZY9OeN7OZJOvwlvT/JES6RK2pBLJVsTr7MQzwr+6iPQBPj4fqcE50fWINAFa/++iY+N5SJ7d3oRFH8Q=="
+        }
+      }
+    }
+  },
+  "lined-test-upper": {
+    "name": "lined-test-upper",
+    "dist-tags": {
+      "latest": "1.0.0"
+    },
+    "versions": {
+      "1.0.0": {
+        "name": "lined-test-upper",
+        "version": "1.0.0",
+        "private": true,
+        "license": "MIT",
+        "bin": {
+          "lined-test-upper": "cli.cjs"
+        },
+        "dist": {
+          "tarball": "{REGISTRY}/lined-test-upper/-/lined-test-upper-1.0.0.tgz",
+          "integrity": "sha512-tmrhV7C9AIWVqAI6eLTRv35Cm9ZfLQH+lKLhOgrBKs66r5wJ2PpZ3Gf9SUFqH3GgkP4LjHgQLJcduWSJtAyDLQ=="
+        }
+      }
+    }
+  }
+}

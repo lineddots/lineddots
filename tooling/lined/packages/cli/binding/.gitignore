@@ -1,0 +1,4 @@
+*.node
+*.wasm
+lined.build-time
+lined.cargo-metadata.json

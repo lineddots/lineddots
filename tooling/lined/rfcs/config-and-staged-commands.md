@@ -1,0 +1,338 @@
+# RFC: Built-in Pre-commit Hook via `lined config` + `lined staged`
+
+## Summary
+
+Add `lined config` and `lined staged` as built-in commands. `lined config` is a lifecycle command (`prepare` or `postinstall`) that installs git hook shims (husky-compatible reimplementation, not a bundled dependency). `lined staged` bundles lint-staged and reads config from the `staged` key in `vite.config.ts`. Projects get a zero-config pre-commit hook that runs `lined check --fix` on staged files — no extra devDependencies needed.
+
+## Motivation
+
+Currently, setting up pre-commit hooks in a Lined project requires:
+
+1. Installing husky and lint-staged as devDependencies
+2. Configuring husky hooks
+3. Configuring lint-staged
+
+Pain points:
+
+- **Extra devDependencies** that every project needs
+- **Manual setup steps** after `lined create` or `lined migrate`
+- **No standardized pre-commit workflow** across Lined projects
+- husky and lint-staged are universal enough to be built in
+
+By building these capabilities into lined, projects get pre-commit hooks with zero extra devDependencies. Both `lined create` and `lined migrate` set this up automatically.
+
+## User Workflows
+
+There are three distinct entry points, each with a different responsibility:
+
+### New projects: `lined create`
+
+`lined create` scaffolds a new project and optionally sets up the full hooks pipeline:
+
+1. Prompts "Set up pre-commit hooks?" (default: yes)
+2. If accepted, calls `installGitHooks()` which:
+   - Adds `"prepare": "lined config"` to `package.json`
+   - Adds `staged` config to `vite.config.ts`
+   - Creates `.vite-hooks/pre-commit` containing `lined staged`
+   - Runs `lined config --hooks-only` to install hook shims and set `core.hooksPath`
+
+Flags: `--hooks` (force), `--no-hooks` (skip)
+
+### Existing projects: `lined migrate`
+
+`lined migrate` migrates from husky/lint-staged and sets up the full hooks pipeline:
+
+1. Runs pre-flight checks (husky version, other tools, subdirectory detection)
+2. Prompts "Set up pre-commit hooks?" (default: yes)
+3. If accepted, after migration rewrite, calls `installGitHooks()` which:
+   - Detects old husky directory from `scripts.prepare`
+   - Rewrites `"prepare": "husky"` → `"prepare": "lined config"` via `rewritePrepareScript()`
+   - Migrates `lint-staged` config from `package.json` to `staged` in `vite.config.ts`
+   - Copies `.husky/` hooks to `.vite-hooks/` (or preserves custom dir)
+   - Creates `.vite-hooks/pre-commit` containing `lined staged`
+   - Runs `lined config --hooks-only` to install hook shims and set `core.hooksPath`
+   - Removes husky and lint-staged from `devDependencies`
+
+Flags: `--hooks` (force), `--no-hooks` (skip)
+
+### Ongoing use: `lined config` (lifecycle script)
+
+`lined config` is the command that runs on every `npm install` via the `prepare` or `postinstall` script. It reinstalls hook shims — it does **not** create the `staged` config or the pre-commit hook file. Those are created by `lined create`/`lined migrate`.
+
+```json
+{ "scripts": { "prepare": "lined config" } }
+// or
+{ "scripts": { "postinstall": "lined config" } }
+```
+
+When running from a lifecycle script (`npm_lifecycle_event` is `prepare` or `postinstall`), hooks are installed automatically without prompting.
+
+### Manual setup (without `lined create`/`lined migrate`)
+
+For users who want to set up hooks manually, four steps are required:
+
+1. **Add lifecycle script** to `package.json`:
+   ```json
+   { "scripts": { "prepare": "lined config" } }
+   ```
+   Or use `postinstall` if `prepare` is not suitable for your project.
+2. **Add staged config** to `vite.config.ts`:
+   ```typescript
+   export default defineConfig({
+     staged: { '*': 'lined check --fix' },
+   });
+   ```
+3. **Create pre-commit hook** at `.vite-hooks/pre-commit`:
+   ```sh
+   lined staged
+   ```
+4. **Run `lined config`** to install hook shims and set `core.hooksPath`
+
+## Commands
+
+### `lined config`
+
+```bash
+lined config                           # Configure project (hooks + agent integration)
+lined config -h                        # Show help
+lined config --hooks-dir .husky        # Custom hooks directory (default: .vite-hooks)
+```
+
+Behavior:
+
+1. Built-in husky-compatible install logic (reimplementation of husky v9, not a bundled dependency)
+2. Sets `core.hooksPath` to `<hooks-dir>/_` (default: `.vite-hooks/_`)
+3. Creates hook scripts in `<hooks-dir>/_/` that source the user-defined hooks in `<hooks-dir>/`
+4. Agent instructions: silently updates existing files that contain Lined markers (`<!--VITE PLUS START-->`) when content is outdated. Never creates new agent files. Skipped with `--hooks-only`.
+5. Safe to run multiple times (idempotent)
+6. Exits 0 and skips hooks if `LINED_GIT_HOOKS=0`, `VITE_GIT_HOOKS=0` (deprecated alias), or `HUSKY=0` environment variable is set (backwards compatible)
+7. Exits 0 and skips hooks if `.git` directory doesn't exist (safe during `npm install` in consumer projects)
+8. Exits 1 on real errors (git command not found, `git config` failed)
+9. Agent update runs uniformly in all modes (lifecycle script, interactive, non-interactive). New agent file creation is handled by `lined create`/`lined migrate`.
+10. Lifecycle script mode (`prepare`/`postinstall`): sets up hooks automatically without prompting
+11. Interactive mode: prompts on first run — unless the project already has `staged` config in `vite.config.ts` (which implies prior opt-in)
+12. Non-interactive mode: sets up hooks by default
+
+### `lined staged`
+
+```bash
+lined staged                           # Run staged linters on staged files
+```
+
+Behavior:
+
+1. Reads config from `staged` key in `vite.config.ts` via `resolveConfig()`
+2. If `staged` key not found, exits with a warning and setup instructions
+3. Passes config to bundled lint-staged via its programmatic API
+4. Runs configured commands on git-staged files only
+5. Exits with non-zero code if any command fails
+6. Does not support custom config file paths — config must be in `vite.config.ts`
+
+Both commands are listed under "Core Commands" in `lined -h` (global and local CLI).
+
+## Configuration
+
+### `vite.config.ts`
+
+```typescript
+export default defineConfig({
+  staged: {
+    '*': 'lined check --fix',
+  },
+});
+```
+
+`lined staged` reads config from the `staged` key via Vite's `resolveConfig()`. If no `staged` key is found, it exits with a warning and instructions to add the config. Standalone config files (`.lintstagedrc.*`, `lint-staged.config.*`) are not supported by the migration — projects using those formats are warned to migrate manually.
+
+### `package.json`
+
+```json
+// New project
+{
+  "scripts": {
+    "prepare": "lined config"
+  }
+}
+```
+
+```json
+// Migrated from husky with custom dir — dir is preserved
+{
+  "scripts": {
+    "prepare": "lined config --hooks-dir .config/husky"
+  }
+}
+```
+
+If the project already has a prepare script, `lined config` is prepended:
+
+```json
+{
+  "scripts": {
+    "prepare": "lined config && npm run build"
+  }
+}
+```
+
+### `.vite-hooks/pre-commit`
+
+```
+lined staged
+```
+
+### Why `*` glob
+
+`lined check --fix` already handles unsupported file types gracefully (it only processes files that match known extensions). Using `*` simplifies the configuration — no need to maintain a list of extensions.
+
+## Automatic Setup
+
+Both `lined create` and `lined migrate` prompt the user before setting up pre-commit hooks:
+
+- **Interactive mode**: Shows a `prompts.confirm()` prompt: "Set up pre-commit hooks to run formatting, linting, and type checking with auto-fixes?" (default: yes)
+- **Non-interactive mode**: Defaults to yes (hooks are set up automatically)
+- **`--hooks` flag**: Force hooks setup (no prompt)
+- **`--no-hooks` flag**: Skip hooks setup entirely (no prompt)
+
+```bash
+lined create --hooks           # Force hooks setup
+lined create --no-hooks        # Skip hooks setup
+lined migrate --hooks          # Force hooks setup
+lined migrate --no-hooks       # Skip hooks setup
+```
+
+### `lined create`
+
+- After project creation and migration rewrite, prompts for hooks setup
+- If accepted, calls `rewritePrepareScript()` then `setupGitHooks()` — same as `lined migrate`
+- `rewritePrepareScript()` rewrites any template-provided `"prepare": "husky"` to `"prepare": "lined config"` before `setupGitHooks()` runs
+- Creates `.vite-hooks/pre-commit` with `lined staged`
+
+### `lined migrate`
+
+Migration rewrite (`rewritePackageJson`) uses `vite-tools.yml` rules to rewrite tool commands (vite, oxlint, vitest, etc.) in all scripts. Crucially, the husky rule is **not** in `vite-tools.yml` — it lives in a separate `vite-prepare.yml` and is only applied to `scripts.prepare` via `rewritePrepareScript()`. This ensures husky is never accidentally rewritten in non-prepare scripts.
+
+- Prompts for hooks setup **before** migration rewrite
+- If `--no-hooks`: `rewritePrepareScript()` is never called, so the prepare script stays as-is (e.g. `"husky"` remains `"husky"`). No undo logic needed.
+- If hooks enabled but Husky v8 detected: warns, sets `shouldSetupHooks = false` and `skipStagedMigration = true` **before** migration rewrite, so lint-staged config is preserved
+- If hooks enabled: after migration rewrite, calls `rewritePrepareScript()` then `setupGitHooks()`
+
+Hook setup behavior:
+
+- **No hooks configured** — adds full setup (prepare script + staged config in vite.config.ts + .vite-hooks/pre-commit)
+- **Has husky (default dir)** — `rewritePrepareScript()` rewrites `"prepare": "husky"` to `"prepare": "lined config"`, `setupGitHooks()` copies `.husky/` hooks to `.vite-hooks/` and removes husky from devDeps
+- **Has husky (custom dir)** — `rewritePrepareScript()` preserves the custom dir as `"lined config --hooks-dir .config/husky"`, `setupGitHooks()` keeps hooks in the custom dir (no copy)
+- **Has `husky install`** — `rewritePrepareScript()` collapses `"husky install"` → `"husky"` before applying the ast-grep rule, so `"husky install .hooks"` becomes `"lined config --hooks-dir .hooks"` (custom dir preserved)
+- **Has existing prepare script** (e.g. `"npm run build"`) — composes as `"lined config && npm run build"` (prepend so hooks are active before other prepare tasks; idempotent if already contains `lined config`)
+- **Has lint-staged** — migrates `"lint-staged"` key to `staged` in vite.config.ts, keeps existing config (already rewritten by migration rules), removes lint-staged from devDeps
+
+## Migration Edge Cases
+
+- **Has husky <9.0.0** — detected **before** migration rewrite. Warns "please upgrade to husky v9+ first", skips hooks setup, and also skips lint-staged migration (`skipStagedMigration` flag). This preserves the `lint-staged` config in package.json and standalone config files, since `.husky/pre-commit` still references `npx lint-staged`.
+- **Has other tool (simple-git-hooks, lefthook, yorkie)** — warns and skips
+- **Subdirectory project** (e.g. `lined migrate foo`) — if the project path differs from the git root, warns "Subdirectory project detected" and skips hooks setup entirely. This prevents `lined config` from setting `core.hooksPath` to a subdirectory path, which would hijack the repo-wide hooks.
+- **No .git directory** — adds package.json config and creates hook pre-commit file, but skips `lined config` hook install (no `core.hooksPath` to set)
+- **Standalone lint-staged config** (`.lintstagedrc.*`, `lint-staged.config.*`) — not supported by auto-migration. Projects using those formats are warned to migrate manually.
+- After creating the pre-commit hook, runs `lined config` directly to install hook shims (does not rely on npm install lifecycle, which may not run in CI or snap test contexts)
+
+## Implementation Architecture
+
+### Rust Global CLI
+
+Both commands follow Category B (JS Script Commands) pattern — same as `lined create` and `lined migrate`:
+
+```rust
+// crates/lined_global_cli/src/commands/config.rs
+pub async fn execute(cwd: AbsolutePathBuf, args: &[String]) -> Result<ExitStatus, Error> {
+    super::delegate::execute(cwd, "config", args).await
+}
+
+// crates/lined_global_cli/src/commands/staged.rs
+pub async fn execute(cwd: AbsolutePathBuf, args: &[String]) -> Result<ExitStatus, Error> {
+    super::delegate::execute(cwd, "staged", args).await
+}
+```
+
+### JavaScript Side
+
+Entry points bundled by rolldown into `dist/global/`:
+
+- `src/config/bin.ts` — unified configuration: hooks setup (husky-compatible) + agent integration
+- `src/staged/bin.ts` — imports lint-staged programmatic API, reads `staged` config from vite.config.ts
+- `src/migration/bin.ts` — migration flow, calls `rewritePrepareScript()` + `setupGitHooks()`
+
+### AST-grep Rules
+
+- `rules/vite-tools.yml` — rewrites tool commands (vite, oxlint, vitest, lint-staged, tsdown) in **all** scripts
+- `rules/vite-prepare.yml` — rewrites `husky` → `lined config`, applied **only** to `scripts.prepare` via `rewritePrepareScript()`
+
+The separation ensures the husky rule is never applied to non-prepare scripts (e.g. a hypothetical `"postinstall": "husky something"` won't be touched). The `husky install` → `husky` collapsing (needed because ast-grep can't match multi-word commands in bash) is done in TypeScript before applying the rule. After the AST-grep rewrite, post-processing handles the dir arg: custom dirs get `--hooks-dir` flags, while the default `.husky` dir is dropped (hooks are copied to `.vite-hooks/` instead).
+
+### Build
+
+lint-staged is a devDependency of the `lined` package, bundled by rolldown at build time into `dist/global/`. husky is not a dependency — `lined config` is a standalone reimplementation of husky v9's install logic.
+
+### Why husky cannot be bundled
+
+husky v9's `install()` function uses `new URL('husky', import.meta.url)` to resolve and `copyFileSync` its shell script (the hook dispatcher) relative to its own source location. When bundled by rolldown, `import.meta.url` points to the bundled output directory, not the original `node_modules/husky/` directory, so the shell script file cannot be found at runtime. Rather than working around this with asset copying hacks, `lined config` inlines the equivalent shell script as a string constant and writes it directly via `writeFileSync`.
+
+Husky <9.0.0 is not supported by auto migration — `lined migrate` detects unsupported versions and skips hooks setup with a warning.
+
+## Relationship to Existing Commands
+
+| Command          | Purpose                                | When                                        |
+| ---------------- | -------------------------------------- | ------------------------------------------- |
+| `lined check`       | Format + lint + type check             | Manual or CI                                |
+| `lined check --fix` | Auto-fix format + lint issues          | Manual or pre-commit                        |
+| **`lined config`**  | **Reinstall hook shims + agent setup** | **npm lifecycle (`prepare`/`postinstall`)** |
+| **`lined staged`**  | **Run staged linters on staged files** | **Pre-commit hook**                         |
+
+## `lined config` Hooks Setup Flow
+
+```
+lined config
+│
+├─ LINED_GIT_HOOKS=0 / VITE_GIT_HOOKS=0 / HUSKY=0? ──→ Skip hooks (exit 0)
+│
+├─ Not inside a git repo? ──→ Skip hooks (exit 0)
+│
+├─ Should prompt user?
+│   Prompt ONLY when ALL of these are true:
+│   • Interactive terminal (not CI, not piped)
+│   • First run (hook shims don't exist yet)
+│   • No --hooks-dir flag
+│   • Not running from lifecycle script (prepare/postinstall)
+│   • No staged config in vite.config.ts
+│
+│   YES → Prompt "Set up pre-commit hooks?"
+│          User declines → skip hooks
+│   NO  → Auto-install hooks
+│
+├─ core.hooksPath already set to a custom path?
+│   (not .vite-hooks/_, not .husky)
+│   └─ YES → Skip hooks, preserve custom config
+│
+├─ Set core.hooksPath → .vite-hooks/_
+├─ Create hook shims in .vite-hooks/_/
+├─ Ensure staged config in vite.config.ts
+└─ Ensure .vite-hooks/pre-commit contains "lined staged"
+```
+
+### When does the prompt appear?
+
+| Caller                                | Prompts? | Why                                |
+| ------------------------------------- | -------- | ---------------------------------- |
+| `npm install` → prepare/postinstall   | No       | lifecycle script = auto-install    |
+| Manual, project has `staged` config   | No       | staged config = already opted in   |
+| Manual, no `staged` config, first run | **Yes**  | No signal that project wants hooks |
+| Manual, already ran before            | No       | Hook shims exist = not first run   |
+| CI / non-interactive                  | No       | Non-interactive = auto-install     |
+| `--hooks-dir` flag                    | No       | Explicit flag = intent to install  |
+
+## Comparison with Other Tools
+
+| Tool                      | Approach                                   |
+| ------------------------- | ------------------------------------------ |
+| husky + lint-staged       | Separate devDependencies, manual setup     |
+| simple-git-hooks          | Lightweight alternative to husky           |
+| lefthook                  | Go binary, config-file based               |
+| **lined config + lined staged** | **Built-in, zero-config, automatic setup** |

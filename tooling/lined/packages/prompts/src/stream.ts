@@ -1,0 +1,55 @@
+import { stripVTControlCharacters as strip } from 'node:util';
+
+import color from 'picocolors';
+
+import { S_ERROR, S_INFO, S_STEP_SUBMIT, S_SUCCESS, S_WARN, completeColor } from './common.js';
+import type { LogMessageOptions } from './log.js';
+
+const prefix = '  ';
+
+export const stream = {
+  message: async (
+    iterable: Iterable<string> | AsyncIterable<string>,
+    { symbol = '', output = process.stdout }: LogMessageOptions = {},
+  ) => {
+    output.write(symbol ? `${symbol} ` : '');
+    const initialWidth = symbol ? 2 : 0;
+    let lineWidth = initialWidth;
+    for await (let chunk of iterable) {
+      chunk = chunk.replaceAll('\n', `\n${prefix}`);
+      if (chunk.includes('\n')) {
+        lineWidth = initialWidth + strip(chunk.slice(chunk.lastIndexOf('\n'))).length;
+      }
+      const chunkLen = strip(chunk).length;
+      const columns =
+        'columns' in output && typeof output.columns === 'number' ? output.columns : Infinity;
+      if (lineWidth + chunkLen < columns) {
+        lineWidth += chunkLen;
+        output.write(chunk);
+      } else {
+        output.write(`\n${prefix}${chunk.trimStart()}`);
+        lineWidth = initialWidth + strip(chunk.trimStart()).length;
+      }
+    }
+    output.write('\n');
+  },
+  info: (iterable: Iterable<string> | AsyncIterable<string>) => {
+    return stream.message(iterable, { symbol: color.blue(S_INFO) });
+  },
+  success: (iterable: Iterable<string> | AsyncIterable<string>) => {
+    return stream.message(iterable, { symbol: completeColor(S_SUCCESS) });
+  },
+  step: (iterable: Iterable<string> | AsyncIterable<string>) => {
+    return stream.message(iterable, { symbol: completeColor(S_STEP_SUBMIT) });
+  },
+  warn: (iterable: Iterable<string> | AsyncIterable<string>) => {
+    return stream.message(iterable, { symbol: color.yellow(S_WARN) });
+  },
+  /** alias for `log.warn()`. */
+  warning: (iterable: Iterable<string> | AsyncIterable<string>) => {
+    return stream.warn(iterable);
+  },
+  error: (iterable: Iterable<string> | AsyncIterable<string>) => {
+    return stream.message(iterable, { symbol: color.red(S_ERROR) });
+  },
+};

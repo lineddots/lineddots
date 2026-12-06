@@ -1,0 +1,10 @@
+{
+  "name": "lined-test-echo",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "bin": {
+    "lined-test-echo": "cli.cjs",
+    "lined-test-echo-alias": "cli.cjs"
+  }
+}

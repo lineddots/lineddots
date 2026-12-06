@@ -1,0 +1,191 @@
+{
+  "dify": {
+    "repository": "https://github.com/langgenius/dify.git",
+    "branch": "main",
+    "hash": "baf2191ee360c5f058a9e25c2c2c26cafea2bbe6",
+    "forceFreshMigration": true
+  },
+  "skeleton": {
+    "repository": "https://github.com/skeletonlabs/skeleton.git",
+    "branch": "main",
+    "hash": "6d57f29b823275c6e3fb267c6834da5d39558fb6"
+  },
+  "vibe-dashboard": {
+    "repository": "https://github.com/voidzero-dev/vibe-dashboard.git",
+    "branch": "main",
+    "hash": "be10551d4b73b7bcb53491311b574fb214a38e1f",
+    "forceFreshMigration": true,
+    "playwright": true
+  },
+  "rollipop": {
+    "repository": "https://github.com/leegeunhyeok/rollipop.git",
+    "branch": "main",
+    "hash": "9beb8dd8fb70ef298b3a18703a831d6d4d3c01a1"
+  },
+  "frm-stack": {
+    "repository": "https://github.com/Nikola-Milovic/frm-stack.git",
+    "branch": "main",
+    "hash": "e9e344125d8476ed6f34880036c0b1aef8dc0bb5"
+  },
+  "vue-mini": {
+    "repository": "https://github.com/vue-mini/vue-mini.git",
+    "branch": "master",
+    "hash": "d8ba920b64922c959314226ffcf70af52b27e344"
+  },
+  "vite-plugin-react": {
+    "repository": "https://github.com/vitejs/vite-plugin-react.git",
+    "branch": "main",
+    "hash": "0d3912b73d3aa1dc8f64619c82b3dacb0769e49e"
+  },
+  "vitepress": {
+    "repository": "https://github.com/fengmk2/vitepress.git",
+    "branch": "feat/vite-8-and-fix-playwright-chromium",
+    "hash": "ff11029b8853b2f2dd8e32f7ed4581b28c020ccb",
+    "playwright": true
+  },
+  "tanstack-start-helloworld": {
+    "repository": "https://github.com/fengmk2/tanstack-start-helloworld.git",
+    "branch": "main",
+    "hash": "ae2cfafa384da35c57912b7e776414c1837487c2",
+    "playwright": true
+  },
+  "oxlint-plugin-complexity": {
+    "repository": "https://github.com/itaymendel/oxlint-plugin-complexity.git",
+    "branch": "main",
+    "hash": "439d7df1a5d594458e95071612c5edd93ff736a5"
+  },
+  "decoders": {
+    "repository": "https://github.com/nvie/decoders.git",
+    "branch": "main",
+    "hash": "ba339327758fcfda9d2f361e2786513aca901717"
+  },
+  "vite-vue-vercel": {
+    "repository": "https://github.com/fengmk2/vite-vue-vercel.git",
+    "branch": "main",
+    "hash": "f2bf9fc40880c6a80f5d89bff70641c2eeaf77ef",
+    "playwright": true
+  },
+  "viteplus-ws-repro": {
+    "repository": "https://github.com/Charles5277/viteplus-ws-repro.git",
+    "branch": "main",
+    "hash": "451925ad7c07750a23de1d6ed454825d0eb14092",
+    "forceFreshMigration": true
+  },
+  "lined-config": {
+    "repository": "https://github.com/kazupon/lined-config.git",
+    "branch": "main",
+    "hash": "b58c48d71a17c25dec71a003535e6312791ce2aa",
+    "forceFreshMigration": true
+  },
+  "vinext": {
+    "repository": "https://github.com/cloudflare/vinext.git",
+    "branch": "main",
+    "hash": "b0f179fdbe53143c60edbd892e596d3d69607381",
+    "forceFreshMigration": true
+  },
+  "videojs-v10": {
+    "repository": "https://github.com/videojs/v10.git",
+    "branch": "main",
+    "hash": "a86f3d735973e47669d529f3edba178585c9cfa9",
+    "forceFreshMigration": true
+  },
+  "reactive-resume": {
+    "repository": "https://github.com/amruthpillai/reactive-resume.git",
+    "branch": "main",
+    "hash": "f4e2d05f25539ba64a97368f6e35b33b2a7bed05",
+    "forceFreshMigration": true
+  },
+  "yaak": {
+    "repository": "https://github.com/mountain-loop/yaak.git",
+    "branch": "main",
+    "hash": "c6e09a5af3b20fc43cb6000af7b420af24ff510a",
+    "forceFreshMigration": true
+  },
+  "npmx.dev": {
+    "repository": "https://github.com/npmx-dev/npmx.dev.git",
+    "branch": "main",
+    "hash": "3472596fa5e63dea39bd6c5f3fb561371d2f6034",
+    "forceFreshMigration": true,
+    "playwright": true
+  },
+  "codiff": {
+    "repository": "https://github.com/nkzw-tech/codiff.git",
+    "branch": "main",
+    "hash": "1bfbe4506f5321bd419d56f40d8b02a5f6fc82c7",
+    "forceFreshMigration": true
+  },
+  "lined-jest-dom-repro": {
+    "repository": "https://github.com/why-reproductions-are-required/lined-jest-dom-repro.git",
+    "branch": "master",
+    "hash": "7b37379a257da03fc06658863ed3b61685ba63c7",
+    "forceFreshMigration": true
+  },
+  "bun-vite-template": {
+    "repository": "https://github.com/why-reproductions-are-required/bun-vite-template.git",
+    "branch": "master",
+    "hash": "c507faecc4338a2d4f51c7a0b7046ed25089d232"
+  },
+  "lined-vitest-global-type-minimal-repro": {
+    "repository": "https://github.com/why-reproductions-are-required/lined-vitest-global-type-minimal-repro.git",
+    "branch": "main",
+    "hash": "419653665e4f0688ad3cac68a34673fdd0632b55",
+    "forceFreshMigration": true
+  },
+  "vitest-playwright-repro": {
+    "repository": "https://github.com/why-reproductions-are-required/vitest-playwright-repro.git",
+    "branch": "main",
+    "hash": "15cb1ac9154f9d67a987a80c08963701b99efd7c",
+    "playwright": true
+  },
+  "lined-vitest-type-aug": {
+    "repository": "https://github.com/why-reproductions-are-required/lined-vitest-type-aug.git",
+    "branch": "main",
+    "hash": "6192f60653c124ae068efaf5d7d0a4134c95edbd",
+    "forceFreshMigration": true
+  },
+  "lined-monorepo-overrides": {
+    "repository": "https://github.com/why-reproductions-are-required/lined-monorepo-overrides.git",
+    "branch": "main",
+    "hash": "813ddcf84ff2f9da34e4fe5bcaaade05c64d27f8",
+    "forceFreshMigration": true
+  },
+  "varlet": {
+    "repository": "https://github.com/varletjs/varlet.git",
+    "branch": "dev",
+    "hash": "83f6c6a418ab9319e07d719d86d4fa952f99e266",
+    "forceFreshMigration": true
+  },
+  "nuxt-devtools": {
+    "repository": "https://github.com/nuxt/devtools.git",
+    "branch": "main",
+    "hash": "a24195182241ddcce07f9d9e7972608eafbc93fb"
+  },
+  "tiptap": {
+    "repository": "https://github.com/ueberdosis/tiptap.git",
+    "branch": "main",
+    "hash": "e198d2bd50230848f16d8e01f6d11c48ed149fc3",
+    "forceFreshMigration": true
+  },
+  "10ten-ja-reader": {
+    "repository": "https://github.com/birchill/10ten-ja-reader.git",
+    "branch": "main",
+    "hash": "7eabad2d5075ce278c580a59c4deb6b2d794383f"
+  },
+  "sqlocal": {
+    "repository": "https://github.com/DallasHoff/sqlocal.git",
+    "branch": "main",
+    "hash": "ef38d4d76d7e09da5ffc3b3ab0ba98ea78c18000"
+  },
+  "brazilian-utils": {
+    "repository": "https://github.com/brazilian-utils/javascript.git",
+    "branch": "main",
+    "hash": "2b2c73518fbfdad820e4760b19fee99c4d836c94",
+    "forceFreshMigration": true
+  },
+  "solid-vite-plugin": {
+    "repository": "https://github.com/solidjs/solid-vite-plugin.git",
+    "branch": "next",
+    "hash": "5b6612bb8d5c51777dce9564f5dc48aabbdf848f",
+    "playwright": true
+  }
+}

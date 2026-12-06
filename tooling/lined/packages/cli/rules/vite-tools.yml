@@ -1,0 +1,99 @@
+# vite serve => lined dev (`serve` is Vite's alias of `dev`; lined has no `serve` command)
+---
+id: replace-vite-serve
+language: bash
+rule:
+  kind: word
+  regex: '^serve$'
+  follows:
+    kind: command_name
+    regex: '^vite$'
+fix: dev
+
+# vite --version / vite -v => lined --version / lined -v (global flags, not dev-specific)
+---
+id: replace-vite-version
+language: bash
+rule:
+  kind: command_name
+  regex: '^vite$'
+  inside:
+    kind: command
+    regex: 'vite\s+(-v|--version)'
+fix: lined
+
+# vite => lined dev (handles all cases: with/without env var prefix and flag args)
+# Match command_name to preserve env var prefix and arguments
+# Excludes subcommands like "vite build", "vite test", etc.
+---
+id: replace-vite
+language: bash
+rule:
+  kind: command_name
+  regex: '^vite$'
+  inside:
+    kind: command
+    not:
+      # ignore subcommands like build, test, etc. A first argument that is a path
+      # (`.`, `./site`, `src/app`) is Vite's `[root]`, so it stays on `lined dev`.
+      regex: 'vite\s+[^-./~\s][^\s/]*(\s|$)'
+fix: lined dev
+
+# vite <subcommand> => lined <subcommand> (handles vite build, vite test, vite dev, etc.)
+# Match command_name when followed by a subcommand, replace only the command name
+---
+id: replace-vite-subcommand
+language: bash
+rule:
+  kind: command_name
+  regex: '^vite$'
+  inside:
+    kind: command
+    regex: 'vite\s+[^-./~\s][^\s/]*(\s|$)'
+fix: lined
+
+# oxlint => lined lint (handles all cases: with/without env var prefix and args)
+# Match command_name to preserve env var prefix and arguments
+---
+id: replace-oxlint
+language: bash
+rule:
+  kind: command_name
+  regex: '^oxlint$'
+fix: lined lint
+
+# oxfmt => lined fmt
+---
+id: replace-oxfmt
+language: bash
+rule:
+  kind: command_name
+  regex: '^oxfmt$'
+fix: lined fmt
+
+# vitest => lined test
+---
+id: replace-vitest
+language: bash
+rule:
+  kind: command_name
+  regex: '^vitest$'
+fix: lined test
+
+# lint-staged => lined staged
+---
+id: replace-lint-staged
+language: bash
+rule:
+  kind: command_name
+  regex: '^lint-staged$'
+fix: lined staged
+
+# tsdown => lined pack
+---
+id: replace-tsdown
+language: bash
+rule:
+  kind: command_name
+  regex: '^tsdown$'
+fix: lined pack

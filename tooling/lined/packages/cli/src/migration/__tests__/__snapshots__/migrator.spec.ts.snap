@@ -1,0 +1,67 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`rewritePackageJson > should rewrite package.json scripts and extract staged config > package manifest 1`] = `
+{
+  "lint-staged": {
+    "*.js": [
+      "oxlint --fix --type-aware",
+      "oxfmt --fix",
+    ],
+    "*.ts": "oxfmt --fix",
+  },
+  "scripts": {
+    "build": "pnpm install && lined build -r && lined run build --watch && lined pack && tsc || exit 1",
+    "dev": "lined dev",
+    "dev_analyze": "lined dev --analyze",
+    "dev_cjs": "VITE_CJS_IGNORE_WARNING=true lined dev",
+    "dev_cjs_cross_env": "cross-env VITE_CJS_IGNORE_WARNING=true lined dev",
+    "dev_debug": "lined dev --debug",
+    "dev_help": "lined dev --help && lined dev -h",
+    "dev_host": "lined dev --host 0.0.0.0",
+    "dev_open": "lined dev --open",
+    "dev_port": "lined dev --port 3000",
+    "dev_profile": "lined dev --profile",
+    "dev_stats": "lined dev --stats",
+    "dev_trace": "lined dev --trace",
+    "dev_verbose": "lined dev --verbose",
+    "fmt": "lined fmt",
+    "fmt_config": "lined fmt --config .oxfmt.json",
+    "lint": "lined lint",
+    "lint_config": "lined lint --config .oxlint.json",
+    "lint_type_aware": "lined lint --type-aware",
+    "optimize": "lined optimize",
+    "pack": "lined pack",
+    "pack_watch": "lined pack --watch",
+    "preview": "lined preview",
+    "ready": "lined lint --fix --type-aware && lined test run && lined pack && lined fmt --fix",
+    "ready_env": "NODE_ENV=test FOO=bar lined lint --fix --type-aware && NODE_ENV=test FOO=bar lined test run && NODE_ENV=test FOO=bar lined pack && NODE_ENV=test FOO=bar lined fmt --fix",
+    "ready_new": "lined install && lined fmt && lined lint --type-aware && lined test -r && lined build -r",
+    "test": "lined test",
+    "test_run": "lined test run && lined test --ui",
+    "unmigrated_pack": "tsup --config tsup.config.ts",
+    "version": "lined --version",
+    "version_short": "lined -v",
+    "wrapped_build": "bunx --bun lined build",
+    "wrapped_dev": "bunx --bun lined dev",
+    "wrapped_fmt": "bunx --bun lined fmt --check .",
+    "wrapped_lint": "bunx --bun lined lint --type-aware",
+    "wrapped_nested_dev": "NODE_ENV=development portless --tailscale run bunx --bun lined dev",
+    "wrapped_nested_test": "dotenv -e .env.test -- bunx --bun lined test run",
+    "wrapped_pack": "bunx --bun lined pack --watch",
+    "wrapped_preview": "bunx --bun lined preview",
+    "wrapped_staged": "bunx --bun lined staged",
+    "wrapped_test": "bunx --bun lined test run",
+    "wrapped_unrelated": "bunx --bun playwright test",
+  },
+}
+`;
+
+exports[`rewritePackageJson > should rewrite package.json scripts and extract staged config > staged commands 1`] = `
+{
+  "*.js": [
+    "lined lint --fix --type-aware",
+    "lined fmt --fix",
+  ],
+  "*.ts": "lined fmt --fix",
+}
+`;

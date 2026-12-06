@@ -1,0 +1,20 @@
+[default]
+extend-ignore-re = [
+  # Vitest v4 used this misspelled directory; the migrator must recognize it.
+  '\.vitest-attachements\b',
+  # npm ci prints this alias in its help output.
+  '\bisntall-clean\b',
+]
+
+[default.extend-words]
+pn = "pn" # pnpm short alias
+Jod = "Jod" # Node.js v22 LTS codename
+flate = "flate" # flate2 crate name (gzip/deflate compression)
+
+[files]
+extend-exclude = [
+  # Vendored PGP key/signature blobs: base64 armor trips the spell checker.
+  "crates/lined_js_runtime/src/assets/**/*.asc",
+  # Registry recordings contain upstream signatures and integrity hashes.
+  "crates/lined_cli_snapshots/tests/cli_snapshots/registry/**/manifest.json",
+]

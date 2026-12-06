@@ -1,0 +1,96 @@
+name: Prepare Release
+
+permissions: {}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release (without v prefix, e.g. 0.1.0 or 0.1.0-alpha.0)'
+        required: true
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  prepare:
+    if: github.repository == 'voidzero-dev/vite-plus'
+    name: Prepare Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/clone
+
+      - uses: ./.github/actions/setup-rust
+        with:
+          save-cache: false
+          cache-key: lint
+
+      - uses: oxc-project/setup-node@1f1a5b4450c8905bd1830c3a908d22b960c4559a # main (Node before pnpm; unreleased)
+
+      # release.yml updates HomebrewFormula/lined.rb after the release archives and
+      # their checksums are published. Do not point the tap at unpublished assets.
+      - name: Bump versions
+        id: versions
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          update_json() {
+            local file=$1
+            sed -i -E "s/^(\s*\"version\":\s*)\"[^\"]+\"/\1\"$VERSION\"/" "$file"
+            grep -qF "\"version\": \"$VERSION\"" "$file" || { echo "::error::Failed to update $file"; exit 1; }
+            echo "Updated $file"
+          }
+          update_toml() {
+            local file=$1
+            sed -i -E "s/^version\s*=\s*\"[^\"]+\"/version = \"$VERSION\"/" "$file"
+            grep -qF "version = \"$VERSION\"" "$file" || { echo "::error::Failed to update $file"; exit 1; }
+            echo "Updated $file"
+          }
+          # The core version encodes the bundled Vite version and a release
+          # counter read from the registry (rfcs/core-version-alignment.md).
+          # `prepare` writes it and this lined version to the core manifest.
+          CORE_VERSION=$(node packages/tools/src/core-version.ts prepare --lined "$VERSION")
+          echo "core-version=$CORE_VERSION" >> "$GITHUB_OUTPUT"
+          echo "Updated packages/core/package.json"
+          update_json packages/cli/package.json
+          update_json packages/prompts/package.json
+          update_json packages/create-lined/package.json
+          update_toml packages/cli/binding/Cargo.toml
+          update_toml crates/lined_global_cli/Cargo.toml
+          node packages/tools/src/core-version.ts check --release
+
+      - name: Refresh Cargo.lock
+        run: cargo check
+
+      - uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        id: app-token
+        with:
+          client-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          commit-message: 'release: v${{ inputs.version }}'
+          title: 'release: v${{ inputs.version }}'
+          branch: release/v${{ inputs.version }}
+          base: main
+          sign-commits: true
+          body: |
+            Release lined v${{ inputs.version }} with @lined/core ${{ steps.versions.outputs.core-version }}.
+
+            For a stable release, complete the `HomebrewFormula/lined.rb` update after publication by merging the generated `release/homebrew-v${{ inputs.version }}` PR.
+
+            Merging this PR will trigger the release workflow.
+          assignees: ${{ github.actor }}

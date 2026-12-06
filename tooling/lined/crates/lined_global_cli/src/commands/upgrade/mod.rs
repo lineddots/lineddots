@@ -1,0 +1,667 @@
+//! Upgrade command for the lined CLI.
+//!
+//! Downloads and installs a new version of the CLI from the npm registry
+//! with SHA-512 integrity verification.
+
+use std::process::ExitStatus;
+
+use console::style;
+use lined_pm_cli::HttpClient;
+use lined_setup::{install, integrity, platform, registry};
+use lined_shared::output;
+use vt_path::{AbsolutePath, AbsolutePathBuf};
+
+use crate::error::Error;
+
+/// Options for the upgrade command.
+pub struct UpgradeOptions {
+    /// Target version (e.g., "0.2.0"). None means use the tag.
+    pub version: Option<String>,
+    /// npm dist-tag (default: "latest")
+    pub tag: String,
+    /// Check for updates without installing
+    pub check: bool,
+    /// Revert to previous version
+    pub rollback: bool,
+    /// Force reinstall even if already on the target version
+    pub force: bool,
+    /// Suppress output
+    pub silent: bool,
+    /// Custom npm registry URL
+    pub registry: Option<String>,
+    /// Refresh cached update status in a background helper
+    pub background_check: bool,
+}
+
+/// Execute the upgrade command.
+#[allow(clippy::print_stderr)]
+pub async fn execute(options: UpgradeOptions) -> Result<ExitStatus, Error> {
+    if options.background_check {
+        crate::upgrade_check::run_background_check().await;
+        return Ok(ExitStatus::default());
+    }
+
+    if let Some(homebrew) = crate::homebrew::current() {
+        let check = options.check && !options.rollback;
+        let action = if check { "outdated" } else { "upgrade" };
+        let purpose = if check { "check for updates" } else { "update it" };
+        let mut message = format!(
+            "{} manages this installation. Run `brew {action} {}` to {purpose}.",
+            homebrew.source_label(),
+            homebrew.formula,
+        );
+        if homebrew.source == crate::homebrew::Source::Core && !options.silent {
+            message.push_str(&format!(
+                concat!(
+                    "\n\nTo switch to the official Lined tap while keeping your settings:\n\n",
+                    "  brew uninstall {}\n",
+                    "  brew tap voidzero-dev/vite-plus https://github.com/voidzero-dev/vite-plus\n",
+                    "  brew install voidzero-dev/vite-plus/lined\n",
+                    "  \"$(brew --prefix)/bin/lined\" env setup --refresh\n",
+                    "  hash -r",
+                ),
+                homebrew.formula,
+            ));
+        }
+        if check {
+            if !options.silent {
+                output::info(&message);
+            }
+            return Ok(ExitStatus::default());
+        }
+        return Err(Error::Upgrade(message.into()));
+    }
+
+    let config = lined_shared::EnvConfig::get();
+    let install_dir = &config.dirs.data;
+
+    // Handle --rollback
+    if options.rollback {
+        return execute_rollback(install_dir, options.silent).await;
+    }
+
+    // Step 1: Detect platform
+    let platform_suffix = platform::detect_platform_suffix()?;
+    tracing::debug!("Platform: {}", platform_suffix);
+
+    // Step 2: Determine version to resolve
+    let version_or_tag = options.version.as_deref().unwrap_or(&options.tag);
+
+    if !options.silent {
+        output::info("checking for updates...");
+    }
+
+    // Step 3: Resolve version from npm registry
+    let resolved =
+        registry::resolve_version(version_or_tag, &platform_suffix, options.registry.as_deref())
+            .await?;
+
+    let current_version = env!("CARGO_PKG_VERSION");
+
+    if !options.silent {
+        output::info(&format!(
+            "found lined@{} (current: {})",
+            resolved.version, current_version
+        ));
+    }
+
+    // Step 4: Handle --check (report and exit)
+    if options.check {
+        if resolved.version == current_version {
+            print_up_to_date(current_version);
+        } else {
+            lined_shared::output::print_stdout_line(format_args!(
+                "Update available: {} \u{2192} {}",
+                current_version, resolved.version
+            ));
+            lined_shared::output::print_stdout_line(format_args!("Run `lined upgrade` to update."));
+        }
+        return Ok(ExitStatus::default());
+    }
+
+    // Step 5: Handle already up-to-date
+    if resolved.version == current_version && !options.force {
+        if !options.silent {
+            print_up_to_date(current_version);
+        }
+        return Ok(ExitStatus::default());
+    }
+
+    // Step 6: Reject a target that cannot use the current layout.
+    //
+    // A pre-split payload resolves each path from LINED_HOME. Its default is
+    // ~/.lined. On a split install, it would move configuration, runtimes,
+    // and later upgrades to that root. The split PATH would still use this
+    // binary. A monolithic install accepts each release. This includes a
+    // LINED_HOME pin and an existing ~/.lined install.
+    let legacy = lined_shared::VpDirs::legacy_single_root(&config.user_home);
+    if legacy.data != config.dirs.data && !lined_setup::supports_split_layout(&resolved.version) {
+        return Err(Error::Upgrade(
+            format!(
+                "lined {} does not support this split directory layout. \
+                 Run `lined upgrade` to install the latest version. To use one directory, set LINED_HOME.",
+                resolved.version
+            )
+            .into(),
+        ));
+    }
+
+    if !options.silent {
+        output::info(&format!(
+            "downloading lined@{} for {}...",
+            resolved.version, platform_suffix
+        ));
+    }
+
+    // Step 6: Download platform tarball (main package is installed via npm)
+    let client = HttpClient::new();
+
+    let platform_data = if options.silent {
+        client.get_bytes(&resolved.platform_tarball_url).await
+    } else {
+        client
+            .download_bytes(
+                &resolved.platform_tarball_url,
+                &format!("Downloading lined@{}...", resolved.version),
+            )
+            .await
+    }
+    .map_err(|e| Error::Upgrade(format!("Failed to download platform package: {e}").into()))?;
+
+    // Step 7: Verify integrity
+    integrity::verify_integrity(&platform_data, &resolved.platform_integrity)?;
+
+    // Hold the lock until cleanup finishes. Another process may have activated
+    // the target version while this one waited. A `current` link whose binary
+    // is missing still needs this install to repair it.
+    let _install_lock = install::lock_install_dir(install_dir).await?;
+    let active_install_dir = install::read_current_version(install_dir).await;
+    if !options.force
+        && active_install_dir
+            .as_deref()
+            .is_some_and(|active| install::is_install_dir_for_version(active, &resolved.version))
+        && tokio::fs::try_exists(
+            install_dir.join("current").join("bin").join(lined_setup::LINED_BINARY_NAME),
+        )
+        .await
+        .unwrap_or(false)
+    {
+        if !options.silent {
+            print_up_to_date(&resolved.version);
+        }
+        return Ok(ExitStatus::default());
+    }
+
+    if !options.silent {
+        output::info("installing...");
+    }
+
+    install_version(
+        &platform_data,
+        install_dir,
+        &resolved,
+        current_version,
+        options.force,
+        options.silent,
+        options.registry.as_deref(),
+    )
+    .await
+}
+
+fn print_up_to_date(version: &str) {
+    output::print_stdout_line(format_args!(
+        "\n{} Already up to date ({})",
+        style(output::CHECK).green(),
+        version
+    ));
+}
+
+/// Install `resolved` from its platform tarball and switch to it.
+async fn install_version(
+    platform_data: &[u8],
+    install_dir: &AbsolutePathBuf,
+    resolved: &registry::ResolvedVersion,
+    current_version: &str,
+    force: bool,
+    silent: bool,
+    registry: Option<&str>,
+) -> Result<ExitStatus, Error> {
+    let version = &resolved.version;
+    // Refuse before touching the install directory: the target may be the
+    // retained previous version, which failed-install cleanup would delete.
+    ensure_staged_env_forbidden_support(platform_data, version).await?;
+    // Select the system node and pnpm before touching it for the same reason.
+    let system_tools = if lined_shared::EnvConfig::get().env_forbidden {
+        Some(install::system_install_tools(resolved.node_engines.as_deref()).await?)
+    } else {
+        None
+    };
+
+    // Step 8: Create version directory.
+    //
+    // A forced reinstall of the active version cannot write into the active
+    // version directory on Windows because the running `lined.exe` is locked.
+    // Install into a unique semver build-metadata directory instead, then
+    // repoint `current` after the install has completed.
+    let active_install_dir = install::read_current_version(install_dir).await;
+    let install_dir_name =
+        install::target_install_dir_name(version, active_install_dir.as_deref(), force);
+    let version_dir = install_dir.join(&install_dir_name);
+    let created = install::create_version_dir(&version_dir).await?;
+
+    // Step 9: Extract platform binary and install via npm
+    let result = install_platform_and_main(
+        platform_data,
+        &version_dir,
+        install_dir,
+        &install_dir_name,
+        resolved,
+        current_version,
+        silent,
+        registry,
+        system_tools.as_ref(),
+    )
+    .await;
+
+    if result.is_err() {
+        install::discard_failed_version_dir(&version_dir, created).await;
+    }
+
+    result
+}
+
+/// Core installation logic, separated for error cleanup.
+#[allow(clippy::print_stderr)]
+async fn install_platform_and_main(
+    platform_data: &[u8],
+    version_dir: &AbsolutePathBuf,
+    install_dir: &AbsolutePathBuf,
+    install_dir_name: &str,
+    resolved: &registry::ResolvedVersion,
+    current_version: &str,
+    silent: bool,
+    registry: Option<&str>,
+    system_tools: Option<&install::SystemInstallTools>,
+) -> Result<ExitStatus, Error> {
+    let new_version = &resolved.version;
+    extract_binary(platform_data, version_dir).await?;
+
+    // Generate wrapper package.json that declares lined as a dependency
+    install::generate_wrapper_package_json(version_dir, new_version).await?;
+
+    // Install production dependencies (pnpm installs lined + all transitive deps)
+    let node_version = system_tools
+        .map(install::NodeVersion::System)
+        .or_else(|| resolved.node_version.as_deref().map(install::NodeVersion::Required));
+    install::install_production_deps(version_dir, registry, !silent, node_version).await?;
+
+    // Save previous version for rollback
+    let previous_version = install::save_previous_version(install_dir).await?;
+    tracing::debug!("Previous version: {:?}", previous_version);
+
+    install::clear_self_setup_marker(version_dir).await?;
+
+    // Swap current link — POINT OF NO RETURN
+    install::swap_current_link(install_dir, install_dir_name).await?;
+
+    // Post-swap operations: non-fatal (the update already succeeded)
+    if let Err(e) = install::refresh_shims(install_dir).await {
+        output::warn(&format!("Shim refresh failed (non-fatal): {e}"));
+    }
+
+    let mut protected = vec![install_dir_name];
+    if let Some(ref prev) = previous_version {
+        protected.push(prev.as_str());
+    }
+    if let Err(e) =
+        install::cleanup_old_versions(install_dir, lined_setup::MAX_VERSIONS_KEEP, &protected).await
+    {
+        output::warn(&format!("Old version cleanup failed (non-fatal): {e}"));
+    }
+
+    if !silent {
+        lined_shared::output::print_stdout_line(format_args!(
+            "\n{} Updated lined from {} {} {}",
+            style(output::CHECK).green(),
+            current_version,
+            output::ARROW,
+            new_version
+        ));
+        lined_shared::output::print_stdout_line(format_args!(
+            "\n  Run `lined migrate` in any Lined project using a version under {} to upgrade that project's Lined version.",
+            new_version
+        ));
+        lined_shared::output::print_stdout_line(format_args!(
+            "\n  Release notes: https://github.com/voidzero-dev/vite-plus/releases/tag/v{}",
+            new_version
+        ));
+    }
+
+    Ok(ExitStatus::default())
+}
+
+/// Extract the platform package into `dir` and return the path of its binary.
+async fn extract_binary(
+    platform_data: &[u8],
+    dir: &AbsolutePath,
+) -> Result<AbsolutePathBuf, Error> {
+    // Extract platform package (binary only; .node files installed via npm optionalDeps)
+    install::extract_platform_package(platform_data, dir).await?;
+
+    // Verify binary was extracted
+    let binary_path = dir.join("bin").join(lined_setup::LINED_BINARY_NAME);
+    if !tokio::fs::try_exists(&binary_path).await.unwrap_or(false) {
+        return Err(Error::Upgrade(
+            "Binary not found after extraction. The download may be corrupted.".into(),
+        ));
+    }
+    Ok(binary_path)
+}
+
+/// Refuse a target without `LINED_ENV_FORBIDDEN` support while
+/// `LINED_ENV_FORBIDDEN=1` is set. The probe runs from a temporary
+/// directory, so a refusal leaves every install directory unchanged.
+async fn ensure_staged_env_forbidden_support(
+    platform_data: &[u8],
+    target: &str,
+) -> Result<(), Error> {
+    if !lined_shared::EnvConfig::get().env_forbidden {
+        return Ok(());
+    }
+    let staging = tempfile::tempdir().map_err(|e| {
+        Error::Upgrade(format!("Failed to create a temporary directory: {e}").into())
+    })?;
+    let dir = AbsolutePathBuf::new(staging.path().to_path_buf())
+        .ok_or_else(|| Error::Upgrade("Temporary directory must be absolute".into()))?;
+    let binary = extract_binary(platform_data, &dir).await?;
+    let support = lined_setup::support::probe_self_setup(&binary, true).await.map_err(|e| {
+        Error::Upgrade(
+            format!(
+                "Failed to run the downloaded lined binary from a temporary directory ({}): {e}. \
+                 Set TMPDIR (TMP or TEMP on Windows) to a directory that allows running programs.",
+                dir.as_path().display()
+            )
+            .into(),
+        )
+    })?;
+    require_env_forbidden_support(support, target)
+}
+
+/// Refuse to switch to `binary` while `LINED_ENV_FORBIDDEN=1` is set,
+/// unless the binary supports `LINED_ENV_FORBIDDEN`.
+async fn ensure_env_forbidden_support(binary: &AbsolutePath, target: &str) -> Result<(), Error> {
+    if !lined_shared::EnvConfig::get().env_forbidden {
+        return Ok(());
+    }
+    let support = lined_setup::support::probe_self_setup(binary, true).await?;
+    require_env_forbidden_support(support, target)
+}
+
+/// A target without `LINED_ENV_FORBIDDEN` support would download managed tools.
+fn require_env_forbidden_support(
+    support: lined_setup::support::SelfSetupSupport,
+    target: &str,
+) -> Result<(), Error> {
+    if support == lined_setup::support::SelfSetupSupport::EnvForbidden {
+        return Ok(());
+    }
+    Err(Error::Upgrade(lined_setup::support::env_forbidden_unsupported_message(target).into()))
+}
+
+/// Execute rollback to the previous version.
+#[allow(clippy::print_stderr)]
+async fn execute_rollback(
+    install_dir: &AbsolutePathBuf,
+    silent: bool,
+) -> Result<ExitStatus, Error> {
+    let _install_lock = install::lock_install_dir(install_dir).await?;
+    let previous = install::read_previous_version(install_dir)
+        .await?
+        .ok_or_else(|| Error::Upgrade("No previous version found. Cannot rollback.".into()))?;
+
+    // Verify the version directory still exists
+    let prev_dir = install_dir.join(&previous);
+    if !tokio::fs::try_exists(&prev_dir).await.unwrap_or(false) {
+        return Err(Error::Upgrade(
+            format!("Previous version directory ({}) no longer exists. Cannot rollback.", previous)
+                .into(),
+        ));
+    }
+
+    // Switching to a directory without the binary would remove the `lined` command.
+    let prev_binary = prev_dir.join("bin").join(lined_setup::LINED_BINARY_NAME);
+    if !tokio::fs::metadata(&prev_binary).await.is_ok_and(|m| m.is_file()) {
+        return Err(Error::Upgrade(
+            format!("Previous version ({previous}) has no lined binary. Cannot rollback.").into(),
+        ));
+    }
+
+    if !silent {
+        let current_version = env!("CARGO_PKG_VERSION");
+        output::info("rolling back to previous version...");
+        output::info(&format!("switching from {} {} {}", current_version, output::ARROW, previous));
+    }
+
+    ensure_env_forbidden_support(&prev_binary, &previous).await?;
+
+    // Save the current version as the new "previous" before swapping
+    install::save_previous_version(install_dir).await?;
+
+    // Swap to the previous version
+    install::swap_current_link(install_dir, &previous).await?;
+
+    // Refresh shims
+    install::refresh_shims(install_dir).await?;
+
+    if !silent {
+        lined_shared::output::print_stdout_line(format_args!(
+            "\n{} Rolled back to {}",
+            style(output::CHECK).green(),
+            previous
+        ));
+    }
+
+    Ok(ExitStatus::default())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use lined_shared::{EnvConfig, env_vars};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn env_forbidden_requires_target_support() {
+        use std::os::unix::fs::PermissionsExt;
+
+        use lined_setup::support::{
+            ENV_FORBIDDEN_SUPPORT_CHECK, ENV_FORBIDDEN_SUPPORT_RESPONSE,
+            SELF_SETUP_SUPPORT_RESPONSE,
+        };
+
+        let temp = tempfile::tempdir().unwrap();
+        let script = |name: &str, body: &str| {
+            let path = temp.path().join(name);
+            std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            AbsolutePathBuf::new(path).unwrap()
+        };
+        let supported = script(
+            "supported",
+            &format!(
+                r#"echo {SELF_SETUP_SUPPORT_RESPONSE}; [ "$LINED_SELF_SETUP_SUPPORT_CHECK" = {ENV_FORBIDDEN_SUPPORT_CHECK} ] && echo {ENV_FORBIDDEN_SUPPORT_RESPONSE}; exit 0"#
+            ),
+        );
+        let unsupported = script("unsupported", &format!("echo {SELF_SETUP_SUPPORT_RESPONSE}"));
+
+        // Only the exact value `1` requires support.
+        for value in [None, Some("true")] {
+            EnvConfig::with_vars_async([(env_vars::LINED_ENV_FORBIDDEN, value)], |_| async {
+                ensure_env_forbidden_support(&unsupported, "0.1.0").await.unwrap();
+            })
+            .await;
+        }
+        EnvConfig::with_vars_async(env_forbidden(), |_| async {
+            ensure_env_forbidden_support(&supported, "9.0.0").await.unwrap();
+            let error = ensure_env_forbidden_support(&unsupported, "0.1.0").await.unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .contains(&lined_setup::support::env_forbidden_unsupported_message("0.1.0")),
+                "{error}"
+            );
+        })
+        .await;
+    }
+
+    fn env_forbidden() -> [(&'static str, Option<&'static str>); 1] {
+        [(env_vars::LINED_ENV_FORBIDDEN, Some("1"))]
+    }
+
+    /// A registry resolution of `version` without a Node.js pin.
+    fn resolved(version: &str) -> registry::ResolvedVersion {
+        registry::ResolvedVersion {
+            version: version.into(),
+            platform_tarball_url: String::new(),
+            platform_integrity: String::new(),
+            has_install_lockfile: false,
+            node_version: None,
+            node_engines: None,
+        }
+    }
+
+    /// A platform tarball whose `lined` binary is the shell script `lined_script`.
+    fn platform_tarball(lined_script: &str) -> Vec<u8> {
+        use flate2::{Compression, write::GzEncoder};
+
+        let mut archive = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::default()));
+        for (path, data, mode) in
+            [("package/package.json", "{}", 0o644), ("package/lined", lined_script, 0o755)]
+        {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(data.len() as u64);
+            header.set_mode(mode);
+            header.set_cksum();
+            archive.append_data(&mut header, path, data.as_bytes()).unwrap();
+        }
+        archive.into_inner().unwrap().finish().unwrap()
+    }
+
+    #[tokio::test]
+    async fn env_forbidden_refusal_preserves_retained_version() {
+        let temp = tempfile::tempdir().unwrap();
+        let install_dir = AbsolutePathBuf::new(temp.path().to_path_buf()).unwrap();
+        let retained = install_dir.join("0.1.0");
+        std::fs::create_dir_all(&retained).unwrap();
+        std::fs::write(retained.join("marker"), "").unwrap();
+        std::fs::write(install_dir.join(".previous-version"), "0.1.0").unwrap();
+        let tarball = platform_tarball(&format!(
+            "#!/bin/sh\necho {}\n",
+            lined_setup::support::SELF_SETUP_SUPPORT_RESPONSE
+        ));
+
+        EnvConfig::with_vars_async(env_forbidden(), |_| async {
+            let error = Box::pin(install_version(
+                &tarball,
+                &install_dir,
+                &resolved("0.1.0"),
+                "9.9.9",
+                false,
+                true,
+                None,
+            ))
+            .await
+            .unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .contains(&lined_setup::support::env_forbidden_unsupported_message("0.1.0")),
+                "{error}"
+            );
+        })
+        .await;
+
+        assert!(retained.join("marker").as_path().exists(), "retained version was removed");
+        assert!(!retained.join("bin").as_path().exists(), "retained version was modified");
+        assert_eq!(
+            std::fs::read_to_string(install_dir.join(".previous-version")).unwrap(),
+            "0.1.0"
+        );
+    }
+
+    // The probe must succeed, which needs the shell-script binary.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn env_forbidden_system_tool_refusal_preserves_retained_version() {
+        let temp = tempfile::tempdir().unwrap();
+        let install_dir = AbsolutePathBuf::new(temp.path().to_path_buf()).unwrap();
+        let retained = install_dir.join("0.1.0");
+        std::fs::create_dir_all(&retained).unwrap();
+        std::fs::write(retained.join("marker"), "").unwrap();
+        std::fs::write(install_dir.join(".previous-version"), "0.1.0").unwrap();
+        let tarball = platform_tarball(&format!(
+            "#!/bin/sh\necho {}\necho {}\n",
+            lined_setup::support::SELF_SETUP_SUPPORT_RESPONSE,
+            lined_setup::support::ENV_FORBIDDEN_SUPPORT_RESPONSE
+        ));
+        // No Node.js satisfies this range, so the check fails whatever PATH holds.
+        let resolved =
+            registry::ResolvedVersion { node_engines: Some("<0.0.1".into()), ..resolved("0.1.0") };
+
+        EnvConfig::with_vars_async(env_forbidden(), |_| async {
+            let error = Box::pin(install_version(
+                &tarball,
+                &install_dir,
+                &resolved,
+                "9.9.9",
+                false,
+                true,
+                None,
+            ))
+            .await
+            .unwrap_err();
+            assert!(
+                error.to_string().contains("Lined installs its dependencies with the system"),
+                "{error}"
+            );
+        })
+        .await;
+
+        assert!(retained.join("marker").as_path().exists(), "retained version was removed");
+        assert!(!retained.join("bin").as_path().exists(), "retained version was modified");
+        assert_eq!(
+            std::fs::read_to_string(install_dir.join(".previous-version")).unwrap(),
+            "0.1.0"
+        );
+    }
+
+    #[tokio::test]
+    async fn env_forbidden_probe_launch_failure_explains_temporary_directory() {
+        let temp = tempfile::tempdir().unwrap();
+        let install_dir = AbsolutePathBuf::new(temp.path().to_path_buf()).unwrap();
+        let tarball = platform_tarball("#!/nonexistent/sh\n");
+
+        EnvConfig::with_vars_async(env_forbidden(), |_| async {
+            let error = Box::pin(install_version(
+                &tarball,
+                &install_dir,
+                &resolved("9.0.0"),
+                "0.1.0",
+                false,
+                true,
+                None,
+            ))
+            .await
+            .unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .contains("Failed to run the downloaded lined binary from a temporary directory"),
+                "{error}"
+            );
+        })
+        .await;
+
+        assert!(!install_dir.join("9.0.0").as_path().exists(), "version directory was created");
+    }
+}

@@ -1,0 +1,358 @@
+//! NAPI binding layer for lined CLI
+//!
+//! This module provides the bridge between JavaScript tool resolvers and the Rust core.
+//! It uses NAPI-RS to create native Node.js bindings that allow JavaScript functions
+//! to be called from Rust code.
+
+#![allow(
+    clippy::allow_attributes,
+    clippy::disallowed_macros,
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    clippy::print_stderr,
+    clippy::print_stdout
+)]
+
+#[cfg(feature = "rolldown")]
+pub extern crate rolldown_binding;
+
+// Script loader hooks for `linedx <script>`, exported under the `oxcNode` namespace. Like the
+// modules below, only JavaScript calls them, so the test target sees them as dead code.
+#[cfg(feature = "oxc-node")]
+#[allow(dead_code)]
+mod oxc_node;
+
+mod check;
+mod cli;
+mod exec;
+// These modules export NAPI functions only called from JavaScript at runtime.
+// allow(dead_code) suppresses warnings in the test target which doesn't link NAPI.
+#[allow(dead_code)]
+mod js_command_args;
+#[allow(dead_code)]
+mod migration;
+#[allow(dead_code)]
+mod package_manager;
+#[allow(dead_code)]
+mod utils;
+
+use std::{collections::HashMap, error::Error as StdError, ffi::OsStr, fmt::Write as _, sync::Arc};
+
+use napi::{anyhow, bindgen_prelude::*, threadsafe_function::ThreadsafeFunction};
+use napi_derive::napi;
+use vt_path::current_dir;
+
+use crate::cli::{
+    BoxedResolverFn, CliOptions as ViteTaskCliOptions, ResolveCommandResult, ViteConfigResolverFn,
+};
+
+/// Module initialization - sets up tracing and panic hook
+#[napi_derive::module_init]
+#[allow(clippy::disallowed_macros)]
+pub fn init() {
+    lined_shared::ensure_blocking_stdio();
+    lined_shared::ensure_windows_pathext();
+    lined_shared::set_user_agent_version(env!("CARGO_PKG_VERSION"));
+    crate::cli::init_tracing();
+
+    // Install a Lined panic hook so panics are correctly attributed to Lined.
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        eprintln!("Lined panicked. This is a bug in Lined, not your code.");
+        default_hook(info);
+        eprintln!(
+            "\nPlease report this issue at: https://github.com/voidzero-dev/vite-plus/issues/new?template=bug_report.yml"
+        );
+    }));
+}
+
+/// Re-enable blocking stdio after Node.js has initialized its lazy standard streams.
+#[napi]
+pub fn ensure_blocking_stdio() {
+    lined_shared::ensure_blocking_stdio();
+}
+
+/// Configuration options passed from JavaScript to Rust.
+#[napi(object, object_to_js = false)]
+pub struct CliOptions {
+    /// The current JavaScript runtime (`process.execPath`).
+    pub node_exec_path: String,
+    pub lint: Arc<ThreadsafeFunction<JsCommandContext, Promise<JsCommandResolvedResult>>>,
+    pub fmt: Arc<ThreadsafeFunction<JsCommandContext, Promise<JsCommandResolvedResult>>>,
+    pub vite: Arc<ThreadsafeFunction<JsCommandContext, Promise<JsCommandResolvedResult>>>,
+    pub test: Arc<ThreadsafeFunction<JsCommandContext, Promise<JsCommandResolvedResult>>>,
+    pub pack: Arc<ThreadsafeFunction<JsCommandContext, Promise<JsCommandResolvedResult>>>,
+    pub doc: Arc<ThreadsafeFunction<JsCommandContext, Promise<JsCommandResolvedResult>>>,
+    pub cwd: Option<String>,
+    /// Whether `-C` or the global CLI's app target selection fixed the working directory.
+    pub explicit_chdir: Option<bool>,
+    /// Return the `lined dev` command in `RunResult.devCommand` instead of
+    /// starting it, so that the launcher runs Vite in its own process.
+    pub dev_in_process: Option<bool>,
+    /// CLI arguments (should be process.argv.slice(2) from JavaScript)
+    pub args: Option<Vec<String>>,
+    /// Host Node.js version (`process.version`), used for the package-manager
+    /// lifecycle env user agent.
+    pub node_version: Option<String>,
+    /// Generated toolchain manifest shipped with this lined package.
+    pub toolchain_manifest_path: String,
+    /// Root directory of this lined package.
+    pub vite_plus_package_path: String,
+    /// Read the vite.config.ts in the Node.js side and return the `lint` and `fmt` config JSON string back to the Rust side
+    pub resolve_universal_vite_config: Arc<ThreadsafeFunction<String, Promise<String>>>,
+}
+
+/// The result of [`run`].
+#[napi(object, object_from_js = false)]
+pub struct RunResult {
+    /// The exit code. It is 0 when `devCommand` is set.
+    pub exit_code: i32,
+    /// The `lined dev` command for the launcher to run in its own process.
+    pub dev_command: Option<DevCommand>,
+}
+
+/// A `node <entry> ...` command that the launcher runs in its own process.
+#[napi(object, object_from_js = false)]
+pub struct DevCommand {
+    /// The JavaScript entry point to import.
+    pub entry: String,
+    /// The arguments after the entry point.
+    pub args: Vec<String>,
+    /// The working directory.
+    pub cwd: String,
+    /// Environment variables that differ from the launcher's environment.
+    pub env: HashMap<String, String>,
+}
+
+impl From<cli::InProcessCommand> for DevCommand {
+    fn from(command: cli::InProcessCommand) -> Self {
+        Self {
+            entry: command.entry.to_string(),
+            args: command.args.iter().map(ToString::to_string).collect(),
+            cwd: command.cwd.as_path().to_string_lossy().into_owned(),
+            env: command
+                .env
+                .into_iter()
+                .map(|(name, value)| (name.to_string(), value.to_string()))
+                .collect(),
+        }
+    }
+}
+
+/// Execution context after command dispatch selects the working directory.
+#[napi(object, object_from_js = false)]
+pub struct JsCommandContext {
+    pub cwd: String,
+    pub args: Vec<String>,
+}
+
+/// Result returned by JavaScript resolver functions.
+#[napi(object, object_to_js = false)]
+pub struct JsCommandResolvedResult {
+    pub bin_path: String,
+    pub envs: HashMap<String, String>,
+}
+
+impl From<JsCommandResolvedResult> for ResolveCommandResult {
+    fn from(value: JsCommandResolvedResult) -> Self {
+        Self {
+            bin_path: Arc::<OsStr>::from(OsStr::new(&value.bin_path).to_os_string()),
+            envs: value.envs.into_iter().collect(),
+        }
+    }
+}
+
+/// Create a boxed resolver function from a ThreadsafeFunction
+/// NOTE: Uses anyhow::Error to avoid NAPI type interference with lined_error::Error
+fn create_resolver(
+    tsf: Arc<ThreadsafeFunction<JsCommandContext, Promise<JsCommandResolvedResult>>>,
+    error_message: &'static str,
+) -> BoxedResolverFn {
+    Box::new(move |cwd, args| {
+        let context = cwd
+            .as_path()
+            .to_str()
+            .map(|cwd| JsCommandContext { cwd: cwd.to_string(), args: args.to_vec() })
+            .ok_or_else(|| anyhow::anyhow!("command cwd is not valid UTF-8"));
+        let tsf = tsf.clone();
+        Box::pin(async move {
+            let promise = tsf
+                .call_async(Ok(context?))
+                .await
+                .map_err(|e| anyhow::anyhow!("{}: {}", error_message, e))?;
+
+            let resolved =
+                promise.await.map_err(|e| anyhow::anyhow!("{}: {}", error_message, e))?;
+
+            Ok(resolved.into())
+        })
+    })
+}
+
+/// Create an Arc-wrapped vite config resolver function from a ThreadsafeFunction
+fn create_vite_config_resolver(
+    tsf: Arc<ThreadsafeFunction<String, Promise<String>>>,
+) -> ViteConfigResolverFn {
+    Arc::new(move |package_path: String| {
+        let tsf = tsf.clone();
+        Box::pin(async move {
+            let promise: Promise<String> = tsf
+                .call_async(Ok(package_path))
+                .await
+                .map_err(|e| anyhow::anyhow!("Failed to resolve vite config: {}", e))?;
+
+            let resolved: String = promise
+                .await
+                .map_err(|e| anyhow::anyhow!("Failed to resolve vite config: {}", e))?;
+
+            Ok(resolved)
+        })
+    })
+}
+
+fn format_error_message(error: &(dyn StdError + 'static)) -> String {
+    let mut previous = error.to_string();
+    let mut message = previous.clone();
+    let mut source = error.source();
+
+    while let Some(current) = source {
+        let current_message = current.to_string();
+        if current_message != previous {
+            let _ = write!(message, "\n* {current_message}");
+        }
+        previous = current_message;
+        source = current.source();
+    }
+
+    message
+}
+
+/// Main entry point for the CLI, called from JavaScript.
+///
+/// This is an async function that spawns a new thread for the non-Send async code
+/// from vt, while allowing the NAPI async context to continue running
+/// and process JavaScript callbacks (via ThreadsafeFunction).
+#[napi]
+pub async fn run(options: CliOptions) -> Result<RunResult> {
+    // Use provided cwd or current directory
+    let mut cwd = current_dir()?;
+    if let Some(options_cwd) = options.cwd {
+        cwd.push(options_cwd);
+    }
+
+    // Extract ThreadsafeFunctions (which are Send+Sync) to move to the worker thread
+    let lint_tsf = options.lint;
+    let fmt_tsf = options.fmt;
+    let vite_tsf = options.vite;
+    let test_tsf = options.test;
+    let pack_tsf = options.pack;
+    let doc_tsf = options.doc;
+    let resolve_universal_vite_config_tsf = options.resolve_universal_vite_config;
+    let args = options.args;
+    let node_version = options.node_version;
+    let explicit_chdir = options.explicit_chdir.unwrap_or(false);
+    let in_process_dev = options.dev_in_process.unwrap_or(false);
+    let toolchain_manifest_path = options.toolchain_manifest_path;
+    let vite_plus_package_path = options.vite_plus_package_path;
+    let node_exec_path = Arc::from(OsStr::new(&options.node_exec_path));
+
+    // Create a channel to receive the result from the worker thread
+    let (tx, rx) = tokio::sync::oneshot::channel();
+
+    // Spawn a new thread for the non-Send async code
+    // ThreadsafeFunction is designed to work across threads, so the resolver
+    // callbacks will still be able to call back to JavaScript
+    std::thread::spawn(move || {
+        // Create the resolvers inside the thread (BoxedResolverFn is not Send)
+        let cli_options = ViteTaskCliOptions {
+            node_exec_path,
+            lint: create_resolver(lint_tsf, "Failed to resolve lint command"),
+            fmt: create_resolver(fmt_tsf, "Failed to resolve fmt command"),
+            vite: create_resolver(vite_tsf, "Failed to resolve vite command"),
+            test: create_resolver(test_tsf, "Failed to resolve test command"),
+            pack: create_resolver(pack_tsf, "Failed to resolve pack command"),
+            doc: create_resolver(doc_tsf, "Failed to resolve doc command"),
+            toolchain_manifest_path,
+            vite_plus_package_path,
+            resolve_universal_vite_config: create_vite_config_resolver(
+                resolve_universal_vite_config_tsf,
+            ),
+            node_version,
+            in_process_dev,
+        };
+
+        // Create a new single-threaded runtime for non-Send futures
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("Failed to create runtime");
+
+        // Run the CLI in a LocalSet to allow non-Send futures
+        let local = tokio::task::LocalSet::new();
+        let result = local.block_on(&rt, async {
+            crate::cli::main(cwd, Some(cli_options), args, explicit_chdir).await
+        });
+
+        // Send the result back to the NAPI async context
+        let _ = tx.send(result);
+    });
+
+    // Wait for the result from the worker thread
+    let result = rx.await.map_err(|_| napi::Error::from_reason("Worker thread panicked"))?;
+
+    tracing::debug!("Result: {result:?}");
+
+    match result {
+        Ok(cli::Outcome::Exit(status)) => {
+            Ok(RunResult { exit_code: status.0.into(), dev_command: None })
+        }
+        Ok(cli::Outcome::InProcess(command)) => {
+            Ok(RunResult { exit_code: 0, dev_command: Some(command.into()) })
+        }
+        Err(e) => {
+            tracing::error!("Rust error: {:?}", e);
+            Err(napi::Error::from_reason(format_error_message(&e)))
+        }
+    }
+}
+
+/// Resolved on-disk category roots from [`lined_shared::EnvConfig`].
+#[napi(object)]
+pub struct VpDirsJs {
+    pub bin: String,
+    pub data: String,
+    pub cache: String,
+    pub config: String,
+    pub state: String,
+}
+
+/// Resolved on-disk category roots from [`lined_shared::EnvConfig`].
+///
+/// JavaScript must not read `LINED_HOME` / `LINED_*_DIR` / `XDG_*` itself;
+/// this is the JS surface of the same `EnvConfig::get().dirs` Rust uses.
+#[napi]
+pub fn get_vp_dirs() -> VpDirsJs {
+    let dirs = &lined_shared::EnvConfig::get().dirs;
+    VpDirsJs {
+        bin: dirs.bin.as_path().to_string_lossy().into_owned(),
+        data: dirs.data.as_path().to_string_lossy().into_owned(),
+        cache: dirs.cache.as_path().to_string_lossy().into_owned(),
+        config: dirs.config.as_path().to_string_lossy().into_owned(),
+        state: dirs.state.as_path().to_string_lossy().into_owned(),
+    }
+}
+
+/// Render the Lined header using the Rust implementation.
+#[napi]
+pub fn vite_plus_header() -> String {
+    lined_shared::header::vite_plus_header()
+}
+
+/// Whether the Lined banner should be emitted in the current environment.
+///
+/// Mirrors `lined_shared::header::should_print_header` so both CLIs apply
+/// the same TTY + git-hook gating without duplicating the rules in JS.
+#[napi]
+pub fn should_print_vite_plus_header() -> bool {
+    lined_shared::header::should_print_header()
+}

@@ -1,0 +1,421 @@
+import { rewriteScripts } from '../../../binding/index.js';
+import { PackageManager } from '../../types/index.ts';
+import type { CatalogDependencyResolver } from '../../utils/catalog.ts';
+import {
+  VITEST_VERSION,
+  LINED_NAME,
+  LINED_OVERRIDE_PACKAGES,
+  LINED_VERSION,
+  isForceOverrideMode,
+} from '../../utils/constants.ts';
+import {
+  VITEST_DIRECT_USAGE_EXCLUDED,
+  alignVitestEcosystemPackages,
+  ensurePnpmVitestVitePeer,
+  getAlignedVitestEcosystemDependencySpec,
+  getCatalogDependencySpec,
+  hasNuxtTestUtilsDependency,
+  managedOverridePackages,
+  normalizeVitestPeerCatalogSpec,
+  pruneLegacyWrapperAliases,
+  removeManagedVitestEntry,
+  scriptRulesYamlForPackage,
+  setDirectViteEdge,
+} from '../migrator.ts';
+import type { DependencyBag, PackageJsonDependencyField } from './shared.ts';
+import { rewriteScriptMap } from './shared.ts';
+import {
+  BROWSER_PROVIDER_PEER_DEPS,
+  hasProviderPeerDependency,
+  resolveProviderPeerSpec,
+  OPT_IN_BROWSER_PROVIDERS,
+  OXLINT_PLUGINS_PACKAGE,
+  packageOwnsOxlintApi,
+  bundledPackagesToRemove,
+  removeBundledDevDependencies,
+  VITEST_BROWSER_DEP_NAMES,
+  VITEST_IS_MANAGED_OVERRIDE,
+} from './shared.ts';
+
+interface PackageJsonRewriteOptions {
+  packageManagerVersion?: string;
+  skipStagedMigration?: boolean;
+  catalogDependencyResolver?: CatalogDependencyResolver;
+  vitestBrowserMode?: boolean;
+  // Providers imported in source may need installing even without a declaration.
+  providerSourceModes?: Partial<Record<string, boolean>>;
+  // Direct usage includes required peers, upstream module references, and browser mode.
+  usesVitestDirectly?: boolean;
+  retainedVitestModule?: boolean;
+  // Installed package metadata can reveal Vitest peers with unrelated package names.
+  requiredVitestPeer?: boolean;
+  // Includes catalog entries added for sibling packages.
+  catalogAdditions?: ReadonlySet<string>;
+  retainedBrowserPackages?: ReadonlySet<string>;
+}
+
+export function rewritePackageJson(
+  pkg: DependencyBag & {
+    scripts?: Record<string, string>;
+    'lint-staged'?: Record<string, string | Array<string>>;
+  },
+  packageManager: PackageManager,
+  useCatalog = false,
+  {
+    packageManagerVersion,
+    skipStagedMigration,
+    catalogDependencyResolver,
+    vitestBrowserMode,
+    providerSourceModes,
+    usesVitestDirectly = true,
+    retainedVitestModule = false,
+    requiredVitestPeer = false,
+    catalogAdditions = new Set(),
+    retainedBrowserPackages,
+  }: PackageJsonRewriteOptions = {},
+): Record<string, string | Array<string>> | null {
+  if (pkg.scripts) {
+    const updated = rewriteScriptMap(pkg.scripts, (serialized) =>
+      rewriteScripts(serialized, scriptRulesYamlForPackage(pkg, skipStagedMigration)),
+    );
+    if (updated) {
+      pkg.scripts = updated;
+    }
+  }
+  // Extract staged config from package.json (lint-staged) → will be merged into vite.config.ts.
+  // The lint-staged key is NOT deleted here — it's removed by the caller only after
+  // the merge into vite.config.ts succeeds, to avoid losing config on merge failure.
+  let extractedStagedConfig: Record<string, string | Array<string>> | null = null;
+  if (!skipStagedMigration && pkg['lint-staged']) {
+    const config = pkg['lint-staged'];
+    const updated = rewriteScriptMap(config, (serialized) =>
+      rewriteScripts(serialized, scriptRulesYamlForPackage(pkg)),
+    );
+    extractedStagedConfig = updated ?? config;
+  }
+  const supportCatalog = useCatalog && packageManager !== PackageManager.npm;
+  let needVitePlus = false;
+  const dependencyGroups: Array<{
+    dependencyField: PackageJsonDependencyField;
+    dependencies: Record<string, string> | undefined;
+  }> = [
+    { dependencyField: 'devDependencies', dependencies: pkg.devDependencies },
+    { dependencyField: 'dependencies', dependencies: pkg.dependencies },
+    { dependencyField: 'peerDependencies', dependencies: pkg.peerDependencies },
+    { dependencyField: 'optionalDependencies', dependencies: pkg.optionalDependencies },
+  ];
+  // Scrub stale `npm:@lined/test@...` aliases left over from
+  // earlier lined migrations — the wrapper package no longer exists, so
+  // these entries would break `pnpm install`. Real user ranges are preserved.
+  for (const { dependencies } of dependencyGroups) {
+    if (pruneLegacyWrapperAliases(dependencies)) {
+      needVitePlus = true;
+    }
+  }
+  const managed = managedOverridePackages(usesVitestDirectly);
+  // Common case (no direct vitest): lined consumes upstream vitest itself,
+  // so ACTIVELY REMOVE any lingering managed `vitest` dependency (a managed pin,
+  // a `catalog:` reference, or a stale wrapper alias already normalized above) —
+  // it arrives transitively through lined and a future `lined update lined`
+  // keeps it correct with no pin to drift. The `@vitest/*` family and unrelated
+  // keys are untouched. (Browser-mode / vitest-adjacent projects re-add a direct
+  // `vitest` below; those are direct-usage signals, so this never strips one a
+  // surviving consumer needs.)
+  if (!usesVitestDirectly) {
+    // Only the INSTALL groups — a `peerDependencies` `vitest` is a declaration
+    // about consumers, not an install pin, so it is not removed here. Catalog
+    // peer specs are resolved to their public range/fallback below.
+    for (const { dependencyField, dependencies } of dependencyGroups) {
+      if (dependencyField === 'peerDependencies') {
+        continue;
+      }
+      if (removeManagedVitestEntry(dependencies)) {
+        needVitePlus = true;
+      }
+    }
+  }
+  for (const [key, version] of Object.entries(managed)) {
+    for (const { dependencyField, dependencies } of dependencyGroups) {
+      if (dependencies?.[key]) {
+        dependencies[key] = getCatalogDependencySpec(dependencies[key], version, supportCatalog, {
+          dependencyField,
+          dependencyName: key,
+          packageManager,
+          catalogDependencyResolver,
+          preferredCatalogSpec: catalogDependencyResolver?.preferredCatalogSpec,
+        });
+        needVitePlus = true;
+      }
+    }
+  }
+  if (normalizeVitestPeerCatalogSpec(pkg.peerDependencies, catalogDependencyResolver)) {
+    needVitePlus = true;
+  }
+  // Optional Vitest packages are published in lockstep with the runner. Keep
+  // every declared official @vitest/* package on the bundled version during a
+  // fresh migration too; existing-Lined upgrades use the same rule in the
+  // bootstrap path.
+  alignVitestEcosystemPackages(pkg, packageManager, supportCatalog, catalogDependencyResolver);
+  // Force-override mode (ecosystem CI / `lined create` E2E) must re-pin any
+  // pre-existing `lined` range to the local tgz. Otherwise pnpm reads the
+  // published lined metadata for transitive dep resolution (e.g.
+  // `@lined/test`) even though the override replaces the
+  // lined package itself, dragging the stale wrapper into node_modules.
+  if (isForceOverrideMode()) {
+    for (const { dependencies } of dependencyGroups) {
+      if (dependencies?.[LINED_NAME]) {
+        // The referenced catalog entry is rewritten to the preview target
+        // separately. Preserve named/default catalog references so projects
+        // such as Vize do not gain an unnecessary default catalog.
+        if (
+          !supportCatalog ||
+          LINED_VERSION.startsWith('file:') ||
+          !dependencies[LINED_NAME].startsWith('catalog:')
+        ) {
+          dependencies[LINED_NAME] = LINED_VERSION;
+        }
+        needVitePlus = true;
+      }
+    }
+  }
+  // Capture browser-mode signal from the original deps BEFORE the removal loop
+  // strips them. A package can drive vitest browser mode purely through config
+  // (`test.browser.provider: 'playwright'` in `vite.config.ts`) without ever
+  // importing `@vitest/browser*` in source — the provider package is listed in
+  // devDependencies but vitest loads it by name. The source-scan signal
+  // (`usesVitestBrowserMode`) misses this case; the dep declaration is the
+  // authoritative intent signal.
+  const hasBrowserDepSignal = VITEST_BROWSER_DEP_NAMES.some((name) =>
+    dependencyGroups.some(({ dependencies }) => dependencies?.[name] !== undefined),
+  );
+  // Rewritten imports need a direct lined dependency, but published plugins
+  // keep their upstream imports. Defer removal of @oxlint/plugins until
+  // dropDeadOxlintPluginsDependency checks the final source.
+  if (pkg.devDependencies?.[OXLINT_PLUGINS_PACKAGE] !== undefined && !packageOwnsOxlintApi(pkg)) {
+    needVitePlus = true;
+  }
+  if (removeBundledDevDependencies(pkg, bundledPackagesToRemove(retainedBrowserPackages))) {
+    needVitePlus = true;
+  }
+  // Official opt-in providers remain project dependencies. Align their versions
+  // with bundled Vitest and ensure the framework peer required by each shim.
+  // Community providers are excluded from this list.
+  let usesAnyOptInProvider = false;
+  for (const provider of OPT_IN_BROWSER_PROVIDERS) {
+    const usesProvider =
+      providerSourceModes?.[provider] ||
+      dependencyGroups.some(({ dependencies }) => dependencies?.[provider] !== undefined);
+    if (!usesProvider) {
+      continue;
+    }
+    usesAnyOptInProvider = true;
+    // The provider must be INSTALLED (in deps/devDeps/optionalDeps, not merely a
+    // peer) for the rewritten `lined/test/browser-<provider>` import to
+    // resolve. Normalize an existing install-group declaration to the bundled
+    // vitest version in place (the override loop above no longer pins it);
+    // otherwise — a source-only or peer-only user — inject it into devDeps.
+    const installGroupEntry = dependencyGroups.find(
+      ({ dependencyField, dependencies }) =>
+        dependencyField !== 'peerDependencies' && dependencies?.[provider] !== undefined,
+    );
+    if (installGroupEntry?.dependencies) {
+      if (VITEST_IS_MANAGED_OVERRIDE) {
+        // When the workspace catalog is gaining this provider (another package
+        // uses it source-only), reference the catalog entry — excluding standalone
+        // bun, which has no catalog — instead of pinning a concrete version that
+        // would leave the entry unused. Otherwise align it normally. See #2005.
+        installGroupEntry.dependencies[provider] = getAlignedVitestEcosystemDependencySpec(
+          installGroupEntry.dependencies[provider],
+          provider,
+          installGroupEntry.dependencyField,
+          packageManager,
+          catalogAdditions.has(provider)
+            ? supportCatalog && packageManager !== PackageManager.bun
+            : supportCatalog,
+          catalogDependencyResolver,
+        );
+      }
+    } else {
+      pkg.devDependencies ??= {};
+      pkg.devDependencies[provider] = getCatalogDependencySpec(
+        undefined,
+        VITEST_VERSION,
+        supportCatalog && packageManager !== PackageManager.bun,
+        { preferredCatalogSpec: catalogDependencyResolver?.preferredCatalogSpec },
+      );
+    }
+    const peer = BROWSER_PROVIDER_PEER_DEPS[provider];
+    if (!hasProviderPeerDependency(pkg, peer)) {
+      pkg.devDependencies ??= {};
+      pkg.devDependencies[peer] = resolveProviderPeerSpec(
+        peer,
+        supportCatalog,
+        catalogDependencyResolver,
+      );
+    }
+    needVitePlus = true;
+  }
+  // An opt-in browser provider drags in its OWN `@vitest/browser → @vitest/mocker`
+  // subtree that is distinct from the one lined bundles, so npm's flat
+  // node_modules cannot dedupe the two and leaves several nested `@vitest/mocker`
+  // copies. `@vitest/mocker/dist/node.js` statically `import`s `vite` (its `vite`
+  // peer is optional, so install never errors), and the `vite` override only lands
+  // deep inside the `vitest` subtree — unreachable from the nested provider chain.
+  // The result is `ERR_MODULE_NOT_FOUND: Cannot find package 'vite'` when loading
+  // the browser config. Mirror the override as a direct `vite` devDep (as the bun
+  // branch already does for its own resolver) so npm hoists a single top-level
+  // `node_modules/vite` that every nested `@vitest/mocker` resolves. Gated on
+  // provider usage so non-browser (node-mode) projects — which dedupe cleanly and
+  // need no direct `vite` — stay untouched. pnpm/yarn use symlink/PnP layouts that
+  // already expose the override to the provider subtree, so this is npm-only.
+  if (usesAnyOptInProvider && packageManager === PackageManager.npm) {
+    const viteOverride = LINED_OVERRIDE_PACKAGES.vite;
+    const viteAlreadyDirect =
+      pkg.dependencies?.vite ?? pkg.devDependencies?.vite ?? pkg.optionalDependencies?.vite;
+    if (viteOverride && !viteAlreadyDirect) {
+      // npm has no catalog (supportCatalog=false), so the shared helper resolves
+      // the direct edge to the concrete core alias, just placed in sorted order.
+      setDirectViteEdge(pkg, supportCatalog, catalogDependencyResolver);
+      needVitePlus = true;
+    }
+  }
+  // Promote dep-derived signal to the same flag the source-scan feeds, so the
+  // downstream "add direct `vitest`" branch fires for config-only browser-mode
+  // setups too.
+  const effectiveBrowserMode = vitestBrowserMode || hasBrowserDepSignal;
+  // Trigger lined install when a project has a vitest-adjacent package
+  // (e.g. `vitest-browser-svelte`) that declares vitest as a peer dep — even
+  // if the project has no vite/oxlint/tsdown dep to migrate. Only installed
+  // dependency groups count; a peer declaration alone installs nothing here.
+  const installableNames = [
+    ...Object.keys(pkg.dependencies ?? {}),
+    ...Object.keys(pkg.devDependencies ?? {}),
+    ...Object.keys(pkg.optionalDependencies ?? {}),
+  ];
+  const isVitestAdjacent =
+    !installableNames.includes('vitest') &&
+    installableNames.some(
+      (name) =>
+        name !== 'vitest' && name.includes('vitest') && !VITEST_DIRECT_USAGE_EXCLUDED.has(name),
+    );
+  // A @nuxt/test-utils package keeps its `from 'vitest'` imports (the import
+  // rewriter preserves them for Nuxt packages), so it needs a package-local
+  // `vitest` under strict pnpm/Yarn layouts even though its name doesn't
+  // contain "vitest".
+  const hasNuxtTestUtils = hasNuxtTestUtilsDependency(pkg);
+  // Normalize a pre-existing pinned lined so sub-packages don't drift
+  // from siblings: in catalog-supporting monorepos that's `catalog:`, without
+  // catalogs it's the concrete version, under force-override (file:) it's the
+  // tgz path. Preserve protocol-prefixed
+  // specs (catalog:named, workspace:*, link:, file:, npm:, github:, git+/git:,
+  // http(s)://) so deliberate user pins survive; only vanilla version ranges
+  // (e.g. `^0.1.20`, `latest`) are rewritten.
+  const canonicalVitePlusSpec =
+    supportCatalog && !LINED_VERSION.startsWith('file:')
+      ? (catalogDependencyResolver?.preferredCatalogSpec ?? 'catalog:')
+      : LINED_VERSION;
+  // Treat lined as present when it lives in either `devDependencies` or
+  // `dependencies` (devDeps wins when both exist). Re-pin/normalize happens in
+  // whichever group already owns it so a `dependencies` entry is never
+  // duplicated into `devDependencies`.
+  const existingVitePlusGroup =
+    pkg.devDependencies?.[LINED_NAME] !== undefined
+      ? pkg.devDependencies
+      : pkg.dependencies?.[LINED_NAME] !== undefined
+        ? pkg.dependencies
+        : undefined;
+  const existingVitePlus = existingVitePlusGroup?.[LINED_NAME];
+  const shouldNormalizeExistingVitePlus =
+    !!existingVitePlus &&
+    existingVitePlus !== canonicalVitePlusSpec &&
+    !isProtocolPinnedSpec(existingVitePlus);
+  // vitest-adjacent / browser-mode signals only trigger a lined INSTALL when the
+  // project doesn't already have lined — otherwise lined is already present and
+  // re-adding it would be churn. (The direct `vitest` pin those signals also require is
+  // decided separately below, independent of whether lined is present.)
+  if (!existingVitePlus && (isVitestAdjacent || effectiveBrowserMode)) {
+    needVitePlus = true;
+  }
+  // Browser mode AND a vitest-adjacent dep (e.g. `vitest-browser-svelte`, which
+  // declares a non-optional `vitest` peer) both need a direct `vitest` pin INDEPENDENT
+  // of whether `lined` is already present: that peer must resolve from the package's
+  // OWN root under pnpm strict / Yarn PnP, where `lined`'s transitive `vitest` is not
+  // visible. Tracked separately from `needVitePlus` so the pin is added without re-adding
+  // an already-present `lined` — e.g. a monorepo root, where
+  // `rewriteRootWorkspacePackageJson` injects `lined` BEFORE this runs (so
+  // `existingVitePlus` is already truthy here), or a re-migration of a project that
+  // already owns it. The guard below still no-ops when a direct `vitest` already exists,
+  // so a genuine normalize pass of an already-correct project mutates nothing.
+  const needDirectVitest =
+    needVitePlus ||
+    effectiveBrowserMode ||
+    isVitestAdjacent ||
+    retainedVitestModule ||
+    requiredVitestPeer ||
+    hasNuxtTestUtils;
+  if (existingVitePlusGroup) {
+    // Already present in `dependencies` or `devDependencies`: re-pin in place
+    // (only vanilla ranges are normalized; protocol pins are preserved) and
+    // never add a cross-group duplicate.
+    if (shouldNormalizeExistingVitePlus) {
+      existingVitePlusGroup[LINED_NAME] = canonicalVitePlusSpec;
+    }
+  } else if (needVitePlus) {
+    // Absent from both groups: add it to `devDependencies` as before.
+    pkg.devDependencies = {
+      ...pkg.devDependencies,
+      [LINED_NAME]: canonicalVitePlusSpec,
+    };
+  }
+  // Add `vitest` as a direct devDependency when:
+  //  - a remaining dependency likely peer-depends on vitest (e.g.
+  //    vitest-browser-svelte), OR
+  //  - the package runs vitest browser mode (`@vitest/browser` needs
+  //    `vitest` resolvable from the package root — see usesVitestBrowserMode).
+  // Vite-plus already bundles upstream vitest as a direct dep, but a strict
+  // pnpm / yarn Plug'n'Play layout will not expose that transitive `vitest`
+  // to the package. Pinning it here points the dep at the same upstream
+  // version lined ships with.
+  if (needDirectVitest) {
+    const installableDeps = {
+      ...pkg.dependencies,
+      ...pkg.devDependencies,
+      ...pkg.optionalDependencies,
+    };
+    if (
+      !installableDeps.vitest &&
+      (effectiveBrowserMode ||
+        retainedVitestModule ||
+        requiredVitestPeer ||
+        // Only a genuinely vitest-adjacent dep (excludes `@vitest/eslint-plugin`
+        // etc. via VITEST_DIRECT_USAGE_EXCLUDED) or a Nuxt package with preserved
+        // vitest imports warrants a direct pin — otherwise the catalog omits
+        // `vitest` and this would leave a dangling `catalog:` spec.
+        isVitestAdjacent ||
+        hasNuxtTestUtils)
+    ) {
+      pkg.devDependencies ??= {};
+      pkg.devDependencies.vitest = getCatalogDependencySpec(
+        undefined,
+        VITEST_VERSION,
+        supportCatalog,
+        { preferredCatalogSpec: catalogDependencyResolver?.preferredCatalogSpec },
+      );
+    }
+  }
+  ensurePnpmVitestVitePeer(
+    pkg,
+    packageManager,
+    packageManagerVersion,
+    supportCatalog,
+    catalogDependencyResolver,
+  );
+  return extractedStagedConfig;
+}
+
+// Returns true if the spec uses a known protocol prefix (catalog:, workspace:,
+// link:, file:, npm:, github:, git+/git:, http(s)://) and so represents a
+// deliberate user choice that should not be silently rewritten.
+export function isProtocolPinnedSpec(spec: string): boolean {
+  return /^(catalog:|workspace:|link:|file:|npm:|github:|git[+:]|https?:\/\/)/.test(spec);
+}

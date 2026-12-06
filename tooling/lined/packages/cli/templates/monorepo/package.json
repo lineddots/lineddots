@@ -1,0 +1,21 @@
+{
+  "name": "lined-monorepo-template",
+  "version": "0.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "tools/*"
+  ],
+  "type": "module",
+  "scripts": {
+    "ready": "lined check && lined run -r test && lined run -r build",
+    "dev": "lined run website#dev"
+  },
+  "devDependencies": {
+    "@cloudflare/oxlint-config": "^0.2.0"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  }
+}

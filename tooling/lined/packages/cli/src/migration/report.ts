@@ -1,0 +1,85 @@
+/**
+ * A single toolchain dependency version change captured before the
+ * existing-Lined reconcile mutates the manifest. `from` is the pre-migration
+ * version (undefined when the package is freshly added); `to` is the version
+ * Lined migrates it to. Rendered as an aligned table in the migrate summary.
+ */
+export interface DependencyVersionChange {
+  name: string;
+  from?: string;
+  to: string;
+}
+
+export interface MigrationReport {
+  createdViteConfigCount: number;
+  mergedConfigCount: number;
+  mergedStagedConfigCount: number;
+  inlinedLintStagedConfigCount: number;
+  removedConfigCount: number;
+  tsdownImportCount: number;
+  wrappedPluginConfigCount: number;
+  migratedTaskCacheConfigCount: number;
+  rewrittenImportFileCount: number;
+  preservedUpstreamVitestImportFileCount: number;
+  rewrittenImportErrors: Array<{ path: string; message: string }>;
+  eslintMigrated: boolean;
+  prettierMigrated: boolean;
+  tsupMigrated: boolean;
+  tsxMigrated: boolean;
+  oxnodeMigrated: boolean;
+  tsNodeMigrated: boolean;
+  nodeVersionFileMigrated: boolean;
+  setupVpVersionUpdatedFileCount: number;
+  gitHooksConfigured: boolean;
+  frameworkShimAdded: boolean;
+  packageManagerBootstrapConfigured: boolean;
+  vitePeerDependencyRuleRemoved: boolean;
+  dependencyUpgrades: Array<DependencyVersionChange>;
+  warnings: Array<string>;
+  manualSteps: Array<string>;
+}
+
+export function createMigrationReport(): MigrationReport {
+  return {
+    createdViteConfigCount: 0,
+    mergedConfigCount: 0,
+    mergedStagedConfigCount: 0,
+    inlinedLintStagedConfigCount: 0,
+    removedConfigCount: 0,
+    tsdownImportCount: 0,
+    wrappedPluginConfigCount: 0,
+    migratedTaskCacheConfigCount: 0,
+    rewrittenImportFileCount: 0,
+    preservedUpstreamVitestImportFileCount: 0,
+    rewrittenImportErrors: [],
+    eslintMigrated: false,
+    tsupMigrated: false,
+    tsxMigrated: false,
+    oxnodeMigrated: false,
+    tsNodeMigrated: false,
+    prettierMigrated: false,
+    nodeVersionFileMigrated: false,
+    setupVpVersionUpdatedFileCount: 0,
+    gitHooksConfigured: false,
+    frameworkShimAdded: false,
+    packageManagerBootstrapConfigured: false,
+    vitePeerDependencyRuleRemoved: false,
+    dependencyUpgrades: [],
+    warnings: [],
+    manualSteps: [],
+  };
+}
+
+export function addMigrationWarning(report: MigrationReport | undefined, warning: string) {
+  if (!report || report.warnings.includes(warning)) {
+    return;
+  }
+  report.warnings.push(warning);
+}
+
+export function addManualStep(report: MigrationReport | undefined, step: string) {
+  if (!report || report.manualSteps.includes(step)) {
+    return;
+  }
+  report.manualSteps.push(step);
+}

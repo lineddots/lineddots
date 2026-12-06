@@ -1,0 +1,645 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { RuleTester } from 'oxlint/plugins-dev';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import {
+  createDefaultVitePlusLintConfig,
+  ensureVitePlusImportRuleDefaults,
+  PREFER_LINED_IMPORTS_RULE,
+  PREFER_LINED_IMPORTS_RULE_NAME,
+  LINED_OXLINT_PLUGIN_SPECIFIER,
+} from '../oxlint-plugin-config.ts';
+import { preferVitePlusImportsRule, rewriteVitePlusImportSpecifier } from '../oxlint-plugin.ts';
+
+const nuxtTestFilename = path.join(
+  import.meta.dirname,
+  'fixtures/nuxt-test-utils/component.spec.ts',
+);
+const nuxtUnitTestFilename = path.join(
+  import.meta.dirname,
+  'fixtures/nuxt-test-utils/unit.spec.ts',
+);
+// A package that declares `@oxlint/plugins` as a peer is a published Oxlint
+// plugin. Its consumers may run plain Oxlint, so the autofix must not move its
+// authoring imports to `lined`.
+const oxlintPluginPackageFilename = path.join(
+  import.meta.dirname,
+  'fixtures/oxlint-plugin-package/rule.ts',
+);
+const oxlintOptionalPluginPackageFilename = path.join(
+  import.meta.dirname,
+  'fixtures/oxlint-optional-plugin-package/rule.ts',
+);
+const oxlintOptionalToolPackageFilename = path.join(
+  import.meta.dirname,
+  'fixtures/oxlint-optional-tool-package/rule.ts',
+);
+// Packages the migrator leaves alone: `vite` or `vitest` as a peer or runtime
+// dependency, or a published Vite plugin. Their consumers may not use Lined.
+const vitePeerPackageConfig = path.join(
+  import.meta.dirname,
+  'fixtures/vite-peer-package/vite.config.ts',
+);
+const vitePluginPackageConfig = path.join(
+  import.meta.dirname,
+  'fixtures/vite-plugin-package/vite.config.ts',
+);
+const vitestPeerPackageSource = path.join(
+  import.meta.dirname,
+  'fixtures/vitest-peer-package/src/index.ts',
+);
+// Migration keeps a browser package declared at runtime, including as optional,
+// so only that package's imports stay upstream.
+const vitestBrowserOptionalPackageSource = path.join(
+  import.meta.dirname,
+  'fixtures/vitest-browser-optional-package/src/index.ts',
+);
+const vitestBrowserPreviewPeerPackageSource = path.join(
+  import.meta.dirname,
+  'fixtures/vitest-browser-preview-peer-package/src/index.ts',
+);
+// `vite` and `vitest` only as devDependencies: the imports are still reported.
+const viteDevPackageConfig = path.join(
+  import.meta.dirname,
+  'fixtures/vite-dev-package/vite.config.ts',
+);
+
+describe('oxlint plugin config defaults', () => {
+  it('adds lined js plugin and lint rule defaults', () => {
+    expect(
+      createDefaultVitePlusLintConfig({
+        includeTypeAwareDefaults: true,
+      }),
+    ).toEqual({
+      jsPlugins: [
+        {
+          name: 'lined',
+          specifier: LINED_OXLINT_PLUGIN_SPECIFIER,
+        },
+      ],
+      options: {
+        typeAware: true,
+        typeCheck: true,
+      },
+      rules: {
+        [PREFER_LINED_IMPORTS_RULE]: 'error',
+      },
+    });
+  });
+
+  it('preserves explicit user settings while backfilling defaults', () => {
+    expect(
+      ensureVitePlusImportRuleDefaults({
+        jsPlugins: [LINED_OXLINT_PLUGIN_SPECIFIER],
+        rules: {
+          [PREFER_LINED_IMPORTS_RULE]: 'off',
+          eqeqeq: 'warn',
+        },
+      }),
+    ).toEqual({
+      jsPlugins: [LINED_OXLINT_PLUGIN_SPECIFIER],
+      rules: {
+        [PREFER_LINED_IMPORTS_RULE]: 'off',
+        eqeqeq: 'warn',
+      },
+    });
+  });
+});
+
+describe('rewriteVitePlusImportSpecifier', () => {
+  it.each([
+    ['coverage', 'node'],
+    ['reporters', 'node'],
+    ['environments', 'runtime'],
+    ['snapshot', 'runtime'],
+  ])('migrates the legacy Lined %s alias to %s', (from, to) => {
+    const target = `lined/test/${to}`;
+    expect(rewriteVitePlusImportSpecifier(`lined/test/${from}`)).toBe(target);
+    expect(rewriteVitePlusImportSpecifier(target)).toBeNull();
+    expect(rewriteVitePlusImportSpecifier('lined/test/mocker')).toBeNull();
+  });
+
+  it('rewrites supported vite and vitest specifiers', () => {
+    expect(rewriteVitePlusImportSpecifier('vite')).toBe('lined');
+    expect(rewriteVitePlusImportSpecifier('vite/client')).toBe('lined/client');
+    expect(rewriteVitePlusImportSpecifier('vitest')).toBe('lined/test');
+    expect(rewriteVitePlusImportSpecifier('vitest/config')).toBe('lined');
+    expect(rewriteVitePlusImportSpecifier('@vitest/browser')).toBe('lined/test/browser');
+    expect(rewriteVitePlusImportSpecifier('@vitest/browser/context')).toBe(
+      'lined/test/browser/context',
+    );
+    expect(rewriteVitePlusImportSpecifier('@vitest/browser/client')).toBe('lined/test/client');
+    expect(rewriteVitePlusImportSpecifier('@vitest/browser/locators')).toBe(
+      'lined/test/locators',
+    );
+    expect(rewriteVitePlusImportSpecifier('@vitest/browser/matchers')).toBe(
+      'lined/test/matchers',
+    );
+    expect(rewriteVitePlusImportSpecifier('@vitest/browser/utils')).toBe('lined/test/utils');
+    expect(rewriteVitePlusImportSpecifier('@vitest/browser-playwright/context')).toBe(
+      'lined/test/browser/context',
+    );
+    expect(rewriteVitePlusImportSpecifier('@vitest/browser-playwright/provider')).toBe(
+      'lined/test/browser/providers/playwright',
+    );
+    expect(rewriteVitePlusImportSpecifier('@vitest/browser-preview/provider')).toBe(
+      'lined/test/browser/providers/preview',
+    );
+    for (const suffix of ['', '/provider', '/context', '/future']) {
+      expect(rewriteVitePlusImportSpecifier(`@vitest/browser-webdriverio${suffix}`)).toBeNull();
+    }
+    for (const source of [
+      'lined/test/browser-webdriverio',
+      'lined/test/browser/providers/webdriverio',
+      'lined/test/plugins/browser-webdriverio',
+      'vitest/browser-webdriverio',
+    ]) {
+      expect(rewriteVitePlusImportSpecifier(source)).toBe('@vitest/browser-webdriverio');
+    }
+    expect(rewriteVitePlusImportSpecifier('lined/test/browser-webdriverio/context')).toBe(
+      'lined/test/browser/context',
+    );
+    expect(rewriteVitePlusImportSpecifier('@vitest/browser-playwright/locators')).toBeNull();
+    // `vitest/package.json` must NOT be rewritten — `lined` does not export
+    // `./test/package.json`, so rewriting would break resolution. Mirrors the
+    // migrate rewriter's exclusion.
+    expect(rewriteVitePlusImportSpecifier('vitest/package.json')).toBeNull();
+    // Same for `vite/rolldown` and its subpaths.
+    expect(rewriteVitePlusImportSpecifier('vite/rolldown')).toBeNull();
+    expect(rewriteVitePlusImportSpecifier('vite/rolldown/plugins')).toBeNull();
+    expect(rewriteVitePlusImportSpecifier('vite/rolldownish')).toBe('lined/rolldownish');
+    // ...but other `vitest/<sub>` specifiers still rewrite normally.
+    expect(rewriteVitePlusImportSpecifier('vitest/node')).toBe('lined/test/node');
+    expect(rewriteVitePlusImportSpecifier('vitest/coverage')).toBe('lined/test/node');
+    expect(rewriteVitePlusImportSpecifier('vitest/reporters')).toBe('lined/test/node');
+    expect(rewriteVitePlusImportSpecifier('vitest/environments')).toBe('lined/test/runtime');
+    expect(rewriteVitePlusImportSpecifier('vitest/snapshot')).toBe('lined/test/runtime');
+    expect(rewriteVitePlusImportSpecifier('vitest/mocker')).toBe('lined/test/mocker');
+    for (const subpath of [
+      'runners',
+      'suite',
+      'internal/module-runner',
+      'plugins/expect',
+      'unknown',
+    ]) {
+      expect(rewriteVitePlusImportSpecifier(`vitest/${subpath}`)).toBeNull();
+    }
+    expect(rewriteVitePlusImportSpecifier('tsx')).toBeNull();
+  });
+
+  it('maps the Oxlint plugin authoring API to lined', () => {
+    expect(rewriteVitePlusImportSpecifier('@oxlint/plugins')).toBe('lined/lint/plugins');
+    expect(rewriteVitePlusImportSpecifier('oxlint/plugins-dev')).toBe('lined/lint/plugins-dev');
+    // The bare `oxlint` specifier still serves the config surface. The
+    // specifier alone cannot decide it, so the rule checks each import
+    // statement.
+    expect(rewriteVitePlusImportSpecifier('oxlint')).toBeNull();
+  });
+});
+
+function checkImports(filename: string, preservedSpecifiers: ReadonlyArray<string>): void {
+  const tests: RuleTester.TestCases = { valid: [], invalid: [] };
+  for (const [specifier, binding, replacement] of [
+    ['vitest', 'expect', 'lined/test'],
+    ['@oxlint/plugins', 'defineRule', 'lined/lint/plugins'],
+  ]) {
+    const code = `import { ${binding} } from '${specifier}'`;
+    if (preservedSpecifiers.includes(specifier)) {
+      tests.valid.push({ filename, code });
+    } else {
+      tests.invalid.push({
+        filename,
+        code,
+        output: `import { ${binding} } from '${replacement}'`,
+        errors: [{ messageId: 'preferVitePlusImports' }],
+      });
+    }
+  }
+  new RuleTester().run(PREFER_LINED_IMPORTS_RULE_NAME, preferVitePlusImportsRule, tests);
+}
+
+describe('package import exceptions', () => {
+  let projectPath: string;
+
+  beforeEach(() => {
+    projectPath = fs.mkdtempSync(path.join(os.tmpdir(), 'lined-lint-package-exceptions-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(projectPath, { recursive: true, force: true });
+  });
+
+  it('refreshes independent exceptions when the manifest changes', () => {
+    const packageJsonPath = path.join(projectPath, 'package.json');
+    const states = [
+      { pkg: { devDependencies: { '@nuxt/test-utils': '*' } }, preserved: ['vitest'] },
+      { pkg: { peerDependencies: { '@oxlint/plugins': '*' } }, preserved: ['@oxlint/plugins'] },
+      { pkg: { optionalDependencies: { '@oxlint/plugins': '*' } }, preserved: ['@oxlint/plugins'] },
+      { pkg: { devDependencies: { '@oxlint/plugins': '*' } }, preserved: [] },
+    ];
+    for (const [index, { pkg, preserved }] of states.entries()) {
+      fs.writeFileSync(packageJsonPath, JSON.stringify(pkg));
+      // Explicit timestamps avoid filesystem precision affecting invalidation.
+      fs.utimesSync(packageJsonPath, 100 + index, 100 + index);
+      checkImports(path.join(projectPath, 'rule.ts'), preserved);
+      checkImports(path.join(projectPath, 'other.ts'), preserved);
+    }
+  });
+
+  it('does not inherit exceptions across nested package boundaries', () => {
+    fs.writeFileSync(
+      path.join(projectPath, 'package.json'),
+      JSON.stringify({ dependencies: { '@nuxt/test-utils': '*', '@oxlint/plugins': '*' } }),
+    );
+    const nestedPath = path.join(projectPath, 'nested');
+    fs.mkdirSync(nestedPath);
+    fs.writeFileSync(path.join(nestedPath, 'package.json'), '{}');
+
+    checkImports(path.join(projectPath, 'rule.ts'), ['vitest', '@oxlint/plugins']);
+    checkImports(path.join(nestedPath, 'rule.ts'), []);
+    checkImports(path.join(projectPath, 'other.ts'), ['vitest', '@oxlint/plugins']);
+  });
+});
+
+new RuleTester({
+  languageOptions: {
+    sourceType: 'module',
+  },
+}).run(PREFER_LINED_IMPORTS_RULE_NAME, preferVitePlusImportsRule, {
+  valid: [
+    `import { defineConfig } from 'lined'`,
+    `export { expect } from 'lined/test'`,
+    // Oxlint's config surface still lives in the `oxlint` package. Only the
+    // plugin authoring API moved. A redirect would break these imports.
+    `import { defineConfig } from 'oxlint'`,
+    `import { "defineConfig" as cfg } from 'oxlint'`,
+    `export { 'defineConfig' as cfg } from 'oxlint'`,
+    `export { 'defineRule' as rule, 'defineConfig' as cfg } from 'oxlint'`,
+    {
+      code: `export type { 'OxlintConfig' as Config } from 'oxlint'`,
+      filename: 'types.ts',
+    },
+    {
+      code: `import type { 'OxlintConfig' as Config } from 'oxlint'`,
+      filename: 'types.ts',
+    },
+    {
+      code: `import type { OxlintConfig, OxlintOverride } from 'oxlint'`,
+      filename: 'types.ts',
+    },
+    // These name no binding, so nothing tells the config surface from the
+    // plugin API. The rule leaves them alone instead of risking a wrong
+    // autofix.
+    `import oxlint from 'oxlint'`,
+    `import * as oxlint from 'oxlint'`,
+    `import 'oxlint'`,
+    `import { defineRule } from 'lined/lint/plugins'`,
+    `import { RuleTester } from 'lined/lint/plugins-dev'`,
+    // A statement that mixes the two surfaces stays put: the autofix replaces
+    // the whole specifier, and lined/lint/plugins exports no defineConfig.
+    `import { defineConfig, defineRule } from 'oxlint'`,
+    // A default or namespace binding disqualifies the statement too:
+    // lined/lint/plugins has no default export.
+    `import oxlint, { defineRule } from 'oxlint'`,
+    // Import-equals declarations stay unchanged, matching the migrator.
+    {
+      code: `import plugins = require('@oxlint/plugins')`,
+      filename: 'plugin.cts',
+    },
+    {
+      code: `import tester = require('oxlint/plugins-dev')`,
+      filename: 'plugin.cts',
+    },
+    // `export *` names nothing, and a config-surface re-export is correct.
+    `export * from 'oxlint'`,
+    `export { defineConfig } from 'oxlint'`,
+    // A published Oxlint plugin keeps resolving the API from its own peer.
+    {
+      code: `export { 'defineRule' as rule } from 'oxlint'`,
+      filename: oxlintPluginPackageFilename,
+    },
+    {
+      code: `import { defineRule } from '@oxlint/plugins'`,
+      filename: oxlintPluginPackageFilename,
+    },
+    {
+      code: `import { defineRule } from 'oxlint'`,
+      filename: oxlintPluginPackageFilename,
+    },
+    {
+      code: `import { RuleTester } from 'oxlint/plugins-dev'`,
+      filename: oxlintPluginPackageFilename,
+    },
+    // An optional runtime API is also part of a published plugin's contract.
+    ...[
+      `import { defineRule } from '@oxlint/plugins'`,
+      `export { definePlugin } from '@oxlint/plugins'`,
+      `const plugins = await import('@oxlint/plugins')`,
+      `import { defineRule } from 'oxlint'`,
+      `export { 'defineRule' as rule } from 'oxlint'`,
+      `import { RuleTester } from 'oxlint/plugins-dev'`,
+    ].map((code) => ({ code, filename: oxlintOptionalPluginPackageFilename })),
+    // Migration keeps optional `oxlint`, so its plugin API imports stay upstream too.
+    {
+      code: `import { defineRule } from 'oxlint'`,
+      filename: oxlintOptionalToolPackageFilename,
+    },
+    // `declare module` keeps the upstream module identity, so augmentations
+    // still merge with the upstream declarations.
+    {
+      code: `declare module '@oxlint/plugins' {}`,
+      filename: 'types.ts',
+    },
+    {
+      code: `declare module 'oxlint' {}`,
+      filename: 'types.ts',
+    },
+    {
+      code: `declare module 'oxlint/plugins-dev' {}`,
+      filename: 'types.ts',
+    },
+    // `vitest/package.json` must NOT be autofixed — `lined` has no
+    // `./test/package.json` export, so a rewrite would break resolution.
+    `import pkg from 'vitest/package.json'`,
+    {
+      code: `declare module 'lined/test/browser' {}`,
+      filename: 'types.ts',
+    },
+    {
+      code: `type BrowserClient = typeof import('lined/test/client')`,
+      filename: 'types.ts',
+    },
+    {
+      code: `type PlaywrightProvider = typeof import('lined/test/browser/providers/playwright')`,
+      filename: 'types.ts',
+    },
+    {
+      code: `type TestFn = typeof import('lined/test')['test']`,
+      filename: 'types.ts',
+    },
+    // `declare module 'vitest…'` / `declare module '@vitest/browser…'` are
+    // intentionally NOT autofixed — they target the upstream module identity
+    // so type augmentations merge with what `lined/test*` re-exports.
+    {
+      code: `declare module 'vitest' {}`,
+      filename: 'types.ts',
+    },
+    {
+      code: `declare module 'vitest/node' {}`,
+      filename: 'types.ts',
+    },
+    {
+      code: `declare module '@vitest/browser' {}`,
+      filename: 'types.ts',
+    },
+    {
+      code: `declare module '@vitest/browser/context' {}`,
+      filename: 'types.ts',
+    },
+    {
+      code: `declare module '@vitest/browser-playwright' {}`,
+      filename: 'types.ts',
+    },
+    {
+      code: `declare module '@vitest/browser-playwright/context' {}`,
+      filename: 'types.ts',
+    },
+    {
+      code: `import { vi } from 'vitest';\nimport { mockNuxtImport } from '@nuxt/test-utils/runtime';`,
+      filename: nuxtTestFilename,
+    },
+    {
+      code: `import { expect } from 'vitest';\nimport { startVitest } from 'vitest/node';\nimport { defineConfig } from 'vitest/config';`,
+      filename: nuxtUnitTestFilename,
+    },
+    // Issue #2004: `vite`/`vite/*` are flagged only in config entry files, so
+    // non-config files keep their `vite` imports (lined is not a guaranteed
+    // superset of vite's exposed surface). vitest/tsdown/@vitest are unaffected.
+    {
+      code: `import { defineConfig } from 'vite'`,
+      filename: 'src/main.ts',
+    },
+    {
+      code: `import { createServer } from 'vite'`,
+      filename: path.join(import.meta.dirname, 'server.ts'),
+    },
+    {
+      code: `type Api = Pick<typeof import('vite'), 'createBuilder' | 'loadConfigFromFile'>`,
+      filename: 'src/deploy.ts',
+    },
+    {
+      code: `declare module 'vite' {}`,
+      filename: 'types.ts',
+    },
+    {
+      code: `import 'vite/client'`,
+      filename: 'src/env.ts',
+    },
+    {
+      code: `import { defineConfig } from 'vite'`,
+      filename: vitePeerPackageConfig,
+    },
+    {
+      code: `import { defineConfig } from 'vite'`,
+      filename: vitePluginPackageConfig,
+    },
+    {
+      code: `import { expect } from 'vitest';\nimport { defineConfig } from 'vitest/config';\nimport { page } from '@vitest/browser/context';`,
+      filename: vitestPeerPackageSource,
+    },
+    {
+      code: `export * from '@vitest/browser';\nimport { page } from '@vitest/browser/context';\nimport { userEvent } from '@vitest/browser/locators';`,
+      filename: vitestBrowserOptionalPackageSource,
+    },
+    {
+      code: `export * from '@vitest/browser-preview';`,
+      filename: vitestBrowserPreviewPeerPackageSource,
+    },
+    // `lined` exports no `rolldown` subpaths, so these stay on `vite` even
+    // in config entry files (same as the migrate rewriter).
+    {
+      code: `import { rolldown } from 'vite/rolldown'`,
+      filename: 'vite.config.ts',
+    },
+    {
+      code: `import { viteJsonPlugin } from 'vite/rolldown/plugins'`,
+      filename: 'vite.config.ts',
+    },
+    {
+      code: `import vitePackage from 'vite/package.json' with { type: 'json' }`,
+      filename: 'vite.config.mjs',
+    },
+  ],
+  invalid: [
+    {
+      code: `import { definePlugin, defineRule } from '@oxlint/plugins'`,
+      errors: 1,
+      output: `import { definePlugin, defineRule } from 'lined/lint/plugins'`,
+    },
+    {
+      code: `import { RuleTester } from "oxlint/plugins-dev"`,
+      errors: 1,
+      output: `import { RuleTester } from "lined/lint/plugins-dev"`,
+    },
+    {
+      // The pre-`@oxlint/plugins` authoring API. `oxlint` no longer exports
+      // it, and the migration strips the dependency it came from.
+      code: `import { defineRule } from 'oxlint'`,
+      errors: 1,
+      output: `import { defineRule } from 'lined/lint/plugins'`,
+    },
+    {
+      code: `import type { Context, ESTree } from 'oxlint'`,
+      errors: 1,
+      filename: 'types.ts',
+      output: `import type { Context, ESTree } from 'lined/lint/plugins'`,
+    },
+    {
+      code: `import { defineRule as rule } from "oxlint"`,
+      errors: 1,
+      output: `import { defineRule as rule } from "lined/lint/plugins"`,
+    },
+    {
+      // A named re-export identifies the surface just as an import does.
+      code: `export { defineRule } from 'oxlint'`,
+      errors: 1,
+      output: `export { defineRule } from 'lined/lint/plugins'`,
+    },
+    {
+      code: `export { 'defineRule' as rule } from 'oxlint'`,
+      errors: 1,
+      output: `export { 'defineRule' as rule } from 'lined/lint/plugins'`,
+    },
+    {
+      code: `export { "definePlugin" as plugin, defineRule as rule } from "oxlint"`,
+      errors: 1,
+      output: `export { "definePlugin" as plugin, defineRule as rule } from "lined/lint/plugins"`,
+    },
+    {
+      code: `export type { 'Context' as RuleContext } from 'oxlint'`,
+      errors: 1,
+      filename: 'types.ts',
+      output: `export type { 'Context' as RuleContext } from 'lined/lint/plugins'`,
+    },
+    {
+      code: `import { page } from '@vitest/browser/context'`,
+      errors: 1,
+      filename: nuxtUnitTestFilename,
+      output: `import { page } from 'lined/test/browser/context'`,
+    },
+    {
+      // `vite`/`vite/*` are flagged only in config entry files (issue #2004);
+      // in every other file they are preserved (see valid cases above).
+      code: `import { defineConfig } from 'vite'`,
+      errors: 1,
+      filename: 'vite.config.ts',
+      output: `import { defineConfig } from 'lined'`,
+    },
+    {
+      code: `export { defineConfig } from "vite"`,
+      errors: 1,
+      filename: 'vitest.config.ts',
+      output: `export { defineConfig } from "lined"`,
+    },
+    {
+      code: `const mod = import('vitest/config')`,
+      errors: 1,
+      output: `const mod = import('lined')`,
+    },
+    {
+      code: `type TestFn = typeof import('vitest')['test']`,
+      errors: 1,
+      filename: 'types.ts',
+      output: `type TestFn = typeof import('lined/test')['test']`,
+    },
+    {
+      code: `type BrowserClient = typeof import('@vitest/browser/client')`,
+      errors: 1,
+      filename: 'types.ts',
+      output: `type BrowserClient = typeof import('lined/test/client')`,
+    },
+    {
+      code: `import { expect } from '@vitest/browser/matchers'`,
+      errors: 1,
+      output: `import { expect } from 'lined/test/matchers'`,
+    },
+    {
+      code: `import { getElementError } from '@vitest/browser/utils'`,
+      errors: 1,
+      output: `import { getElementError } from 'lined/test/utils'`,
+    },
+    {
+      code: `type PlaywrightProvider = typeof import('@vitest/browser-playwright/provider')`,
+      errors: 1,
+      filename: 'types.ts',
+      output: `type PlaywrightProvider = typeof import('lined/test/browser/providers/playwright')`,
+    },
+    {
+      code: `import foo = require('vite/client')`,
+      errors: 1,
+      filename: 'vite.config.cts',
+      output: `import foo = require('lined/client')`,
+    },
+    {
+      // Keeping `vite` doesn't keep `vitest`.
+      code: `import { expect } from 'vitest'`,
+      errors: 1,
+      filename: vitePeerPackageConfig,
+      output: `import { expect } from 'lined/test'`,
+    },
+    {
+      // Keeping one browser package doesn't keep `vitest` or the other browser package.
+      code: `export * from '@vitest/browser-preview';\nimport { expect } from 'vitest';`,
+      errors: 2,
+      filename: vitestBrowserOptionalPackageSource,
+      output: `export * from 'lined/test/browser-preview';\nimport { expect } from 'lined/test';`,
+    },
+    {
+      code: `export * from '@vitest/browser';\nimport { expect } from 'vitest';`,
+      errors: 2,
+      filename: vitestBrowserPreviewPeerPackageSource,
+      output: `export * from 'lined/test/browser';\nimport { expect } from 'lined/test';`,
+    },
+    {
+      // Removed and types-only entries of a kept browser package still migrate.
+      code: `export * from '@vitest/browser/providers/webdriverio';`,
+      errors: 1,
+      filename: vitestBrowserOptionalPackageSource,
+      output: `export * from '@vitest/browser-webdriverio';`,
+    },
+    {
+      code: `import { page } from '@vitest/browser-preview/context';\nexport * from '@vitest/browser-preview/provider';`,
+      errors: 2,
+      filename: vitestBrowserPreviewPeerPackageSource,
+      output: `import { page } from 'lined/test/browser/context';\nexport * from 'lined/test/browser/providers/preview';`,
+    },
+    {
+      code: `import { expect } from 'vitest';\nimport { defineConfig } from 'vite';`,
+      errors: 2,
+      filename: viteDevPackageConfig,
+      output: `import { expect } from 'lined/test';\nimport { defineConfig } from 'lined';`,
+    },
+    {
+      // In a config file both `vitest` and `vite` are flagged.
+      code: `export * from 'vitest';\nimport { defineConfig } from 'vite';`,
+      errors: 2,
+      filename: 'vite.config.ts',
+      output: `export * from 'lined/test';\nimport { defineConfig } from 'lined';`,
+    },
+    {
+      code: `import { vi } from 'vitest';\nimport { startVitest } from 'vitest/node';\nimport { mockNuxtImport } from '@nuxt/test-utils/runtime';`,
+      errors: 2,
+      filename: path.join(import.meta.dirname, 'fixtures/vite-dev-package/ordinary.spec.ts'),
+      output: `import { vi } from 'lined/test';\nimport { startVitest } from 'lined/test/node';\nimport { mockNuxtImport } from '@nuxt/test-utils/runtime';`,
+    },
+    {
+      code: `import { vi } from 'vitest';\nimport { mockNuxtImport } from '@nuxt/test-utils/runtime';`,
+      errors: 1,
+      filename: path.join(import.meta.dirname, 'fixtures/vite-dev-package/ordinary.spec.ts'),
+      output: `import { vi } from 'lined/test';\nimport { mockNuxtImport } from '@nuxt/test-utils/runtime';`,
+    },
+  ],
+});

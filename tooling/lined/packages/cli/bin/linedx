@@ -1,0 +1,9 @@
+#!/usr/bin/env node
+
+import module from 'node:module';
+if (module.enableCompileCache) {
+  module.enableCompileCache();
+}
+// Script files run with the loader in this package; package binaries run from
+// node_modules/.bin or with this package's `lined dlx`. See src/linedx-bin.ts.
+await import('../dist/linedx-bin.js');

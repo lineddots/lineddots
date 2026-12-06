@@ -1,0 +1,48 @@
+{
+  "name": "lined-monorepo",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "pnpm -F rolldown build-binding:release && pnpm -F rolldown build-node && pnpm -F vite build-types && pnpm -F @voidzero-dev/* -F lined build",
+    "bootstrap-cli": "pnpm build && cargo build -p lined_global_cli --release && node packages/tools/src/build-trampoline.ts --release && pnpm install-global-cli",
+    "bootstrap-cli:ci": "pnpm install-global-cli",
+    "install-global-cli": "tool install-global-cli",
+    "local-registry": "node packages/tools/src/local-npm-registry.ts",
+    "local-registry:ps": "node packages/tools/src/local-npm-registry.ts --ps",
+    "local-registry:kill": "node packages/tools/src/local-npm-registry.ts --kill",
+    "tsgo": "tsc -b tsconfig.json",
+    "lint": "lined lint --type-aware --type-check --threads 4",
+    "test": "lined test && just snapshot-test",
+    "snapshot-test": "just snapshot-test",
+    "test:unit": "lined test",
+    "test:completion": "node packages/tools/src/test-completion.ts",
+    "fmt": "lined fmt",
+    "docs:dev": "pnpm -C docs dev",
+    "docs:build": "pnpm -C docs build",
+    "docs:update-trusted-stack-stats": "pnpm -C docs update-trusted-stack-stats",
+    "prepare": "lined config"
+  },
+  "devDependencies": {
+    "@cloudflare/oxlint-config": "catalog:",
+    "@e18e/eslint-plugin": "catalog:",
+    "@emnapi/core": "catalog:",
+    "@emnapi/runtime": "catalog:",
+    "@napi-rs/cli": "catalog:",
+    "@oxc-node/cli": "catalog:",
+    "@types/node": "catalog:",
+    "@typescript/native-preview": "catalog:",
+    "@lined/tools": "workspace:*",
+    "playwright": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:",
+    "verkit": "catalog:",
+    "vite": "catalog:",
+    "lined": "workspace:*",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "packageManager": "pnpm@12.11.2"
+}

@@ -1,0 +1,16 @@
+{
+  "name": "monorepo-benchmark",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build:all": "lined run build",
+    "test:all": "lined run test",
+    "lint:all": "lined run lint"
+  },
+  "devDependencies": {
+    "lined": "*"
+  }
+}

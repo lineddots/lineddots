@@ -1,0 +1,63 @@
+[package]
+name = "lined_global_cli"
+version = "1.9.0"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+rust-version.workspace = true
+
+[[bin]]
+name = "lined"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true, features = ["derive", "string"] }
+clap_complete = { workspace = true, features = ["unstable-dynamic"] }
+directories = { workspace = true }
+dialoguer = { workspace = true }
+dunce = { workspace = true }
+futures = { workspace = true }
+flate2 = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tar = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["full"] }
+tracing = { workspace = true }
+console = { workspace = true }
+same-file = { workspace = true }
+oxc_resolver = { workspace = true }
+pathdiff = { workspace = true }
+vt_pty_terminal_test_client = { workspace = true, features = ["testing"] }
+rustc-hash = { workspace = true }
+crossterm = { workspace = true }
+indexmap = { workspace = true }
+indoc = { workspace = true }
+jiff = { workspace = true }
+js-semver = { workspace = true }
+lined_app_target = { workspace = true }
+lined_error = { workspace = true }
+lined_js_runtime = { workspace = true }
+lined_pm_cli = { workspace = true }
+vt_path = { workspace = true }
+lined_command = { workspace = true }
+lined_cli_help = { workspace = true }
+lined_setup = { workspace = true }
+lined_shared = { workspace = true }
+lined_toolchain = { workspace = true }
+vt_str = { workspace = true }
+vt_workspace = { workspace = true }
+url = { workspace = true }
+uuid = { workspace = true, features = ["v4"] }
+
+[dev-dependencies]
+httpmock = { workspace = true }
+serial_test = { workspace = true }
+tar = { workspace = true }
+temp-env = { workspace = true }
+lined_shared = { workspace = true, features = ["test-utils"] }
+
+[lints]
+workspace = true

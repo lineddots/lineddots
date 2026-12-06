@@ -1,0 +1,22 @@
+{
+  "vitest/coverage": "lined/test/node",
+  "vitest/reporters": "lined/test/node",
+  "vitest/environments": "lined/test/runtime",
+  "vitest/snapshot": "lined/test/runtime",
+  "vitest/mocker": "lined/test/mocker",
+  "lined/test/coverage": "lined/test/node",
+  "lined/test/reporters": "lined/test/node",
+  "lined/test/environments": "lined/test/runtime",
+  "lined/test/snapshot": "lined/test/runtime",
+  "vitest/browser-webdriverio": "@vitest/browser-webdriverio",
+  "vitest/browser-webdriverio/context": "lined/test/browser/context",
+  "vitest/browser/providers/webdriverio": "@vitest/browser-webdriverio",
+  "vitest/browser/providers/webdriverio/context": "lined/test/browser/context",
+  "vitest/plugins/browser-webdriverio": "@vitest/browser-webdriverio",
+  "lined/test/browser-webdriverio": "@vitest/browser-webdriverio",
+  "lined/test/browser-webdriverio/context": "lined/test/browser/context",
+  "lined/test/browser/providers/webdriverio": "@vitest/browser-webdriverio",
+  "lined/test/browser/providers/webdriverio/context": "lined/test/browser/context",
+  "lined/test/plugins/browser-webdriverio": "@vitest/browser-webdriverio",
+  "@vitest/browser/providers/webdriverio": "@vitest/browser-webdriverio"
+}
