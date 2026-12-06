@@ -48,7 +48,8 @@ jobs:
       - name: Log in to GitHub Container Registry
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
-      # The docker-container driver is required for registry cache export.
+      # The docker-container driver keeps the build cache (type=gha) usable
+      # between runs.
       - name: Set up buildx
         run: docker buildx create --name lined --driver docker-container --use
 
@@ -66,8 +67,8 @@ jobs:
             --file toolchain.Dockerfile \
             --tag "$IMAGE:latest" \
             --tag "$IMAGE:sha-${GITHUB_SHA::12}" \
-            --cache-from "type=registry,ref=$IMAGE:buildcache" \
-            --cache-to "type=registry,ref=$IMAGE:buildcache,mode=max" \
+            --cache-from "type=gha,scope=toolchain" \
+            --cache-to "type=gha,scope=toolchain,mode=min" \
             --push \
             . 2>&1 | tee "$RUNNER_TEMP/build.log"
 
