@@ -52,11 +52,17 @@ jobs:
         run: docker buildx create --name lined --driver docker-container --use
 
       - name: Build and push
+        id: build
+        # Kept on the job so the failure report below always runs.
+        continue-on-error: true
         env:
           IMAGE: ghcr.io/${{ github.repository }}
         run: |
           set -euo pipefail
+          # --progress=plain keeps the output line-oriented, so the tail of the
+          # log is worth publishing when the build fails.
           docker buildx build \
+            --progress=plain \
             --platform linux/amd64 \
             --file Dockerfile \
             --tag "$IMAGE:latest" \
@@ -64,7 +70,24 @@ jobs:
             --cache-from "type=registry,ref=$IMAGE:buildcache" \
             --cache-to "type=registry,ref=$IMAGE:buildcache,mode=max" \
             --push \
-            .
+            . 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      # Actions logs need admin access, so a failing build is invisible outside
+      # the browser. A check-run annotation, by contrast, is public: publish the
+      # tail of the Docker output there (newlines percent-encoded) so the error
+      # can be read from the runs API without signing in.
+      - name: Report a build failure
+        if: steps.build.outcome == 'failure'
+        env:
+          LOG: ${{ runner.temp }}/build.log
+        run: |
+          set -euo pipefail
+          tail_log="$(tail -n 120 "$LOG" | tail -c 8000)"
+          tail_log="${tail_log//'%'/%25}"
+          tail_log="${tail_log//$'\r'/%0D}"
+          tail_log="${tail_log//$'\n'/%0A}"
+          echo "::error title=Image build failed::${tail_log}"
+          exit 1
 
       - name: Trigger the Railway deploy
         env:
