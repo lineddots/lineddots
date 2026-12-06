@@ -90,23 +90,22 @@ jobs:
             body="${body//$'\n'/%0A}"
             echo "::error title=$2::${body}"
           }
-          # Context around the first error, in ten-line annotations (GitHub keeps
-          # at most ten error annotations per step and cuts a message off after
-          # a few KB, so short chunks are what survives).
-          first="$(grep -a -n -E '^#?[0-9]* ?[0-9.]+ +(error(\[|:)|ERROR: |Caused by)' "$LOG" \
-            | head -n 1 | cut -d: -f1 || true)"
-          [ -n "$first" ] || first=1
-          start=$(( first > 5 ? first - 5 : 1 ))
-          sed -n "${start},$(( start + 59 ))p" "$LOG" > "$RUNNER_TEMP/window.txt"
+          # The output of the failing RUN is what matters: anchor on the last
+          # "ERROR: process ..." line and publish the 100 lines before it, ten
+          # per annotation (GitHub keeps at most ten error annotations per step
+          # and cuts a single message off after a few KB).
+          end="$(grep -a -n 'ERROR: process' "$LOG" | tail -n 1 | cut -d: -f1 || true)"
+          [ -n "$end" ] || end="$(wc -l < "$LOG")"
+          start=$(( end > 100 ? end - 100 : 1 ))
+          sed -n "${start},${end}p" "$LOG" > "$RUNNER_TEMP/window.txt"
           rm -f "$RUNNER_TEMP"/chunk.*
           split -l 10 -a 2 "$RUNNER_TEMP/window.txt" "$RUNNER_TEMP/chunk."
           n=0
           for chunk in "$RUNNER_TEMP"/chunk.*; do
-            [ "$n" -lt 8 ] || break
+            [ "$n" -lt 10 ] || break
             n=$(( n + 1 ))
             annotate "$(cut -c 1-300 "$chunk")" "build error $n"
           done
-          annotate "$(tail -n 8 "$LOG" | cut -c 1-300)" 'build tail'
           exit 1
 
       - name: Trigger the Railway deploy
