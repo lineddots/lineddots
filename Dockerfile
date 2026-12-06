@@ -68,8 +68,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 1000 node \
     && useradd --uid 1000 --gid 1000 --create-home --shell /usr/sbin/nologin node
-# Node.js provisioned by the toolchain, not a node:* base image.
+# Node.js provisioned by the toolchain, not a node:* base image. Run it here so
+# a missing shared library fails the image build instead of the deploy.
 COPY --from=build /tmp/node /usr/local/bin/node
+RUN node --version
 COPY --from=build /prod/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/package.json ./
