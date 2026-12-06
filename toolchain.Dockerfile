@@ -49,6 +49,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       git curl ca-certificates xz-utils \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /root/.lined /root/.lined
+# `pnpm bootstrap-cli` installs a local-dev CLI: $LINED_HOME/local-dev-*/
+# node_modules/lined links to packages/cli and its dependencies link into the
+# workspace's node_modules. Both have to travel with the image or `lined` cannot
+# start.
+COPY --from=build /toolchain/packages/cli /toolchain/packages/cli
+COPY --from=build /toolchain/node_modules /toolchain/node_modules
 # The core the toolchain built from the vendored Vite. The app image drops it in
 # as the project's `vite`, because `lined build` refuses a project core that is
 # not @lined/core at this exact version.
