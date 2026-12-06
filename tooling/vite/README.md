@@ -1,6 +1,7 @@
 # Lined build tool
 
-Lined's build tool and dev server, forked from Vite 8.4.1.
+Lined's build tool and dev server. The runtime code starts from Vite 8.4.1 and is
+rebranded throughout; the upstream MIT licence is retained (see `LICENSE.md`).
 
 The package is installed as `vite` because that is the module specifier the
 ecosystem's plugins import (`@vitejs/plugin-react`, `@tailwindcss/vite`); the

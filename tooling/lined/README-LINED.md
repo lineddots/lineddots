@@ -1,21 +1,22 @@
 # Lined
 
-Our fork of Vite+ — the unified toolchain behind Vite, Vitest, Oxlint, Oxfmt, Rolldown,
-tsdown and oxc-node — rebranded as `lined` and owned here, in this repository.
+Lined's toolchain source: the `lined` command and the `lined` / `@lined/*` packages behind
+Vite, Vitest, Oxlint, Oxfmt, Rolldown, tsdown and oxc-node, owned here, in this repository.
 
-This tree is **the source of truth**. It is not generated from an upstream clone any more:
-nothing is fetched from GitHub to rebuild it, and `scripts/build-lined.mjs` (which cloned
-`voidzero-dev/vite-plus` and rewrote it) has been removed.
+This tree is **the source of truth**. Nothing in it is generated from an upstream clone any
+more: no source is fetched to rebuild it, and the old `scripts/build-lined.mjs` (which
+cloned the upstream repository and rewrote it) has been removed.
 
 | | |
 | --- | --- |
-| Origin | Vite+, commit `5e52047dec15182f6127634e4227325385504ecd` |
+| Upstream base | Vite+ at commit `5e52047dec15182f6127634e4227325385504ecd`, MIT |
 | Licence | MIT, `LICENSE` verbatim |
 | Upstream checkouts | `rolldown/`, `vite/`, `oxc-node/` vendored here |
 
 ## The vendored upstream checkouts
 
-Rolldown, Vite and oxc-node are not npm dependencies — Vite+ builds them from source, so
+Rolldown, Vite and oxc-node are not npm dependencies — Lined's toolchain builds them from
+source, so
 the repositories are committed in place, at the commits pinned in
 `packages/tools/.upstream-versions.json`:
 

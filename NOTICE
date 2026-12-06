@@ -25,21 +25,23 @@ Announcer voices — "kuon" pack (public/sounds/lined/announcer/kuon/)
 
 ────────────────────────────────────────────────────────────────────────────
 Build tool (tooling/vite/)
-  Forked from Vite 8.4.1 — https://vite.dev
-  Copyright (c) 2019-present, Yuxi (Evan) You and Vite contributors.
-  MIT licensed; see tooling/vite/LICENSE.md. The command, banner, log prefix
-  and config filename are Lined's; the MIT licence is retained verbatim.
+  Lined's own build tool and dev server, installed as the `vite` specifier the
+  ecosystem's plugins import. The command, banner, log prefix and config
+  filename are Lined's.
+  Upstream code: Vite 8.4.1, Copyright (c) 2019-present, Yuxi (Evan) You and
+  Vite contributors, MIT licensed; see tooling/vite/LICENSE.md, retained
+  verbatim.
 ────────────────────────────────────────────────────────────────────────────
 
 ────────────────────────────────────────────────────────────────────────────
 Toolchain source (tooling/lined/)
-  Forked from Vite+ — https://github.com/voidzero-dev/vite-plus
-  Copyright (c) 2026-present, VoidZero Inc. MIT licensed; see
-  tooling/lined/LICENSE, retained verbatim. Crate names, npm packages, the
-  `lined` command and the LINED_* variables are Lined's; upstream project URLs
-  and the names of the tools it bundles (Vite, Vitest, Oxlint, Oxfmt, Rolldown,
-  tsdown, oxc-node) are kept so attribution and links stay correct.
-  Regenerate it with `npm run lined:build`; see tooling/lined/README-LINED.md.
+  Lined's own toolchain source: the `lined`/`linedx`/`linedr` commands, the
+  `lined` and `@lined/*` packages, and the LINED_* variables are Lined's.
+  Upstream code: Vite+, Copyright (c) 2026-present, VoidZero Inc., MIT
+  licensed; see tooling/lined/LICENSE, retained verbatim. The names of the
+  tools it bundles (Vite, Vitest, Oxlint, Oxfmt, Rolldown, tsdown, oxc-node,
+  vite-task) are kept because they are real published packages and links.
+  Re-pin it with `sync-remote --clean`; see tooling/lined/README-LINED.md.
 ────────────────────────────────────────────────────────────────────────────
 
 ────────────────────────────────────────────────────────────────────────────
