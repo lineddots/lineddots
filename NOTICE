@@ -24,6 +24,14 @@ Announcer voices — "kuon" pack (public/sounds/lined/announcer/kuon/)
 ────────────────────────────────────────────────────────────────────────────
 
 ────────────────────────────────────────────────────────────────────────────
+Build tool (tooling/vite/)
+  Forked from Vite 8.4.1 — https://vite.dev
+  Copyright (c) 2019-present, Yuxi (Evan) You and Vite contributors.
+  MIT licensed; see tooling/vite/LICENSE.md. The command, banner, log prefix
+  and config filename are Lined's; the MIT licence is retained verbatim.
+────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────
 Rendering engine (engine/)
   Based on three.js 0.184.0 — https://threejs.org
   Copyright 2010-2026 Three.js Authors. MIT licensed; see engine/LICENSE.

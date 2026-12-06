@@ -10,17 +10,17 @@
   "scripts": {
     "engine:build": "node scripts/build-engine.mjs",
     "predev": "node scripts/ensure-native.mjs",
-    "dev": "concurrently -k -n web,server -c cyan,magenta \"vite\" \"tsx watch server/index.ts\"",
+    "dev": "concurrently -k -n web,server -c cyan,magenta \"lined\" \"tsx watch server/index.ts\"",
     "predev:lan": "node scripts/ensure-native.mjs && node scripts/lan-url.mjs",
-    "dev:lan": "concurrently -k -n web,server -c cyan,magenta \"vite --host\" \"tsx watch server/index.ts\"",
+    "dev:lan": "concurrently -k -n web,server -c cyan,magenta \"lined --host\" \"tsx watch server/index.ts\"",
     "predev:server": "node scripts/ensure-native.mjs",
-    "dev:web": "vite",
+    "dev:web": "lined",
     "dev:server": "tsx watch server/index.ts",
     "lan": "node scripts/lan-url.mjs",
     "netcode:load": "tsx scripts/netcode-load.ts",
     "bots:sim": "tsx scripts/bot-sim.ts",
-    "build": "vite build",
-    "preview": "vite preview",
+    "build": "lined build",
+    "preview": "lined preview",
     "start": "NODE_ENV=production tsx server/index.ts",
     "serve": "npm run build && npm run start",
     "lint": "eslint .",
@@ -57,7 +57,7 @@
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
     "typescript-eslint": "^8.71.0",
-    "vite": "^8.4.1"
+    "vite": "file:tooling/vite"
   },
   "allowScripts": {
     "better-sqlite3": true,

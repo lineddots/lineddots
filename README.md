@@ -82,7 +82,7 @@ Deep dives: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) ·
 | Layer        | Choice                                                              |
 | ------------ | ------------------------------------------------------------------ |
 | Rendering    | `@lined/engine` (Three.js 0.184, rebranded; imperative, one WebGL canvas; the HUD is DOM) |
-| Client app   | React 19 + React Router, bundled by [Vite](https://vitejs.dev)     |
+| Client app   | React 19 + React Router, bundled by `lined` (a fork of Vite 8)     |
 | Styling      | Tailwind CSS v4                                                     |
 | Game server  | Node.js 24+ + [`ws`](https://github.com/websockets/ws), run via `tsx` |
 | HTTP / API   | Express (static client + stats/auth/admin APIs)                     |

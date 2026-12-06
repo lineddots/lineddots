@@ -23,6 +23,9 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // Extra hostnames the dev server answers on (comma-separated). Kept out of
+    // git because they are per-environment preview hosts.
+    allowedHosts: process.env.LINED_ALLOWED_HOSTS?.split(','),
     // Agent worktrees live under .claude/worktrees; don't let their edits reload the dev tab.
     watch: { ignored: ['**/.claude/**', '**/dist/**'] },
     proxy: {
