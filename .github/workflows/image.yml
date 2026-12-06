@@ -74,27 +74,27 @@ jobs:
 
       # Actions logs need admin access, so a failing build is invisible outside
       # the browser. A check-run annotation, by contrast, is public: publish the
-      # error lines and the last lines of the Docker output as one small
-      # annotation each (a long single message gets truncated), so the failure
-      # can be read from the runs API without signing in.
+      # last lines of the Docker output plus the real error lines as one compact
+      # annotation (GitHub keeps the first ~4 KB of a message and only ten
+      # error annotations per step, so the interesting lines go first).
       - name: Report a build failure
         if: steps.build.outcome == 'failure'
         env:
           LOG: ${{ runner.temp }}/build.log
         run: |
           set -euo pipefail
-          annotate() {
-            local title="$1" line="$2"
-            line="${line//'%'/%25}"
-            line="${line//$'\r'/%0D}"
-            echo "::error title=${title}::${line:0:900}"
-          }
-          while IFS= read -r line; do
-            annotate 'build error' "$line"
-          done < <(grep -a -i -E 'error|fail|no space|killed|signal|cannot|denied' "$LOG" | tail -n 24)
-          while IFS= read -r line; do
-            annotate 'build tail' "$line"
-          done < <(tail -n 10 "$LOG")
+          {
+            echo '--- last lines ---'
+            tail -n 8 "$LOG" | cut -c 1-300
+            echo '--- errors ---'
+            grep -a -E 'error(\[|:)|ERROR: |failed to solve|no space left|Killed|signal:|--> ' "$LOG" \
+              | grep -av 'Compiling ' | tail -n 8 | cut -c 1-300
+          } > "$RUNNER_TEMP/report.txt"
+          report="$(head -c 3800 "$RUNNER_TEMP/report.txt")"
+          report="${report//'%'/%25}"
+          report="${report//$'\r'/%0D}"
+          report="${report//$'\n'/%0A}"
+          echo "::error title=Image build failed::${report}"
           exit 1
 
       - name: Trigger the Railway deploy
