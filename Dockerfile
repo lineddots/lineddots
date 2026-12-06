@@ -22,9 +22,10 @@ ENV CI=1 \
 # git + network: `sync-remote` clones Rolldown, Vite and oxc-node at the commits
 # pinned in packages/tools/.upstream-versions.json (those checkouts are
 # gitignored, so they are fetched here rather than copied).
-# build-essential + python3: @napi-rs builds the native `lined` binding.
+# build-essential + python3 + cmake: @napi-rs builds the native `lined` binding,
+# and Rolldown's mimalloc crates compile through CMake.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      build-essential python3 git curl ca-certificates xz-utils \
+      build-essential python3 cmake git curl ca-certificates xz-utils \
     && rm -rf /var/lib/apt/lists/*
 # rust-toolchain.toml pins nightly-2026-08-02 with rust-src and two bare-metal
 # targets; rustup provisions exactly that on the first cargo invocation.
