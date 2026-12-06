@@ -22,8 +22,10 @@ permissions:
   packages: write
 
 concurrency:
+  # A newer push supersedes a running toolchain build: the image is a pure
+  # function of the sources, so waiting for an outdated one only wastes time.
   group: toolchain-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   IMAGE: ghcr.io/lineddots/lined-toolchain
