@@ -1,0 +1,34 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## a.js
+
+```js
+import { t as require_shared } from "./shared.js";
+// a.js
+require_shared();
+
+```
+
+## b.js
+
+```js
+import { t as require_shared } from "./shared.js";
+// b.js
+require_shared();
+
+```
+
+## shared.js
+
+```js
+// HIDDEN [\0rolldown/runtime.js]
+// shared.js
+var require_shared = /* @__PURE__ */ __commonJSMin((() => {
+	globalThis.sideEffectExecuted = true;
+}));
+export { require_shared as t };
+
+```

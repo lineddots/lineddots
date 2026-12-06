@@ -1,0 +1,187 @@
+use std::{
+  path::PathBuf,
+  sync::{Arc, Weak},
+};
+
+use arcstr::ArcStr;
+use derive_more::Debug;
+use rolldown_common::{
+  LogWithoutPlugin, ModuleDefFormat, ResolvedId,
+  side_effects::{DeterminedSideEffects, HookSideEffects},
+};
+
+use crate::{
+  PluginContextResolveOptions, plugin_context::PluginContextMeta,
+  types::hook_resolve_id_skipped::HookResolveIdSkipped,
+};
+
+use super::NativePluginContextImpl;
+
+#[derive(Debug)]
+pub struct NapiPluginContextImpl;
+
+#[derive(Debug, Clone)]
+pub enum PluginContext {
+  Napi(Arc<NapiPluginContextImpl>),
+  Native(Arc<NativePluginContextImpl>),
+}
+
+macro_rules! call_native_only {
+  ($self:expr, $method_name:literal, $ctx:ident => $native_expr:expr) => {
+    match $self {
+      PluginContext::Napi(_) => {
+        unimplemented!(concat!("Can't call `", $method_name, "` on PluginContext::Napi"))
+      }
+      PluginContext::Native($ctx) => $native_expr,
+    }
+  };
+}
+
+impl PluginContext {
+  #[must_use]
+  pub fn new_napi_context() -> Self {
+    Self::Napi(Arc::new(NapiPluginContextImpl))
+  }
+
+  #[must_use]
+  pub fn fork_with_skipped_resolve_calls(
+    &self,
+    skipped_resolve_calls: Vec<Arc<HookResolveIdSkipped>>,
+  ) -> Self {
+    match self {
+      PluginContext::Napi(_) => self.clone(),
+      PluginContext::Native(ctx) => Self::Native(Arc::new(NativePluginContextImpl {
+        plugin_name: ctx.plugin_name.clone(),
+        skipped_resolve_calls,
+        plugin_idx: ctx.plugin_idx,
+        plugin_driver: Weak::clone(&ctx.plugin_driver),
+        meta: Arc::clone(&ctx.meta),
+        resolver: Arc::clone(&ctx.resolver),
+        file_emitter: Arc::clone(&ctx.file_emitter),
+        options: Arc::clone(&ctx.options),
+        watch_files: Arc::clone(&ctx.watch_files),
+        module_infos: Arc::clone(&ctx.module_infos),
+        module_side_effects_overrides: Arc::clone(&ctx.module_side_effects_overrides),
+        tx: Arc::clone(&ctx.tx),
+        session: ctx.session.clone(),
+        log_hook_tasks: Arc::clone(&ctx.log_hook_tasks),
+        bundle_span: ctx.bundle_span.clone(),
+        manual_resolve_span: ctx.manual_resolve_span.clone(),
+      })),
+    }
+  }
+
+  pub async fn load(
+    &self,
+    raw_id: &str,
+    attributes: rolldown_common::ImportAttributes,
+    side_effects: Option<HookSideEffects>,
+    module_def_format: ModuleDefFormat,
+    resolve_dependencies: bool,
+    module_options_receipt: Option<u32>,
+  ) -> anyhow::Result<()> {
+    call_native_only!(self, "load", ctx => ctx.load(raw_id, attributes, side_effects, module_def_format, resolve_dependencies, module_options_receipt).await)
+  }
+
+  pub async fn resolve(
+    &self,
+    specifier: &str,
+    importer: Option<&str>,
+    extra_options: Option<PluginContextResolveOptions>,
+  ) -> anyhow::Result<Result<ResolvedId, rolldown_resolver::ResolveError>> {
+    call_native_only!(self, "resolve", ctx => ctx.resolve(specifier, importer, extra_options).await)
+  }
+
+  pub fn emit_chunk(&self, chunk: rolldown_common::EmittedChunk) -> anyhow::Result<ArcStr> {
+    call_native_only!(self, "emit_chunk", ctx => ctx.emit_chunk(chunk))
+  }
+
+  pub fn emit_file(
+    &self,
+    file: rolldown_common::EmittedAsset,
+    fn_asset_filename: Option<String>,
+    fn_sanitized_file_name: Option<String>,
+  ) -> anyhow::Result<ArcStr> {
+    call_native_only!(self, "emit_file", ctx => ctx.emit_file(file, fn_asset_filename, fn_sanitized_file_name))
+  }
+
+  pub async fn emit_file_async(
+    &self,
+    file: rolldown_common::EmittedAsset,
+  ) -> anyhow::Result<ArcStr> {
+    call_native_only!(self, "emit_file_async", ctx => ctx.emit_file_async(file).await)
+  }
+
+  pub fn get_file_name(&self, reference_id: &str) -> anyhow::Result<ArcStr> {
+    call_native_only!(self, "get_file_name", ctx => ctx.get_file_name(reference_id))
+  }
+
+  pub fn associate_module_with_file_ref(&self, module_id: &str, reference_id: &str) {
+    call_native_only!(self, "associate_module_with_file_ref", ctx => ctx.associate_module_with_file_ref(module_id, reference_id));
+  }
+
+  pub fn get_module_info(&self, module_id: &str) -> Option<Arc<rolldown_common::ModuleInfo>> {
+    call_native_only!(self, "get_module_info", ctx => ctx.get_module_info(module_id))
+  }
+
+  /// `getModuleInfo(module_id)?.moduleSideEffects`. It runs a `treeshake.moduleSideEffects`
+  /// function when the value needs it.
+  pub async fn get_module_side_effects(
+    &self,
+    module_id: &str,
+  ) -> anyhow::Result<Option<DeterminedSideEffects>> {
+    call_native_only!(self, "get_module_side_effects", ctx => ctx.get_module_side_effects(module_id).await)
+  }
+
+  /// Like a JS write to `getModuleInfo(module_id).moduleSideEffects`. `None` is a write of `null`.
+  /// A write after `buildEnd` is ignored, and the first one in a build logs a warning.
+  pub fn set_module_side_effects(&self, module_id: &str, side_effects: Option<HookSideEffects>) {
+    call_native_only!(self, "set_module_side_effects", ctx => ctx.set_module_side_effects(module_id, side_effects));
+  }
+
+  /// Like `set_module_side_effects`, but returns `true` for the first ignored write after
+  /// `buildEnd` instead of warning, so the caller can warn.
+  pub fn set_module_side_effects_without_warning(
+    &self,
+    module_id: &str,
+    side_effects: Option<HookSideEffects>,
+  ) -> bool {
+    call_native_only!(self, "set_module_side_effects_without_warning", ctx => ctx.set_module_side_effects_without_warning(module_id, side_effects))
+  }
+
+  pub fn cwd(&self) -> &PathBuf {
+    call_native_only!(self, "cwd", ctx => ctx.cwd())
+  }
+
+  /// Add a file or a directory as a watch dependency.
+  pub fn add_watch_file(&self, file: &str) {
+    call_native_only!(self, "add_watch_file", ctx => ctx.add_watch_file(file));
+  }
+
+  pub fn meta(&self) -> &PluginContextMeta {
+    call_native_only!(self, "meta", ctx => &ctx.meta)
+  }
+
+  pub fn options(&self) -> &rolldown_common::NormalizedBundlerOptions {
+    call_native_only!(self, "options", ctx => &ctx.options)
+  }
+
+  pub fn file_emitter(&self) -> &rolldown_common::SharedFileEmitter {
+    call_native_only!(self, "file_emitter", ctx => &ctx.file_emitter)
+  }
+
+  #[inline]
+  pub fn info(&self, log: LogWithoutPlugin) {
+    call_native_only!(self, "info", ctx => ctx.info(log));
+  }
+
+  #[inline]
+  pub fn warn(&self, log: LogWithoutPlugin) {
+    call_native_only!(self, "warn", ctx => ctx.warn(log));
+  }
+
+  #[inline]
+  pub fn debug(&self, log: LogWithoutPlugin) {
+    call_native_only!(self, "debug", ctx => ctx.debug(log));
+  }
+}

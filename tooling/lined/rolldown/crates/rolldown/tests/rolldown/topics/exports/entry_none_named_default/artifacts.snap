@@ -1,0 +1,33 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## lib.js
+
+```js
+Object.defineProperties(exports, {
+	__esModule: { value: true },
+	[Symbol.toStringTag]: { value: "Module" }
+});
+// lib.js
+var lib_default = { value: 42 };
+const named = "named_value";
+exports.default = lib_default;
+exports.named = named;
+
+```
+
+## main.js
+
+```js
+Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+// HIDDEN [\0rolldown/runtime.js]
+let node_assert = require("node:assert");
+const require_lib = require("./lib.js");
+node_assert = __toESM(node_assert);
+// main.js
+node_assert.default.strictEqual(require_lib.default.value, 42);
+exports.lib = require_lib.default;
+
+```

@@ -1,0 +1,28 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+// main.js
+console.log(window.bar(function() {
+	return 1;
+}));
+
+```
+
+# Variant: [comments: true]
+
+## Assets
+
+### main.js
+
+```js
+// main.js
+console.log(/* @__PURE__ */ window.bar(function() {
+	return 1;
+}));
+
+```

@@ -1,0 +1,16 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## entry.js
+
+```js
+// HIDDEN [\0rolldown/runtime.js]
+// lib.mjs
+var lib_exports = /* @__PURE__ */ __exportAll({ ["__proto__"]: () => 123 });
+// entry.js
+const lib = (__esmMin((() => {}))(), __toCommonJS(lib_exports));
+console.log(lib.__proto__);
+
+```

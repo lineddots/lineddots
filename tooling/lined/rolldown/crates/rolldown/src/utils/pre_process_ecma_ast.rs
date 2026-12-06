@@ -1,0 +1,511 @@
+use std::path::Path;
+
+use arcstr::ArcStr;
+use oxc::ast::ast::CommentContent;
+use oxc::ast::ast::Program;
+use oxc::ast::ast::{
+  BindingPattern, Declaration, ExportDefaultDeclarationKind, Expression, Function, Statement,
+  VariableDeclarator,
+};
+use oxc::ast_visit::{VisitJs, VisitJsMut, walk_js, walk_js_mut};
+use oxc::diagnostics::{LabeledSpan, Severity as OxcSeverity};
+use oxc::minifier::{CompressOptions, Compressor, TreeShakeOptions};
+use oxc::semantic::{ScopeFlags, Scoping, Stats, SymbolId};
+use oxc::syntax::symbol::SymbolFlags;
+use oxc::transformer::Transformer;
+use oxc::transformer_plugins::{
+  InjectGlobalVariables, ReplaceGlobalDefines, ReplaceGlobalDefinesConfig,
+};
+use oxc_str::CompactStr;
+
+use rolldown_common::{ConstExportMeta, ConstantValue, ModuleId, NormalizedBundlerOptions};
+use rolldown_ecmascript::{EcmaAst, WithMutFields, semantic_builder_for_transform};
+use rolldown_ecmascript_utils::contains_script_closing_tag;
+use rolldown_error::{BatchedBuildDiagnostic, BuildDiagnostic, BuildResult, EventKind, Severity};
+use rustc_hash::{FxHashMap, FxHashSet};
+
+use crate::ast_scanner::facade_symbol_reserve;
+use crate::types::oxc_parse_type::OxcParseType;
+
+use super::parse_to_ecma_ast::ParseToEcmaAstResult;
+use super::tweak_ast_for_scanning::PreProcessor;
+
+#[derive(Default)]
+pub struct PreProcessEcmaAst {
+  /// Semantic statistics.
+  stats: Stats,
+}
+
+impl PreProcessEcmaAst {
+  #[expect(clippy::too_many_arguments)]
+  pub fn build(
+    &mut self,
+    mut ast: EcmaAst,
+    stable_id: &str,
+    module_id: &ModuleId,
+    should_warn_on_invalid_annotation: bool,
+    parsed_type: &OxcParseType,
+    replace_global_define_config: Option<&ReplaceGlobalDefinesConfig>,
+    bundle_options: &NormalizedBundlerOptions,
+    has_lazy_export: bool,
+  ) -> BuildResult<ParseToEcmaAstResult> {
+    let resolved_id = module_id.as_str();
+    let source = ast.source().clone();
+
+    // Step 0: Move directive comments attached to 0 so that it's not removed when the directives are removed
+    if !ast.program().directives.is_empty() && !ast.program().comments.is_empty() {
+      ast.program.with_mut(|WithMutFields { program, .. }| {
+        let mut i = 0;
+        for directive in &program.directives {
+          while i < program.comments.len() {
+            let comment = &mut program.comments[i];
+            if comment.attached_to == directive.span.start {
+              comment.attached_to = 0;
+            } else if comment.attached_to > directive.span.start {
+              break;
+            }
+            i += 1;
+          }
+        }
+      });
+    }
+
+    // Step 1: Build initial semantic data and check for semantic errors.
+    let semantic_ret = ast.program.with_dependent(|_owner, dep| {
+      semantic_builder_for_transform().with_check_syntax_error(true).build(&dep.program)
+    });
+
+    let diagnostics = semantic_ret.diagnostics;
+    if diagnostics.has_errors() {
+      return Err(
+        BuildDiagnostic::from_oxc_diagnostics(
+          diagnostics.into_iter().filter(|d| d.severity == OxcSeverity::Error),
+          &source,
+          resolved_id,
+          Severity::Error,
+          EventKind::ParseError,
+        )
+        .into(),
+      );
+    }
+    let mut warnings = BuildDiagnostic::from_oxc_diagnostics(
+      diagnostics,
+      &source,
+      resolved_id,
+      Severity::Warning,
+      EventKind::ParseError,
+    );
+    // Surface invalid annotations flagged by oxc (issue #8898).
+    // oxc marks misplaced `PURE` and `NO_SIDE_EFFECTS` comments with their
+    // respective `NotApplied` variants when the parser cannot apply them.
+    // Aligns with Rollup's `INVALID_ANNOTATION` log code.
+    if should_warn_on_invalid_annotation {
+      warnings.extend(ast.program.with_dependent(|_owner, dep| {
+        invalid_annotation_warnings(&dep.program, &source, resolved_id)
+      }));
+    }
+
+    self.stats = semantic_ret.semantic.stats();
+    let mut scoping = Some(semantic_ret.semantic.into_scoping());
+    self.clear_no_side_effects_replaceable_by_eval(&mut ast, &mut scoping);
+
+    // Extract enum member values before the transformer converts enums.
+    // This runs before Step 3 (transformer) because `optimize_const_enums` / `optimize_enums`
+    // remove or rewrite enum declarations, making member values unrecoverable afterward.
+    //
+    // Both const and regular enums are extracted so member accesses can be inlined.
+    // Tree-shaking in `include_statements.rs` skips including the enum declaration
+    // when a member access will be inlined. Regular enum IIFEs are `@__PURE__`, so
+    // they are naturally tree-shaken if no other references keep them alive.
+    // Enums are a TypeScript-only construct, so only Ts/Tsx modules can declare
+    // them. For plain JS/JSX modules, skip the full symbol-table walk and the map
+    // allocation entirely (the result would always be empty).
+    let enum_member_value_map = if matches!(parsed_type, OxcParseType::Ts | OxcParseType::Tsx) {
+      let scoping_ref = scoping.as_mut().unwrap();
+      let mut enum_values: FxHashMap<CompactStr, FxHashMap<CompactStr, ConstExportMeta>> =
+        FxHashMap::default();
+
+      // Walk enum declarations → body scopes → member bindings to collect values.
+      for symbol_id in scoping_ref.symbol_ids() {
+        let flags = scoping_ref.symbol_flags(symbol_id);
+        if !(flags.is_const_enum() || flags.contains(SymbolFlags::RegularEnum)) {
+          continue;
+        }
+        let Some(body_scopes) = scoping_ref.get_enum_body_scopes(symbol_id) else { continue };
+        let members =
+          enum_values.entry(CompactStr::from(scoping_ref.symbol_name(symbol_id))).or_default();
+
+        for &body_scope in body_scopes {
+          for (member_name, &member_sym) in scoping_ref.get_bindings(body_scope) {
+            if let Some(value) = scoping_ref.get_enum_member_value(member_sym) {
+              let rolldown_value = match value {
+                oxc::syntax::constant_value::ConstantValue::Number(n) => ConstantValue::Number(*n),
+                oxc::syntax::constant_value::ConstantValue::String(s) => {
+                  ConstantValue::String(s.to_string())
+                }
+              };
+              members.insert(
+                CompactStr::from(member_name.as_str()),
+                ConstExportMeta::new(rolldown_value, false),
+              );
+            }
+          }
+        }
+      }
+      enum_values
+    } else {
+      FxHashMap::default()
+    };
+
+    // Step 2: Run define plugin.
+    if let Some(replace_global_define_config) = replace_global_define_config {
+      ast.program.with_mut(|WithMutFields { program, allocator, .. }| {
+        let ret = ReplaceGlobalDefines::new(allocator, replace_global_define_config.clone())
+          .build(scoping.take().unwrap(), program);
+        if !ret.changed {
+          scoping = Some(ret.scoping);
+        }
+      });
+    }
+
+    // Step 3: Transform TypeScript and jsx.
+    // Note: Currently, the newest syntax oxc_transform can lower is ES2026
+    // explicit resource management (`using`); the ES2025 regexp features are
+    // not transformed. `LOWERABLE_ES_FEATURES` in `rolldown_common` holds the
+    // full list `should_transform_js` is decided from.
+    let is_not_js = !matches!(parsed_type, OxcParseType::Js);
+    let mut preserve_jsx = false;
+    if is_not_js
+      || bundle_options.transform_options.should_transform_js
+      // Run transformer on JS files containing `</script` to handle tagged template literals.
+      || contains_script_closing_tag(ast.source().as_bytes())
+    {
+      ast.program.with_mut(|WithMutFields { program, allocator, .. }| {
+        // Pass file path only for non-JS modules (TS/TSX/JSX) to enable tsconfig discovery.
+        // For plain JS files, we skip tsconfig lookup since they don't need TS-specific transformations.
+        let transform_options = bundle_options
+          .transform_options
+          .options_for_file(is_not_js.then_some(Path::new(module_id.raw_id())), &mut warnings)?;
+        if !transform_options.jsx.jsx_plugin {
+          preserve_jsx = true;
+        }
+
+        let scoping = self.recreate_scoping(&mut scoping, program);
+        // Import attributes are not part of the file name, e.g. `_jsxFileName`.
+        let stable_path =
+          stable_id.strip_suffix(module_id.attributes_suffix()).unwrap_or(stable_id);
+        let ret = Transformer::new(allocator, Path::new(stable_path), &transform_options)
+          .build_with_scoping(scoping, program);
+
+        let diagnostics = ret.diagnostics;
+        if diagnostics.has_errors() {
+          return Err(BatchedBuildDiagnostic::from(BuildDiagnostic::from_oxc_diagnostics(
+            diagnostics.into_iter().filter(|d| d.severity == OxcSeverity::Error),
+            &source,
+            resolved_id,
+            Severity::Error,
+            EventKind::TransformError,
+          )));
+        }
+        warnings.extend(BuildDiagnostic::from_oxc_diagnostics(
+          diagnostics,
+          &source,
+          resolved_id,
+          Severity::Warning,
+          EventKind::ToleratedTransform,
+        ));
+        Ok(())
+      })?;
+    }
+
+    debug_assert!(
+      ast.program().source_type.is_javascript(),
+      "ECMAScript transform must produce a JavaScript AST"
+    );
+
+    // Step 4: Run inject plugin.
+    if !bundle_options.inject.is_empty() {
+      ast.program.with_mut(|WithMutFields { program, allocator, .. }| {
+        let new_scoping = self.recreate_scoping(&mut scoping, program);
+        let inject_config = bundle_options.oxc_inject_global_variables_config.clone();
+        let ret = InjectGlobalVariables::new(allocator, inject_config).build(new_scoping, program);
+        if !ret.changed {
+          scoping = Some(ret.scoping);
+        }
+      });
+    }
+
+    // Step 5: Run DCE.
+    // Avoid DCE for lazy export.
+    if bundle_options.treeshake.is_some() && !has_lazy_export {
+      ast.program.with_mut(|WithMutFields { program, allocator, .. }| {
+        let scoping = self.recreate_scoping(&mut scoping, program);
+        let mut treeshake = TreeShakeOptions::from(&bundle_options.treeshake);
+        treeshake.invalid_import_side_effects = true;
+        let options = CompressOptions {
+          target: bundle_options.transform_options.target.clone(),
+          treeshake,
+          ..CompressOptions::dce()
+        };
+        Compressor::new(allocator).dead_code_elimination_with_scoping(program, scoping, options);
+      });
+    }
+
+    // Step 6: Modify AST for Rolldown.
+    let (scoping, import_defer_spans, facade_symbol_reserve) =
+      ast.program.with_mut(|WithMutFields { program, allocator, .. }| {
+        let mut pre_processor = PreProcessor::new(
+          allocator,
+          bundle_options.keep_names,
+          Some(&bundle_options.drop_labels),
+        );
+        pre_processor.visit_program(program);
+        let defer_spans = pre_processor.take_defer_spans();
+        let facade_symbol_reserve =
+          facade_symbol_reserve(program, bundle_options.is_dev_mode_enabled());
+        (self.build_scoping(program, facade_symbol_reserve), defer_spans, facade_symbol_reserve)
+      });
+
+    warnings.extend(import_defer_spans.into_iter().map(|span| {
+      BuildDiagnostic::oxc_error(
+        source.clone(),
+        resolved_id.to_string(),
+        String::new(),
+        "`import defer` is currently lowered to a normal import. This changes execution timing because side effects run immediately instead of when the deferred import is first used.".to_string(),
+        vec![LabeledSpan::at(
+          span.start..span.end,
+          "The deferred phase is removed here.",
+        )],
+        EventKind::UnsupportedFeatureError,
+      )
+      .with_severity_warning()
+    }));
+
+    Ok(ParseToEcmaAstResult {
+      ast,
+      scoping,
+      facade_symbol_reserve,
+      has_lazy_export,
+      warnings,
+      preserve_jsx,
+      enum_member_value_map,
+    })
+  }
+
+  /// oxc treats every call of a `@__NO_SIDE_EFFECTS__` binding as pure. Direct `eval` can replace
+  /// a `let`, a `var` or a function declaration without a write reference, so drop the
+  /// annotation of each such binding before the dead code elimination runs.
+  fn clear_no_side_effects_replaceable_by_eval(
+    &mut self,
+    ast: &mut EcmaAst,
+    scoping: &mut Option<Scoping>,
+  ) {
+    let scoping_ref = scoping.as_ref().unwrap();
+    if !scoping_ref.root_scope_flags().contains_direct_eval() {
+      return;
+    }
+    let symbols = scoping_ref
+      .no_side_effects()
+      .iter()
+      .copied()
+      .filter(|&symbol_id| {
+        !scoping_ref.symbol_flags(symbol_id).is_const_variable()
+          && scoping_ref.scope_flags(scoping_ref.symbol_scope_id(symbol_id)).contains_direct_eval()
+      })
+      .collect::<FxHashSet<_>>();
+    if symbols.is_empty() {
+      return;
+    }
+    ast.program.with_mut(|WithMutFields { program, .. }| {
+      ClearNoSideEffects { symbols: &symbols }.visit_program(program);
+      *scoping = Some(self.recreate_scoping(&mut None, program));
+    });
+  }
+
+  fn recreate_scoping(&mut self, scoping: &mut Option<Scoping>, program: &Program<'_>) -> Scoping {
+    if let Some(scoping) = scoping.take() {
+      return scoping;
+    }
+    self.build_scoping(program, 0)
+  }
+
+  /// Builds a scoping with room for `extra_symbols` more symbols than the previous build created.
+  fn build_scoping(&mut self, program: &Program<'_>, extra_symbols: u32) -> Scoping {
+    let ret = semantic_builder_for_transform()
+      // Preallocate memory for the underlying data structures.
+      .with_stats(Stats { symbols: self.stats.symbols + extra_symbols, ..self.stats })
+      .build(program)
+      .semantic;
+    self.stats = ret.stats();
+    ret.into_scoping()
+  }
+}
+
+fn function_declaration_stmt_start(stmt: &Statement<'_>) -> Option<u32> {
+  match stmt {
+    Statement::FunctionDeclaration(decl) => Some(decl.span.start),
+    Statement::ExportDeclaration(e) => match &e.declaration {
+      Declaration::FunctionDeclaration(decl) => Some(decl.span.start),
+      _ => None,
+    },
+    Statement::ExportDefaultDeclaration(e) => match &e.declaration {
+      ExportDefaultDeclarationKind::FunctionDeclaration(decl) => Some(decl.span.start),
+      _ => None,
+    },
+    _ => None,
+  }
+}
+
+struct FunctionDeclarationStartMatcher {
+  target_statement_starts: FxHashSet<u32>,
+  matched_statement_starts: FxHashSet<u32>,
+  remaining_target_count: usize,
+}
+
+impl FunctionDeclarationStartMatcher {
+  fn new(target_statement_starts: FxHashSet<u32>) -> Self {
+    let remaining_target_count = target_statement_starts.len();
+    Self {
+      target_statement_starts,
+      matched_statement_starts: FxHashSet::default(),
+      remaining_target_count,
+    }
+  }
+}
+
+impl<'ast> VisitJs<'ast> for FunctionDeclarationStartMatcher {
+  fn visit_program(&mut self, program: &Program<'ast>) {
+    for stmt in &program.body {
+      if self.remaining_target_count == 0 {
+        break;
+      }
+      self.visit_statement(stmt);
+    }
+  }
+
+  fn visit_statement(&mut self, stmt: &Statement<'ast>) {
+    if self.remaining_target_count == 0 {
+      return;
+    }
+    if let Some(start) = function_declaration_stmt_start(stmt) {
+      if self.target_statement_starts.contains(&start)
+        && self.matched_statement_starts.insert(start)
+      {
+        self.remaining_target_count -= 1;
+      }
+    }
+    if self.remaining_target_count > 0 {
+      walk_js::walk_statement(self, stmt);
+    }
+  }
+}
+
+/// Drops `@__NO_SIDE_EFFECTS__` from the functions that initialize `symbols`.
+struct ClearNoSideEffects<'a> {
+  symbols: &'a FxHashSet<SymbolId>,
+}
+
+impl<'ast> VisitJsMut<'ast> for ClearNoSideEffects<'_> {
+  fn visit_function(&mut self, func: &mut Function<'ast>, flags: ScopeFlags) {
+    if func.id.as_ref().is_some_and(|id| self.symbols.contains(&id.symbol_id())) {
+      func.pure = false;
+    }
+    walk_js_mut::walk_function(self, func, flags);
+  }
+
+  fn visit_variable_declarator(&mut self, decl: &mut VariableDeclarator<'ast>) {
+    if let BindingPattern::BindingIdentifier(id) = &decl.id
+      && self.symbols.contains(&id.symbol_id())
+    {
+      match &mut decl.init {
+        Some(Expression::FunctionExpression(func)) => func.pure = false,
+        Some(Expression::ArrowFunctionExpression(func)) => func.pure = false,
+        _ => {}
+      }
+    }
+    walk_js_mut::walk_variable_declarator(self, decl);
+  }
+}
+
+fn invalid_annotation_warnings(
+  program: &Program<'_>,
+  source: &ArcStr,
+  resolved_id: &str,
+) -> Vec<BuildDiagnostic> {
+  let not_applied_comments: Vec<_> = program
+    .comments
+    .iter()
+    .filter(|comment| {
+      matches!(
+        comment.content,
+        CommentContent::PureNotApplied | CommentContent::NoSideEffectsNotApplied
+      )
+    })
+    .collect();
+
+  if not_applied_comments.is_empty() {
+    return Vec::new();
+  }
+
+  let target_statement_starts: FxHashSet<u32> = not_applied_comments
+    .iter()
+    .filter(|comment| comment.content == CommentContent::PureNotApplied)
+    .map(|comment| comment.attached_to)
+    .collect();
+  let mut function_declaration_start_matcher =
+    FunctionDeclarationStartMatcher::new(target_statement_starts);
+  function_declaration_start_matcher.visit_program(program);
+
+  not_applied_comments
+    .into_iter()
+    .map(|comment| {
+      let span = comment.span;
+      let annotation = source[span.start as usize..span.end as usize].to_string();
+      let is_before_function_declaration = comment.content == CommentContent::PureNotApplied
+        && function_declaration_start_matcher
+          .matched_statement_starts
+          .contains(&comment.attached_to);
+      BuildDiagnostic::invalid_annotation(
+        resolved_id.to_string(),
+        annotation,
+        source.clone(),
+        span,
+        is_before_function_declaration,
+        comment.content == CommentContent::NoSideEffectsNotApplied,
+      )
+      .with_severity_warning()
+    })
+    .collect()
+}
+
+#[cfg(test)]
+mod tests {
+  use oxc::span::SourceType;
+  use rolldown_ecmascript::EcmaCompiler;
+  use rolldown_error::Severity;
+
+  use super::invalid_annotation_warnings;
+
+  #[test]
+  fn invalid_annotations_have_warning_severity_and_matching_guidance() {
+    let ast = EcmaCompiler::parse(
+      "main.js",
+      "/* #__PURE__ */ globalThis.foo; /* #__NO_SIDE_EFFECTS__ */ globalThis.bar;",
+      SourceType::default(),
+    )
+    .unwrap();
+    let source = ast.source().clone();
+    let warnings = ast
+      .program
+      .with_dependent(|_owner, dep| invalid_annotation_warnings(&dep.program, &source, "main.js"));
+
+    assert_eq!(warnings.len(), 2);
+    for (warning, anchor) in warnings.iter().zip(["pure", "no-side-effects"]) {
+      assert_eq!(warning.severity(), Severity::Warning);
+      let rendered = warning.to_diagnostic().convert_to_string(false);
+      assert!(rendered.contains(&format!(
+        "Correct annotation placement: https://rolldown.rs/in-depth/dead-code-elimination#{anchor}"
+      )));
+    }
+  }
+}

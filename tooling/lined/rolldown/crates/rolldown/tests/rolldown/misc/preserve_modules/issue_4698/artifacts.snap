@@ -1,0 +1,36 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## a.js
+
+```js
+// a.js
+const A = 10;
+export { A };
+
+```
+
+## b.js
+
+```js
+// b.js
+const A = 10;
+export { A };
+
+```
+
+## entrya.js
+
+```js
+export { A } from "./a.js";
+
+```
+
+## entryb.js
+
+```js
+export { A } from "./b.js";
+
+```

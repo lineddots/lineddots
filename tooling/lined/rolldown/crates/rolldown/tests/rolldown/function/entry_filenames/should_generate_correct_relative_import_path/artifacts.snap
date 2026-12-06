@@ -1,0 +1,42 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## chunks/async.mjs
+
+```js
+// async.js
+const value = "async";
+export { value };
+
+```
+
+## chunks/shared.mjs
+
+```js
+// shared.js
+const value = "shared";
+export { value as t };
+
+```
+
+## entries/a.mjs
+
+```js
+import { t as value } from "../chunks/shared.mjs";
+// a.js
+const asyncValue = import("../chunks/async.mjs");
+export { asyncValue, value };
+
+```
+
+## entries/b.mjs
+
+```js
+import { t as value } from "../chunks/shared.mjs";
+// b.js
+const asyncValue = import("../chunks/async.mjs");
+export { asyncValue, value };
+
+```

@@ -1,0 +1,18 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+// module_with_conflict.js
+const a$1 = "from-this-module";
+function test(a) {
+	return a + "-test";
+}
+console.log(a$1);
+// main.js
+console.log("from-other", test("x"));
+
+```

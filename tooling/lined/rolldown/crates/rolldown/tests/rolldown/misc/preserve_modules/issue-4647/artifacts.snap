@@ -1,0 +1,22 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+// main.js
+const mod = () => import("./mod.js");
+export { mod };
+
+```
+
+## mod.js
+
+```js
+// mod.js
+const a = 1e3;
+export { a };
+
+```

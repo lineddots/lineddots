@@ -1,0 +1,22 @@
+import assert from "node:assert";
+// promise-shim.js
+const Promise$1 = "promise-shim";
+// jquery.js
+var jquery_default = "jquery";
+// node-fs.js
+var node_fs_default = "node-fs";
+// object-assign-shim.js
+var object_assign_shim_default = "object-assign-shim";
+// main.js
+assert.strictEqual(Promise$1, "promise-shim");
+assert.strictEqual(Promise$1, "promise-shim");
+assert.strictEqual(jquery_default, "jquery");
+assert.strictEqual(node_fs_default, "node-fs");
+assert.strictEqual(object_assign_shim_default, "object-assign-shim");
+(function(Promise, P, $, fs, Object) {
+	assert.strictEqual(Promise, void 0);
+	assert.strictEqual(P, void 0);
+	assert.strictEqual($, void 0);
+	assert.strictEqual(fs.default, void 0);
+	assert.strictEqual(Object.assign, void 0);
+})(void 0, void 0, void 0, {}, {});

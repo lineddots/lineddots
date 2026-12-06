@@ -1,0 +1,37 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## a.js
+
+```js
+import { t as foo } from "./shared.js";
+// a.js
+console.log(foo);
+
+```
+
+## b.js
+
+```js
+import { t as foo } from "./shared.js";
+// b.js
+console.log(foo);
+
+```
+
+## c.js
+
+```js
+
+```
+
+## shared.js
+
+```js
+// shared.js
+function foo(bar) {}
+export { foo as t };
+
+```

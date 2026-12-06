@@ -1,0 +1,35 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+// main.js
+function _page($$payload, $$props) {
+	res();
+}
+export { _page as default };
+
+```
+
+# Variant: [minify: false]
+
+## Assets
+
+### main.js
+
+```js
+// a.js
+const onMount = () => {};
+
+// main.js
+function _page($$payload, $$props) {
+	/* @__PURE__ */ onMount(async () => {
+		console.log((await void 0).default);
+	}, res());
+}
+
+export { _page as default };
+```

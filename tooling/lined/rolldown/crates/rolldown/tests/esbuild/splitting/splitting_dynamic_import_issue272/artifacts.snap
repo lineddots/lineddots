@@ -1,0 +1,21 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## a.js
+
+```js
+// a.js
+import("./b.js");
+
+```
+
+## b.js
+
+```js
+// b.js
+var b_default = 1;
+export { b_default as default };
+
+```

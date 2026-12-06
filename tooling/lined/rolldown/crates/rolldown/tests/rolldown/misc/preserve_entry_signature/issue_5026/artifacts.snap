@@ -1,0 +1,38 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+import { t as createRouter } from "./router.js";
+// main.js
+await createRouter(() => import("./page.js")).isReady;
+globalThis.result.push("ready");
+
+```
+
+## page.js
+
+```js
+// page.mjs
+globalThis.result = ["foo"];
+
+```
+
+## router.js
+
+```js
+// router.mjs
+const createRouter = (page) => {
+	let readyResolve;
+	const isReady = new Promise((_r) => {
+		readyResolve = _r;
+	});
+	page().then(() => readyResolve());
+	return { isReady };
+};
+export { createRouter as t };
+
+```

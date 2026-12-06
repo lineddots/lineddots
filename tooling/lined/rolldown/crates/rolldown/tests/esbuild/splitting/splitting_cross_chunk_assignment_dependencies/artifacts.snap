@@ -1,0 +1,35 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## a.js
+
+```js
+import { t as setValue } from "./shared.js";
+// a.js
+setValue(123);
+
+```
+
+## b.js
+
+```js
+import "./shared.js";
+
+```
+
+## shared.js
+
+```js
+var value;
+function getValue() {
+	return value;
+}
+function setValue(next) {
+	value = next;
+}
+sideEffects(getValue);
+export { setValue as t };
+
+```

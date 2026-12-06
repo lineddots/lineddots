@@ -1,0 +1,23 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## child.js
+
+```js
+// child.js
+const childFn = () => {
+	console.log("child");
+};
+exports.childFn = childFn;
+
+```
+
+## main.js
+
+```js
+// main.js
+require("./child.js").childFn();
+
+```

@@ -1,0 +1,35 @@
+[package]
+name = "rolldown_error"
+version = "1.3.4"
+publish = true
+description = "rolldown_error"
+readme = "../../README.md"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+edition.workspace = true
+homepage.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+arcstr = { workspace = true }
+ariadne = { workspace = true }
+bitflags = { workspace = true }
+derive_more = { workspace = true }
+heck = { workspace = true }
+memchr = { workspace = true }
+napi = { workspace = true, optional = true }
+oxc = { workspace = true }
+oxc_resolver = { workspace = true }
+rustc-hash = { workspace = true }
+simd-utf16-len = { workspace = true }
+sugar_path = { workspace = true }
+supports-color = { workspace = true }

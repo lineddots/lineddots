@@ -1,0 +1,22 @@
+## /out.js
+### esbuild
+```js
+// entry.js
+((require2) => require2("/test.txt"))();
+```
+### rolldown
+```js
+// entry.js
+((require) => require("/test.txt"))();
+
+```
+### diff
+```diff
+===================================================================
+--- esbuild	/out.js
++++ rolldown	entry.js
+@@ -1,1 +1,1 @@
+-(require2 => require2("/test.txt"))();
++(require => require("/test.txt"))();
+
+```

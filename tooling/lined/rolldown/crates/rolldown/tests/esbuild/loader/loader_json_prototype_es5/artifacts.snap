@@ -1,0 +1,15 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## entry.js
+
+```js
+// entry.js
+console.log({
+	"": "The property below should NOT be converted to a computed property for ES5:",
+	["__proto__"]: { "foo": "bar" }
+});
+
+```

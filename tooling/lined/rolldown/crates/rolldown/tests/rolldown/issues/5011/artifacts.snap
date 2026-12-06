@@ -1,0 +1,38 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## after-preload-dynamic.js
+
+```js
+// src/after-preload-dynamic.js
+import("./dynamic-foo.js");
+console.log("after preload dynamic");
+
+```
+
+## before-preload-dynamic.js
+
+```js
+// src/before-preload-dynamic.js
+import("./dynamic-foo.js");
+console.log("before preload dynamic");
+
+```
+
+## dynamic-foo.js
+
+```js
+// src/dynamic-foo.js
+console.log("dynamic-foo");
+
+```
+
+## entry.js
+
+```js
+import "./before-preload-dynamic.js";
+import "./after-preload-dynamic.js";
+
+```

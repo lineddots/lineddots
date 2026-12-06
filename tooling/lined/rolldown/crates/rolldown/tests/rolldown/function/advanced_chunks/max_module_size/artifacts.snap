@@ -1,0 +1,21 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+import "./smaller-than-20.js";
+// size-23.js
+console.log(0x499602d2);
+
+```
+
+## smaller-than-20.js
+
+```js
+// size-14.js
+console.log(0);
+
+```

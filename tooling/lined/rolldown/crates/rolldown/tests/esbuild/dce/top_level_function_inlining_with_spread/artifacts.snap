@@ -1,0 +1,26 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## entry-outer.js
+
+```js
+// entry-outer.js
+args;
+[...args];
+args;
+[...args];
+
+```
+
+## entry.js
+
+```js
+// entry.js
+args;
+[...args];
+args;
+[...args];
+
+```

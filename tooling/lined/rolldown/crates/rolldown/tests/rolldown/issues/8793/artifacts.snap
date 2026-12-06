@@ -1,0 +1,36 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## chunk.js
+
+```js
+// chunk.js
+function Ub() {}
+export { Ub as Pb };
+
+```
+
+## index.js
+
+```js
+import { Pb as Ub$1 } from "./chunk.js";
+// index.js
+console.log(() => {
+	"use strict";
+	return 0;
+});
+var Ub = [
+	"open",
+	"opening",
+	"toggle"
+];
+console.log(class {
+	constructor() {
+		console.log(Ub);
+	}
+	static p = Ub$1({});
+});
+
+```

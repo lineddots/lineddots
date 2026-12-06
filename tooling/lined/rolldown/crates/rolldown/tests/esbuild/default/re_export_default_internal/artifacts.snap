@@ -1,0 +1,15 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## entry.js
+
+```js
+// foo.js
+var foo_default = "foo";
+// bar.js
+var bar_default = "bar";
+export { bar_default as bar, foo_default as foo };
+
+```

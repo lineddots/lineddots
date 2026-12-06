@@ -1,0 +1,26 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+// HIDDEN [\0rolldown/runtime.js]
+// aligner.js
+var require_aligner = /* @__PURE__ */ __commonJSMin((() => {
+	var Aligner = function() {};
+	Aligner.prototype.align = function() {};
+}));
+// default_aligner.js
+var require_default_aligner = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	var Aligner = require_aligner();
+	var DefaultAligner = function() {};
+	DefaultAligner.prototype = Object.create(Aligner);
+	module.exports = DefaultAligner;
+}));
+require_aligner();
+var import_default_aligner = /* @__PURE__ */ __toESM(require_default_aligner());
+console.log(import_default_aligner.default);
+
+```

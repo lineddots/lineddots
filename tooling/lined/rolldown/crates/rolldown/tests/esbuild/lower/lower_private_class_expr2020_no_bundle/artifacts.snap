@@ -1,0 +1,22 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## entry.js
+
+```js
+// entry.js
+let Foo = class {
+	#field;
+	#method() {}
+	static #staticField;
+	static #staticMethod() {}
+	foo() {
+		this.#field = this.#method();
+		Foo.#staticField = Foo.#staticMethod();
+	}
+};
+export { Foo };
+
+```

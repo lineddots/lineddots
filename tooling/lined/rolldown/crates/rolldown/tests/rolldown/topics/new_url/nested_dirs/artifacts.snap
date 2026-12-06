@@ -1,0 +1,29 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## assets/foo-CKfX4HZF.txt
+
+```txt
+foo
+```
+
+## chunks/dep-BrNEOz6y.js
+
+```js
+// dep.js
+const url = new URL("../assets/foo-CKfX4HZF.txt", import.meta.url);
+export { url };
+
+```
+
+## main.js
+
+```js
+// main.js
+const url = new URL("assets/foo-CKfX4HZF.txt", import.meta.url);
+const dep = import("./chunks/dep-BrNEOz6y.js");
+export { dep, url };
+
+```

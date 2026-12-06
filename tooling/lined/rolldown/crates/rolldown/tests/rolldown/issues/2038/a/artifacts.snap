@@ -1,0 +1,39 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## a.js
+
+```js
+import { result } from "./b.js";
+// a.js
+var a_default = result();
+export { a_default as default };
+
+```
+
+## b.js
+
+```js
+// b.js
+function result() {
+	return "result";
+}
+export { result };
+
+```
+
+## main.js
+
+```js
+import assert from "node:assert";
+// main.js
+import("./b.js").then((mod) => {
+	assert.strictEqual(mod.result(), "result");
+});
+import("./a.js").then((mod) => {
+	assert.strictEqual(mod.default, "result");
+});
+
+```

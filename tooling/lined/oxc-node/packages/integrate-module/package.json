@@ -1,0 +1,26 @@
+{
+  "name": "integrate-module",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node ../cli/dist/index.js ./src/index.ts"
+  },
+  "dependencies": {
+    "file-type": "^22.0.2"
+  },
+  "devDependencies": {
+    "@napi-rs/tar": "^1.1.1",
+    "@napi-rs/wasm-runtime": "^1.2.7",
+    "@oxc-node/cli": "workspace:*",
+    "@types/node": "^26.4.0",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.5",
+    "canvaskit-wasm": "^0.42.0",
+    "ipaddr.js": "^2.5.0",
+    "postgres": "^4.0.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "simple-git": "^4.0.0"
+  }
+}

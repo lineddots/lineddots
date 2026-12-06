@@ -1,0 +1,27 @@
+{
+  "name": "bench",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bench": "oxnode ./benches/compare.js",
+    "bench-ci": "oxnode ./benches/ci.js"
+  },
+  "dependencies": {
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "vue": "catalog:",
+    "vue-router": "^5.5.0"
+  },
+  "devDependencies": {
+    "@oxc-node/cli": "catalog:",
+    "@rollup/plugin-commonjs": "catalog:",
+    "@rollup/plugin-node-resolve": "catalog:",
+    "@types/lodash-es": "catalog:",
+    "chalk": "catalog:",
+    "esbuild": "catalog:",
+    "lodash-es": "catalog:",
+    "rolldown": "workspace:*",
+    "rollup": "catalog:",
+    "tinybench": "catalog:"
+  }
+}

@@ -1,0 +1,62 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## index.js
+
+```js
+import { t as createSorter } from "./sorter2.js";
+// index.js
+async function main() {
+	const v3 = await import("./v3.js");
+	return {
+		sorter: createSorter(),
+		v3
+	};
+}
+export { main };
+
+```
+
+## sorter.js
+
+```js
+export { t as createSorter } from "./sorter2.js";
+
+```
+
+## sorter2.js
+
+```js
+// resolve.js
+const counter = new SomethingNew();
+function resolveJsFrom(base, id) {
+	return counter;
+}
+// sorting.js
+function sort(input) {
+	return resolveJsFrom(input, "some-pkg");
+}
+// sorter.js
+function createSorter() {
+	return {
+		sort,
+		resolveJsFrom
+	};
+}
+export { resolveJsFrom as n, createSorter as t };
+
+```
+
+## v3.js
+
+```js
+import { n as resolveJsFrom } from "./sorter2.js";
+// v3.js
+function loadV3() {
+	return resolveJsFrom("v3-dir", "v3-config");
+}
+export { loadV3 };
+
+```

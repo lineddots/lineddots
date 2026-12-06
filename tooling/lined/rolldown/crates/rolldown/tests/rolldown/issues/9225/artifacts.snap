@@ -1,0 +1,88 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## api.js
+
+```js
+import { t as getEnvInt } from "./env.js";
+// api.js
+const api = getEnvInt("REQUEST_TIMEOUT_MS");
+export { api as t };
+
+```
+
+## dep-user.js
+
+```js
+import "./dep.js";
+// dep-user.js
+const depUser = "dep";
+export { depUser };
+
+```
+
+## dep.js
+
+```js
+// side.js
+globalThis.__rolldown_issue_7449_side = (globalThis.__rolldown_issue_7449_side || 0) + 1;
+export {};
+
+```
+
+## env-user.js
+
+```js
+import { n as getEnvString } from "./env.js";
+// env-user.js
+const envUser = getEnvString("SECONDARY");
+export { envUser };
+
+```
+
+## env.js
+
+```js
+import "./dep.js";
+// env.js
+const state = { config: {
+	REQUEST_TIMEOUT_MS: "300000",
+	marker: "dep"
+} };
+function getEnvString(key) {
+	return state.config?.[key];
+}
+function getEnvInt(key) {
+	return Number(getEnvString(key) || 3e5);
+}
+export { getEnvString as n, getEnvInt as t };
+
+```
+
+## lazy.js
+
+```js
+import { t as api } from "./api.js";
+// lazy.js
+const lazy = api;
+export { lazy };
+
+```
+
+## main.js
+
+```js
+import { t as api } from "./api.js";
+import { n as getEnvString } from "./env.js";
+// main.js
+globalThis.__rolldown_issue_7449_imports = [
+	import("./lazy.js"),
+	import("./env-user.js"),
+	import("./dep-user.js")
+];
+globalThis.__rolldown_issue_7449_value = api + Number(getEnvString("MISSING") || 0);
+export {};
+
+```

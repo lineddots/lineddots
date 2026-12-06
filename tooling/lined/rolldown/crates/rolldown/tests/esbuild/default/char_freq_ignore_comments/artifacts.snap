@@ -1,0 +1,26 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## a.js
+
+```js
+// a.js
+function a_default(one, two, three, four) {
+	return "the argument names must be the same";
+}
+export { a_default as default };
+
+```
+
+## b.js
+
+```js
+// b.js
+function b_default(one, two, three, four) {
+	return "the argument names must be the same";
+}
+export { b_default as default };
+
+```

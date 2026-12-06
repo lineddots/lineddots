@@ -1,0 +1,15 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+// main.js
+const Foo = () => {};
+const element = /* @__PURE__ */ React.createElement(Foo, null, "some&\\text");
+const fragment = /* @__PURE__ */ React.createElement(React.Fragment, null, "other&\\text");
+export { element, fragment };
+
+```

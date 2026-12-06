@@ -1,0 +1,17 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+// main.js
+function hello(name) {
+	return name;
+}
+const foo = "bar";
+const x = 1;
+export { foo, hello, x };
+
+```

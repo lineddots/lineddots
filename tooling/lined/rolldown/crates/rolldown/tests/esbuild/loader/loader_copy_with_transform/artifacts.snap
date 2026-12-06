@@ -1,0 +1,20 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## assets_some.js
+
+```js
+// assets/some.file
+stuff;
+
+```
+
+## src_entry.js
+
+```js
+// src/entry.js
+console.log("entry");
+
+```

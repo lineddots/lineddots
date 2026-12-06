@@ -1,0 +1,109 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## namespace-after.js
+
+```js
+// namespace-after.ts
+var x = /* @__PURE__ */ function(x) {
+	x[x["y"] = 123] = "y";
+	return x;
+}(x || {});
+(function(_x) {
+	console.log(x, y);
+})(x || (x = {}));
+
+```
+
+## namespace-before.js
+
+```js
+// namespace-before.ts
+let x;
+(function(_x) {
+	console.log(x, y);
+})(x || (x = {}));
+x = /* @__PURE__ */ function(x) {
+	x[x["y"] = 123] = "y";
+	return x;
+}(x || {});
+
+```
+
+## sibling-enum-after.js
+
+```js
+// sibling-enum-after.ts
+var x = /* @__PURE__ */ function(x) {
+	x[x["y"] = 123] = "y";
+	return x;
+}(x || {});
+x = /* @__PURE__ */ function(x) {
+	x[x["z"] = 246] = "z";
+	return x;
+}(x || {});
+console.log(x);
+
+```
+
+## sibling-enum-before.js
+
+```js
+// sibling-enum-before.ts
+console.log(x);
+var x = /* @__PURE__ */ function(x) {
+	x[x["y"] = 123] = "y";
+	return x;
+}(x || {});
+x = /* @__PURE__ */ function(x) {
+	x[x["z"] = 246] = "z";
+	return x;
+}(x || {});
+
+```
+
+## sibling-enum-middle.js
+
+```js
+// sibling-enum-middle.ts
+var x = /* @__PURE__ */ function(x) {
+	x[x["y"] = 123] = "y";
+	return x;
+}(x || {});
+console.log(x);
+x = /* @__PURE__ */ function(x) {
+	x[x["z"] = 246] = "z";
+	return x;
+}(x || {});
+
+```
+
+## sibling-member.js
+
+```js
+// sibling-member.ts
+console.log(123, 246);
+
+```
+
+## simple-enum.js
+
+```js
+// simple-enum.ts
+var x = /* @__PURE__ */ function(x) {
+	x[x["y"] = 123] = "y";
+	return x;
+}(x || {});
+console.log(x);
+
+```
+
+## simple-member.js
+
+```js
+// simple-member.ts
+console.log(123);
+
+```

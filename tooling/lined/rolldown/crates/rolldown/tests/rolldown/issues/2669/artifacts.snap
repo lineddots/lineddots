@@ -1,0 +1,33 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+// main.js
+function nested1() {
+	function x() {}
+	function x$1() {}
+	function x$1$1() {}
+	return [
+		x,
+		x$1,
+		x$1$1
+	];
+}
+function nested2() {
+	function x$1$1() {}
+	function x$1() {}
+	function x() {}
+	return [
+		x,
+		x$1,
+		x$1$1
+	];
+}
+const x = "x";
+export { nested1, nested2, x };
+
+```

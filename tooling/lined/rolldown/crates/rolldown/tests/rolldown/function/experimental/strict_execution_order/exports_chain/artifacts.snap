@@ -1,0 +1,53 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+import nodeAssert from "node:assert";
+// main.js
+nodeAssert.equal("foo", "foo");
+
+```
+
+# Variant: on-demand: [on_demand_wrapping: true] [strict_execution_order: true]
+
+## Assets
+
+### main.js
+
+```js
+import nodeAssert from "node:assert";
+// main.js
+nodeAssert.equal("foo", "foo");
+
+```
+
+# Variant: wrap-all: [strict_execution_order: true]
+
+## Assets
+
+### main.js
+
+```js
+import nodeAssert from "node:assert";
+// HIDDEN [\0rolldown/runtime.js]
+// lib-foo.js
+var value;
+function init_lib_foo() {
+	return (init_lib_foo = __esmMin((() => {
+		value = "foo";
+	})))();
+}
+// main.js
+function init_main() {
+	return (init_main = __esmMin((() => {
+		init_lib_foo();
+		nodeAssert.equal(value, "foo");
+	})))();
+}
+init_main();
+
+```

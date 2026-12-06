@@ -1,0 +1,71 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## expr-fn.js
+
+```js
+// expr-fn.js
+const f = /* @__NO_SIDE_EFFECTS__ */ function(y) {
+	sideEffect(y);
+};
+const g = /* @__NO_SIDE_EFFECTS__ */ function* (y) {
+	sideEffect(y);
+};
+onlyKeepThisIdentifier;
+onlyKeepThisIdentifier;
+x(/* @__PURE__ */ f("keepThisCall"));
+x(/* @__PURE__ */ g("keepThisCall"));
+
+```
+
+## stmt-export-default-fn.js
+
+```js
+// stmt-export-default-fn.js
+/* @__NO_SIDE_EFFECTS__ */
+function f(y) {
+	sideEffect(y);
+}
+onlyKeepThisIdentifier;
+x(/* @__PURE__ */ f("keepThisCall"));
+export { f as default };
+
+```
+
+## stmt-fn.js
+
+```js
+// stmt-fn.js
+/* @__NO_SIDE_EFFECTS__ */
+function f(y) {
+	sideEffect(y);
+}
+/* @__NO_SIDE_EFFECTS__ */
+function* g(y) {
+	sideEffect(y);
+}
+onlyKeepThisIdentifier;
+onlyKeepThisIdentifier;
+x(/* @__PURE__ */ f("keepThisCall"));
+x(/* @__PURE__ */ g("keepThisCall"));
+
+```
+
+## stmt-local.js
+
+```js
+// stmt-local.js
+const f = /* @__NO_SIDE_EFFECTS__ */ function(y) {
+	sideEffect(y);
+};
+const g = /* @__NO_SIDE_EFFECTS__ */ function* (y) {
+	sideEffect(y);
+};
+onlyKeepThisIdentifier;
+onlyKeepThisIdentifier;
+x(/* @__PURE__ */ f("keepThisCall"));
+x(/* @__PURE__ */ g("keepThisCall"));
+
+```

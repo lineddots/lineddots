@@ -1,0 +1,24 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## decorator.js
+
+```js
+import { strictEqual } from "node:assert";
+// HIDDEN [\0rolldown/runtime.js]
+__name(foo$1, "foo");
+// main.js
+function foo$1() {
+	console.log("foo");
+}
+// decorator.js
+function foo() {
+	strictEqual(foo$1.name, "foo");
+	foo$1();
+}
+strictEqual(foo.name, "foo");
+export { foo as default };
+
+```

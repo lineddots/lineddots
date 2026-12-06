@@ -1,0 +1,14 @@
+{
+  "config": {
+    "platform": "node",
+    "input": [
+      {
+        "name": "entry",
+        "import": "./entry.js"
+      }
+    ]
+  },
+  "configVariants": [
+    { "treeshake": false, "minify": false, "_configName": "treeshake-disabled", "_snapshot": false }
+  ]
+}

@@ -1,0 +1,20 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## pageA_page.js
+
+```js
+// pageA/page.js
+console.log(123);
+
+```
+
+## pageB_page.js
+
+```js
+// pageB/page.js
+console.log(-123);
+
+```

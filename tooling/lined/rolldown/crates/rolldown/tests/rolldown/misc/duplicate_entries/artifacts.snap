@@ -1,0 +1,20 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+// main.js
+var main_default = {};
+export { main_default as default };
+
+```
+
+## main2.js
+
+```js
+export { default } from "./main.js";
+
+```

@@ -1,0 +1,26 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## lib.js
+
+```js
+// a.js
+const other = "other";
+// a2.js
+const thing = "thing";
+// lib.js
+var foo = "foo";
+export { foo, other, thing };
+
+```
+
+## main.js
+
+```js
+// main.js
+import("./lib.js").then((ns) => [ns.foo, ns.thing]);
+import("./lib.js").then(({ ...rest }) => rest.other);
+
+```

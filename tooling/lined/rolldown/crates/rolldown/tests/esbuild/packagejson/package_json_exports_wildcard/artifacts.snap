@@ -1,0 +1,15 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## entry.js
+
+```js
+// node_modules/pkg1/file.js
+console.log("SUCCESS");
+// node_modules/pkg1/file2.js
+console.log("SUCCESS");
+export {};
+
+```

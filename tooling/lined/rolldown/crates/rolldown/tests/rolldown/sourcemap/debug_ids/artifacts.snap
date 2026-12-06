@@ -1,0 +1,14 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## assets/main.js
+
+```js
+// main.js
+console.log(1);
+
+//# debugId=7a2528d7-15fa-4fbc-8ab7-42647dc7b1ae
+//# sourceMappingURL=main.js.map
+```

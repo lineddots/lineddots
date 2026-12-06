@@ -1,0 +1,15 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## entry.js
+
+```js
+// HIDDEN [\0rolldown/runtime.js]
+let fs = require("fs");
+fs = __toESM(fs);
+// entry.js
+console.log(fs, fs.readFileSync, fs.default);
+
+```

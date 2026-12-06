@@ -1,0 +1,17 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## entry.js
+
+```js
+// HIDDEN [\0rolldown/runtime.js]
+// foo/test.js
+var test_exports$1 = /* @__PURE__ */ __exportAll({ foo: () => 123 });
+// bar/test.js
+var test_exports = /* @__PURE__ */ __exportAll({ bar: () => 123 });
+// entry.js
+console.log(exports, module.exports, test_exports$1, test_exports);
+
+```

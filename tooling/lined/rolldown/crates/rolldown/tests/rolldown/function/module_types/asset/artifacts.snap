@@ -1,0 +1,39 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## assets/foo-Cctl21F7.txt
+
+## main.js
+
+```js
+// HIDDEN [\0rolldown/runtime.js]
+var main_default = (/* @__PURE__ */ __toESM((/* @__PURE__ */ __commonJSMin(((exports, module) => {
+	module.exports = "./assets/foo-Cctl21F7.txt";
+})))())).default;
+export { main_default as default };
+
+//# sourceMappingURL=main.js.map
+```
+
+# Output Stats
+
+- main.js, is_entry true, is_dynamic_entry false, exports ["default"]
+
+# Sourcemap Visualizer
+
+```
+- ../main.js
+(2:0) "export default " --> (25:0) "var "
+(2:0) "export default " --> (25:4) "main_default = ("
+(2:15) "filePath;\n" --> (25:20) "/* @__PURE__ */ "
+- ../foo.txt
+(0:0) "module." --> (26:1) "module."
+(0:7) "exports = " --> (26:8) "exports = "
+(0:17) "\"__ROLLDOWN_ASSET__#5i6Di5lfZtwQEMb1mQrttA\"" --> (26:18) "\"./assets/foo-Cctl21F7.txt\";\n"
+- ../main.js
+(2:15) "filePath;\n" --> (27:6) "))"
+(2:15) "filePath;\n" --> (27:8) "."
+(2:15) "filePath;\n" --> (27:9) "default;\n"
+```

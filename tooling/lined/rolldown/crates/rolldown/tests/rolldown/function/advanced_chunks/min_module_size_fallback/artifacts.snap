@@ -1,0 +1,21 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## bigger-than-20.js
+
+```js
+// size-23.js
+console.log(0x499602d2);
+
+```
+
+## main.js
+
+```js
+import "./bigger-than-20.js";
+// size-14.js
+console.log(0);
+
+```

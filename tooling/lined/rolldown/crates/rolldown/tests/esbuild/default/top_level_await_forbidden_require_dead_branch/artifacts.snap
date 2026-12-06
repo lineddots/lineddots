@@ -1,0 +1,34 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# warnings
+
+## MISSING_NAME_OPTION_FOR_IIFE_EXPORT
+
+```text
+[MISSING_NAME_OPTION_FOR_IIFE_EXPORT] If you do not supply "output.name", you may not be able to access the exports of an IIFE bundle.
+
+```
+
+# Assets
+
+## entry.js
+
+```js
+(function() {
+	// HIDDEN [\0rolldown/runtime.js]
+	// c.js
+	var require_c = /* @__PURE__ */ __commonJSMin((() => {}));
+	var init_b = __esmMin((() => {}));
+	var init_a = __esmMin((() => {}));
+	// entry.js
+	var require_entry = /* @__PURE__ */ __commonJSMin((() => {
+		init_a();
+		init_b();
+		require_c();
+		require_entry();
+	}));
+	return require_entry();
+})();
+
+```

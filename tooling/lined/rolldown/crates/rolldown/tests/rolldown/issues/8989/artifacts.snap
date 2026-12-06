@@ -1,0 +1,75 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# warnings
+
+## INEFFECTIVE_DYNAMIC_IMPORT
+
+```text
+[INEFFECTIVE_DYNAMIC_IMPORT] node4.js is dynamically imported by node3.js but also statically imported by node3.js, dynamic import will not move module into another chunk.
+
+```
+
+# Assets
+
+## entry0.js
+
+```js
+// node0.js
+globalThis.__acyclic_output_fuzz_0 = 0;
+var node_0 = {};
+node_0.value = 0;
+
+export { node_0 };
+```
+
+## entry1.js
+
+```js
+import { t as node2_exports } from "./entry2.js";
+import { node_3 } from "./entry3.js";
+
+// node1.js
+globalThis.__acyclic_output_fuzz_1 = 1;
+var use_1_2 = node2_exports;
+var node_1 = {};
+node_1.value = 1;
+
+export { node_1, node_3 as reexport_1_3, use_1_2 };
+```
+
+## entry2.js
+
+```js
+import { node_3, t as __exportAll } from "./entry3.js";
+
+// node2.js
+var node2_exports = /* @__PURE__ */ __exportAll({
+	node_2: () => node_2,
+	reexport_2_3: () => node_3
+});
+globalThis.__acyclic_output_fuzz_2 = 2;
+var node_2 = {};
+node_2.value = 2;
+
+export { node_2, node_3 as reexport_2_3, node2_exports as t };
+```
+
+## entry3.js
+
+```js
+// HIDDEN [\0rolldown/runtime.js]
+// node4.js
+var node4_exports = /* @__PURE__ */ __exportAll({});
+globalThis.__acyclic_output_fuzz_4 = 4;
+var node_4 = {};
+node_4.value = 4;
+
+// node3.js
+globalThis.__acyclic_output_fuzz_3 = 3;
+Promise.resolve().then(() => node4_exports);
+var node_3 = {};
+node_3.value = 3;
+
+export { node_3, node_4 as reexport_3_4, __exportAll as t };
+```

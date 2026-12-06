@@ -1,0 +1,55 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## A.js
+
+```js
+//! User-defined Entry: [Entry-Module-Id: entry-a.js] [Name: A]
+import "./shared.js";
+import "./Splitted.js";
+// entry-a.js
+console.log("entry-a");
+import("./dyn-entry.js").then(console.log);
+
+```
+
+## B.js
+
+```js
+//! User-defined Entry: [Entry-Module-Id: entry-b.js] [Name: B]
+import "./shared.js";
+import "./Splitted.js";
+// entry-b.js
+console.log("entry-b");
+
+```
+
+## Splitted.js
+
+```js
+//! ManualCodeSplitting: [Group-Name: Splitted]
+// share-splitted.js
+console.log("share-splitted");
+
+```
+
+## dyn-entry.js
+
+```js
+//! Dynamic Entry: [Entry-Module-Id: dyn-entry.js] [Name: <none>]
+import "./shared.js";
+// dyn-entry.js
+console.log("dyn-entry");
+
+```
+
+## shared.js
+
+```js
+//! Common Chunk: [Shared-By: entry-a.js, entry-b.js]
+// shared.js
+console.log("shared");
+
+```

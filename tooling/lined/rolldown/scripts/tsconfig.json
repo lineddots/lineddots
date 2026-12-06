@@ -1,0 +1,17 @@
+{
+  "extends": "../tsconfig.json",
+  "include": [
+    "ci/**/*.js",
+    "meta/**/*.js",
+    "misc/**/*.js",
+    "misc/**/*.mjs",
+    "misc/**/*.d.ts",
+    "src/**/*.ts"
+  ],
+  "compilerOptions": {
+    "moduleResolution": "Bundler",
+    "module": "ESNext",
+    "isolatedDeclarations": false,
+    "allowJs": true
+  }
+}

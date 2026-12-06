@@ -1,0 +1,30 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+(function() {
+	// main.cjs
+	console.log("side effect");
+})();
+
+```
+
+# Variant: [format: Umd]
+
+## Assets
+
+### main.js
+
+```js
+(function(factory) {
+	typeof define === "function" && define.amd ? define([], factory) : factory();
+})(function() {
+	// main.cjs
+	console.log("side effect");
+});
+
+```

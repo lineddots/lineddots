@@ -1,0 +1,18 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+// main.js
+const obj = {
+	Foo: () => {},
+	bar: { Baz: () => {} }
+};
+const result1 = <obj.Foo></obj.Foo>;
+const result2 = <obj.bar.Baz></obj.bar.Baz>;
+export { result1, result2 };
+
+```

@@ -1,0 +1,22 @@
+use rolldown_plugin_vite_build_import_analysis::ViteBuildImportAnalysisPlugin;
+
+#[napi_derive::napi(object, object_to_js = false)]
+pub struct BindingViteBuildImportAnalysisPluginConfig {
+  pub preload_code: String,
+  pub insert_preload: bool,
+  pub render_built_url: bool,
+  pub is_relative_base: bool,
+}
+
+impl TryFrom<BindingViteBuildImportAnalysisPluginConfig> for ViteBuildImportAnalysisPlugin {
+  type Error = anyhow::Error;
+
+  fn try_from(value: BindingViteBuildImportAnalysisPluginConfig) -> Result<Self, Self::Error> {
+    Ok(Self {
+      preload_code: value.preload_code.into(),
+      insert_preload: value.insert_preload,
+      render_built_url: value.render_built_url,
+      is_relative_base: value.is_relative_base,
+    })
+  }
+}

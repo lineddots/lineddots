@@ -1,0 +1,34 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## class.js
+
+```js
+// class.js
+var class_default = class {};
+export { class_default as default };
+
+```
+
+## function.js
+
+```js
+// function.js
+function func() {
+	console.log("function");
+}
+export { func as default };
+
+```
+
+## main.js
+
+```js
+import class_default from "./class.js";
+import func from "./function.js";
+// main.js
+console.log(class_default, 42, func);
+
+```

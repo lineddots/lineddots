@@ -1,0 +1,18 @@
+{
+  "config": {
+    "input": [
+      {
+        "name": "js-entry",
+        "import": "js-entry.js"
+      },
+      {
+        "name": "ts-entry",
+        "import": "ts-entry.ts"
+      }
+    ],
+    "experimental": {
+      "importAttributes": true
+    }
+  },
+  "expectExecuted": false
+}

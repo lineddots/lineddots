@@ -1,0 +1,10 @@
+{
+  "config": {
+    "context": "1",
+    "format": "cjs",
+    "minify": false
+  },
+  "expectExecuted": false,
+  "skipSyntaxValidation": true,
+  "_comment": "Using invalid member expression object as context"
+}

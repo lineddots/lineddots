@@ -1,0 +1,65 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## function-nested.js
+
+```js
+// function-nested.js
+function x() {
+	for (var e of []);
+	for (var { f, x: [g] } of []);
+	for (var h in {});
+	for (var { j, x: [k] } in {});
+}
+x();
+
+```
+
+## function.js
+
+```js
+// function.js
+function x() {
+	for (var e of []);
+	for (var { f, x: [g] } of []);
+	for (var h in {});
+	for (var { j, x: [k] } in {});
+}
+x();
+
+```
+
+## let.js
+
+```js
+// let.js
+for (let e of []);
+for (let { f, x: [g] } of []);
+for (let h in {});
+for (let { j, x: [k] } in {});
+
+```
+
+## nested.js
+
+```js
+// nested.js
+for (var e of []);
+for (var { f, x: [g] } of []);
+for (var h in {});
+for (var { j, x: [k] } in {});
+
+```
+
+## top-level.js
+
+```js
+// top-level.js
+for (var e of []);
+for (var { f, x: [g] } of []);
+for (var h in {});
+for (var { j, x: [k] } in {});
+
+```

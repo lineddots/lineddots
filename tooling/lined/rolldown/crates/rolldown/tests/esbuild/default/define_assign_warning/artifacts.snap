@@ -1,0 +1,44 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## read.js
+
+```js
+// read.js
+console.log([
+	null,
+	null,
+	null
+], [
+	ident,
+	ident,
+	ident
+], [
+	dot.chain,
+	dot.chain,
+	dot.chain
+]);
+
+```
+
+## write.js
+
+```js
+// write.js
+console.log([
+	a = 0,
+	b.c = 0,
+	b["c"] = 0
+], [
+	ident = 0,
+	ident = 0,
+	ident = 0
+], [
+	dot.chain = 0,
+	dot.chain = 0,
+	dot.chain = 0
+]);
+
+```

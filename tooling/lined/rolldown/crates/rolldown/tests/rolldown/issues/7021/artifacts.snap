@@ -1,0 +1,17 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+// HIDDEN [\0rolldown/runtime.js]
+let process$1 = require("process");
+process$1 = __toESM(process$1);
+// mod.js
+process.on("error", () => console.log("error"));
+// main.js
+console.log(process$1.default);
+
+```

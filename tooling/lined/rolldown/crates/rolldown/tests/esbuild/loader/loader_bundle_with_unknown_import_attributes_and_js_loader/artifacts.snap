@@ -1,0 +1,30 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Errors
+
+## PARSE_ERROR
+
+```text
+[PARSE_ERROR] Unexpected token
+   ╭─[ bar.js?attributes=%7B%22js%22%3A%22true%22%7D:1:1 ]
+   │
+ 1 │ ,,,
+   │ ┬  
+   │ ╰── 
+───╯
+
+```
+
+## PARSE_ERROR
+
+```text
+[PARSE_ERROR] Unexpected token
+   ╭─[ foo.js?attributes=%7B%22type%22%3A%22js%22%7D:1:1 ]
+   │
+ 1 │ ...
+   │ ─┬─  
+   │  ╰─── 
+───╯
+
+```

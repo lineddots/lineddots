@@ -1,0 +1,46 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## dot-define.js
+
+```js
+// dot-define.js
+1 .c;
+1 .c;
+1["c"];
+1["c"];
+1();
+1();
+1 .c();
+1 .c();
+1["c"]();
+1["c"]();
+delete 1 .c;
+delete 1 .c;
+delete 1["c"];
+delete 1["c"];
+
+```
+
+## id-define.js
+
+```js
+// id-define.js
+1 .y.z;
+1 .y.z;
+1 .y["z"];
+1 .y["z"];
+1 .y();
+1 .y();
+1 .y.z();
+1 .y.z();
+1 .y["z"]();
+1 .y["z"]();
+delete 1 .y.z;
+delete 1 .y.z;
+delete 1 .y["z"];
+delete 1 .y["z"];
+
+```

@@ -1,0 +1,511 @@
+name: CI
+
+env:
+  DEBUG: napi:*
+  APP_NAME: oxc-node
+  OXC_LOG: "debug"
+  MACOSX_DEPLOYMENT_TARGET: "10.13"
+  TARGET_CC: clang
+
+permissions: {}
+
+on:
+  push:
+    branches:
+      - main
+    tags-ignore:
+      - "**"
+    paths-ignore:
+      - "**/*.md"
+      - LICENSE
+      - "**/*.gitignore"
+      - .editorconfig
+      - docs/**
+  pull_request: null
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - name: setup pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Setup node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install dependencies
+        run: pnpm install
+      - name: Lint
+        run: pnpm lint
+      - name: Clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+      - name: Cargo test
+        run: cargo test --all-features
+      # The `--no-default-features` build is the embed path this crate's
+      # `napi` feature exists for; without these checks an ungated `#[napi]`
+      # site would land silently. `cargo check` alone cannot catch that — the
+      # macro still compiles — so the rlib is also built and asserted to
+      # contain no registration symbols.
+      - name: Cargo check (napi feature off)
+        run: cargo check --all-targets --no-default-features
+      - name: Rust embedder context tests
+        run: cargo test --no-default-features --test loader_context
+      - name: Cargo check (napi off, host allocator)
+        run: cargo check --all-targets --no-default-features --features default_global_allocator
+      - name: No napi registrations in the embed build
+        run: |
+          cargo build --no-default-features
+          # napi-rs emits one `__napi_register__*` symbol per #[napi] item;
+          # the napi-on build has ~34 of them, the embed build must have none.
+          ! nm target/debug/liboxc_node.rlib | grep -q __napi_register
+
+  build-cli:
+    name: Build CLI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - name: setup pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Setup node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install dependencies
+        run: pnpm install
+      - name: Build
+        run: pnpm --filter="@oxc-node/cli" build
+      - name: Test global install
+        run: |
+          npm install -g ./packages/cli
+          cd /tmp
+          which oxnode
+          oxnode --version
+          oxnode --help
+      - name: Upload artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli
+          path: ./packages/cli/dist
+
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        settings:
+          - host: macos-latest
+            target: x86_64-apple-darwin
+            build: pnpm --filter=@oxc-node/core build --target x86_64-apple-darwin
+          - host: windows-latest
+            build: pnpm --filter=@oxc-node/core build --target x86_64-pc-windows-msvc
+            target: x86_64-pc-windows-msvc
+          - host: windows-latest
+            build: pnpm --filter=@oxc-node/core build --target i686-pc-windows-msvc
+            target: i686-pc-windows-msvc
+          - host: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            build: pnpm --filter=@oxc-node/core build --target x86_64-unknown-linux-gnu --use-napi-cross
+          - host: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            build: pnpm --filter=@oxc-node/core build --target x86_64-unknown-linux-musl -x
+          - host: macos-latest
+            target: aarch64-apple-darwin
+            build: pnpm --filter=@oxc-node/core build --target aarch64-apple-darwin
+          - host: ubuntu-latest
+            target: aarch64-unknown-linux-gnu
+            build: pnpm --filter=@oxc-node/core build --target aarch64-unknown-linux-gnu --use-napi-cross
+          - host: ubuntu-latest
+            target: armv7-unknown-linux-gnueabihf
+            build: pnpm --filter=@oxc-node/core build --target armv7-unknown-linux-gnueabihf --use-napi-cross
+          - host: ubuntu-latest
+            target: aarch64-linux-android
+            build: pnpm --filter=@oxc-node/core build --target aarch64-linux-android
+          - host: ubuntu-latest
+            target: armv7-linux-androideabi
+            build: pnpm --filter=@oxc-node/core build --target armv7-linux-androideabi
+          - host: ubuntu-latest
+            target: aarch64-unknown-linux-musl
+            build: pnpm --filter=@oxc-node/core build --target aarch64-unknown-linux-musl -x
+          - host: windows-latest
+            target: aarch64-pc-windows-msvc
+            build: pnpm --filter=@oxc-node/core build --target aarch64-pc-windows-msvc
+          - host: ubuntu-latest
+            target: powerpc64le-unknown-linux-gnu
+            build: |
+              export CC=clang
+              pnpm --filter=@oxc-node/core build --target powerpc64le-unknown-linux-gnu --use-napi-cross
+          # Segmentation fault (core dumped)
+          # https://github.com/tonistiigi/binfmt/issues/215
+          - host: ubuntu-latest
+            target: s390x-unknown-linux-gnu
+            build: |
+              export CC=clang
+              export CFLAGS="-fuse-ld=lld"
+              pnpm --filter=@oxc-node/core build --target s390x-unknown-linux-gnu --use-napi-cross
+          - host: ubuntu-latest
+            target: aarch64-unknown-linux-ohos
+            build: pnpm --filter=@oxc-node/core build --target aarch64-unknown-linux-ohos
+          - host: ubuntu-latest
+            target: x86_64-unknown-freebsd
+            build: pnpm --filter=@oxc-node/core build --target x86_64-unknown-freebsd -x
+          - host: ubuntu-latest
+            target: wasm32-wasip1-threads
+            build: pnpm --filter=@oxc-node/core build --target wasm32-wasip1-threads
+    name: stable - ${{ matrix.settings.target }} - node@24
+    runs-on: ${{ matrix.settings.host }}
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - name: setup pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Setup node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: oxc-project/setup-rust@3d6fb132fbe7cdcb66bf8ec193911c2945369d12 # v1.0.17
+        with:
+          # napi-cross uses clang for Linux x64; do not restore the previous GCC/CMake cache.
+          cache-key: ${{ matrix.settings.target }}-${{ matrix.settings.host }}${{ matrix.settings.target == 'x86_64-unknown-linux-gnu' && '-napi-cross-clang' || '' }}
+          save-cache: ${{ github.ref_name == 'main' }}
+      - name: Install
+        run: rustup target add ${{ matrix.settings.target }}
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        if: ${{ contains(matrix.settings.target, 'musl') || contains(matrix.settings.target, 'freebsd') }}
+        with:
+          version: 0.16.0
+          use-cache: false
+      - name: Install cargo-zigbuild
+        uses: taiki-e/install-action@f7e5d7c961414b23f5b25b2da9294395d08513ad # v2.87.26
+        if: ${{ contains(matrix.settings.target, 'musl') || contains(matrix.settings.target, 'freebsd') }}
+        with:
+          tool: cargo-zigbuild
+      - name: Setup OpenHarmony toolchain
+        if: ${{ contains(matrix.settings.target, 'ohos') }}
+        uses: Boshen/setup-ohos-sdk@edb865a89a712f1f15dbad932dfa9cfce849d95c # v1.0.0
+      - name: Setup toolchain
+        run: ${{ matrix.settings.setup }}
+        if: ${{ matrix.settings.setup }}
+        shell: bash
+      - name: Install dependencies
+        run: pnpm install
+      - name: Pin cargo binary
+        shell: bash
+        run: |
+          CARGO_PATH="$(rustup which cargo)"
+          RUSTC_PATH="$(rustup which rustc)"
+          echo "CARGO=$CARGO_PATH" >> "$GITHUB_ENV"
+          echo "RUSTC=$RUSTC_PATH" >> "$GITHUB_ENV"
+          dirname "$CARGO_PATH" >> "$GITHUB_PATH"
+      - name: Setup node x86
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: matrix.settings.target == 'i686-pc-windows-msvc'
+        with:
+          node-version: 22
+          package-manager-cache: false
+          architecture: x86
+      - name: Build
+        run: ${{ matrix.settings.build }}
+        shell: bash
+      - name: Upload artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bindings-${{ matrix.settings.target }}
+          path: |
+            ./packages/core/*.node
+            ./packages/core/*.wasm
+          if-no-files-found: error
+
+  test-freebsd:
+    name: Test FreeBSD binding
+    runs-on: ubuntu-latest
+    needs:
+      - build
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - name: Download artifacts
+        uses: ./.github/actions/download-artifact
+        with:
+          name: bindings-x86_64-unknown-freebsd
+          path: ./packages/core
+      - name: Start VM
+        uses: cross-platform-actions/action@e0b9770014ba65d5e0815f15b74031c3a635f641 # v1.6.0
+        with:
+          operating_system: freebsd
+          version: "15.0"
+          memory: 8G
+          cpu_count: 3
+          shell: bash
+      - name: Test
+        id: test
+        shell: cpa.sh {0} --environment-variables DEBUG
+        env:
+          DEBUG: napi:*
+        run: |
+          sudo pkg install -y -f node libnghttp2
+          echo "~~~~ node -v ~~~~"
+          node -v
+          pwd
+          ls -lah ./packages/core
+          freebsd-version
+          node -e "const { OxcTransformer } = require('./packages/core/index.js'); const output = new OxcTransformer().transform('fixture.ts', 'const x: number = 1; console.log(x)'); const source = output.source(); console.log(source); if (!source.includes('const x = 1')) { throw new Error('Unexpected transform output') }"
+
+  test-macOS-windows-binding:
+    name: Test bindings on ${{ matrix.settings.target }} - node@${{ matrix.node }} - transform all@${{ matrix.transform_all }}
+    needs:
+      - build
+      - build-cli
+    strategy:
+      fail-fast: false
+      matrix:
+        settings:
+          - host: windows-latest
+            target: x86_64-pc-windows-msvc
+            architecture: x64
+          - host: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            architecture: arm64
+          - host: macos-latest
+            target: x86_64-apple-darwin
+            architecture: x64
+          - host: macos-latest
+            target: aarch64-apple-darwin
+            architecture: arm64
+        node:
+          - "22"
+          - "24"
+          # The synchronous `module.registerHooks()` path only runs from v26.2.0 up, so
+          # without a 26 job nothing here exercises it.
+          - "26"
+        transform_all:
+          - "true"
+          - "false"
+    runs-on: ${{ matrix.settings.host }}
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - name: setup pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Setup node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          check-latest: true
+          architecture: ${{ matrix.settings.architecture }}
+          package-manager-cache: false
+      - uses: ./.github/actions/download-artifact
+        with:
+          name: cli
+          path: ./packages/cli/dist
+      # use --force to download the all platform/arch dependencies
+      - name: Install dependencies
+        run: pnpm install --force
+      - name: Download artifacts
+        uses: ./.github/actions/download-artifact
+        with:
+          name: bindings-${{ matrix.settings.target }}
+          path: ./packages/core
+      - name: List packages
+        run: ls -R .
+        shell: bash
+      - name: Copy OXC Runtime
+        run: pnpm --filter=@oxc-node/core export-oxc-runtime
+      - name: Test bindings
+        run: pnpm test
+        env:
+          OXC_TRANSFORM_ALL: ${{ matrix.transform_all }}
+  test-linux-binding:
+    name: Test ${{ matrix.target }} - node@${{ matrix.node }}
+    needs:
+      - build
+      - build-cli
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x86_64-unknown-linux-gnu
+          - x86_64-unknown-linux-musl
+          - aarch64-unknown-linux-gnu
+          - aarch64-unknown-linux-musl
+          - armv7-unknown-linux-gnueabihf
+          - s390x-unknown-linux-gnu
+          - powerpc64le-unknown-linux-gnu
+        node:
+          - "22"
+          - "24"
+          # The synchronous `module.registerHooks()` path only runs from v26.2.0 up, so
+          # without a 26 job no Linux target exercises it.
+          - "26"
+        exclude:
+          - target: armv7-unknown-linux-gnueabihf
+            node: "24"
+          # `node:26-slim` ships no arm/v7 image either.
+          - target: armv7-unknown-linux-gnueabihf
+            node: "26"
+    # Node.js on qemu segfaults on s390x and arm64v8 when using 24.04
+    # See also https://github.com/actions/runner-images/issues/11471
+    runs-on: ${{ contains(matrix.target, 'aarch64') && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - name: setup pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Setup node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - name: Output docker params
+        id: docker
+        run: |
+          node -e "
+            if ('${{ matrix.target }}'.startsWith('aarch64')) {
+              console.log('PLATFORM=linux/arm64')
+            } else if ('${{ matrix.target }}'.startsWith('armv7')) {
+              console.log('PLATFORM=linux/arm/v7')
+            } else if ('${{ matrix.target }}'.startsWith('powerpc64le')) {
+              console.log('PLATFORM=linux/ppc64le')
+            } else if ('${{ matrix.target }}'.startsWith('s390x')) {
+              console.log('PLATFORM=linux/s390x')
+            } else {
+              console.log('PLATFORM=linux/amd64')
+            }
+          " >> $GITHUB_OUTPUT
+          node -e "
+            if ('${{ matrix.target }}'.endsWith('-musl')) {
+              console.log('IMAGE=node:${{ matrix.node }}-alpine')
+            } else {
+              console.log('IMAGE=node:${{ matrix.node }}-slim')
+            }
+          " >> $GITHUB_OUTPUT
+          echo "PNPM_STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_OUTPUT
+      - uses: ./.github/actions/download-artifact
+        with:
+          name: cli
+          path: ./packages/cli/dist
+      # use --force to download the all platform/arch dependencies
+      - name: Install dependencies
+        run: pnpm install --force
+      - name: Download artifacts
+        uses: ./.github/actions/download-artifact
+        with:
+          name: bindings-${{ matrix.target }}
+          path: ./packages/core
+      - name: List packages
+        run: ls -R .
+        shell: bash
+      - name: Copy OXC Runtime
+        run: pnpm --filter=@oxc-node/core export-oxc-runtime
+      - name: Set up QEMU
+        if: ${{ !contains(matrix.target, 'aarch64') }}
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: all
+          image: tonistiigi/binfmt:qemu-v10.0.4
+      - run: docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
+        if: ${{ !contains(matrix.target, 'aarch64') }}
+      - name: Test bindings
+        uses: addnab/docker-run-action@4f65fabd2431ebc8d299f8e5a018d79a769ae185 # v3
+        # Node.js on qemu randomly segfaults on powerpc64le and s390x
+        continue-on-error: ${{ matrix.target == 'powerpc64le-unknown-linux-gnu' || matrix.target == 's390x-unknown-linux-gnu' }}
+        with:
+          image: ${{ steps.docker.outputs.IMAGE }}
+          options: -v ${{ steps.docker.outputs.PNPM_STORE_PATH }}:${{ steps.docker.outputs.PNPM_STORE_PATH }} -v ${{ github.workspace }}:${{ github.workspace }} -w ${{ github.workspace }} --platform ${{ steps.docker.outputs.PLATFORM }}
+          # pnpm 12 ships no binary for 32-bit arm, so run the tests with the
+          # all-platform dependencies the host installed with --force.
+          run: |
+            set -e
+            for dir in packages/integrate-*; do
+              (cd "$dir" && npm run test)
+            done
+  test-wasi:
+    name: Test WASI target
+    needs:
+      - build
+      - build-cli
+    runs-on: ubuntu-latest
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - name: setup pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Setup node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: ./.github/actions/download-artifact
+        with:
+          name: cli
+          path: ./packages/cli/dist
+      - name: Install dependencies
+        run: pnpm install --force
+      - name: Download artifacts
+        uses: ./.github/actions/download-artifact
+        with:
+          name: bindings-wasm32-wasip1-threads
+          path: ./packages/core
+      - name: List packages
+        run: ls -R .
+        shell: bash
+      - name: Copy OXC Runtime
+        run: pnpm --filter=@oxc-node/core export-oxc-runtime
+      - name: Test bindings
+        run: pnpm test
+        env:
+          NAPI_RS_FORCE_WASI: "true"
+  publish:
+    name: Publish
+    runs-on: ubuntu-latest
+    needs:
+      - lint
+      - test-macOS-windows-binding
+      - test-linux-binding
+      - test-freebsd
+      - test-wasi
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - name: setup pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Setup node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install dependencies
+        run: pnpm install
+      - name: Download all artifacts
+        uses: ./.github/actions/download-artifact
+        with:
+          path: artifacts
+      - name: Prepare publish
+        run: |
+          pnpm napi create-npm-dirs --package-json-path packages/core/package.json
+          pnpm napi artifacts --package-json-path packages/core/package.json --build-output-dir packages/core
+          pnpm --filter=@oxc-node/core export-oxc-runtime
+      - name: List packages
+        run: ls -R ./npm
+        shell: bash
+      - uses: ./.github/actions/download-artifact
+        with:
+          name: cli
+          path: ./packages/cli/dist
+      - name: Publish
+        run: |
+          if git log -1 --pretty=%B | grep "^v\?[0-9]\+\.[0-9]\+\.[0-9]\+$";
+          then
+            pnpm napi pre-publish -t npm --package-json-path packages/core/package.json
+            pnpm publish -r --access public --no-git-checks
+          elif git log -1 --pretty=%B | grep "^v\?[0-9]\+\.[0-9]\+\.[0-9]\+";
+          then
+            pnpm napi pre-publish -t npm --package-json-path packages/core/package.json
+            pnpm -r publish --tag next --access public --no-git-checks
+          else
+            echo "Not a release, skipping publish"
+          fi

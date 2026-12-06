@@ -1,0 +1,24 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## class.js
+
+```js
+// class.js
+keep;
+keep;
+Symbol.wtf;
+
+```
+
+## object.js
+
+```js
+// object.js
+keep;
+keep;
+Symbol.wtf;
+
+```

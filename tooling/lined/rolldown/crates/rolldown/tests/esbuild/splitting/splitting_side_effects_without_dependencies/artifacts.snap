@@ -1,0 +1,30 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## a.js
+
+```js
+import "./shared.js";
+// a.js
+console.log(1);
+
+```
+
+## b.js
+
+```js
+import "./shared.js";
+// b.js
+console.log(2);
+
+```
+
+## shared.js
+
+```js
+// shared.js
+console.log("side effect");
+
+```

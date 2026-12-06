@@ -1,0 +1,26 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## entry.js
+
+```js
+// entry.js
+// @__NO_SIDE_EFFECTS__
+function wrapper(load) {
+	return { load };
+}
+const pages = [/* @__PURE__ */ wrapper(() => import("./page.js"))];
+export { pages, wrapper };
+
+```
+
+## page.js
+
+```js
+// page.js
+const message = "Hello from page.js";
+export { message };
+
+```

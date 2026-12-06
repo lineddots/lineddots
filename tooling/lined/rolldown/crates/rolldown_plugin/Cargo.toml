@@ -1,0 +1,47 @@
+[package]
+name = "rolldown_plugin"
+version = "1.3.4"
+edition.workspace = true
+homepage.workspace = true
+license.workspace = true
+publish = true
+repository.workspace = true
+description = "Plugin interface for Rolldown bundler"
+readme = "../../README.md"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+arcstr = { workspace = true }
+event-listener = { workspace = true }
+bitflags = { workspace = true }
+dashmap = { workspace = true }
+derive_more = { workspace = true }
+futures = { workspace = true }
+nodejs-built-in-modules = { workspace = true }
+oxc_index = { workspace = true }
+rolldown_common = { workspace = true }
+rolldown_devtools = { workspace = true }
+rolldown_fs = { workspace = true }
+rolldown_ecmascript = { workspace = true }
+rolldown_error = { workspace = true }
+rolldown_resolver = { workspace = true }
+rolldown_sourcemap = { workspace = true }
+rolldown_utils = { workspace = true }
+rustc-hash = { workspace = true }
+serde_json = { workspace = true }
+string_wizard = { workspace = true }
+sugar_path = { workspace = true }
+tracing = { workspace = true, features = ["valuable"] }
+typedmap = { workspace = true }
+
+[package.metadata.cargo-shear]
+# `serde_json` is used in `trace_action` macro.
+ignored = ["serde_json"]

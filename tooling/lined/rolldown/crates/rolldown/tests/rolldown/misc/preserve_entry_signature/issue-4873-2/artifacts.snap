@@ -1,0 +1,42 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## bar.js
+
+```js
+// bar.js
+console.log("bar1");
+const msg = "Bar view";
+export { msg };
+
+```
+
+## foo.js
+
+```js
+// foo.js
+console.log("foo1");
+const msg = "Foo view";
+export { msg };
+
+```
+
+## main.js
+
+```js
+// main.js
+function dy(path) {
+	switch (path) {
+		case "./foo.js": return import("./foo.js");
+		case "./bar.js": return import("./bar.js");
+	}
+}
+const { msg } = await dy(`./foo.js`);
+console.log(msg);
+import(`https://localhost`).catch((mod) => {
+	console.log(mod);
+});
+
+```

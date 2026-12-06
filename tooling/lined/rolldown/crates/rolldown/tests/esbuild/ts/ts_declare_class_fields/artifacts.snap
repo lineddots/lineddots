@@ -1,0 +1,25 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## entry.js
+
+```js
+// define-false/index.ts
+var Foo = class {
+	static {
+		c, d, C, D;
+	}
+};
+(() => new Foo())();
+// define-true/index.ts
+var Bar = class {
+	a;
+	[c];
+	static A;
+	static [C];
+};
+(() => new Bar())();
+
+```

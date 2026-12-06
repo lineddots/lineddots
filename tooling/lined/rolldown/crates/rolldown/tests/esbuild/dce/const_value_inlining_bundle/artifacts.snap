@@ -1,0 +1,110 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## circular-import-entry.js
+
+```js
+// circular-import-cycle.js
+console.log(bar());
+function bar() {
+	return 123;
+}
+
+```
+
+## circular-re-export-entry.js
+
+```js
+// circular-re-export-cycle.js
+console.log(bar());
+function bar() {
+	return 123;
+}
+// circular-re-export-entry.js
+console.log(0);
+
+```
+
+## circular-re-export-star-entry.js
+
+```js
+// circular-re-export-star-cycle.js
+console.log(bar());
+function bar() {
+	return 123;
+}
+
+```
+
+## cross-module-entry.js
+
+```js
+// cross-module-entry.js
+console.log(1, 1);
+
+```
+
+## exported-entry.js
+
+```js
+// exported-entry.js
+const x_REMOVE = 1;
+const y_keep = 2;
+console.log(x_REMOVE, 2);
+export { y_keep };
+
+```
+
+## non-circular-export-entry.js
+
+```js
+function bar() {
+	return 123;
+}
+// non-circular-export-entry.js
+console.log(123, bar());
+
+```
+
+## print-shorthand-entry.js
+
+```js
+// print-shorthand-entry.js
+console.log({
+	foo: 123,
+	_bar: -321
+});
+
+```
+
+## re-exported-2-entry.js
+
+```js
+// re-exported-2-constants.js
+const y_keep = 2;
+export { y_keep };
+
+```
+
+## re-exported-entry.js
+
+```js
+// re-exported-constants.js
+const y_keep = 2;
+// re-exported-entry.js
+console.log(1, 2);
+export { y_keep };
+
+```
+
+## re-exported-star-entry.js
+
+```js
+// re-exported-star-constants.js
+const x_keep = 1;
+const y_keep = 2;
+export { x_keep, y_keep };
+
+```

@@ -1,0 +1,24 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## entry.js
+
+```js
+// HIDDEN [\0rolldown/runtime.js]
+// y.json
+var y_default = {
+	y1: true,
+	y2: false
+};
+// z.json
+var small = "some small text";
+var _if = "test keyword imports";
+// entry.js
+const x_json = (/* @__PURE__ */ __commonJSMin(((exports, module) => {
+	module.exports = { "x": true };
+})))();
+console.log(x_json, y_default, small, _if);
+
+```

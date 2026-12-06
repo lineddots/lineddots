@@ -1,0 +1,67 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# warnings
+
+## IMPORT_IS_UNDEFINED
+
+```text
+[IMPORT_IS_UNDEFINED] Import `missing` will always be undefined because there is no matching export in 'empty.js'
+   ╭─[ common.js:2:37 ]
+   │
+ 2 │ export function foo() { return [ns, ns.missing] }
+   │                                     ─────┬────  
+   │                                          ╰────── 
+───╯
+
+```
+
+## IMPORT_IS_UNDEFINED
+
+```text
+[IMPORT_IS_UNDEFINED] Import `missing` will always be undefined because there is no matching export in 'empty.js'
+   ╭─[ common.js:3:33 ]
+   │
+ 3 │ export function bar() { return [ns.missing] }
+   │                                 ─────┬────  
+   │                                      ╰────── 
+───╯
+
+```
+
+# Assets
+
+## a.js
+
+```js
+import { n as foo } from "./common.js";
+// a.js
+console.log(foo());
+
+```
+
+## b.js
+
+```js
+import { t as bar } from "./common.js";
+// b.js
+console.log(bar());
+
+```
+
+## common.js
+
+```js
+// HIDDEN [\0rolldown/runtime.js]
+// empty.js
+var empty_exports = /* @__PURE__ */ __exportAll({});
+// common.js
+function foo() {
+	return [empty_exports, void 0];
+}
+function bar() {
+	return [void 0];
+}
+export { foo as n, bar as t };
+
+```

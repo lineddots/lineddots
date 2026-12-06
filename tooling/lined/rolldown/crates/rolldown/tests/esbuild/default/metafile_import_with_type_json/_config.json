@@ -1,0 +1,14 @@
+{
+  "config": {
+    "input": [
+      {
+        "name": "entry",
+        "import": "entry.js"
+      }
+    ],
+    "experimental": {
+      "importAttributes": true
+    }
+  },
+  "expectExecuted": false
+}

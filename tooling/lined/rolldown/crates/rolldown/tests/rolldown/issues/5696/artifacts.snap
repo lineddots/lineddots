@@ -1,0 +1,21 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+// bar.jsx
+const Bar = () => <div>Bar</div>;
+// foo.jsx
+const Foo = () => <div>Foo</div>;
+var Foo_default = () => Foo();
+// main.jsx
+console.log(<>
+    <Bar />
+    <Foo />
+    <Foo_default />
+  </>);
+
+```

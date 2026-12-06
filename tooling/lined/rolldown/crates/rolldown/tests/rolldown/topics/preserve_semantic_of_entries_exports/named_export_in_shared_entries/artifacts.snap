@@ -1,0 +1,21 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## entry.js
+
+```js
+// main.js
+const foo = "foo";
+var main_default = "main";
+export { main_default as default, foo };
+
+```
+
+## entry2.js
+
+```js
+export { default, foo } from "./entry.js";
+
+```

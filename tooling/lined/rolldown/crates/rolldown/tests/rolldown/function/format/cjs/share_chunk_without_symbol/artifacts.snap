@@ -1,0 +1,19 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## entry1.js
+
+```js
+// main.js
+console.log("share");
+
+```
+
+## entry2.js
+
+```js
+require("./entry1.js");
+
+```

@@ -1,0 +1,16 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## entry.js
+
+```js
+// a.ts
+function foo() {
+	return 123;
+}
+// entry.ts
+console.log(foo());
+
+```

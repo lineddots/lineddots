@@ -1,0 +1,324 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## e00.js
+
+```js
+// e00.js
+console.log(123);
+
+```
+
+## e01.js
+
+```js
+// e01.js
+console.log(123);
+
+```
+
+## e02.js
+
+```js
+// e02.js
+console.log(123);
+
+```
+
+## e03.js
+
+```js
+// e03.js
+console.log(123);
+
+```
+
+## e04.js
+
+```js
+// e04.js
+console.log(123);
+
+```
+
+## e05.js
+
+```js
+// e05.js
+console.log(123);
+
+```
+
+## e06.js
+
+```js
+// e06.js
+console.log(123);
+
+```
+
+## e07.js
+
+```js
+// e07.js
+console.log(123);
+
+```
+
+## e08.js
+
+```js
+// e08.js
+console.log(123);
+
+```
+
+## e09.js
+
+```js
+// e09.js
+console.log(123);
+
+```
+
+## e10.js
+
+```js
+// e10.js
+console.log(123);
+
+```
+
+## e11.js
+
+```js
+// e11.js
+console.log(123);
+
+```
+
+## e12.js
+
+```js
+// e12.js
+console.log(123);
+
+```
+
+## e13.js
+
+```js
+// e13.js
+console.log(123);
+
+```
+
+## e14.js
+
+```js
+// e14.js
+console.log(123);
+
+```
+
+## e15.js
+
+```js
+// e15.js
+console.log(123);
+
+```
+
+## e16.js
+
+```js
+// e16.js
+console.log(123);
+
+```
+
+## e17.js
+
+```js
+// e17.js
+console.log(123);
+
+```
+
+## e18.js
+
+```js
+// e18.js
+console.log(123);
+
+```
+
+## e19.js
+
+```js
+// e19.js
+console.log(123);
+
+```
+
+## e20.js
+
+```js
+// e20.js
+console.log(123);
+
+```
+
+## e21.js
+
+```js
+// e21.js
+console.log(123);
+
+```
+
+## e22.js
+
+```js
+// e22.js
+console.log(123);
+
+```
+
+## e23.js
+
+```js
+// e23.js
+console.log(123);
+
+```
+
+## e24.js
+
+```js
+// e24.js
+console.log(123);
+
+```
+
+## e25.js
+
+```js
+// e25.js
+console.log(123);
+
+```
+
+## e26.js
+
+```js
+// e26.js
+console.log(123);
+
+```
+
+## e27.js
+
+```js
+// e27.js
+console.log(123);
+
+```
+
+## e28.js
+
+```js
+// e28.js
+console.log(123);
+
+```
+
+## e29.js
+
+```js
+// e29.js
+console.log(123);
+
+```
+
+## e30.js
+
+```js
+// e30.js
+console.log(123);
+
+```
+
+## e31.js
+
+```js
+// e31.js
+console.log(123);
+
+```
+
+## e32.js
+
+```js
+// e32.js
+console.log(123);
+
+```
+
+## e33.js
+
+```js
+// e33.js
+console.log(123);
+
+```
+
+## e34.js
+
+```js
+// e34.js
+console.log(123);
+
+```
+
+## e35.js
+
+```js
+// e35.js
+console.log(123);
+
+```
+
+## e36.js
+
+```js
+// e36.js
+console.log(123);
+
+```
+
+## e37.js
+
+```js
+// e37.js
+console.log(123);
+
+```
+
+## e38.js
+
+```js
+// e38.js
+console.log(123);
+
+```
+
+## e39.js
+
+```js
+// e39.js
+console.log(123);
+
+```

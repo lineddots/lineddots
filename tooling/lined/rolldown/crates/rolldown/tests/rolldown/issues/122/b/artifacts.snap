@@ -1,0 +1,49 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## 1.js
+
+```js
+// 1.js
+console.log(1);
+
+```
+
+## 2.js
+
+```js
+// 2.js
+console.log(2);
+
+```
+
+## a.js
+
+```js
+import "./1.js";
+import "./2.js";
+// a.js
+console.log("a");
+
+```
+
+## b.js
+
+```js
+import "./2.js";
+import "./1.js";
+// b.js
+console.log("a");
+
+```
+
+## c.js
+
+```js
+import "./1.js";
+// c.js
+console.log("c");
+
+```

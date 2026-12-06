@@ -1,0 +1,50 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## dynamic.js
+
+```js
+// dynamic.js
+console.log(`shared: `, "lib");
+
+```
+
+## dynamic2.js
+
+```js
+import { t as value } from "./lib2.js";
+// dynamic2.js
+console.log(`shared: `, value);
+
+```
+
+## lib2.js
+
+```js
+// lib2.js
+const value = "lib2";
+export { value as t };
+
+```
+
+## main.js
+
+```js
+// main.js
+import("./dynamic.js");
+console.log(`shared: `, "lib");
+
+```
+
+## main2.js
+
+```js
+import { t as value } from "./lib2.js";
+// main2.js
+import("./dynamic2.js");
+const unused = value;
+export { unused };
+
+```

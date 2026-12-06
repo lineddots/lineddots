@@ -1,0 +1,30 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Errors
+
+## UNRESOLVED_IMPORT
+
+```text
+[UNRESOLVED_IMPORT] Could not resolve './FAIL-x' in entry.js
+    ╭─[ entry.js:34:22 ]
+    │
+ 34 │     case x: _ = require('./FAIL-x'); break
+    │                         ─────┬────  
+    │                              ╰────── Module not found.
+────╯
+
+```
+
+## UNRESOLVED_IMPORT
+
+```text
+[UNRESOLVED_IMPORT] Could not resolve './FAIL-x-default' in entry.js
+    ╭─[ entry.js:35:23 ]
+    │
+ 35 │     default: _ = require('./FAIL-x-default'); break
+    │                          ─────────┬────────  
+    │                                   ╰────────── Module not found.
+────╯
+
+```

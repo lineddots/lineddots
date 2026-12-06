@@ -1,0 +1,53 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## completion.js
+
+```js
+// completion.js
+async function complete() {
+	return (await import("./daemon.js").then((n) => n.t)).start();
+}
+export { complete };
+
+```
+
+## daemon.js
+
+```js
+// HIDDEN [\0rolldown/runtime.js]
+// daemon-impl.js
+function start() {
+	return "start";
+}
+function stop() {
+	return "stop";
+}
+// daemon.js
+var daemon_exports = /* @__PURE__ */ __exportAll({ start: () => start });
+export { __commonJSMin as i, start as n, stop as r, daemon_exports as t };
+
+```
+
+## entry.js
+
+```js
+import { i as __commonJSMin, n as start, r as stop } from "./daemon.js";
+// gateway.js
+var import_cjs_dep = (/* @__PURE__ */ __commonJSMin(((exports) => {
+	exports.helper = function() {
+		return "cjs-helper";
+	};
+})))();
+function gateway() {
+	return start() + stop();
+}
+// entry.js
+function main() {
+	return (0, import_cjs_dep.helper)() + gateway();
+}
+export { main };
+
+```

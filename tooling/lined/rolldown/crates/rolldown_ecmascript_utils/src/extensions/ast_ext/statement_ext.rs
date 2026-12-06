@@ -1,0 +1,37 @@
+use oxc::ast::ast;
+
+pub trait StatementExt<'me, 'ast> {
+  fn as_import_declaration(&'me self) -> Option<&'me ast::ImportDeclaration<'ast>>;
+  fn as_export_all_declaration(&self) -> Option<&ast::ExportAllDeclaration<'ast>>;
+  fn as_export_from_declaration_mut(&mut self) -> Option<&mut ast::ExportFromDeclaration<'ast>>;
+
+  fn is_module_declaration_with_source(&self) -> bool;
+}
+
+impl<'ast> StatementExt<'_, 'ast> for ast::Statement<'ast> {
+  fn as_import_declaration(&self) -> Option<&ast::ImportDeclaration<'ast>> {
+    if let ast::Statement::ImportDeclaration(import_decl) = self {
+      return Some(&**import_decl);
+    }
+    None
+  }
+
+  fn as_export_all_declaration(&self) -> Option<&ast::ExportAllDeclaration<'ast>> {
+    if let ast::Statement::ExportAllDeclaration(export_all_decl) = self {
+      return Some(&**export_all_decl);
+    }
+    None
+  }
+
+  fn as_export_from_declaration_mut(&mut self) -> Option<&mut ast::ExportFromDeclaration<'ast>> {
+    if let ast::Statement::ExportFromDeclaration(export_from_decl) = self {
+      return Some(&mut **export_from_decl);
+    }
+    None
+  }
+
+  /// Check if the statement is `[import|export] ... from ...` or `export ... from ...`
+  fn is_module_declaration_with_source(&self) -> bool {
+    matches!(self.as_module_declaration(), Some(decl) if decl.source().is_some())
+  }
+}

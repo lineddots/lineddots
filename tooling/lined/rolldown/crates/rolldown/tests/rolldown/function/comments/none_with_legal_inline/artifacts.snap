@@ -1,0 +1,20 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+// main.js
+/**
+* @license MIT
+*/
+function hello(name) {
+	return name;
+}
+//! Legal bang comment
+const foo = "bar";
+export { foo, hello };
+
+```

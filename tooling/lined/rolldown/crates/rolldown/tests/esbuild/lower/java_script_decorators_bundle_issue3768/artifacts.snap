@@ -1,0 +1,120 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## base-instance-accessor.js
+
+```js
+(class Foo {
+	@dec accessor foo = Foo;
+});
+
+```
+
+## base-instance-field.js
+
+```js
+(class Foo {
+	@dec foo = Foo;
+});
+
+```
+
+## base-instance-method.js
+
+```js
+(class Foo {
+	@dec foo() {
+		return Foo;
+	}
+});
+
+```
+
+## base-static-accessor.js
+
+```js
+(class Foo {
+	@dec static accessor foo = Foo;
+});
+
+```
+
+## base-static-field.js
+
+```js
+(class Foo {
+	@dec static foo = Foo;
+});
+
+```
+
+## base-static-method.js
+
+```js
+(class Foo {
+	@dec static foo() {
+		return Foo;
+	}
+});
+
+```
+
+## derived-instance-accessor.js
+
+```js
+(class Foo extends Bar {
+	@dec accessor foo = Foo;
+});
+
+```
+
+## derived-instance-field.js
+
+```js
+(class Foo extends Bar {
+	@dec foo = Foo;
+});
+
+```
+
+## derived-instance-method.js
+
+```js
+(class Foo extends Bar {
+	@dec foo() {
+		return Foo;
+	}
+});
+
+```
+
+## derived-static-accessor.js
+
+```js
+(class Foo extends Bar {
+	@dec static accessor foo = Foo;
+});
+
+```
+
+## derived-static-field.js
+
+```js
+(class Foo extends Bar {
+	@dec static foo = Foo;
+});
+
+```
+
+## derived-static-method.js
+
+```js
+(class Foo extends Bar {
+	@dec static foo() {
+		return Foo;
+	}
+});
+
+```

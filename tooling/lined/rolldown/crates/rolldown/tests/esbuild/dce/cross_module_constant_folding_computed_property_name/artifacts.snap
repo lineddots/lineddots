@@ -1,0 +1,26 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## const-entry_js.js
+
+```js
+// const-entry.js
+console.log({
+	[456]: 456,
+	["xyz"]: "xyz"
+});
+
+```
+
+## enum-entry_ts.js
+
+```js
+// enum-entry.ts
+console.log({
+	[123]: 123,
+	["abc"]: "abc"
+});
+
+```

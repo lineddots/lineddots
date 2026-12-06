@@ -1,0 +1,18 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## entry.js
+
+```js
+// entry.ts
+var WeakMap = class {
+	#x;
+};
+var WeakSet = class {
+	#y() {}
+};
+export { WeakMap, WeakSet };
+
+```

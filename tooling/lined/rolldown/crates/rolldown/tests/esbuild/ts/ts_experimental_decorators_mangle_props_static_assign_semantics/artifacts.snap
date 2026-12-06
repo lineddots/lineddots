@@ -1,0 +1,31 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## entry.js
+
+```js
+// entry.ts
+var Foo = class {
+	static {
+		this.prop1 = null;
+	}
+	static {
+		this.prop2_ = null;
+	}
+	static {
+		this["prop3"] = null;
+	}
+	static {
+		this["prop4_"] = null;
+	}
+	static {
+		this[/* @__KEY__ */ "prop5"] = null;
+	}
+	static {
+		this[/* @__KEY__ */ "prop6_"] = null;
+	}
+};
+
+```

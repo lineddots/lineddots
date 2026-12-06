@@ -1,0 +1,20 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## entry.js
+
+```js
+// entry.js
+var Foo = class {
+	*#g() {}
+	async #a() {}
+	async *#ag() {}
+	static *#sg() {}
+	static async #sa() {}
+	static async *#sag() {}
+};
+export { Foo };
+
+```

@@ -1,0 +1,43 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+// HIDDEN [\0rolldown/runtime.js]
+let node_assert = require("node:assert");
+node_assert = __toESM(node_assert, 1);
+// cjs.js
+var require_cjs = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	module.exports = { a: 1 };
+}));
+// reexports.mjs
+var reexports_exports = /* @__PURE__ */ __exportAll({}, 2);
+__reExport(reexports_exports, /* @__PURE__ */ __toESM(require_cjs(), 1));
+// main.mjs
+node_assert.default.equal(Object.prototype.toString.call(reexports_exports), "[object Module]");
+
+```
+
+# Variant: [format: Esm]
+
+## Assets
+
+### main.js
+
+```js
+import assert from "node:assert";
+// HIDDEN [\0rolldown/runtime.js]
+// cjs.js
+var require_cjs = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	module.exports = { a: 1 };
+}));
+// reexports.mjs
+var reexports_exports = /* @__PURE__ */ __exportAll({}, 2);
+__reExport(reexports_exports, /* @__PURE__ */ __toESM(require_cjs(), 1));
+// main.mjs
+assert.equal(Object.prototype.toString.call(reexports_exports), "[object Module]");
+
+```

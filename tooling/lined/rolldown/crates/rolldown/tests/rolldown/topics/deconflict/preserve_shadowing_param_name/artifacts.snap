@@ -1,0 +1,18 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+// lib.js
+const Client = [];
+// main.js
+const Config = (Client) => {
+	console.log(Client);
+};
+console.log(`Client: `, Client);
+Config();
+
+```

@@ -1,0 +1,16 @@
+{
+  "config": {
+    "input": [
+      {
+        "name": "entry",
+        "import": "entry.js"
+      }
+    ],
+    "format": "iife",
+    "banner": "#! from banner",
+    "minify": false
+  },
+  "expectExecuted": false,
+  "skipSyntaxValidation": true,
+  "_comment": "Output has two hashbangs which is invalid syntax"
+}

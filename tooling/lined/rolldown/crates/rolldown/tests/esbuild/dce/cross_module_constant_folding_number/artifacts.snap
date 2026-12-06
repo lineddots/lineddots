@@ -1,0 +1,103 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## const-entry.js
+
+```js
+// const-entry.js
+console.log([
+	6,
+	-6,
+	-7,
+	false,
+	"number"
+], [
+	9,
+	-3,
+	18,
+	.5,
+	3,
+	729
+], [
+	true,
+	false,
+	true,
+	false,
+	false,
+	true,
+	false,
+	true
+], [
+	12,
+	3,
+	3
+], [
+	2,
+	7,
+	5
+], [
+	6,
+	3,
+	3,
+	"y",
+	"n"
+]);
+
+```
+
+## enum-entry.js
+
+```js
+// enum-entry.ts
+console.log([
+	6,
+	-6,
+	-7,
+	false,
+	"number"
+], [
+	9,
+	-3,
+	18,
+	.5,
+	3,
+	729
+], [
+	true,
+	false,
+	true,
+	false,
+	false,
+	true,
+	false,
+	true
+], [
+	12,
+	3,
+	3
+], [
+	2,
+	7,
+	5
+], [
+	6,
+	3,
+	3,
+	"y",
+	"n"
+]);
+
+```
+
+## nested-entry.js
+
+```js
+// nested-entry.ts
+console.log({
+	"should be 4": 4,
+	"should be 32": 32
+});
+
+```

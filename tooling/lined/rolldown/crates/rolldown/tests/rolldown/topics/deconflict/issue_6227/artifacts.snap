@@ -1,0 +1,73 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## entry.js
+
+```js
+// init.js
+globalThis.array = [];
+// foo.js
+{
+	const foo = "foo" + globalThis.foo;
+	setTimeout(() => {
+		globalThis.array.push(foo);
+	}, 100);
+}
+// bar.js
+{
+	const foo = "bar" + globalThis.bar;
+	globalThis.array.push(foo);
+}
+// main.js
+console.log(globalThis.array);
+
+```
+
+# Variant: wrap-all: [on_demand_wrapping: false]
+
+## Assets
+
+### entry.js
+
+```js
+// HIDDEN [\0rolldown/runtime.js]
+// init.js
+function init_init() {
+	return (init_init = __esmMin((() => {
+		globalThis.array = [];
+	})))();
+}
+// foo.js
+function init_foo() {
+	return (init_foo = __esmMin((() => {
+		{
+			const foo = "foo" + globalThis.foo;
+			setTimeout(() => {
+				globalThis.array.push(foo);
+			}, 100);
+		}
+	})))();
+}
+// bar.js
+function init_bar() {
+	return (init_bar = __esmMin((() => {
+		{
+			const foo = "bar" + globalThis.bar;
+			globalThis.array.push(foo);
+		}
+	})))();
+}
+// main.js
+function init_main() {
+	return (init_main = __esmMin((() => {
+		init_init();
+		init_foo();
+		init_bar();
+		console.log(globalThis.array);
+	})))();
+}
+init_main();
+
+```

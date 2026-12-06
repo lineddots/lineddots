@@ -1,0 +1,46 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## lib.js
+
+```js
+// lib.js
+const a = 42;
+export { a };
+
+```
+
+## main.js
+
+```js
+import { a } from "./lib.js";
+// main.js
+const b = 42;
+export { a, b };
+
+```
+
+# Variant: [preserve_entry_signatures: Strict]
+
+## Assets
+
+### lib.js
+
+```js
+// lib.js
+const a = 42;
+export { a };
+
+```
+
+### main.js
+
+```js
+import { a } from "./lib.js";
+// main.js
+const b = 42;
+export { a, b };
+
+```

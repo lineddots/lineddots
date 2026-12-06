@@ -1,0 +1,15 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## src_entry.js
+
+```js
+// HIDDEN [\0rolldown/runtime.js]
+(/* @__PURE__ */ __commonJSMin(((exports) => {
+	console.log("hello");
+})))();
+console.log("unused import");
+
+```

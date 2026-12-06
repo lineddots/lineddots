@@ -1,0 +1,60 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+// lib.js
+const value = await Promise.resolve("tla") + "+lib";
+export { value };
+
+```
+
+# Variant: wrap-all: [strict_execution_order: true]
+
+## Assets
+
+### main.js
+
+```js
+// HIDDEN [\0rolldown/runtime.js]
+// tla.js
+var value$1;
+function init_tla() {
+	return (init_tla = __esmMin((async () => {
+		value$1 = await Promise.resolve("tla");
+	})))();
+}
+// lib.js
+var value;
+function init_lib() {
+	return (init_lib = __esmMin((async () => {
+		await init_tla();
+		value = value$1 + "+lib";
+	})))();
+}
+// main.js
+function init_main() {
+	return (init_main = __esmMin((async () => {
+		await init_lib();
+	})))();
+}
+await init_main();
+export { value };
+
+```
+
+# Variant: on-demand: [on_demand_wrapping: true] [strict_execution_order: true]
+
+## Assets
+
+### main.js
+
+```js
+// lib.js
+const value = await Promise.resolve("tla") + "+lib";
+export { value };
+
+```

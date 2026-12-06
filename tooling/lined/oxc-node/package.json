@@ -1,0 +1,26 @@
+{
+  "name": "oxc-node",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "bench": "pnpm --filter=bench bench",
+    "fmt": "vp fmt && cargo fmt",
+    "lint": "vp lint",
+    "test": "pnpm --sequential --filter=integrate* run test",
+    "prepare": "vp config || exit 0"
+  },
+  "devDependencies": {
+    "@emnapi/runtime": "2.0.0-beta.3",
+    "@napi-rs/cli": "catalog:",
+    "@napi-rs/wasm-runtime": "^1.2.7",
+    "@oxc-node/cli": "workspace:*",
+    "@oxc-node/core": "workspace:*",
+    "@oxc-project/runtime": "^0.160.0",
+    "@types/node": "^26.6.4",
+    "emnapi": "2.0.0-beta.3",
+    "lerna": "^10.0.1",
+    "typescript": "^7.0.2",
+    "vite-plus": "catalog:"
+  },
+  "packageManager": "pnpm@12.9.1"
+}

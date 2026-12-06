@@ -1,0 +1,58 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## a.js
+
+```js
+export { n as a } from "./common.js";
+
+```
+
+## b.js
+
+```js
+export { t as b } from "./common.js";
+
+```
+
+## common.js
+
+```js
+// a.js
+const a = "a";
+// b.js
+const b = "a";
+export { a as n, b as t };
+
+```
+
+# Variant: no-profiler-names: [profiler_names: false]
+
+## Assets
+
+### a.js
+
+```js
+export { n as a } from "./common.js";
+
+```
+
+### b.js
+
+```js
+export { t as b } from "./common.js";
+
+```
+
+### common.js
+
+```js
+// a.js
+const a = "a";
+// b.js
+const b = "a";
+export { a as n, b as t };
+
+```

@@ -1,0 +1,15 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+// main.js
+const Foo = () => {};
+const element = <Foo>some&amp;\text</Foo>;
+const fragment = <>other&amp;\text</>;
+export { element, fragment };
+
+```

@@ -1,0 +1,15 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## entry.js
+
+```js
+// inject.js
+const old = fn;
+const fn = (...args) => old.apply(console, ["log:"].concat(args));
+// entry.js
+fn(test);
+
+```

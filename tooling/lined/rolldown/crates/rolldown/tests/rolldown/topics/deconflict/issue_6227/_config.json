@@ -1,0 +1,21 @@
+{
+  "configName": "on-demand",
+  "config": {
+    "input": [
+      {
+        "name": "entry",
+        "import": "./main.js"
+      }
+    ],
+    "strictExecutionOrder": true,
+    "experimental": {
+      "onDemandWrapping": true
+    }
+  },
+  "configVariants": [
+    {
+      "_configName": "wrap-all",
+      "onDemandWrapping": false
+    }
+  ]
+}

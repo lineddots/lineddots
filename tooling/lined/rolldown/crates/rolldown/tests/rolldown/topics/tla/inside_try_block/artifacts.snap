@@ -1,0 +1,60 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+// lib.js
+let foo;
+try {
+	foo = await Promise.resolve("foo");
+} catch (_e) {}
+export { foo };
+
+```
+
+# Variant: wrap-all: [strict_execution_order: true]
+
+## Assets
+
+### main.js
+
+```js
+// HIDDEN [\0rolldown/runtime.js]
+// lib.js
+var foo;
+function init_lib() {
+	return (init_lib = __esmMin((async () => {
+		try {
+			foo = await Promise.resolve("foo");
+		} catch (_e) {}
+	})))();
+}
+// main.js
+function init_main() {
+	return (init_main = __esmMin((async () => {
+		await init_lib();
+	})))();
+}
+await init_main();
+export { foo };
+
+```
+
+# Variant: on-demand: [on_demand_wrapping: true] [strict_execution_order: true]
+
+## Assets
+
+### main.js
+
+```js
+// lib.js
+let foo;
+try {
+	foo = await Promise.resolve("foo");
+} catch (_e) {}
+export { foo };
+
+```

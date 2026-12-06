@@ -1,0 +1,68 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## dynamic.js
+
+```js
+import { t as value } from "./main.js";
+// dynamic.js
+console.log("dynamic", value);
+const dynamic = value;
+export { dynamic };
+
+```
+
+## main.js
+
+```js
+// shared.js
+console.log("shared");
+const value = "shared";
+// main.js
+console.log("main", value);
+function load() {
+	return import("./dynamic.js");
+}
+export { load, value as t };
+
+```
+
+# Variant: disableAvoidRedundantChunkLoads: [chunk_optimization: Options(ChunkOptimizationOptions { merge_common_chunks: false, avoid_redundant_chunk_loads: false })]
+
+## Assets
+
+### dynamic.js
+
+```js
+import { t as value } from "./shared.js";
+// dynamic.js
+console.log("dynamic", value);
+const dynamic = value;
+export { dynamic };
+
+```
+
+### main.js
+
+```js
+import { t as value } from "./shared.js";
+// main.js
+console.log("main", value);
+function load() {
+	return import("./dynamic.js");
+}
+export { load };
+
+```
+
+### shared.js
+
+```js
+// shared.js
+console.log("shared");
+const value = "shared";
+export { value as t };
+
+```

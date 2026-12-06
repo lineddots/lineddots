@@ -1,0 +1,33 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## internal.js
+
+```js
+// internal.js
+const internal = "internal";
+export { internal as t };
+
+```
+
+## main.js
+
+```js
+import { t as internal } from "./internal.js";
+// main.js
+const main = internal;
+export { main };
+
+```
+
+## main2.js
+
+```js
+import { t as internal } from "./internal.js";
+// main2.js
+const main2 = internal;
+export { main2 };
+
+```

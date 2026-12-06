@@ -1,0 +1,19 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## entry.js
+
+```js
+// HIDDEN [\0rolldown/runtime.js]
+// entry.js
+console.log((/* @__PURE__ */ __commonJSMin(((exports, module) => {
+	module.exports = {
+		"a": true,
+		"b": 123,
+		"c": [null]
+	};
+})))());
+
+```

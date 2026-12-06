@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "target": "ESNext",
+    "composite": true,
+    "jsx": "react-jsx",
+    "outDir": "dist",
+    "resolveJsonModule": true,
+    "paths": {
+      "@subdirectory/*": ["./src/subdirectory/*"]
+    }
+  },
+  "include": ["src", "package.json"]
+}

@@ -1,0 +1,29 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+export { "\n\"\\'" } from "external";
+
+```
+
+# Variant: cjs: [format: Cjs]
+
+## Assets
+
+### main.js
+
+```js
+Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+let external = require("external");
+Object.defineProperty(exports, "\n\"\\'", {
+	enumerable: true,
+	get: function() {
+		return external["\n\"\\'"];
+	}
+});
+
+```

@@ -1,0 +1,31 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+// main.js
+import("./shared.js").then(({ func }) => {
+	func();
+});
+
+```
+
+## other.js
+
+```js
+
+```
+
+## shared.js
+
+```js
+// shared.js
+function func() {
+	return "This is a shared function";
+}
+export { func };
+
+```

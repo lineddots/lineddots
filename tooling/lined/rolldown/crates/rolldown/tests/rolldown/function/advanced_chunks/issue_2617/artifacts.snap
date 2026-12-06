@@ -1,0 +1,22 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## main.js
+
+```js
+import { t as lib_default } from "./splited_lib.js";
+// main.js
+console.log("lib", lib_default);
+
+```
+
+## splited_lib.js
+
+```js
+// lib.js
+var lib_default = "hello, world";
+export { lib_default as t };
+
+```

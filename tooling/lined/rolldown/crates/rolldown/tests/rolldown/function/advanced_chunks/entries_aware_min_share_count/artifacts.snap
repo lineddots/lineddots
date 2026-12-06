@@ -1,0 +1,49 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## entry-a.js
+
+```js
+//! User-defined Entry: [Entry-Module-Id: entry-a.js] [Name: entry-a]
+import "./utils~entry-a~entry-b.js";
+// utils/debounce.js
+console.log("debounce");
+
+```
+
+## entry-b.js
+
+```js
+//! User-defined Entry: [Entry-Module-Id: entry-b.js] [Name: entry-b]
+import "./utils~entry-a~entry-b.js";
+import "./utils~entry-b~entry-c.js";
+
+```
+
+## entry-c.js
+
+```js
+//! User-defined Entry: [Entry-Module-Id: entry-c.js] [Name: entry-c]
+import "./utils~entry-b~entry-c.js";
+
+```
+
+## utils~entry-a~entry-b.js
+
+```js
+//! ManualCodeSplitting: [Group-Name: utils] [Entries: entry-a.js, entry-b.js]
+// utils/formatDate.js
+console.log("formatDate");
+
+```
+
+## utils~entry-b~entry-c.js
+
+```js
+//! ManualCodeSplitting: [Group-Name: utils] [Entries: entry-b.js, entry-c.js]
+// utils/deepClone.js
+console.log("deepClone");
+
+```

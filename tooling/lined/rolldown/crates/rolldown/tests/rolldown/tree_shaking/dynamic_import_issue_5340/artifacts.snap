@@ -1,0 +1,24 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## dagre.js
+
+```js
+// dagre.mjs
+const render = async () => {
+	return "render";
+};
+export { render };
+
+```
+
+## main.js
+
+```js
+// main.js
+const foo = async () => await import("./dagre.js");
+export { foo };
+
+```

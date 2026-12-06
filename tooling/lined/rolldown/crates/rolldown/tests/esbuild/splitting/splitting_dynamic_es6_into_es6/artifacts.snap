@@ -1,0 +1,21 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## entry.js
+
+```js
+// entry.js
+import("./foo.js").then(({ bar }) => console.log(bar));
+
+```
+
+## foo.js
+
+```js
+// foo.js
+let bar = 123;
+export { bar };
+
+```

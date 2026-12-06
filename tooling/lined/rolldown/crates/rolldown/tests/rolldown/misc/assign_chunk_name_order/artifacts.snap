@@ -1,0 +1,90 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## file.js
+
+```js
+// file.js
+console.log("file");
+
+```
+
+## file2.js
+
+```js
+// 1/file.js
+const value = "a";
+export { value };
+
+```
+
+## file3.js
+
+```js
+// 2/file.js
+const value = "b";
+export { value };
+
+```
+
+## file4.js
+
+```js
+// 3/file.js
+const value = "c";
+export { value };
+
+```
+
+## file5.js
+
+```js
+// 4/file.js
+const value = "d";
+export { value };
+
+```
+
+## file6.js
+
+```js
+// 5/file.js
+const value = "e";
+export { value };
+
+```
+
+## file7.js
+
+```js
+// 6/file.js
+const value = "f";
+export { value };
+
+```
+
+## file8.js
+
+```js
+// 7/file.js
+const value = "g";
+export { value };
+
+```
+
+## main.js
+
+```js
+import "./file.js";
+// main.js
+import("./file2.js").then(console.log);
+import("./file3.js").then(console.log);
+import("./file4.js").then(console.log);
+import("./file5.js").then(console.log);
+import("./file6.js").then(console.log);
+import("./file7.js").then(console.log);
+import("./file8.js").then(console.log);
+
+```

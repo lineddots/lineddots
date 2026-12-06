@@ -1,0 +1,84 @@
+---
+source: crates/rolldown_testing/src/integration_test.rs
+---
+# Assets
+
+## bare.js
+
+```js
+import "./rolldown-runtime.js";
+import { t as require_foo } from "./foo.js";
+require_foo();
+
+```
+
+## foo.js
+
+```js
+import { t as __commonJSMin } from "./rolldown-runtime.js";
+// foo.js
+var require_foo = /* @__PURE__ */ __commonJSMin((() => {
+	console.log("no exports here");
+}));
+export { require_foo as t };
+
+```
+
+## import.js
+
+```js
+import { n as __toESM } from "./rolldown-runtime.js";
+// import.js
+console.log(import("./foo.js").then((n) => /* @__PURE__ */ __toESM(n.t())));
+
+```
+
+## named.js
+
+```js
+import { n as __toESM } from "./rolldown-runtime.js";
+import { t as require_foo } from "./foo.js";
+// named.js
+var import_foo = /* @__PURE__ */ __toESM(require_foo());
+console.log((0, import_foo.default)(import_foo.x, import_foo.y));
+
+```
+
+## require.js
+
+```js
+import { t as require_foo } from "./foo.js";
+// require.js
+console.log(require_foo());
+
+```
+
+## rolldown-runtime.js
+
+```js
+// HIDDEN [\0rolldown/runtime.js]
+export { __toESM as n, __commonJSMin as t };
+
+```
+
+## star-capture.js
+
+```js
+import { n as __toESM } from "./rolldown-runtime.js";
+import { t as require_foo } from "./foo.js";
+// star-capture.js
+var import_foo = /* @__PURE__ */ __toESM(require_foo());
+console.log(import_foo);
+
+```
+
+## star.js
+
+```js
+import { n as __toESM } from "./rolldown-runtime.js";
+import { t as require_foo } from "./foo.js";
+// star.js
+var import_foo = /* @__PURE__ */ __toESM(require_foo());
+console.log(import_foo.default(import_foo.x, import_foo.y));
+
+```
