@@ -8,7 +8,7 @@
     "node": ">=24.0.0 <25 || >=26.0.0"
   },
   "scripts": {
-    "vendor:engine": "node scripts/vendor-engine.mjs",
+    "engine:build": "node scripts/build-engine.mjs",
     "predev": "node scripts/ensure-native.mjs",
     "dev": "concurrently -k -n web,server -c cyan,magenta \"vite\" \"tsx watch server/index.ts\"",
     "predev:lan": "node scripts/ensure-native.mjs && node scripts/lan-url.mjs",

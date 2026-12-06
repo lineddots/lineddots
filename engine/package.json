@@ -1,7 +1,7 @@
 {
   "name": "@lined/engine",
   "version": "0.184.0-lined.1",
-  "description": "Lined's vendored renderer core. Upstream: three.js 0.184.0 (MIT); declarations from @types/three.",
+  "description": "Lined's renderer core. Derived from three.js 0.184.0 (MIT); declarations from @types/three.",
   "type": "module",
   "license": "MIT",
   "module": "./build/engine.module.js",

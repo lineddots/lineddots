@@ -3,9 +3,9 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-// The renderer is vendored in-repo (vendor/lined-engine), not installed from
-// npm; these aliases are its only resolver.
-const ENGINE = fileURLToPath(new URL('./vendor/lined-engine', import.meta.url));
+// The renderer lives in the repo (engine/), not in node_modules; these aliases
+// are its only resolver.
+const ENGINE = fileURLToPath(new URL('./engine', import.meta.url));
 
 // In dev, the Vite dev server hosts the client (port 5173) and proxies the API
 // and the game WebSocket to the standalone Node server (port 8787) so the

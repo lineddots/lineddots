@@ -24,15 +24,13 @@ Announcer voices — "kuon" pack (public/sounds/lined/announcer/kuon/)
 ────────────────────────────────────────────────────────────────────────────
 
 ────────────────────────────────────────────────────────────────────────────
-Rendering engine (vendor/lined-engine/)
-  Vendored from three.js 0.184.0 — https://threejs.org
-  Copyright 2010-2026 Three.js Authors. MIT licensed; see
-  vendor/lined-engine/LICENSE. Type declarations are from DefinitelyTyped's
-  @types/three (also MIT).
-  The vendored copy is renamed and rebranded (namespace, module paths, console
+Rendering engine (engine/)
+  Based on three.js 0.184.0 — https://threejs.org
+  Copyright 2010-2026 Three.js Authors. MIT licensed; see engine/LICENSE.
+  Type declarations are from DefinitelyTyped's @types/three (also MIT).
+  The engine is renamed and rebranded (namespace, module paths, console
   prefixes); its MIT copyright header and licence file are retained verbatim,
-  which the MIT licence requires. Regenerate it with
-  `node scripts/vendor-engine.mjs`.
+  which the MIT licence requires. Regenerate it with `npm run engine:build`.
 ────────────────────────────────────────────────────────────────────────────
 
 ────────────────────────────────────────────────────────────────────────────
