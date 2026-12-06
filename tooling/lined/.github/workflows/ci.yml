@@ -170,7 +170,7 @@ jobs:
   # and packed into a portable nextest archive. The test-windows job then
   # only downloads the archive and runs it: no Rust toolchain, dev drive, or
   # compilation on the slow Windows runner. Same approach as
-  # voidzero-dev/vite-task#443.
+  # lineddots/vite-task#443.
   build-windows-tests:
     needs: detect-changes
     if: needs.detect-changes.outputs.code-changed == 'true'
@@ -301,8 +301,8 @@ jobs:
       CARGO_HOME: /root/.cargo
       RUSTUP_HOME: /root/.rustup
       # `-crt-static`: vite-task's `fspy_preload_unix` cdylib (unconditional
-      # build-dep since voidzero-dev/vite-task#344) can't link against a
-      # static musl libc. vite+ ships as a NAPI module that links musl libc
+      # build-dep since lineddots/vite-task#344) can't link against a
+      # static musl libc. lined ships as a NAPI module that links musl libc
       # dynamically anyway, so matching here is correct.
       # Must mirror `.cargo/config.toml` rustflags — RUSTFLAGS env overrides
       # both [build] and [target.*] levels.

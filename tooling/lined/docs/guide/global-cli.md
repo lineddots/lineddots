@@ -60,22 +60,22 @@ Installing the global CLI does not require you to adopt the project-local packag
 ::: code-group
 
 ```bash [macOS / Linux]
-curl -fsSL https://vite.plus | bash
+curl -fsSL https://lined.win | bash
 ```
 
 ```powershell [Windows]
-irm https://vite.plus/ps1 | iex
+irm https://lined.win/ps1 | iex
 ```
 
 :::
 
-On Windows, you can instead download and run [`lined-setup.exe`](https://setup.viteplus.dev).
+On Windows, you can instead download and run [`lined-setup.exe`](https://setup.lined.win).
 
 For macOS and Linux, see the [Homebrew tap guide](/guide/homebrew) for installation instructions.
 
 If your firewall restricts outbound connections, see [Network Hosts](#network-hosts).
 
-By default, the installer uses the Node.js version pinned in the Lined repository's [`.node-version`](https://github.com/voidzero-dev/vite-plus/blob/main/.node-version) to install its JavaScript dependencies. Each Lined release embeds this version at build time. Development and CI use the same file, which the dependency-upgrade workflow keeps up to date. CI integrations can select another compatible version through [`LINED_SETUP_NODE_VERSION`](#lined-setup-node-version).
+By default, the installer uses the Node.js version pinned in the Lined repository's [`.node-version`](https://github.com/lineddots/lined/blob/main/.node-version) to install its JavaScript dependencies. Each Lined release embeds this version at build time. Development and CI use the same file, which the dependency-upgrade workflow keeps up to date. CI integrations can select another compatible version through [`LINED_SETUP_NODE_VERSION`](#lined-setup-node-version).
 
 After installation, open a new shell and run:
 
@@ -103,17 +103,17 @@ These variables control the installer scripts and the standalone Windows install
 
   ```bash
   # Unix
-  curl -fsSL https://vite.plus | LINED_VERSION=1.2.3 bash
+  curl -fsSL https://lined.win | LINED_VERSION=1.2.3 bash
   ```
 
   ```powershell
   # PowerShell
-  $env:LINED_VERSION = "1.2.3"; irm https://vite.plus/ps1 | iex
+  $env:LINED_VERSION = "1.2.3"; irm https://lined.win/ps1 | iex
   ```
 
 #### `LINED_SETUP_NODE_VERSION`
 
-- **Purpose**: Select the Node.js version used to install the global CLI's JavaScript dependencies. CI integrations such as [`setup-vp`](/guide/ci#node-js-during-installation) set this variable to reuse the project's runtime.
+- **Purpose**: Select the Node.js version used to install the global CLI's JavaScript dependencies. CI integrations such as [`setup-lined`](/guide/ci#node-js-during-installation) set this variable to reuse the project's runtime.
 - **Values**: An exact version, a version range, or an alias such as `22.23.1`, `22`, `^22.18.0`, `lts`, or `latest`. The installer resolves the value once to an exact version.
 - **Default**: Unset or empty. [Homebrew setup](/guide/homebrew#first-use) in system-first mode prefers a compatible system Node.js. Otherwise, the installer uses the embedded version. Project files, `LINED_NODE_VERSION`, session overrides, and the user-level default do not affect this choice.
 - **Compatibility**: The resolved version must meet the Node.js requirements of both the global CLI and its pinned `pnpm`. Otherwise, the installer uses the embedded default. An invalid or unresolvable value causes an error.
@@ -125,7 +125,7 @@ These variables control the installer scripts and the standalone Windows install
 - **Contents**: The resolved version, such as `22.23.1`, written after successful dependency installation. If compatibility requires the embedded default for installation, the file still contains the requested version's resolution.
 - **Default**: Unset (write no file). The installer also writes no file when `LINED_SETUP_NODE_VERSION` is unset or empty, or when dependency installation is skipped.
 
-`setup-vp` manages this file automatically. Use its Node.js inputs to configure CI jobs.
+`setup-lined` manages this file automatically. Use its Node.js inputs to configure CI jobs.
 
 #### `LINED_SETUP_SKIP_INSTALL_LOCKFILE`
 
@@ -135,7 +135,7 @@ The installer prints a warning and resolves dependencies without reading or reco
 
 ```bash
 # Retry installation without the bundled lockfile.
-curl -fsSL https://vite.plus | LINED_SETUP_SKIP_INSTALL_LOCKFILE=1 bash
+curl -fsSL https://lined.win | LINED_SETUP_SKIP_INSTALL_LOCKFILE=1 bash
 
 # Or retry an upgrade, including the currently installed version.
 LINED_SETUP_SKIP_INSTALL_LOCKFILE=1 lined upgrade --force
@@ -144,7 +144,7 @@ LINED_SETUP_SKIP_INSTALL_LOCKFILE=1 lined upgrade --force
 ```powershell
 $env:LINED_SETUP_SKIP_INSTALL_LOCKFILE = "1"
 try {
-  irm https://vite.plus/ps1 | iex
+  irm https://lined.win/ps1 | iex
 } finally {
   Remove-Item Env:LINED_SETUP_SKIP_INSTALL_LOCKFILE
 }
@@ -160,12 +160,12 @@ Keep this override temporary. Later installations and upgrades use the published
 
   ```bash
   # Unix
-  curl -fsSL https://vite.plus | LINED_HOME=/opt/lined bash
+  curl -fsSL https://lined.win | LINED_HOME=/opt/lined bash
   ```
 
   ```powershell
   # PowerShell
-  $env:LINED_HOME = "D:\lined"; irm https://vite.plus/ps1 | iex
+  $env:LINED_HOME = "D:\lined"; irm https://lined.win/ps1 | iex
   ```
 
 Fresh split-layout installations use these defaults:
@@ -193,7 +193,7 @@ Low-priority managed shims live in `<DATA>/fallback-bin`, where `<DATA>` is the 
   export LINED_DATA_DIR=$HOME/lined-data
   export LINED_BIN_DIR=$LINED_DATA_DIR/bin
   export LINED_CACHE_DIR=$HOME/.cache/lined
-  curl -fsSL https://vite.plus | bash
+  curl -fsSL https://lined.win | bash
   ```
 
 #### `NPM_CONFIG_REGISTRY`
@@ -214,13 +214,13 @@ Low-priority managed shims live in `<DATA>/fallback-bin`, where `<DATA>` is the 
 
 - **Example**:
   ```bash
-  curl -fsSL https://vite.plus | NPM_CONFIG_REGISTRY=https://registry.npmmirror.com bash
+  curl -fsSL https://lined.win | NPM_CONFIG_REGISTRY=https://registry.npmmirror.com bash
   ```
 
 #### `LINED_LEGACY_INSTALLER_URL`
 
 - **Purpose**: URL of the fallback script for older binaries that cannot run their own setup. The installer uses this URL only if the matching legacy script is missing from the installer's directory.
-- **Default**: `https://viteplus.dev/install-legacy.sh` on macOS and Linux, or `https://viteplus.dev/install-legacy.ps1` on Windows.
+- **Default**: `https://lined.win/install-legacy.sh` on macOS and Linux, or `https://lined.win/install-legacy.ps1` on Windows.
 - **Example**:
   ```bash
   LINED_LEGACY_INSTALLER_URL=file:///opt/lined/install-legacy.sh bash ./install.sh
@@ -235,7 +235,7 @@ Low-priority managed shims live in `<DATA>/fallback-bin`, where `<DATA>` is the 
 - **Example**:
   ```bash
   # Skip Node.js manager setup in CI
-  curl -fsSL https://vite.plus | LINED_NODE_MANAGER=no bash
+  curl -fsSL https://lined.win | LINED_NODE_MANAGER=no bash
   ```
 
 #### `LINED_PM_MANAGER`
@@ -253,7 +253,7 @@ Low-priority managed shims live in `<DATA>/fallback-bin`, where `<DATA>` is the 
 
   ```bash
   # Keep system Node.js and package managers, but let Lined manage pnpm.
-  curl -fsSL https://vite.plus | LINED_NODE_MANAGER=no LINED_PM_MANAGER=no LINED_PNPM_MANAGER=yes bash
+  curl -fsSL https://lined.win | LINED_NODE_MANAGER=no LINED_PM_MANAGER=no LINED_PNPM_MANAGER=yes bash
   ```
 
 These management variables are installation choices, saved in Lined's config. The interactive prompt still controls both Node.js and package managers; explicit package-manager variables override that combined choice. The standalone `lined-setup` installer uses its existing combined option as the default for both variables, in interactive and silent installations alike. In-place upgrades preserve the saved choices. Unrecognized values are ignored. They select management behavior, not package-manager versions, and do not prevent the installer from creating shims. Older releases installed through the legacy installer retain their original behavior.
@@ -465,7 +465,7 @@ $env:LINED_NODE_DIST_MIRROR = "https://artifacts.corp.example/nodejs/dist"
 - **npm registry** (`NPM_CONFIG_REGISTRY`). The installer reads the global CLI package for your platform, such as `@lined/cli-win32-x64-msvc` for Windows x64. The registry must preserve the published `dist.integrity` and `dist.attestations.provenance.predicateType` fields and serve the tarball at a URL your machine can reach. The bootstrap scripts need read access to this package without credentials from `.npmrc`. The registry must also serve the installer's pinned pnpm and the dependencies for your platform in the global CLI package's `lined-install-lock.yaml`.
 - **Node.js mirror** (`LINED_NODE_DIST_MIRROR`). The installer expects the Node.js distribution layout, including `index.json`, the archive for your platform, and the checksum files. The `vpNodeVersion` field in the global CLI package specifies the default Node.js version. See [Custom Node.js Mirror](/guide/env#custom-node-js-mirror).
 
-You can also find `lined-install-lock.yaml` next to the `lined` binary in the [release archive](https://github.com/voidzero-dev/vite-plus/releases) for the version you plan to install. To find the installer's pnpm version, check `PINNED_PNPM_VERSION` in `crates/lined_setup/src/install.rs` at the same release tag.
+You can also find `lined-install-lock.yaml` next to the `lined` binary in the [release archive](https://github.com/lineddots/lined/releases) for the version you plan to install. To find the installer's pnpm version, check `PINNED_PNPM_VERSION` in `crates/lined_setup/src/install.rs` at the same release tag.
 
 :::
 
@@ -514,10 +514,10 @@ Interactive `lined` commands can check npm for updates even with all tools insta
 
 | Feature                                | Additional hosts                                                           | When you need them                                                                                                                                                                         |
 | -------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| One-line installer                     | `vite.plus`, `viteplus.dev`                                                | `vite.plus` redirects to `install.sh` or `install.ps1` on `viteplus.dev`. A local copy skips this download. Older binaries may also need the [legacy installer](#lined-legacy-installer-url). |
-| Windows standalone installer           | `setup.viteplus.dev`, `github.com`, `release-assets.githubusercontent.com` | The setup page links to GitHub Releases, which redirects to the asset host. You can copy the executable from a connected machine.                                                          |
+| One-line installer                     | `lined.win`, `lined.win`                                                | `lined.win` redirects to `install.sh` or `install.ps1` on `lined.win`. A local copy skips this download. Older binaries may also need the [legacy installer](#lined-legacy-installer-url). |
+| Windows standalone installer           | `setup.lined.win`, `github.com`, `release-assets.githubusercontent.com` | The setup page links to GitHub Releases, which redirects to the asset host. You can copy the executable from a connected machine.                                                          |
 | Stable [Homebrew tap](/guide/homebrew) | `github.com`, `release-assets.githubusercontent.com`                       | Homebrew fetches the tap and release archive on install or upgrade. CLI setup needs the npm registry and may also need the Node.js host.                                                   |
-| [Preview builds](#lined-pr-version)       | `registry-bridge.viteplus.dev`                                             | The bridge serves preview packages. Other dependencies can still come from `registry.npmjs.org`.                                                                                           |
+| [Preview builds](#lined-pr-version)       | `registry-bridge.lined.win`                                             | The bridge serves preview packages. Other dependencies can still come from `registry.npmjs.org`.                                                                                           |
 | GitHub templates for `lined create`       | `github.com`, `codeload.github.com`                                        | For templates such as `vite:library`, `degit` resolves the revision on GitHub and downloads the archive from codeload.                                                                     |
 | GitLab templates for `lined create`       | `gitlab.com`                                                               | `degit` resolves the revision and downloads the template.                                                                                                                                  |
 | Yarn projects                          | `registry.yarnpkg.com`                                                     | Yarn fetches project dependencies here by default. In modern Yarn, set [`npmRegistryServer`](https://yarnpkg.com/configuration/yarnrc#npmRegistryServer) in `.yarnrc.yml` to change it.    |

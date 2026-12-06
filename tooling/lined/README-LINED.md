@@ -1,22 +1,52 @@
 # Lined
 
-Our fork of [Vite+](https://github.com/voidzero-dev/vite-plus) — the unified toolchain behind
-Vite, Vitest, Oxlint, Oxfmt, Rolldown, tsdown and oxc-node — rebranded as `lined`.
+Our fork of Vite+ — the unified toolchain behind Vite, Vitest, Oxlint, Oxfmt, Rolldown,
+tsdown and oxc-node — rebranded as `lined` and owned here, in this repository.
 
-**Generated tree, do not hand-edit.** Edit `scripts/build-lined.mjs` and regenerate:
-
-```sh
-git clone --depth 1 https://github.com/voidzero-dev/vite-plus.git .lined-src/vite-plus
-npm run lined:build
-```
+This tree is **the source of truth**. It is not generated from an upstream clone any more:
+nothing is fetched from GitHub to rebuild it, and `scripts/build-lined.mjs` (which cloned
+`voidzero-dev/vite-plus` and rewrote it) has been removed.
 
 | | |
 | --- | --- |
-| Upstream | voidzero-dev/vite-plus |
-| Commit | `5e52047dec15182f6127634e4227325385504ecd` |
+| Origin | Vite+, commit `5e52047dec15182f6127634e4227325385504ecd` |
 | Licence | MIT, `LICENSE` verbatim |
-| Files | 1332 |
-| Rewritten | 786 files, 11.7 MB |
+| Upstream checkouts | `rolldown/`, `vite/`, `oxc-node/` vendored here |
+
+## The vendored upstream checkouts
+
+Rolldown, Vite and oxc-node are not npm dependencies — Vite+ builds them from source, so
+the repositories are committed in place, at the commits pinned in
+`packages/tools/.upstream-versions.json`:
+
+| Directory | Upstream | Pin |
+| --- | --- | --- |
+| `rolldown/` | rolldown/rolldown | `7b6091df` |
+| `vite/` | vitejs/vite | `eab6b3bb` |
+| `oxc-node/` | oxc-project/oxc-node | `9030d292` |
+
+They are committed **without their `.git` directories** and carry the patches
+`sync-remote` applies (oxc-node await detection, Vitest alignment, Vite branding), so
+Cargo's path dependencies resolve straight from a checkout of this repository. No build
+step clones anything: `toolchain.Dockerfile` fails early if one of the three is missing
+instead of reaching for the network.
+
+## Moving a pin
+
+`packages/tools/src/sync-remote-deps.ts` is still the way to re-pin. With vendored trees it
+is offline by default — an existing directory without `.git` is used as committed, and
+nothing is cloned:
+
+```sh
+cd tooling/lined
+node packages/tools/src/index.ts sync-remote            # merge catalogs, patch, brand
+node packages/tools/src/index.ts sync-remote --offline  # same, but refuse to clone
+```
+
+To actually move to a newer upstream commit, update the hash in
+`.upstream-versions.json` and run `sync-remote --clean`: that deletes the vendored trees
+and clones the new pins (the only path that touches the network), after which the
+resulting trees are committed again.
 
 ## What the rebrand changes
 
@@ -30,35 +60,31 @@ npm run lined:build
 | `create-vite-plus` | `create-lined` |
 | `vitePlus` config key, `VITE_PLUS` | `lined`, `LINED` |
 | `Vite+` product name | `Lined` |
+| `voidzero-dev/vite-plus`, `viteplus.dev`, `vite.plus` | `lineddots/lined`, `lined.win` |
+| `voidzero-dev/setup-vp` | `lineddots/setup-lined` |
 
 ## What the rebrand leaves alone
 
-- `LICENSE` and the VoidZero copyright.
-- Upstream URLs (`voidzero-dev/*`, `viteplus.dev`, `vite.plus`) — they still have to resolve.
-- The names of the bundled sub-tools (Vite, Vitest, Oxlint, Oxfmt, Rolldown, tsdown, oxc-node)
-  and `vite.config.ts`, which is the config file those tools read.
+- `LICENSE` and the copyright notice — MIT, verbatim.
+- The names of the bundled sub-tools that are real npm packages (Vite, Vitest, Oxlint,
+  Oxfmt, Rolldown, tsdown, oxc-node, `vite-task`) and `vite.config.ts`, the config file
+  those tools read. Renaming a package specifier would break the install; the product
+  name in prose is `Lined`.
+- Node.js download URLs (`nodejs.org`), which `lined env` installs runtimes from.
 
 ## Building the `lined` binary
 
 `rust-toolchain.toml` pins `nightly-2026-08-02` with `rust-src` and two `*-none` targets;
 `.cargo/config.toml` enables `-Z bindeps`. Cargo takes Rolldown as a **path** dependency
-(`./rolldown/crates/rolldown_binding`), so the tree builds only once the pinned upstream
-checkouts exist. They are gitignored and created by the repo's own `sync-remote`:
+(`./rolldown/crates/rolldown_binding`), which is why the vendored trees are committed:
 
 ```sh
 cd tooling/lined
 rustup toolchain install                            # honours rust-toolchain.toml
 pnpm install
-node packages/tools/src/index.ts sync-remote        # rolldown/vite/oxc-node at .upstream-versions.json
-cargo build --release -p lined_cli                  # → target/release/lined
+pnpm bootstrap-cli                                  # rolldown, @lined/core, CLI, $LINED_HOME
 ```
 
-This compiles Rolldown and Oxc from source: a long first build and a multi-GB `target/`
-directory, both gitignored. `npm run lined:build` keeps `target/` and the sibling
-checkouts when it regenerates this tree.
-
-## Status
-
-Source fork only. The `lined` command this project runs today is still `tooling/vite`
-(our fork of the Vite 8.4.1 bundle) until this tree is built and the scripts are pointed at
-its binary.
+That compiles Rolldown and Oxc from source: a long first build and a multi-GB `target/`
+directory, both gitignored. `toolchain.Dockerfile` does exactly this and publishes the
+result as `ghcr.io/lineddots/lined-toolchain`, so the app image never compiles Rust.

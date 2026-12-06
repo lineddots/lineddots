@@ -231,7 +231,7 @@ mod tests {
         lined_shared::EnvConfig::with_vars([(env_vars::LINED_HOME, temp.path())], |config| {
             std::fs::create_dir_all(&config.dirs.bin).unwrap();
             std::fs::write(config.dirs.bin.join("lined"), "").unwrap();
-            assert_eq!(extract_tool_name("viteplus"), "lined");
+            assert_eq!(extract_tool_name("lined"), "lined");
         });
     }
 

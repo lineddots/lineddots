@@ -12,6 +12,6 @@ export function previewDocsOrigin(pr: {
   }
   return (
     resolveDocsSiteOrigin({ WORKERS_CI: '1', WORKERS_CI_BRANCH: pr.head.ref }) ??
-    'https://viteplus.dev'
+    'https://lined.win'
   );
 }

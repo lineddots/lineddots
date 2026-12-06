@@ -55,7 +55,7 @@ import viteIcon from '@assets/icons/vite-light.svg';
           <div class="text-white">$ lined build</div>
           <div class="h-4" />
           <div class="text-grey">
-            VITE+ <span class="terminal-blue">building for production</span>
+            LINED <span class="terminal-blue">building for production</span>
           </div>
           <div class="text-grey">
             <span class="text-zest">✓</span> Transformed <span class="text-white">128 modules</span>

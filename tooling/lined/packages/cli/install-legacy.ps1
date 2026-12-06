@@ -1,5 +1,5 @@
 # Lined CLI Installer for Windows
-# https://vite.plus/ps1
+# https://lined.win/ps1
 #
 # Invoked by install.ps1 with an acquired binary, resolved version, and optional preview ref.
 # Target resolution and platform downloads belong to the bootstrap.
@@ -32,7 +32,7 @@ $ViteVersion = if ($env:LINED_VERSION) { $env:LINED_VERSION } else { "latest" }
 $LocalTgz = $env:LINED_LOCAL_TGZ
 # PR number or commit SHA to install as a test build (registry bridge mode)
 $PrVersion = $env:LINED_PR_VERSION
-$BridgeRegistry = "https://registry-bridge.viteplus.dev/"
+$BridgeRegistry = "https://registry-bridge.lined.win/"
 
 function Write-Info {
     param([string]$Message)
@@ -82,7 +82,7 @@ lined.exe could not start (exit code 0xC0000135).
 This usually means Microsoft Visual C++ 2015-2022 Redistributable ($arch) is not installed.
 
 Install: $vcUrl
-Then re-run: irm https://vite.plus/ps1 | iex
+Then re-run: irm https://lined.win/ps1 | iex
 "@
 }
 
@@ -233,11 +233,11 @@ function Get-UserHomeDir {
     return [Environment]::GetFolderPath('UserProfile')
 }
 
-# Released setup-vp versions add %USERPROFILE%\.lined\bin to the GitHub
+# Released setup-lined versions add %USERPROFILE%\.lined\bin to the GitHub
 # Actions PATH. They do this after the installer exits. Use the monolithic
-# layout until setup-vp declares support for LINED_DUMP_DIRS.
+# layout until setup-lined declares support for LINED_DUMP_DIRS.
 function Enable-SetupVpLegacyCompatibility {
-    if ($env:GITHUB_ACTION_REPOSITORY -cne "voidzero-dev/setup-vp") {
+    if ($env:GITHUB_ACTION_REPOSITORY -cne "lineddots/setup-lined") {
         return
     }
     if ($env:LINED_VPDIRS_AWARE -eq "1") {
@@ -370,7 +370,7 @@ function Test-SafeInstallDirToRemove {
     return $unsafeDirs -notcontains $normalized
 }
 
-function Test-VitePlusInstallDir {
+function Test-linedInstallDir {
     param([string]$Path)
     if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
         return $false
@@ -417,7 +417,7 @@ function Get-PreviousInstallDir {
     if (-not (Test-SafeInstallDirToRemove $oldDir)) {
         return $null
     }
-    if (-not (Test-VitePlusInstallDir $oldDir)) {
+    if (-not (Test-linedInstallDir $oldDir)) {
         return $null
     }
 
@@ -638,7 +638,7 @@ function Configure-Nushell {
 
     $autoloadFile = Join-Path $autoloadDir "lined.nu"
     $nuEnvRef= (Join-Path $ConfigDir "env.nu") -replace [regex]::Escape($env:USERPROFILE), '~'
-    $content = "# Lined bin (https://viteplus.dev)`n" + ("source '"+ $nuEnvRef +"'") + "`n"
+    $content = "# Lined bin (https://lined.win)`n" + ("source '"+ $nuEnvRef +"'") + "`n"
 
     try {
         New-Item -ItemType Directory -Force -Path $autoloadDir | Out-Null
@@ -678,7 +678,7 @@ function Refresh-Shims {
 
 # Return true only if this Lined install owns the existing Node executable.
 # $ShimDir can be shared. The existence of node.exe does not permit replacement.
-function Test-VitePlusNodeShim {
+function Test-linedNodeShim {
     $nodePath = Join-Path $ShimDir "node.exe"
     $pointerPath = Join-Path $ShimDir "node.shim"
     $hasNode = Test-Path -LiteralPath $nodePath -PathType Leaf
@@ -715,7 +715,7 @@ function Setup-NodeManager {
     # replacement.
     $foreignNodeInBin = $false
     if (Test-Path -LiteralPath (Join-Path $binPath "node.exe")) {
-        if (Test-VitePlusNodeShim) {
+        if (Test-linedNodeShim) {
             Refresh-Shims -BinDir $BinDir
             return "already"
         }
@@ -766,7 +766,7 @@ function Setup-NodeManager {
 function Main {
     Write-Host ""
     Write-Host "Setting up " -NoNewline
-    Write-Host "VITE+" -ForegroundColor Blue -NoNewline
+    Write-Host "LINED" -ForegroundColor Blue -NoNewline
     Write-Host "..."
 
     if ($PrVersion -and $LocalTgz) {
@@ -828,7 +828,7 @@ function Main {
     # bridge registry written to .npmrc below. The bridge rewrites a preview
     # tarball's transitive deps to versions, not self-contained URLs, so a full
     # install must go through the registry rather than the bare download URL.
-    $vitePlusSpec = if ($PrVersion) { $PrCommitVersion } else { $ViteVersion }
+    $linedSpec = if ($PrVersion) { $PrCommitVersion } else { $ViteVersion }
     if ($PrVersion) {
         # Bridge registry; drop any stale wrapper lockfile (see install.sh for why):
         # the reused pkg-pr-new-<ref> dir must re-resolve a lockfile matching the
@@ -842,7 +842,7 @@ function Main {
         private = $true
         packageManager = "pnpm@10.34.9"
         dependencies = @{
-            "lined" = $vitePlusSpec
+            "lined" = $linedSpec
         }
     } | ConvertTo-Json -Depth 10
     Set-Content -Path (Join-Path $VersionDir "package.json") -Value $wrapperJson
@@ -988,7 +988,7 @@ exec "`$LINED_HOME/current/bin/lined.exe" "`$@"
 
     # Print success message
     Write-Host ""
-    Write-Host "${GREEN}${CHECKMARK}${NC} ${BOLD_BRIGHT_BLUE}VITE+${NC} successfully installed!"
+    Write-Host "${GREEN}${CHECKMARK}${NC} ${BOLD_BRIGHT_BLUE}LINED${NC} successfully installed!"
     Write-Host ""
     Write-Host "  The Unified Toolchain for the Web."
     Write-Host ""

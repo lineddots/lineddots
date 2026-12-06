@@ -42,7 +42,7 @@ runs:
       id: cache-key
       shell: bash
       run: |
-        DOCS_ORIGIN_HASH=$(node -e 'process.stdout.write(require("node:crypto").createHash("sha256").update(process.env.LINED_DOCS_ORIGIN || "https://viteplus.dev").digest("hex").slice(0, 16))')
+        DOCS_ORIGIN_HASH=$(node -e 'process.stdout.write(require("node:crypto").createHash("sha256").update(process.env.LINED_DOCS_ORIGIN || "https://lined.win").digest("hex").slice(0, 16))')
         echo "key=napi-binding-v4-${INPUTS_TARGET}-${RELEASE_BUILD}-${DEBUG}-${VERSION}-${NPM_TAG}-${DOCS_ORIGIN_HASH}-${{ steps.native-cache-inputs.outputs.hash }}" >> "$GITHUB_OUTPUT"
       env:
         INPUTS_TARGET: ${{ inputs.target }}
@@ -93,7 +93,7 @@ runs:
       run: |
         pnpm --filter rolldown build-node
         pnpm --filter vite build-types
-        pnpm --filter "@voidzero-dev/*" build
+        pnpm --filter "@lined/*" build
 
     # Native binding formatting imports the repo config, which needs the
     # built CLI. Prebuilt bindings do not need this preliminary build.

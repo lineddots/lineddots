@@ -38,16 +38,16 @@ describe('Lined dependency versions', () => {
   );
 
   it('preserves explicit prerelease overrides', async () => {
-    const vitePlusUrl = 'https://pkg.pr.new/voidzero-dev/vite-plus@1891';
+    const linedUrl = 'https://pkg.pr.new/lineddots/lined@1891';
     const viteCoreUrl =
-      'https://pkg.pr.new/voidzero-dev/vite-plus/@lined/core@1891';
-    vi.stubEnv('LINED_VERSION', vitePlusUrl);
+      'https://pkg.pr.new/lineddots/lined/@lined/core@1891';
+    vi.stubEnv('LINED_VERSION', linedUrl);
     vi.stubEnv('LINED_OVERRIDE_PACKAGES', JSON.stringify({ vite: viteCoreUrl, vitest: '4.1.9' }));
     vi.resetModules();
 
     const { LINED_OVERRIDE_PACKAGES, LINED_VERSION } = await import('../constants.ts');
 
-    expect(LINED_VERSION).toBe(vitePlusUrl);
+    expect(LINED_VERSION).toBe(linedUrl);
     expect(LINED_OVERRIDE_PACKAGES.vite).toBe(viteCoreUrl);
   });
 });

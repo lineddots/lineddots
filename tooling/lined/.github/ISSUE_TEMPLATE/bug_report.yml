@@ -71,9 +71,9 @@ body:
       label: Validations
       description: Before submitting the issue, please confirm the following
       options:
-        - label: Read the [Contributing Guidelines](https://github.com/voidzero-dev/vite-plus/blob/main/CONTRIBUTING.md).
+        - label: Read the [Contributing Guidelines](https://github.com/lineddots/lined/blob/main/CONTRIBUTING.md).
           required: true
-        - label: Check that there isn't [already an issue](https://github.com/voidzero-dev/vite-plus/issues) for the same bug.
+        - label: Check that there isn't [already an issue](https://github.com/lineddots/lined/issues) for the same bug.
           required: true
         - label: Confirm this is a Lined issue and not an upstream issue (Vite, Vitest, tsdown, Rolldown, or Oxc).
           required: true

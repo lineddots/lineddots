@@ -6,17 +6,17 @@ Implemented
 
 ## Background
 
-Currently, the vite+ global CLI (`lined-cli` in `packages/global`) uses Node.js as its entry point:
+Currently, the lined global CLI (`lined-cli` in `packages/global`) uses Node.js as its entry point:
 
 ```
 bin/vite (shell script) → src/index.ts (Node.js) → Rust bindings (NAPI)
 ```
 
-This architecture requires users to have Node.js pre-installed before they can use the global CLI. While the core functionality is already implemented in Rust via NAPI bindings, the Node.js requirement creates friction for new users who want to try vite+.
+This architecture requires users to have Node.js pre-installed before they can use the global CLI. While the core functionality is already implemented in Rust via NAPI bindings, the Node.js requirement creates friction for new users who want to try lined.
 
 ### Current Pain Points
 
-1. **Installation Prerequisite**: Users must install Node.js before using vite+
+1. **Installation Prerequisite**: Users must install Node.js before using lined
 2. **Version Compatibility**: Different Node.js versions may cause compatibility issues
 3. **Onboarding Friction**: New users cannot simply download and run the CLI
 4. **Distribution Complexity**: Need to manage both npm package and native bindings
@@ -68,7 +68,7 @@ npm install -g lined-cli
 lined create my-app
 
 # After (no Node.js required)
-curl -fsSL https://vite.plus | bash
+curl -fsSL https://lined.win | bash
 # or
 brew install lined
 # or download binary directly
@@ -490,7 +490,7 @@ thiserror = "1"
 
 The global CLI will use the same configuration locations as the current CLI:
 
-- **Home directory**: `~/.lined/` (via `lined_shared::get_vite_plus_home`)
+- **Home directory**: `~/.lined/` (via `lined_shared::get_lined_home`)
 - **Node.js runtime**: `~/.lined/js_runtime/node/{version}/`
 - **Package manager**: Auto-detected from lockfile or package.json
 
@@ -714,7 +714,7 @@ For users who prefer standalone installation without npm:
 
 ```bash
 #!/bin/bash
-# https://vite.plus
+# https://lined.win
 #
 # Environment variables:
 #   LINED_VERSION - Version to install (default: latest)
@@ -765,7 +765,7 @@ See [`packages/global/install.sh`](../packages/global/install.sh) for the full i
 For Windows users, provide a PowerShell script:
 
 ```powershell
-# https://vite.plus/ps1
+# https://lined.win/ps1
 #
 # Environment variables:
 #   LINED_VERSION - Version to install (default: latest)
@@ -816,7 +816,7 @@ See [`packages/global/install.ps1`](../packages/global/install.ps1) for the full
 1. **PowerShell one-liner:**
 
    ```powershell
-   irm https://vite.plus/ps1 | iex
+   irm https://lined.win/ps1 | iex
    ```
 
 2. **npm (if Node.js is available):**
@@ -1159,9 +1159,9 @@ Rewriting these in Rust would be significant effort with limited benefit. Instea
 - run: npm install -g lined-cli
 
 # After (recommended)
-- run: curl -fsSL https://vite.plus | bash
+- run: curl -fsSL https://lined.win | bash
 # or
-- uses: voidzero-dev/setup-lined-action@v1
+- uses: lineddots/setup-lined-action@v1
 ```
 
 ## Future Enhancements

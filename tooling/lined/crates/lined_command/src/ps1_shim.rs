@@ -23,8 +23,8 @@
 //! pipe or null. In this case, there is no terminal that the Ctrl+C prompt can
 //! damage. Use the `.cmd` file.
 //!
-//! See <https://github.com/voidzero-dev/vite-plus/issues/1489>
-//! and <https://github.com/voidzero-dev/vite-plus/issues/1176>.
+//! See <https://github.com/lineddots/lined/issues/1489>
+//! and <https://github.com/lineddots/lined/issues/1176>.
 
 use std::ffi::OsString;
 

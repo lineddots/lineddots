@@ -13,7 +13,7 @@ run-name: 'Deploy docs preview at ${{ github.event.workflow_run.head_sha }} from
 # reviewers with repository write permission. Add the CLOUDFLARE_ACCOUNT_ID
 # variable and CLOUDFLARE_API_TOKEN secret there. Scope the token to the Worker
 # account with Workers Scripts: Edit permission.
-# Enable Preview URLs for viteplus-dev on voidzero-docs.workers.dev.
+# Enable Preview URLs for lined-dev on lineddots-docs.workers.dev.
 # Apply docs-preview after reviewing a fork PR's current commit. Remove and
 # reapply it after updates, then approve the deployment for that build's SHA.
 # The label is rechecked before upload and commenting; removing it cannot undo
@@ -39,7 +39,7 @@ jobs:
   authorize:
     if: >-
       github.event_name == 'workflow_run' &&
-      github.repository == 'voidzero-dev/vite-plus' &&
+      github.repository == 'lineddots/lined' &&
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.path == '.github/workflows/build-docs-fork-preview.yml'

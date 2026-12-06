@@ -1,6 +1,6 @@
 //! Lined Global CLI
 //!
-//! A standalone Rust binary for the vite+ global CLI that can run without
+//! A standalone Rust binary for the lined global CLI that can run without
 //! pre-installed Node.js. Uses managed Node.js from `lined_js_runtime` for
 //! package manager commands and JS script execution.
 

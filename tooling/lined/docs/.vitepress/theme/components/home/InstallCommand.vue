@@ -65,11 +65,11 @@ onBeforeUnmount(() => {
         For CI, use
         <a
           class="text-primary underline decoration-stroke underline-offset-4"
-          href="https://github.com/voidzero-dev/setup-vp"
+          href="https://github.com/lineddots/setup-lined"
           target="_blank"
           rel="noopener noreferrer"
         >
-          setup-vp
+          setup-lined
         </a>
         .
       </p>

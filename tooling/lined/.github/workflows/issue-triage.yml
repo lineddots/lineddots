@@ -1,8 +1,8 @@
 name: Issue Triage
 
-# Requires the VoidZero bot GitHub App to be installed with contents, issues,
-# and pull requests write permissions. Configure VOIDZERO_BOT_ID,
-# VOIDZERO_BOT_KEY, CLOUDFLARE_ACCOUNT_ID, and CLOUDFLARE_API_KEY as secrets.
+# Requires the lineddots bot GitHub App to be installed with contents, issues,
+# and pull requests write permissions. Configure LINED_BOT_ID,
+# LINED_BOT_KEY, CLOUDFLARE_ACCOUNT_ID, and CLOUDFLARE_API_KEY as secrets.
 # The Cloudflare token needs Workers AI access.
 
 on:
@@ -24,7 +24,7 @@ defaults:
 jobs:
   triage:
     if: >-
-      github.repository == 'voidzero-dev/vite-plus' &&
+      github.repository == 'lineddots/lined' &&
       !github.event.issue.pull_request &&
       (
         (github.event_name == 'issues' &&
@@ -98,12 +98,12 @@ jobs:
           echo "PATH=$PATH" >> "$GITHUB_ENV"
           lined --version
 
-      - name: Generate VoidZero bot token
+      - name: Generate lineddots bot token
         id: app-token
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:
-          client-id: ${{ secrets.VOIDZERO_BOT_ID }}
-          private-key: ${{ secrets.VOIDZERO_BOT_KEY }}
+          client-id: ${{ secrets.LINED_BOT_ID }}
+          private-key: ${{ secrets.LINED_BOT_KEY }}
           permission-contents: write
           permission-issues: write
           permission-pull-requests: write

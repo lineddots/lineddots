@@ -1,6 +1,6 @@
 #!/bin/bash
 # Lined CLI Installer
-# https://vite.plus
+# https://lined.win
 #
 # Invoked by install.sh with an acquired binary, resolved version, and optional preview ref.
 # Target resolution and platform downloads belong to the bootstrap.
@@ -29,7 +29,7 @@ LINED_VERSION="${LINED_VERSION:-latest}"
 LOCAL_TGZ="${LINED_LOCAL_TGZ:-}"
 # PR number or commit SHA to install as a test build (registry bridge mode)
 PR_VERSION="${LINED_PR_VERSION:-}"
-BRIDGE_REGISTRY="https://registry-bridge.viteplus.dev/"
+BRIDGE_REGISTRY="https://registry-bridge.lined.win/"
 
 # Colors for output
 RED='\033[0;31m'
@@ -177,11 +177,11 @@ resolution_home_dir() {
   fi
 }
 
-# Released setup-vp versions add ~/.lined/bin to the GitHub Actions or
+# Released setup-lined versions add ~/.lined/bin to the GitHub Actions or
 # GitLab CI/CD PATH. They do this after the installer exits. Use the monolithic
-# layout until setup-vp declares support for LINED_DUMP_DIRS.
+# layout until setup-lined declares support for LINED_DUMP_DIRS.
 enable_setup_vp_legacy_compatibility() {
-  if [ "${GITHUB_ACTION_REPOSITORY:-}" != "voidzero-dev/setup-vp" ]; then
+  if [ "${GITHUB_ACTION_REPOSITORY:-}" != "lineddots/setup-lined" ]; then
     [ "${GITLAB_CI:-}" = "true" ] || return 0
     [ -n "${SETUP_VP_SETUP_REF:-}" ] || return 0
   fi
@@ -301,7 +301,7 @@ is_safe_install_dir_to_remove() {
   return 0
 }
 
-is_vite_plus_install_dir() {
+is_lined_install_dir() {
   local dir="$1"
   [ -d "$dir" ] || return 1
   [ -d "$dir/bin" ] || return 1
@@ -327,7 +327,7 @@ detect_previous_install_dir() {
   [ "$old_dir" != "$install_dir" ] || return 1
 
   is_safe_install_dir_to_remove "$old_dir" || return 1
-  is_vite_plus_install_dir "$old_dir" || return 1
+  is_lined_install_dir "$old_dir" || return 1
 
   printf '%s\n' "$old_dir"
 }
@@ -537,7 +537,7 @@ append_source_to_file() {
 
   {
     printf '\n'
-    printf '%s\n' "# Lined bin (https://viteplus.dev)"
+    printf '%s\n' "# Lined bin (https://lined.win)"
     printf '%s\n' "$source_line"
   } >> "$shell_config"
   return 0
@@ -704,7 +704,7 @@ configure_bash_path() {
 
 configure_fish_path() {
   local fish_config="${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/lined.fish"
-  local fish_content="# Lined bin (https://viteplus.dev)
+  local fish_content="# Lined bin (https://lined.win)
 source \"$CONFIG_DIR_REF_FISH/env.fish\"
 "
 
@@ -739,7 +739,7 @@ configure_nushell_path() {
   fi
 
   local nushell_autoload="$nushell_dir/lined.nu"
-  local nushell_content="# Lined bin (https://viteplus.dev)
+  local nushell_content="# Lined bin (https://lined.win)
 source \"$CONFIG_DIR_REF_NU/env.nu\"
 "
 
@@ -810,7 +810,7 @@ refresh_shims() {
 # Return success only if this Lined install owns the existing Node entry. A bin
 # from an explicit override group can be shared. Entry existence does not permit
 # replacement.
-is_vite_plus_node_shim() {
+is_lined_node_shim() {
   local bin_path="$1"
   local lined_bin="$2"
 
@@ -876,7 +876,7 @@ setup_node_manager() {
   # permission to replace the entry.
   local unmanaged_node_in_bin="false"
   if [ -e "$bin_path/node" ] || [ -L "$bin_path/node" ] || [ -e "$bin_path/node.exe" ]; then
-    if is_vite_plus_node_shim "$bin_path" "$lined_bin"; then
+    if is_lined_node_shim "$bin_path" "$lined_bin"; then
       refresh_shims "$lined_bin"
       NODE_MANAGER_ENABLED="already"
       return 0
@@ -973,7 +973,7 @@ cleanup_old_versions() {
 
 main() {
   echo ""
-  echo -e "Setting up VITE+..."
+  echo -e "Setting up LINED..."
 
   if [ -n "$PR_VERSION" ] && [ -n "$LOCAL_TGZ" ]; then
     error "LINED_PR_VERSION and LINED_LOCAL_TGZ cannot be used together"
@@ -1033,9 +1033,9 @@ main() {
   # bridge registry written to .npmrc below. The bridge rewrites a preview
   # tarball's transitive deps to versions, not self-contained URLs, so a full
   # install must go through the registry rather than the bare download URL.
-  local vite_plus_spec="$LINED_VERSION"
+  local lined_spec="$LINED_VERSION"
   if [ -n "$PR_VERSION" ]; then
-    vite_plus_spec="$PR_COMMIT_VERSION"
+    lined_spec="$PR_COMMIT_VERSION"
     # Resolve the commit version + platform binaries through the bridge. Drop any
     # stale wrapper lockfile: the pkg-pr-new-<ref> dir is reused across a PR's
     # commits and install.sh rewrites this package.json each run, so a leftover
@@ -1052,7 +1052,7 @@ main() {
   "private": true,
   "packageManager": "pnpm@10.34.9",
   "dependencies": {
-    "lined": "$vite_plus_spec"
+    "lined": "$lined_spec"
   }
 }
 WRAPPER_EOF
@@ -1139,7 +1139,7 @@ WRAPPER_EOF
 
   # Print success message
   echo ""
-  echo -e "${GREEN}✔${NC} ${BOLD_BRIGHT_BLUE}VITE+${NC} successfully installed!"
+  echo -e "${GREEN}✔${NC} ${BOLD_BRIGHT_BLUE}LINED${NC} successfully installed!"
   echo ""
   echo "  The Unified Toolchain for the Web."
   echo ""

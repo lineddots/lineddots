@@ -9,9 +9,9 @@ import {
 } from '../packages/cli/src/utils/constants.ts';
 import { isObjectValue, parseJsonObject } from '../packages/cli/src/utils/json-value.ts';
 import { hasOwnKey } from '../packages/cli/src/utils/object.ts';
-import vitePlusCorePkg from '../packages/core/package.json' with { type: 'json' };
+import linedCorePkg from '../packages/core/package.json' with { type: 'json' };
 import { patchNpmxVitestConfig } from './npmx.ts';
-import { ecosystemCiDir, tgzDir, vitePlusCoreTgzVersion, vitePlusTgzVersion } from './paths.ts';
+import { ecosystemCiDir, tgzDir, linedCoreTgzVersion, linedTgzVersion } from './paths.ts';
 import repos from './repo.json' with { type: 'json' };
 import { prepareWebdriverioProject } from './webdriverio.ts';
 
@@ -33,8 +33,8 @@ const cli = process.env.LINED_CLI_BIN ?? 'lined';
 // The packed local build in tmp/tgz is served through a local npm registry
 // (local-npm-registry.ts), so lined migrate pins and installs the checkout's
 // own version through the standard registry code paths, with no `file:` specs.
-const vitePlusVersion = vitePlusTgzVersion();
-const vitePlusCoreVersion = vitePlusCoreTgzVersion();
+const linedVersion = linedTgzVersion();
+const linedCoreVersion = linedCoreTgzVersion();
 
 const registryScript = join(
   import.meta.dirname,
@@ -80,7 +80,7 @@ for (const [key, value] of Object.entries(env)) {
   }
   registryEnv[key] = value;
 }
-console.log(`Serving local Lined packages at ${registry} (lined@${vitePlusVersion})`);
+console.log(`Serving local Lined packages at ${registry} (lined@${linedVersion})`);
 // The server prints nothing after the handshake; release the pipe and the
 // process handle so they don't keep this script's event loop alive after the
 // installs below finish.
@@ -219,7 +219,7 @@ if (project === 'nuxt-devtools') {
       `nuxt-devtools patch: Vite DevTools version source not found in ${workspacePath}`,
     );
   }
-  const viteDevtoolsVersion = vitePlusCorePkg.devDependencies['@vitejs/devtools'];
+  const viteDevtoolsVersion = linedCorePkg.devDependencies['@vitejs/devtools'];
   const patched = workspace
     .replace(trustPolicy, `${trustPolicy}\ntrustLockfile: true`)
     .replace(
@@ -277,12 +277,12 @@ const migrateEnv: NodeJS.ProcessEnv = {
   ...process.env,
   ...registryEnv,
   LINED_OVERRIDE_PACKAGES: JSON.stringify({
-    vite: `${LINED_CORE_ALIAS_PREFIX}${vitePlusCoreVersion}`,
+    vite: `${LINED_CORE_ALIAS_PREFIX}${linedCoreVersion}`,
     ...vitestOverrides,
   }),
   // The lined binary was built before the pack step pinned the package versions,
   // so align the version migrate pins with the tgz the registry serves.
-  LINED_VERSION: vitePlusVersion,
+  LINED_VERSION: linedVersion,
   ...releaseAgeEnv,
 };
 if (forceFreshMigration) {

@@ -1,8 +1,8 @@
 # Lined CLI Installer for Windows
-# https://vite.plus/ps1
+# https://lined.win/ps1
 #
 # Usage:
-#   irm https://vite.plus/ps1 | iex
+#   irm https://lined.win/ps1 | iex
 #
 # Environment variables:
 #   LINED_VERSION - Version to install (default: latest)
@@ -34,8 +34,8 @@ $PrVersion = $env:LINED_PR_VERSION
 # canonical 0.0.0-commit.<sha> tarball; the registry (BridgeRegistry) resolves
 # those commit versions (and proxies everything else to npmjs) so a full install
 # pulls a coherent, clearly-defined test build.
-$BridgeDownloadBase = "https://registry-bridge.viteplus.dev/voidzero-dev/vite-plus"
-$BridgeRegistry = "https://registry-bridge.viteplus.dev/"
+$BridgeDownloadBase = "https://registry-bridge.lined.win/lineddots/lined"
+$BridgeRegistry = "https://registry-bridge.lined.win/"
 $SupportedProvenancePredicateTypes = @(
     "https://slsa.dev/provenance/v1",
     "https://slsa.dev/provenance/v0.2"
@@ -44,7 +44,7 @@ $SupportedProvenancePredicateTypes = @(
 $script:InstallStopSignal = 'LINED_INSTALL_STOP'
 $script:PackageMetadata = $null
 # Legacy is published beside this bootstrap; preview builds rewrite this origin.
-$LegacyInstallerUrl = if ($env:LINED_LEGACY_INSTALLER_URL) { $env:LINED_LEGACY_INSTALLER_URL } else { 'https://viteplus.dev/install-legacy.ps1' }
+$LegacyInstallerUrl = if ($env:LINED_LEGACY_INSTALLER_URL) { $env:LINED_LEGACY_INSTALLER_URL } else { 'https://lined.win/install-legacy.ps1' }
 $InstallerDirectory = $PSScriptRoot
 
 function Write-Info {
@@ -309,11 +309,11 @@ function Get-UserHomeDir {
     return [Environment]::GetFolderPath('UserProfile')
 }
 
-# Released setup-vp versions add %USERPROFILE%\.lined\bin to the GitHub
+# Released setup-lined versions add %USERPROFILE%\.lined\bin to the GitHub
 # Actions PATH. They do this after the installer exits. Use the monolithic
-# layout until setup-vp declares support for LINED_DUMP_DIRS.
+# layout until setup-lined declares support for LINED_DUMP_DIRS.
 function Enable-SetupVpLegacyCompatibility {
-    if ($env:GITHUB_ACTION_REPOSITORY -cne "voidzero-dev/setup-vp") {
+    if ($env:GITHUB_ACTION_REPOSITORY -cne "lineddots/setup-lined") {
         return
     }
     if ($env:LINED_VPDIRS_AWARE -eq "1") {

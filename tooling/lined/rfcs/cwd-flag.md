@@ -25,7 +25,7 @@ const cert = fs.readFileSync(path.resolve('certs/dev.pem')); // cwd-relative
 ```
 $ cd apps/admin && lined dev          # cwd = apps/admin, cert found
 
-  VITE+ v0.2.2
+  LINED v0.2.2
 
   ➜  Local:   http://localhost:5173/
 
@@ -55,7 +55,7 @@ The workspace root usually has no app, but `lined dev` starts a server pointed a
 ```
 $ lined dev
 
-  VITE+ v0.2.2
+  LINED v0.2.2
 
   ➜  Local:   http://localhost:5173/        # opens to a 404, no index.html here
 ```
@@ -99,7 +99,7 @@ Args after the subcommand pass through unchanged:
 ```
 $ lined -C apps/admin dev --port 4000
 
-  VITE+ v0.2.2
+  LINED v0.2.2
 
   ➜  Local:   http://localhost:4000/
 ```
@@ -144,7 +144,7 @@ Enter confirms, prints the teaching hint once, then runs as an implicit `-C`:
 Selected package: admin (apps/admin)
 Tip: run this directly with `lined -C apps/admin dev`
 
-  VITE+ v0.2.2
+  LINED v0.2.2
 
   ➜  Local:   http://localhost:5173/
   ➜  Network: use --host to expose
@@ -203,7 +203,7 @@ Bare app commands at the root now behave as `lined -C ./frontend <cmd>`, with on
 $ lined dev
 lined dev: using ./frontend (defaultPackage in vite.config.ts)
 
-  VITE+ v0.2.2
+  LINED v0.2.2
 
   ➜  Local:   http://localhost:5173/
 ```
@@ -216,7 +216,7 @@ An explicit `-C` still wins: `lined -C apps/admin dev` ignores `defaultPackage`.
 $ cd apps/web
 $ lined dev
 
-  VITE+ v0.2.2
+  LINED v0.2.2
 
   ➜  Local:   http://localhost:5173/
 ```
@@ -355,7 +355,7 @@ No upstream Vite or tsdown changes are required.
 - `crates/lined_app_target`: apply the exact-bare command resolution order. The global CLI (`crates/lined_global_cli/src/commands/delegate.rs`) and the binding (`packages/cli/binding/src/cli/mod.rs`) call it, and skip target selection when `-C` or a subcommand argument is present.
 - `packages/cli/binding/src/cli/execution.rs`: spawn the child with cwd set to the target directory.
 - Picker: reuse `vt_select` and `vt_workspace`, both already dependencies via the `vt` crates.
-- `defaultPackage`: extend the `VitePlusConfigLoader` static extraction the same way `run` config is loaded, and add `defaultPackage?: string` to `packages/cli/src/define-config.ts`.
+- `defaultPackage`: extend the `linedConfigLoader` static extraction the same way `run` config is loaded, and add `defaultPackage?: string` to `packages/cli/src/define-config.ts`.
 - `packages/cli/src/pack-bin.ts` needs no change: positional handling is untouched and `-C` never reaches it.
 - Docs: a `-C` entry in the global CLI docs, `docs/guide/monorepo.md` "App Commands", and a `docs/config/` page for the new key.
 

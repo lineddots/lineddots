@@ -10,10 +10,10 @@ import { readJsonFile, writeJsonFile } from '../../utils/json.ts';
 import type { DependencyBag } from '../migrator.ts';
 import {
   collectOxlintOwnerDirs,
-  detectVitePlusBootstrapPending,
+  detectlinedBootstrapPending,
   dropDeadOxlintPluginsDependency,
-  ensureVitePlusBootstrap,
-  finalizeCoreMigrationForExistingVitePlus,
+  ensurelinedBootstrap,
+  finalizeCoreMigrationForExistinglined,
   packageOwnsOxlintApi,
   resolveOxlintMigrateVersion,
   rewriteMonorepo,
@@ -53,7 +53,7 @@ describe('Oxlint plugin dependency cleanup', () => {
         packages: [{ name: 'app', path: 'packages/app' }],
       };
 
-      const result = finalizeCoreMigrationForExistingVitePlus(workspace, true);
+      const result = finalizeCoreMigrationForExistinglined(workspace, true);
 
       expect(result.imports).toBe(specifier === '@oxlint/plugins');
       expect(result.dependencies).toBe(true);
@@ -65,7 +65,7 @@ describe('Oxlint plugin dependency cleanup', () => {
           devDependencies: { 'lined': 'latest' },
         });
       }
-      expect(finalizeCoreMigrationForExistingVitePlus(workspace, true).dependencies).toBe(false);
+      expect(finalizeCoreMigrationForExistinglined(workspace, true).dependencies).toBe(false);
     },
   );
 
@@ -146,7 +146,7 @@ describe('Oxlint plugin dependency cleanup', () => {
       "import { defineRule } from '@oxlint/plugins';",
     );
 
-    const result = finalizeCoreMigrationForExistingVitePlus({ rootDir: projectPath }, true);
+    const result = finalizeCoreMigrationForExistinglined({ rootDir: projectPath }, true);
 
     expect(result.dependencies).toBe(false);
     expect(readJsonFile(packageJsonPath)).toEqual(pkg);
@@ -166,7 +166,7 @@ describe('Oxlint plugin dependency cleanup', () => {
       "const { defineRule } = require('@oxlint/plugins');",
     );
 
-    const result = finalizeCoreMigrationForExistingVitePlus(
+    const result = finalizeCoreMigrationForExistinglined(
       { rootDir: projectPath, packages: [{ name: 'app', path: 'packages/app' }] },
       true,
     );
@@ -195,7 +195,7 @@ describe('Oxlint plugin dependency cleanup', () => {
       fs.writeFileSync(path.join(pluginPath, 'index.cjs'), "require('@oxlint/plugins');");
       fs.writeFileSync(path.join(projectPath, 'check.cjs'), "require('review-oxlint-plugin');");
 
-      const result = finalizeCoreMigrationForExistingVitePlus({ rootDir: projectPath }, true);
+      const result = finalizeCoreMigrationForExistinglined({ rootDir: projectPath }, true);
 
       expect(result.dependencies).toBe(false);
       expect(readJsonFile(packageJsonPath)).toEqual(pkg);
@@ -232,7 +232,7 @@ describe('Oxlint plugin dependency cleanup', () => {
         );
       }
 
-      const result = finalizeCoreMigrationForExistingVitePlus({ rootDir: projectPath }, true);
+      const result = finalizeCoreMigrationForExistinglined({ rootDir: projectPath }, true);
       const keepProvider = metadata === 'missing' || metadata === 'invalid';
 
       expect(result.dependencies).toBe(!keepProvider);
@@ -260,7 +260,7 @@ describe('Oxlint plugin dependency cleanup', () => {
         peerDependencies: { '@oxlint/plugins': '^1.79.0' },
       });
 
-      const result = finalizeCoreMigrationForExistingVitePlus(
+      const result = finalizeCoreMigrationForExistinglined(
         {
           rootDir: projectPath,
           packages: isWorkspacePackage ? [{ name: 'app', path: 'packages/app' }] : undefined,
@@ -293,7 +293,7 @@ describe('Oxlint plugin dependency cleanup', () => {
       });
       fs.writeFileSync(path.join(pluginPath, 'index.js'), 'export default {};');
 
-      const result = finalizeCoreMigrationForExistingVitePlus({ rootDir: projectPath }, true);
+      const result = finalizeCoreMigrationForExistinglined({ rootDir: projectPath }, true);
 
       expect(result.dependencies).toBe(true);
       expect(
@@ -316,7 +316,7 @@ describe('Oxlint plugin dependency cleanup', () => {
         devDependencies: { 'uninstalled-plugin': '1.0.0' },
       });
 
-      const result = finalizeCoreMigrationForExistingVitePlus(
+      const result = finalizeCoreMigrationForExistinglined(
         {
           rootDir: projectPath,
           packages: isWorkspacePackage ? [{ name: 'nested', path: 'nested' }] : undefined,
@@ -345,7 +345,7 @@ describe('Oxlint plugin dependency cleanup', () => {
       const script = `${prefix}console.log(typeof require('@oxlint/plugins').defineRule);`;
       fs.writeFileSync(scriptPath, script);
 
-      const result = finalizeCoreMigrationForExistingVitePlus({ rootDir: projectPath }, true);
+      const result = finalizeCoreMigrationForExistinglined({ rootDir: projectPath }, true);
 
       expect(result.dependencies).toBe(false);
       expect(fs.readFileSync(scriptPath, 'utf8')).toBe(script);
@@ -581,12 +581,12 @@ describe('Oxlint plugin dependency cleanup', () => {
       },
     };
     const pending = () =>
-      detectVitePlusBootstrapPending(projectPath, PackageManager.pnpm, [], '10.33.0');
+      detectlinedBootstrapPending(projectPath, PackageManager.pnpm, [], '10.33.0');
 
     rewriteStandaloneProject(projectPath, workspace, true, true);
 
     expect(pending()).toBe(false);
-    expect(ensureVitePlusBootstrap(workspace).changed).toBe(false);
+    expect(ensurelinedBootstrap(workspace).changed).toBe(false);
     expect(readJsonFile(packageJsonPath).dependencies).toEqual({ oxlint: '^1.0.0' });
 
     // A kept `catalog:` reference keeps the catalog entry it points at.
@@ -600,7 +600,7 @@ describe('Oxlint plugin dependency cleanup', () => {
     );
 
     expect(pending()).toBe(false);
-    expect(ensureVitePlusBootstrap(workspace).changed).toBe(false);
+    expect(ensurelinedBootstrap(workspace).changed).toBe(false);
     expect(readJsonFile(packageJsonPath).dependencies).toEqual({ oxlint: 'catalog:' });
     expect(fs.readFileSync(workspaceYamlPath, 'utf8')).toContain('oxlint: ^1.0.0');
   });

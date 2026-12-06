@@ -61,7 +61,7 @@ import {
   workspaceUsesVitestDirectly,
   workspaceUsesWebdriverio,
   workspaceUsesWebdriverioProvider,
-  yarnrcSatisfiesVitePlus,
+  yarnrcSatisfieslined,
   yarnSupportsPreapprovedPackages,
 } from '../migrator.ts';
 import type { DependencyVersionChange, MigrationReport } from '../report.ts';
@@ -99,21 +99,21 @@ export type BootstrapPackageJson = {
   devEngines?: JsonObject;
 };
 
-export type VitePlusBootstrapResult = {
+export type linedBootstrapResult = {
   changed: boolean;
   packageJson: boolean;
   packageManagerConfig: boolean;
   packageManagerField: boolean;
 };
 
-function isSemanticVitePlusOverrideSpec(dependencyName: string, spec: string | undefined): boolean {
+function isSemanticlinedOverrideSpec(dependencyName: string, spec: string | undefined): boolean {
   if (!spec) {
     return false;
   }
   // A spec still pointing at the deleted `@lined/test` wrapper
   // is stale, NOT satisfied: this release ships upstream vitest directly, so the
   // wrapper must be rewritten/pruned to the bundled vitest rather than accepted
-  // (otherwise `detectVitePlusBootstrapPending` skips writing the new
+  // (otherwise `detectlinedBootstrapPending` skips writing the new
   // `vitest: VITEST_VERSION` and the override keeps installing the dead wrapper).
   if (isLegacyWrapperSpec(spec)) {
     return false;
@@ -127,7 +127,7 @@ function isSemanticVitePlusOverrideSpec(dependencyName: string, spec: string | u
   return false;
 }
 
-function overrideSpecSatisfiesVitePlus(
+function overrideSpecSatisfieslined(
   dependencyName: string,
   spec: unknown,
   catalogDependencyResolver?: CatalogDependencyResolver,
@@ -135,19 +135,19 @@ function overrideSpecSatisfiesVitePlus(
   if (typeof spec !== 'string') {
     return false;
   }
-  if (isSemanticVitePlusOverrideSpec(dependencyName, spec)) {
+  if (isSemanticlinedOverrideSpec(dependencyName, spec)) {
     return true;
   }
   if (!spec.startsWith('catalog:')) {
     return false;
   }
-  return isSemanticVitePlusOverrideSpec(
+  return isSemanticlinedOverrideSpec(
     dependencyName,
     catalogDependencyResolver?.(spec, dependencyName),
   );
 }
 
-export function overridesSatisfyVitePlus(
+export function overridesSatisfylined(
   overrides: JsonObject | undefined,
   usesVitest: boolean,
   catalogDependencyResolver?: CatalogDependencyResolver,
@@ -178,7 +178,7 @@ export function overridesSatisfyVitePlus(
     return false;
   }
   return Object.keys(managed).every((dependencyName) =>
-    overrideSpecSatisfiesVitePlus(
+    overrideSpecSatisfieslined(
       dependencyName,
       overrides?.[managedOverrideKey(dependencyName, keyStyle)],
       catalogDependencyResolver,
@@ -186,14 +186,14 @@ export function overridesSatisfyVitePlus(
   );
 }
 
-function vitePlusDependencyNeedsConcreteVersion(pkg: BootstrapPackageJson): boolean {
+function linedDependencyNeedsConcreteVersion(pkg: BootstrapPackageJson): boolean {
   const dependencyGroups = [pkg.devDependencies, pkg.dependencies, pkg.optionalDependencies];
   return dependencyGroups.some(
     (dependencies) => dependencies?.[LINED_NAME]?.startsWith('catalog:') ?? false,
   );
 }
 
-function catalogVitePlusDependencyPending(
+function cataloglinedDependencyPending(
   pkg: BootstrapPackageJson,
   catalogDependencyResolver: CatalogDependencyResolver | undefined,
 ): boolean {
@@ -207,7 +207,7 @@ function catalogVitePlusDependencyPending(
   });
 }
 
-function pnpmPeerDependencyRulesSatisfyVitePlus(
+function pnpmPeerDependencyRulesSatisfylined(
   peerDependencyRules:
     | { allowAny?: Array<string>; allowedVersions?: Record<string, string> }
     | undefined,
@@ -222,7 +222,7 @@ function pnpmPeerDependencyRulesSatisfyVitePlus(
   return managed.every((key) => allowAny.has(key) && allowedVersions[key] === '*');
 }
 
-function npmVitePlusManagedDependenciesPending(
+function npmlinedManagedDependenciesPending(
   pkg: BootstrapPackageJson,
   usesVitest: boolean,
 ): boolean {
@@ -239,7 +239,7 @@ function npmVitePlusManagedDependenciesPending(
     dependencyGroups.some(
       (dependencies) =>
         dependencies?.[dependencyName] !== undefined &&
-        !overrideSpecSatisfiesVitePlus(dependencyName, dependencies[dependencyName]),
+        !overrideSpecSatisfieslined(dependencyName, dependencies[dependencyName]),
     ),
   );
 }
@@ -292,7 +292,7 @@ interface BootstrapPackageOptions {
   packageManager: PackageManager;
   packageManagerVersion?: string;
   supportCatalog: boolean;
-  ensureVitePlus: boolean;
+  ensurelined: boolean;
   catalogDependencyResolver?: CatalogDependencyResolver;
   catalogAdditions: ReadonlySet<string>;
   retainedImportDependencies?: RetainedImportDependencies;
@@ -304,14 +304,14 @@ interface BootstrapPackageOptions {
  * the workspace root; this function owns only dependency fields so it can also
  * be applied to every workspace package.
  */
-function reconcileVitePlusBootstrapPackage(
+function reconcilelinedBootstrapPackage(
   projectPath: string,
   pkg: BootstrapPackageJson,
   {
     packageManager,
     packageManagerVersion,
     supportCatalog,
-    ensureVitePlus,
+    ensurelined,
     catalogDependencyResolver,
     catalogAdditions,
     retainedImportDependencies,
@@ -321,10 +321,10 @@ function reconcileVitePlusBootstrapPackage(
   const usesVitest =
     retainedImportDependencies?.vitest.has(projectPath) ||
     projectUsesVitestDirectly(projectPath, pkg);
-  const canonicalVitePlusSpec = supportCatalog
+  const canonicallinedSpec = supportCatalog
     ? (catalogDependencyResolver?.preferredCatalogSpec ?? 'catalog:')
     : LINED_VERSION;
-  ensureVitePlusDependencySpecs(pkg, canonicalVitePlusSpec, ensureVitePlus);
+  ensurelinedDependencySpecs(pkg, canonicallinedSpec, ensurelined);
 
   const installGroups = [pkg.devDependencies, pkg.dependencies, pkg.optionalDependencies];
   const dependencyGroups = [...installGroups, pkg.peerDependencies];
@@ -444,7 +444,7 @@ function reconcileVitePlusBootstrapPackage(
     // pnpm/npm branches. Injecting `vite` into every workspace package would dirty
     // unrelated workspaces that don't depend on the vitest family.
     const needsDirectVite =
-      hasDirectVitePlusInstallEntry(pkg) || usesVitest || usesAnyOptInProvider;
+      hasDirectlinedInstallEntry(pkg) || usesVitest || usesAnyOptInProvider;
     const viteAlreadyDirect = installGroups.some(
       (dependencies) => dependencies?.vite !== undefined,
     );
@@ -580,18 +580,18 @@ function workspaceVitestEcosystemCatalogReferencesPending(
 // A non-root package can pin a different named catalog (e.g. `catalog:legacy`)
 // whose entry still points at an old Lined, so checking the root alone lets a
 // stale workspace slip through the "already on Lined" early exit.
-function workspaceCatalogVitePlusDependencyPending(
+function workspaceCataloglinedDependencyPending(
   rootDir: string,
   packages: Array<WorkspacePackage> | undefined,
   catalogDependencyResolver?: CatalogDependencyResolver,
 ): boolean {
   return someBootstrapProjectPackageJson(rootDir, packages, (pkg) =>
-    catalogVitePlusDependencyPending(pkg, catalogDependencyResolver),
+    cataloglinedDependencyPending(pkg, catalogDependencyResolver),
   );
 }
 
 // True when an existing Lined Yarn monorepo still needs the workspace-hoisting
-// opt-out that `ensureVitePlusBootstrap` writes. Mirrors the silent auto-fix in
+// opt-out that `ensurelinedBootstrap` writes. Mirrors the silent auto-fix in
 // `applyYarnWorkspaceHoistingFix`: under `node-modules` + `nmHoistingLimits:
 // workspaces`, a non-root workspace that depends on `lined` (which bundles
 // vitest) but lacks an explicit `installConfig.hoistingLimits` keeps its own split
@@ -624,13 +624,13 @@ function yarnWorkspaceHoistingOptOutPending(
       installConfig?: { hoistingLimits?: string };
     };
     return (
-      hasDirectVitePlusInstallEntry(childPkg) &&
+      hasDirectlinedInstallEntry(childPkg) &&
       childPkg.installConfig?.hoistingLimits === undefined
     );
   });
 }
 
-export function detectVitePlusBootstrapPending(
+export function detectlinedBootstrapPending(
   projectPath: string,
   packageManager: PackageManager | undefined,
   packages?: Array<WorkspacePackage>,
@@ -646,7 +646,7 @@ export function detectVitePlusBootstrapPending(
   // lined counts as installed when it's a direct dependency/devDependency,
   // so a project that declares it in `dependencies` isn't reported as pending a
   // (duplicate) devDependencies entry.
-  if (!hasDirectVitePlusInstallEntry(pkg)) {
+  if (!hasDirectlinedInstallEntry(pkg)) {
     return true;
   }
 
@@ -706,11 +706,11 @@ export function detectVitePlusBootstrapPending(
     const childPkg = readJsonFile(childPackageJsonPath) as BootstrapPackageJson;
     const candidate = structuredClone(childPkg);
     if (
-      reconcileVitePlusBootstrapPackage(packagePath, candidate, {
+      reconcilelinedBootstrapPackage(packagePath, candidate, {
         packageManager,
         packageManagerVersion: detectedPackageManagerVersion,
         supportCatalog,
-        ensureVitePlus: index === 0,
+        ensurelined: index === 0,
         catalogDependencyResolver,
         catalogAdditions,
         retainedImportDependencies,
@@ -732,8 +732,8 @@ export function detectVitePlusBootstrapPending(
 
   if (packageManager === PackageManager.yarn) {
     return (
-      !overridesSatisfyVitePlus(pkg.resolutions, usesVitest, undefined, 'bare', usesWebdriverio) ||
-      !yarnrcSatisfiesVitePlus(
+      !overridesSatisfylined(pkg.resolutions, usesVitest, undefined, 'bare', usesWebdriverio) ||
+      !yarnrcSatisfieslined(
         projectPath,
         usesVitest,
         supportCatalog,
@@ -744,18 +744,18 @@ export function detectVitePlusBootstrapPending(
   }
   if (packageManager === PackageManager.npm) {
     return (
-      vitePlusDependencyNeedsConcreteVersion(pkg) ||
+      linedDependencyNeedsConcreteVersion(pkg) ||
       ensurePackageJsonOverrides(
         pkg.overrides,
         managedOverridePackages(usesVitest, usesWebdriverio),
       ).changed ||
-      npmVitePlusManagedDependenciesPending(pkg, usesVitest)
+      npmlinedManagedDependenciesPending(pkg, usesVitest)
     );
   }
   if (packageManager === PackageManager.bun) {
     if (
       supportCatalog &&
-      workspaceCatalogVitePlusDependencyPending(projectPath, packages, catalogDependencyResolver)
+      workspaceCataloglinedDependencyPending(projectPath, packages, catalogDependencyResolver)
     ) {
       return true;
     }
@@ -765,7 +765,7 @@ export function detectVitePlusBootstrapPending(
       pkg.overrides,
       managedOverridePackages(usesVitest, usesWebdriverio),
       (name, current, target) =>
-        current && overrideSpecSatisfiesVitePlus(name, current, bunCatalogResolver)
+        current && overrideSpecSatisfieslined(name, current, bunCatalogResolver)
           ? current
           : target,
     ).changed;
@@ -782,30 +782,30 @@ export function detectVitePlusBootstrapPending(
       // never converge to the "already using Lined" fast exit.
       if (supportCatalog) {
         return (
-          catalogVitePlusDependencyPending(pkg, catalogDependencyResolver) ||
-          !overridesSatisfyVitePlus(
+          cataloglinedDependencyPending(pkg, catalogDependencyResolver) ||
+          !overridesSatisfylined(
             pkg.pnpm?.overrides,
             usesVitest,
             catalogDependencyResolver,
             'pnpm-ranged',
             usesWebdriverio,
           ) ||
-          !pnpmPeerDependencyRulesSatisfyVitePlus(
+          !pnpmPeerDependencyRulesSatisfylined(
             pkg.pnpm?.peerDependencyRules,
             pnpmPeerDependencyRuleKeys(usesVitest, detectedPackageManagerVersion),
           )
         );
       }
       return (
-        vitePlusDependencyNeedsConcreteVersion(pkg) ||
-        !overridesSatisfyVitePlus(
+        linedDependencyNeedsConcreteVersion(pkg) ||
+        !overridesSatisfylined(
           pkg.pnpm?.overrides,
           usesVitest,
           undefined,
           'pnpm-ranged',
           usesWebdriverio,
         ) ||
-        !pnpmPeerDependencyRulesSatisfyVitePlus(
+        !pnpmPeerDependencyRulesSatisfylined(
           pkg.pnpm?.peerDependencyRules,
           pnpmPeerDependencyRuleKeys(usesVitest, detectedPackageManagerVersion),
         )
@@ -813,15 +813,15 @@ export function detectVitePlusBootstrapPending(
     }
     const resolver = readPnpmWorkspaceCatalogDependencyResolver(projectPath);
     return (
-      workspaceCatalogVitePlusDependencyPending(projectPath, packages, resolver) ||
-      !overridesSatisfyVitePlus(
+      workspaceCataloglinedDependencyPending(projectPath, packages, resolver) ||
+      !overridesSatisfylined(
         readPnpmWorkspaceOverrides(projectPath),
         usesVitest,
         resolver,
         'pnpm-ranged',
         usesWebdriverio,
       ) ||
-      !pnpmPeerDependencyRulesSatisfyVitePlus(
+      !pnpmPeerDependencyRulesSatisfylined(
         readPnpmWorkspacePeerDependencyRules(projectPath),
         pnpmPeerDependencyRuleKeys(usesVitest, detectedPackageManagerVersion),
       ) ||
@@ -836,7 +836,7 @@ export function detectVitePlusBootstrapPending(
 // `dependencies` OR `devDependencies`. `optionalDependencies` is deliberately
 // excluded: an optional-only entry may be skipped at install time, so the
 // package should still receive a guaranteed `devDependencies` entry.
-export function hasDirectVitePlusInstallEntry(pkg: {
+export function hasDirectlinedInstallEntry(pkg: {
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
 }): boolean {
@@ -846,10 +846,10 @@ export function hasDirectVitePlusInstallEntry(pkg: {
   );
 }
 
-// `collectToolchainVersionChanges` mirrors this pinning rule (the `vitePlusChanges`
+// `collectToolchainVersionChanges` mirrors this pinning rule (the `linedChanges`
 // predicate) to decide whether the summary shows a lined version row; keep the
 // two in sync.
-function ensureVitePlusDependencySpecs(
+function ensurelinedDependencySpecs(
   pkg: BootstrapPackageJson,
   version: string,
   ensurePresent = true,
@@ -857,7 +857,7 @@ function ensureVitePlusDependencySpecs(
   let changed = false;
   // Re-pin a pre-existing lined spec to the migrating toolchain target so
   // the lockfile moves off an old resolution (e.g. `^0.1.24`). Mirrors the
-  // full-migration rule at `shouldNormalizeExistingVitePlus`/`canonicalVitePlusSpec`:
+  // full-migration rule at `shouldNormalizeExistinglined`/`canonicallinedSpec`:
   // only vanilla version ranges are rewritten; deliberate protocol pins
   // (workspace:, link:, file:, npm:, github:, git, http) are preserved.
   const dependencyGroups = [pkg.devDependencies, pkg.dependencies, pkg.optionalDependencies];
@@ -894,7 +894,7 @@ function ensureVitePlusDependencySpecs(
       changed = true;
     }
   }
-  if (hasDirectVitePlusInstallEntry(pkg) || !ensurePresent) {
+  if (hasDirectlinedInstallEntry(pkg) || !ensurePresent) {
     return changed;
   }
   pkg.devDependencies = {
@@ -937,7 +937,7 @@ function ensureOverrideEntries(
       changed = true;
     }
     if (
-      !overrideSpecSatisfiesVitePlus(dependencyName, next[overrideKey], catalogDependencyResolver)
+      !overrideSpecSatisfieslined(dependencyName, next[overrideKey], catalogDependencyResolver)
     ) {
       next[overrideKey] = overrideSpec;
       changed = true;
@@ -966,14 +966,14 @@ function ensurePnpmPeerDependencyRules(
   return changed;
 }
 
-export function ensureVitePlusBootstrap(
+export function ensurelinedBootstrap(
   workspaceInfo: WorkspaceInfo,
   report?: MigrationReport,
   retainedImportDependencies?: RetainedImportDependencies,
-): VitePlusBootstrapResult {
+): linedBootstrapResult {
   const projectPath = workspaceInfo.rootDir;
   const packageJsonPath = path.join(projectPath, 'package.json');
-  const result: VitePlusBootstrapResult = {
+  const result: linedBootstrapResult = {
     changed: false,
     packageJson: false,
     packageManagerConfig: false,
@@ -1048,7 +1048,7 @@ export function ensureVitePlusBootstrap(
   // toolchain value (not the stale lined-test wrapper) and stays `catalog:`,
   // and the catalog itself is rewritten off the wrappers. Catalog only
   // (`writeWorkspaceSettings: false`). A missing pnpm-workspace.yaml is created:
-  // `canonicalVitePlusSpec` is already `catalog:` whenever `supportCatalog`, so
+  // `canonicallinedSpec` is already `catalog:` whenever `supportCatalog`, so
   // skipping the write would leave the reconciled specs pointing at a catalog
   // that does not exist and the post-migration install unresolvable (mirrors
   // the standalone fresh-migration path).
@@ -1080,9 +1080,9 @@ export function ensureVitePlusBootstrap(
     retainedImportDependencies,
   };
   editJsonFile<BootstrapPackageJson>(packageJsonPath, (pkg) => {
-    let packageJsonChanged = reconcileVitePlusBootstrapPackage(projectPath, pkg, {
+    let packageJsonChanged = reconcilelinedBootstrapPackage(projectPath, pkg, {
       ...bootstrapOptions,
-      ensureVitePlus: true,
+      ensurelined: true,
     });
 
     if (workspaceInfo.packageManager === PackageManager.yarn) {
@@ -1173,14 +1173,14 @@ export function ensureVitePlusBootstrap(
       childPackageJsonPath,
       (pkg) => {
         const before = JSON.stringify(pkg);
-        reconcileVitePlusBootstrapPackage(packagePath, pkg, {
+        reconcilelinedBootstrapPackage(packagePath, pkg, {
           ...bootstrapOptions,
-          ensureVitePlus: false,
+          ensurelined: false,
         });
         if (
           yarnHoisting &&
           path.resolve(packagePath) !== yarnHoisting.rootDir &&
-          hasDirectVitePlusInstallEntry(pkg)
+          hasDirectlinedInstallEntry(pkg)
         ) {
           applyYarnWorkspaceHoistingFix(
             pkg,
@@ -1208,19 +1208,19 @@ export function ensureVitePlusBootstrap(
         ecosystemCatalogReferencesPending ||
         !pnpmWorkspaceExoticSubdepsSettingSatisfied(projectPath) ||
         pnpmWorkspaceMinimumReleaseAgeExemptionsPending(projectPath) ||
-        workspaceCatalogVitePlusDependencyPending(
+        workspaceCataloglinedDependencyPending(
           projectPath,
           workspaceInfo.packages,
           catalogDependencyResolver,
         ) ||
-        !overridesSatisfyVitePlus(
+        !overridesSatisfylined(
           readPnpmWorkspaceOverrides(projectPath),
           usesVitest,
           catalogDependencyResolver,
           'pnpm-ranged',
           usesWebdriverio,
         ) ||
-        !pnpmPeerDependencyRulesSatisfyVitePlus(
+        !pnpmPeerDependencyRulesSatisfylined(
           readPnpmWorkspacePeerDependencyRules(projectPath),
           pnpmPeerDependencyRuleKeys(usesVitest, workspaceInfo.downloadPackageManager.version),
         )
@@ -1409,16 +1409,16 @@ export async function collectToolchainVersionChanges(
   };
 
   // A deliberate NON-catalog protocol pin (file:/link:/workspace:/npm:/git/http)
-  // is preserved by ensureVitePlusDependencySpecs, so it is not a version change
+  // is preserved by ensurelinedDependencySpecs, so it is not a version change
   // unless force-override mode rewrites every spec. A catalog ref or plain range
   // is re-pinned to the toolchain target.
-  const vitePlusSpec = declaredRootSpec(pkg, LINED_NAME);
-  const vitePlusChanges =
-    vitePlusSpec === undefined ||
-    vitePlusSpec.startsWith('catalog:') ||
+  const linedSpec = declaredRootSpec(pkg, LINED_NAME);
+  const linedChanges =
+    linedSpec === undefined ||
+    linedSpec.startsWith('catalog:') ||
     isForceOverrideMode() ||
-    !isProtocolPinnedSpec(vitePlusSpec);
-  if (vitePlusChanges) {
+    !isProtocolPinnedSpec(linedSpec);
+  if (linedChanges) {
     pushChange(LINED_NAME, LINED_VERSION, fromFor(LINED_NAME));
   }
   pushChange('vite', rawViteVersion, readInstalledRawViteVersion(projectPath));

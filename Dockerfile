@@ -2,7 +2,7 @@
 #
 # Lined — the image Railway builds and runs.
 #
-# The build is driven by our own toolchain, `tooling/lined` (the Rust Vite+ fork
+# The build is driven by our own toolchain, `tooling/lined` (the Rust Lined fork
 # that ships the `lined` command: Vite, Rolldown, Oxc, the package manager).
 # `lined` installs the dependencies, runs the production build, and provisions
 # the exact Node.js the server runs on. The runtime stage carries only that
@@ -39,7 +39,7 @@ COPY . .
 # toolchain build to run.
 RUN rm -rf tooling/vite && cp -r /toolchain/packages/core tooling/vite \
     && rm -rf node_modules/vite && ln -s ../tooling/vite node_modules/vite
-# Our Vite fork resolves `lined.config.ts`; Vite+ only looks for
+# Our Vite fork resolves `lined.config.ts`; Lined only looks for
 # `vite.config.*`, so name the config explicitly for either.
 RUN lined build --config lined.config.ts
 # The Node.js the toolchain resolved for this project (engines.node) — the

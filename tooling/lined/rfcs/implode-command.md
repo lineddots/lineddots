@@ -16,7 +16,7 @@ The `install.sh` script adds the following block to shell profiles:
 
 ```
 <blank line>
-# Lined bin (https://viteplus.dev)
+# Lined bin (https://lined.win)
 . "$HOME/.lined/env"
 ```
 
@@ -24,7 +24,7 @@ For fish shell:
 
 ```
 <blank line>
-# Lined bin (https://viteplus.dev)
+# Lined bin (https://lined.win)
 source "$HOME/.lined/env.fish"
 ```
 
@@ -126,7 +126,7 @@ Options:
 ┌───────────────────────────────────────────────┐
 │                lined implode                     │
 ├───────────────────────────────────────────────┤
-│  1. Resolve ~/.lined via get_vite_plus_home│
+│  1. Resolve ~/.lined via get_lined_home│
 │  2. Scan shell profiles for Lined lines       │
 │  3. Confirmation prompt (unless --yes)        │
 │  4. Clean shell profiles                      │
@@ -138,7 +138,7 @@ Options:
 
 #### Step 1: Resolve Home Directory
 
-Use `lined_shared::get_vite_plus_home()` to determine the install directory. If it doesn't exist, print "not installed" and exit 0.
+Use `lined_shared::get_lined_home()` to determine the install directory. If it doesn't exist, print "not installed" and exit 0.
 
 #### Step 2: Scan Shell Profiles
 
@@ -167,7 +167,7 @@ Unless `--yes` is passed:
 For each affected file, remove:
 
 1. The sourcing line (`. "$HOME/.lined/env"` or `source ... env.fish`)
-2. The comment line above it (`# Lined bin (https://viteplus.dev)`)
+2. The comment line above it (`# Lined bin (https://lined.win)`)
 3. The blank line before the comment (added by the install script)
 
 Shell profile cleanup is non-fatal — if a file can't be written, a warning is printed and the process continues.
@@ -219,11 +219,11 @@ crates/lined_global_cli/
 
 ### Unit Tests
 
-- `test_remove_vite_plus_lines_posix` — strips comment + sourcing from mock `.zshrc`
-- `test_remove_vite_plus_lines_fish` — strips fish `source` syntax
-- `test_remove_vite_plus_lines_no_match` — no modification when no Lined lines present
-- `test_remove_vite_plus_lines_absolute_path` — handles `/home/user/.lined/env` variant
-- `test_remove_vite_plus_lines_preserves_surrounding` — other content untouched
+- `test_remove_lined_lines_posix` — strips comment + sourcing from mock `.zshrc`
+- `test_remove_lined_lines_fish` — strips fish `source` syntax
+- `test_remove_lined_lines_no_match` — no modification when no Lined lines present
+- `test_remove_lined_lines_absolute_path` — handles `/home/user/.lined/env` variant
+- `test_remove_lined_lines_preserves_surrounding` — other content untouched
 - `test_clean_shell_profile_integration` — tempdir-based integration test
 - `test_execute_not_installed` — points `LINED_HOME` at non-existent path, verifies success
 

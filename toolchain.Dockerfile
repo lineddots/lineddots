@@ -2,7 +2,7 @@
 #
 # Lined — the `lined` toolchain image.
 #
-# `tooling/lined` is a source fork (the rebranded Vite+: Rolldown, Oxc, Vite and
+# `tooling/lined` is a source fork (the rebranded Lined: Rolldown, Oxc, Vite and
 # the package manager), so building it means compiling Rust from source for
 # around twenty minutes. That work does not change when the game does, so it is
 # built once here and published to GHCR; the app image starts FROM this image
@@ -18,9 +18,9 @@ ENV CI=1 \
     LINED_HOME=/root/.lined \
     DEBIAN_FRONTEND=noninteractive \
     CARGO_TERM_COLOR=never
-# git + network: `sync-remote` clones Rolldown, Vite and oxc-node at the commits
-# pinned in packages/tools/.upstream-versions.json (those checkouts are
-# gitignored, so they are fetched here rather than copied).
+# The upstream checkouts (rolldown/, vite/, oxc-node/) are vendored in this
+# repository, so the build never clones them; see the guard below. git is still
+# needed while Cargo builds the path dependencies.
 # build-essential + python3 + cmake: @napi-rs builds the native `lined` binding,
 # and Rolldown's mimalloc crates compile through CMake.
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -33,7 +33,11 @@ ENV PATH=/root/.cargo/bin:/root/.lined/bin:$PATH
 RUN npm install -g pnpm@12.11.2
 WORKDIR /toolchain
 COPY tooling/lined/ ./
-RUN node packages/tools/src/index.ts sync-remote
+# Vendored upstream sources: nothing is fetched from GitHub here. If a checkout is
+# missing the build stops with a clear line instead of a cargo resolve error.
+RUN test -d rolldown/crates/rolldown_binding \
+    && test -d vite/packages/vite \
+    && test -d oxc-node
 RUN pnpm install --frozen-lockfile
 # Rolldown's release binding, Vite (@lined/core), the CLI packages, the `lined`
 # binary + trampoline, and the install into $LINED_HOME (so `lined` is on PATH).

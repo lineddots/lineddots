@@ -168,7 +168,7 @@ export function readNearestPackageJson(currentDir: string): JsonObject | null {
   return null;
 }
 
-export function hasVitePlusDependency(
+export function haslinedDependency(
   pkg?: {
     dependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;

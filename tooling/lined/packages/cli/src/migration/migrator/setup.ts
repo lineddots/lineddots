@@ -108,15 +108,15 @@ function collectGithubActionFiles(projectPath: string): Array<string> {
 }
 
 /**
- * Match an exact `voidzero-dev/setup-vp@v1` action reference while preserving
+ * Match an exact `lineddots/setup-lined@v1` action reference while preserving
  * indentation, list syntax, quote style, and trailing comments. The end guard
  * prevents prefix matches such as `@v1.2.3` or `@v10`.
  */
 const SETUP_VP_V1_RE =
-  /^([ \t]*(?:-[ \t]*)?uses[ \t]*:[ \t]*)(['"]?)voidzero-dev\/setup-vp@v1\2(?=[ \t]*(?:#.*)?\r?$)/gm;
+  /^([ \t]*(?:-[ \t]*)?uses[ \t]*:[ \t]*)(['"]?)lineddots\/setup-lined@v1\2(?=[ \t]*(?:#.*)?\r?$)/gm;
 
 /**
- * Replace the frozen `voidzero-dev/setup-vp@v1` tag with the latest exact
+ * Replace the frozen `lineddots/setup-lined@v1` tag with the latest exact
  * release known to this Lined version. GitHub workflow files and composite
  * action definitions are both covered. Existing exact versions, commit SHAs,
  * and commented-out steps are left unchanged.
@@ -135,7 +135,7 @@ export function migrateSetupVpVersion(
       const original = fs.readFileSync(filePath, 'utf8');
       const rewritten = original.replaceAll(
         SETUP_VP_V1_RE,
-        `$1$2voidzero-dev/setup-vp@${SETUP_VP_VERSION}$2`,
+        `$1$2lineddots/setup-lined@${SETUP_VP_VERSION}$2`,
       );
       if (rewritten !== original) {
         fs.writeFileSync(filePath, rewritten);
@@ -143,7 +143,7 @@ export function migrateSetupVpVersion(
       }
     } catch (error) {
       warnMigration(
-        `Could not update the setup-vp version in ${relativePath}: ${error instanceof Error ? error.message : String(error)}`,
+        `Could not update the setup-lined version in ${relativePath}: ${error instanceof Error ? error.message : String(error)}`,
         report,
       );
     }

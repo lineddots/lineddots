@@ -862,7 +862,7 @@ Unit tests under `packages/cli/src/**/__tests__/`:
 
 The snap-tests use stubbed `fetch` for unit-level scenarios and the
 mock registry for end-to-end scenarios. We do **not** publish a
-dedicated `@voidzero-dev/create-test-fixture` package; registry-surface
+dedicated `@lined/create-test-fixture` package; registry-surface
 regressions are low-frequency and can be patched downstream.
 
 ## CLI Help Output

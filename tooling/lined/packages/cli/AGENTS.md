@@ -4,7 +4,7 @@
 
 This project is using Lined, a unified toolchain built on top of Vite, Rolldown, Vitest, tsdown, Oxlint, Oxfmt, and Vite Task. Lined wraps runtime management, package management, and frontend tooling in a single global CLI called `lined`. Lined is distinct from Vite, and it invokes Vite through `lined dev` and `lined build`. Run `lined help` to print a list of commands and `lined <command> --help` for information about a specific command.
 
-Docs are local at `node_modules/lined/docs` or online at https://viteplus.dev/guide/.
+Docs are local at `node_modules/lined/docs` or online at https://lined.win/guide/.
 
 ## Built-in Commands vs Scripts
 

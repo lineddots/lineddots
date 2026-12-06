@@ -1,5 +1,5 @@
 /* styles.css */
-@import '@voidzero-dev/vitepress-theme/src/styles/index.css';
+@import '@lined/vitepress-theme/src/styles/index.css';
 
 @source "./**/*.vue";
 
@@ -32,17 +32,17 @@
   }
 }
 
-/* Viteplus */
-:root[data-variant='viteplus'] {
+/* lined */
+:root[data-variant='lined'] {
   --color-brand: #4f30e8;
 }
 
-:root.dark:not([data-theme])[data-variant='viteplus'],
-:root[data-theme='dark'][data-variant='viteplus'] {
+:root.dark:not([data-theme])[data-variant='lined'],
+:root[data-theme='dark'][data-variant='lined'] {
   --color-brand: #6b77f8;
 }
 
-:root[data-theme='light'][data-variant='viteplus'] {
+:root[data-theme='light'][data-variant='lined'] {
   --color-brand: #4f30e8;
 }
 
@@ -51,7 +51,7 @@
   --font-sans: 'APK Protocol', sans-serif;
 }
 
-:root[data-variant='viteplus'] {
+:root[data-variant='lined'] {
   --terminal-blue: color-mix(in srgb, var(--lined-c-indigo-2) 72%, white);
 }
 

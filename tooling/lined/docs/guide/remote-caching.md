@@ -31,10 +31,10 @@ Before deploying the Cloudflare reference backend, make sure you have:
 
 ### 1. Deploy a Remote Cache Server
 
-Deploy the self-hosted reference backend, [`voidzero-dev/vite-plus-remote-cache-cloudflare`](https://github.com/voidzero-dev/vite-plus-remote-cache-cloudflare), on Cloudflare Workers, D1, and R2:
+Deploy the self-hosted reference backend, [`lineddots/lined-remote-cache-cloudflare`](https://github.com/lineddots/lined-remote-cache-cloudflare), on Cloudflare Workers, D1, and R2:
 
-- **One-click deploy:** Use the **Deploy to Cloudflare** button in the [self-hosting guide](https://github.com/voidzero-dev/vite-plus-remote-cache-cloudflare/blob/main/docs/self-hosting.md#quick-start-deploy-to-cloudflare) and set `CACHE_REPOSITORY` to your public GitHub repository (for example, `your-org/my-app`).
-- **CLI deploy:** Clone the repository and run `pnpm operator setup` as documented in [CLI deployment](https://github.com/voidzero-dev/vite-plus-remote-cache-cloudflare/blob/main/docs/self-hosting.md#cli-deployment).
+- **One-click deploy:** Use the **Deploy to Cloudflare** button in the [self-hosting guide](https://github.com/lineddots/lined-remote-cache-cloudflare/blob/main/docs/self-hosting.md#quick-start-deploy-to-cloudflare) and set `CACHE_REPOSITORY` to your public GitHub repository (for example, `your-org/my-app`).
+- **CLI deploy:** Clone the repository and run `pnpm operator setup` as documented in [CLI deployment](https://github.com/lineddots/lined-remote-cache-cloudflare/blob/main/docs/self-hosting.md#cli-deployment).
 
 When deployment finishes, copy the printed namespace endpoint URL (without a trailing slash):
 
@@ -42,7 +42,7 @@ When deployment finishes, copy the printed namespace endpoint URL (without a tra
 https://my-cache.<your-subdomain>.workers.dev/projects/my-app
 ```
 
-You can also put the service behind a custom domain, or host your own server by implementing the [remote cache HTTP API protocol](https://github.com/voidzero-dev/vite-plus-remote-cache-cloudflare/blob/main/docs/README.md#protocol) (`POST /fetch`, `GET /blob/{blob_id}`, and `POST /store`).
+You can also put the service behind a custom domain, or host your own server by implementing the [remote cache HTTP API protocol](https://github.com/lineddots/lined-remote-cache-cloudflare/blob/main/docs/README.md#protocol) (`POST /fetch`, `GET /blob/{blob_id}`, and `POST /store`).
 
 ### 2. Configure the Endpoint
 
@@ -73,7 +73,7 @@ With `url` set, `lined run` defaults to `read` mode. If you prefer to keep local
 
 In GitHub Actions, grant `id-token: write` and set `LINED_REMOTE_CACHE: read-write` on trusted builds (such as pushes to `main`). Pull requests stay in `read` mode:
 
-Set `<setup-vp-version>` below to an exact version from the [`setup-vp` releases page](https://github.com/voidzero-dev/setup-vp/releases) (or a commit SHA).
+Set `<setup-lined-version>` below to an exact version from the [`setup-lined` releases page](https://github.com/lineddots/setup-lined/releases) (or a commit SHA).
 
 ```yaml [.github/workflows/ci.yml]
 name: CI
@@ -98,7 +98,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: voidzero-dev/setup-vp@<setup-vp-version>
+      - uses: lineddots/setup-lined@<setup-lined-version>
         with:
           node-version: '24'
           cache: true

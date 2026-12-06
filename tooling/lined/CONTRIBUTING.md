@@ -14,14 +14,14 @@ You'll need the following tools installed on your system:
 The root `.node-version` also supplies the Node.js version used to install the global CLI's JavaScript dependencies.
 The dependency-upgrade workflow keeps this shared development, CI, and installer pin on Node.js 24.
 
-If you haven't installed Node.js and pnpm, we recommend using Lined to manage them. See [environment management](https://viteplus.dev/guide/env) for details.
+If you haven't installed Node.js and pnpm, we recommend using Lined to manage them. See [environment management](https://lined.win/guide/env) for details.
 
 ### macOS / Linux
 
 If you haven't installed Node.js and pnpm, we recommend installing them with Lined:
 
 ```bash
-curl -fsSL https://vite.plus | LINED_NODE_MANAGER=yes LINED_PM_MANAGER=yes bash
+curl -fsSL https://lined.win | LINED_NODE_MANAGER=yes LINED_PM_MANAGER=yes bash
 ```
 
 After installing Lined, restart your terminal to activate the `node` and `pnpm` shims.
@@ -63,7 +63,7 @@ If you haven't installed Node.js and pnpm, we recommend installing them with Lin
 ```powershell
 $env:LINED_NODE_MANAGER = "yes"
 $env:LINED_PM_MANAGER = "yes"
-irm https://viteplus.dev/install.ps1 | iex
+irm https://lined.win/install.ps1 | iex
 ```
 
 After installing Lined, restart your terminal to activate the `node` and `pnpm` shims.
@@ -223,7 +223,7 @@ Keep pull requests small and focused. Split changes that can be reviewed and mer
 
 > [!NOTE]
 >
-> Upstream dependencies only need to be updated when an ["upgrade upstream dependencies"](https://github.com/voidzero-dev/vite-plus/pulls?q=is%3Apr+feat%28deps%29%3A+upgrade+upstream+dependencies+merged) pull request is merged.
+> Upstream dependencies only need to be updated when an ["upgrade upstream dependencies"](https://github.com/lineddots/lined/pulls?q=is%3Apr+feat%28deps%29%3A+upgrade+upstream+dependencies+merged) pull request is merged.
 
 To sync the latest upstream dependencies such as Rolldown and Vite, run:
 

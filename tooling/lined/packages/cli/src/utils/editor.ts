@@ -39,7 +39,7 @@ const VSCODE_SETTINGS = {
 } satisfies JsonObject;
 
 const VSCODE_EXTENSIONS = {
-  recommendations: ['VoidZero.lined-extension-pack'],
+  recommendations: ['lineddots.lined-extension-pack'],
 } satisfies JsonObject;
 
 const ZED_SETTINGS = {

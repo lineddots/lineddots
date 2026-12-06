@@ -25,7 +25,7 @@ struct PackageJson {
 }
 
 #[derive(Debug)]
-struct LocalVitePlus {
+struct Locallined {
     version: String,
     package_dir: PathBuf,
 }
@@ -66,7 +66,7 @@ fn read_package_json(package_json_path: &Path) -> Option<PackageJson> {
     serde_json::from_str(&content).ok()
 }
 
-fn find_local_vite_plus(start: &Path) -> Option<LocalVitePlus> {
+fn find_local_lined(start: &Path) -> Option<Locallined> {
     let mut current = Some(start);
     while let Some(dir) = current {
         let package_json_path = dir.join("node_modules").join("lined").join("package.json");
@@ -75,14 +75,14 @@ fn find_local_vite_plus(start: &Path) -> Option<LocalVitePlus> {
             // Follow symlinks (pnpm links node_modules/lined -> node_modules/.pnpm/.../lined)
             // so parent traversal can discover colocated dependency links.
             let package_dir = fs::canonicalize(&package_dir).unwrap_or(package_dir);
-            return Some(LocalVitePlus { version: pkg.version, package_dir });
+            return Some(Locallined { version: pkg.version, package_dir });
         }
         current = dir.parent();
     }
     None
 }
 
-fn read_toolchain_manifest(local: &LocalVitePlus) -> Option<lined_toolchain::Manifest> {
+fn read_toolchain_manifest(local: &Locallined) -> Option<lined_toolchain::Manifest> {
     let manifest_path = local.package_dir.join("dist").join("toolchain.json");
     let manifest_path = vt_path::AbsolutePath::new(&manifest_path)?;
     lined_toolchain::load_manifest(manifest_path).ok()
@@ -100,7 +100,7 @@ fn resolve_package_json(base_dir: &Path, package_name: &str) -> Option<PackageJs
     None
 }
 
-fn resolve_legacy_tool_version(local: &LocalVitePlus, tool: ToolSpec) -> Option<String> {
+fn resolve_legacy_tool_version(local: &Locallined, tool: ToolSpec) -> Option<String> {
     let pkg = resolve_package_json(&local.package_dir, tool.package_name)?;
     if let Some(key) = tool.bundled_version_key
         && let Some(version) = pkg.bundled_versions.get(key)
@@ -111,7 +111,7 @@ fn resolve_legacy_tool_version(local: &LocalVitePlus, tool: ToolSpec) -> Option<
 }
 
 fn resolve_tool_version(
-    local: Option<&LocalVitePlus>,
+    local: Option<&Locallined>,
     manifest: Option<&lined_toolchain::Manifest>,
     tool: ToolSpec,
 ) -> Option<String> {
@@ -188,7 +188,7 @@ pub async fn execute(cwd: AbsolutePathBuf) -> Result<ExitStatus, Error> {
     print_stdout(concat!("lined v", env!("CARGO_PKG_VERSION"), "\n\n"));
 
     // Local lined and tools
-    let local = find_local_vite_plus(cwd.as_path());
+    let local = find_local_lined(cwd.as_path());
     print_rows(
         "Local lined",
         &[("lined", format_version(local.as_ref().map(|pkg| pkg.version.clone())))],
@@ -244,7 +244,7 @@ mod tests {
     use std::{fs, path::Path};
 
     #[cfg(unix)]
-    use super::{TOOL_SPECS, find_local_vite_plus, read_toolchain_manifest, resolve_tool_version};
+    use super::{TOOL_SPECS, find_local_lined, read_toolchain_manifest, resolve_tool_version};
     use super::{detect_system_node_version, format_version};
 
     #[cfg(unix)]
@@ -344,7 +344,7 @@ mod tests {
             &node_modules_dir.join("lined"),
         );
 
-        let local = find_local_vite_plus(project).expect("expected local lined to resolve");
+        let local = find_local_lined(project).expect("expected local lined to resolve");
         let manifest = read_toolchain_manifest(&local).expect("expected manifest to resolve");
         assert_eq!(
             resolve_tool_version(Some(&local), Some(&manifest), TOOL_SPECS[0]).as_deref(),
@@ -383,7 +383,7 @@ mod tests {
             &node_modules_dir.join("lined"),
         );
 
-        let local = find_local_vite_plus(project).expect("expected local lined to resolve");
+        let local = find_local_lined(project).expect("expected local lined to resolve");
         assert_eq!(
             resolve_tool_version(Some(&local), None, TOOL_SPECS[0]).as_deref(),
             Some("8.0.0"),

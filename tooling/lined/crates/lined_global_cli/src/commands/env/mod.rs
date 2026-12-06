@@ -40,7 +40,7 @@ use crate::{
 /// Probe the executable in the directory where it will run. External version
 /// managers can select a different Node.js for each working directory.
 pub(crate) async fn system_node(cwd: &AbsolutePath) -> Option<(AbsolutePathBuf, String)> {
-    let node = crate::shim::dispatch::find_tool_outside_vite_plus("node")?;
+    let node = crate::shim::dispatch::find_tool_outside_lined("node")?;
     let output = tokio::process::Command::new(node.as_path())
         .current_dir(cwd.as_path())
         .arg("--version")

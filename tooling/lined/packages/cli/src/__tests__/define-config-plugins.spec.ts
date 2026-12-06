@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type {
   ignoreInput as ignoreInputImplementation,
   ignoreOutput as ignoreOutputImplementation,
-} from '@voidzero-dev/vite-task-client';
+} from '@lined/vite-task-client';
 import type { Plugin } from 'vite';
 import { normalizePath } from 'vite';
 import { assert, afterEach, describe, expect, it, vi } from 'vitest';
@@ -29,7 +29,7 @@ const taskClientMocks = vi.hoisted(() => ({
   ignoreInput: vi.fn<typeof ignoreInputImplementation>(),
   ignoreOutput: vi.fn<typeof ignoreOutputImplementation>(),
 }));
-vi.mock('@voidzero-dev/vite-task-client', () => taskClientMocks);
+vi.mock('@lined/vite-task-client', () => taskClientMocks);
 
 const RESOLVER_PLUGIN_NAME = 'lined:vitest-resolver';
 const COVERAGE_GUARD_PLUGIN_NAME = 'lined:coverage-version-guard';
@@ -186,7 +186,7 @@ describe('defineConfig project plugin injection', () => {
     ]);
   });
 
-  // https://github.com/voidzero-dev/vite-plus/issues/3152
+  // https://github.com/lineddots/lined/issues/3152
   it('keeps async plugins as-is so their own properties survive', () => {
     // Mirrors `vike()`, which tags its plugin promise for config discovery.
     const vikePlugin = Object.assign(Promise.resolve([{ name: 'vike' }]), {

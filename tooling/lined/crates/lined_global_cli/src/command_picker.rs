@@ -14,7 +14,7 @@ use crossterm::{
 };
 use vt_path::AbsolutePath;
 
-use crate::commands::has_vite_plus_dependency;
+use crate::commands::has_lined_dependency;
 
 const NEWLINE: &str = "\r\n";
 const SELECTED_COLOR: crossterm::style::Color = crossterm::style::Color::Blue;
@@ -133,7 +133,7 @@ pub fn pick_top_level_command_if_interactive(
         return Ok(TopLevelCommandPick::Skipped);
     }
 
-    let command_order = default_command_order(has_vite_plus_dependency(cwd));
+    let command_order = default_command_order(has_lined_dependency(cwd));
 
     Ok(match run_picker(&command_order)? {
         Some(selection) => TopLevelCommandPick::Selected(selection),
@@ -302,7 +302,7 @@ fn render_picker(
     }
     execute!(
         stdout,
-        Print(format!("{pad}{}", lined_shared::header::vite_plus_header())),
+        Print(format!("{pad}{}", lined_shared::header::lined_header())),
         Print(NEWLINE),
         Print(NEWLINE),
         Print(format!("{pad}{instruction}")),
@@ -612,19 +612,19 @@ mod tests {
     }
 
     #[test]
-    fn default_order_puts_create_first_for_non_vite_plus_projects() {
+    fn default_order_puts_create_first_for_non_lined_projects() {
         let order = default_command_order(false);
         assert_eq!(COMMANDS[order[0]].command, "create");
     }
 
     #[test]
-    fn default_order_puts_run_first_for_vite_plus_projects() {
+    fn default_order_puts_run_first_for_lined_projects() {
         let order = default_command_order(true);
         assert_eq!(COMMANDS[order[0]].command, "run");
     }
 
     #[test]
-    fn default_order_hides_migrate_for_vite_plus_projects() {
+    fn default_order_hides_migrate_for_lined_projects() {
         let order = default_command_order(true);
         let ordered_commands =
             order.iter().map(|index| COMMANDS[*index].command).collect::<Vec<_>>();

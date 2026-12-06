@@ -344,7 +344,7 @@ Everything `vpt` prints is deterministic and platform-identical, which directly 
 
 ## Local registry integration
 
-`local-registry = true` on a case replaces both `localVitePlusPackages` and the `node $SNAP_LOCAL_REGISTRY -- ...` wrapper convention:
+`local-registry = true` on a case replaces both `locallinedPackages` and the `node $SNAP_LOCAL_REGISTRY -- ...` wrapper convention:
 
 - The runner packs the checkout's `lined` and `@lined/core` once per run (reusing `packages/tools/src/pack-local-lined.ts`).
 - Per case, it starts `packages/tools/src/local-npm-registry.ts` and injects the per-package-manager registry env (npm/pnpm/yarn/bun) into every step, so fixture commands are plain `lined migrate ...` instead of wrapper invocations.
@@ -393,7 +393,7 @@ For each old case directory it emits a new fixture under `crates/lined_cli_snaps
 | `ignoreOutput: true`                               | `snapshot = false`                                           |
 | `timeout`                                          | `timeout`                                                    |
 | `serial: true`                                     | dropped, reported (isolation replaces it)                    |
-| `localVitePlusPackages: true`                      | `local-registry = true`                                      |
+| `locallinedPackages: true`                      | `local-registry = true`                                      |
 | `linkCheckoutPackages: true`                       | case flag, carried over                                      |
 | `after: [...]`                                     | `after` steps                                                |
 | fixture files, `mock-manifest.json`, `tarballs/`   | copied verbatim                                              |

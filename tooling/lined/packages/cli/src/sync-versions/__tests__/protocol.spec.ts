@@ -53,7 +53,7 @@ describe('toolchainFromManifest', () => {
   it('reads the exact Lined, core, and Vitest versions', () => {
     expect(toolchainFromManifest(manifest)).toEqual({
       lined: '0.4.0',
-      vitePlusCore: '8.3.5000',
+      linedCore: '8.3.5000',
       vitest: '5.0.0',
     });
   });

@@ -61,7 +61,7 @@ pub fn init() {
         eprintln!("Lined panicked. This is a bug in Lined, not your code.");
         default_hook(info);
         eprintln!(
-            "\nPlease report this issue at: https://github.com/voidzero-dev/vite-plus/issues/new?template=bug_report.yml"
+            "\nPlease report this issue at: https://github.com/lineddots/lined/issues/new?template=bug_report.yml"
         );
     }));
 }
@@ -97,7 +97,7 @@ pub struct CliOptions {
     /// Generated toolchain manifest shipped with this lined package.
     pub toolchain_manifest_path: String,
     /// Root directory of this lined package.
-    pub vite_plus_package_path: String,
+    pub lined_package_path: String,
     /// Read the vite.config.ts in the Node.js side and return the `lint` and `fmt` config JSON string back to the Rust side
     pub resolve_universal_vite_config: Arc<ThreadsafeFunction<String, Promise<String>>>,
 }
@@ -253,7 +253,7 @@ pub async fn run(options: CliOptions) -> Result<RunResult> {
     let explicit_chdir = options.explicit_chdir.unwrap_or(false);
     let in_process_dev = options.dev_in_process.unwrap_or(false);
     let toolchain_manifest_path = options.toolchain_manifest_path;
-    let vite_plus_package_path = options.vite_plus_package_path;
+    let lined_package_path = options.lined_package_path;
     let node_exec_path = Arc::from(OsStr::new(&options.node_exec_path));
 
     // Create a channel to receive the result from the worker thread
@@ -273,7 +273,7 @@ pub async fn run(options: CliOptions) -> Result<RunResult> {
             pack: create_resolver(pack_tsf, "Failed to resolve pack command"),
             doc: create_resolver(doc_tsf, "Failed to resolve doc command"),
             toolchain_manifest_path,
-            vite_plus_package_path,
+            lined_package_path,
             resolve_universal_vite_config: create_vite_config_resolver(
                 resolve_universal_vite_config_tsf,
             ),
@@ -344,8 +344,8 @@ pub fn get_vp_dirs() -> VpDirsJs {
 
 /// Render the Lined header using the Rust implementation.
 #[napi]
-pub fn vite_plus_header() -> String {
-    lined_shared::header::vite_plus_header()
+pub fn lined_header() -> String {
+    lined_shared::header::lined_header()
 }
 
 /// Whether the Lined banner should be emitted in the current environment.
@@ -353,6 +353,6 @@ pub fn vite_plus_header() -> String {
 /// Mirrors `lined_shared::header::should_print_header` so both CLIs apply
 /// the same TTY + git-hook gating without duplicating the rules in JS.
 #[napi]
-pub fn should_print_vite_plus_header() -> bool {
+pub fn should_print_lined_header() -> bool {
     lined_shared::header::should_print_header()
 }

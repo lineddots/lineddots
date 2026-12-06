@@ -94,7 +94,7 @@ export function rewritePackageJson(
     extractedStagedConfig = updated ?? config;
   }
   const supportCatalog = useCatalog && packageManager !== PackageManager.npm;
-  let needVitePlus = false;
+  let needlined = false;
   const dependencyGroups: Array<{
     dependencyField: PackageJsonDependencyField;
     dependencies: Record<string, string> | undefined;
@@ -109,7 +109,7 @@ export function rewritePackageJson(
   // these entries would break `pnpm install`. Real user ranges are preserved.
   for (const { dependencies } of dependencyGroups) {
     if (pruneLegacyWrapperAliases(dependencies)) {
-      needVitePlus = true;
+      needlined = true;
     }
   }
   const managed = managedOverridePackages(usesVitestDirectly);
@@ -130,7 +130,7 @@ export function rewritePackageJson(
         continue;
       }
       if (removeManagedVitestEntry(dependencies)) {
-        needVitePlus = true;
+        needlined = true;
       }
     }
   }
@@ -144,12 +144,12 @@ export function rewritePackageJson(
           catalogDependencyResolver,
           preferredCatalogSpec: catalogDependencyResolver?.preferredCatalogSpec,
         });
-        needVitePlus = true;
+        needlined = true;
       }
     }
   }
   if (normalizeVitestPeerCatalogSpec(pkg.peerDependencies, catalogDependencyResolver)) {
-    needVitePlus = true;
+    needlined = true;
   }
   // Optional Vitest packages are published in lockstep with the runner. Keep
   // every declared official @vitest/* package on the bundled version during a
@@ -174,7 +174,7 @@ export function rewritePackageJson(
         ) {
           dependencies[LINED_NAME] = LINED_VERSION;
         }
-        needVitePlus = true;
+        needlined = true;
       }
     }
   }
@@ -192,10 +192,10 @@ export function rewritePackageJson(
   // keep their upstream imports. Defer removal of @oxlint/plugins until
   // dropDeadOxlintPluginsDependency checks the final source.
   if (pkg.devDependencies?.[OXLINT_PLUGINS_PACKAGE] !== undefined && !packageOwnsOxlintApi(pkg)) {
-    needVitePlus = true;
+    needlined = true;
   }
   if (removeBundledDevDependencies(pkg, bundledPackagesToRemove(retainedBrowserPackages))) {
-    needVitePlus = true;
+    needlined = true;
   }
   // Official opt-in providers remain project dependencies. Align their versions
   // with bundled Vitest and ensure the framework peer required by each shim.
@@ -253,7 +253,7 @@ export function rewritePackageJson(
         catalogDependencyResolver,
       );
     }
-    needVitePlus = true;
+    needlined = true;
   }
   // An opt-in browser provider drags in its OWN `@vitest/browser → @vitest/mocker`
   // subtree that is distinct from the one lined bundles, so npm's flat
@@ -276,7 +276,7 @@ export function rewritePackageJson(
       // npm has no catalog (supportCatalog=false), so the shared helper resolves
       // the direct edge to the concrete core alias, just placed in sorted order.
       setDirectViteEdge(pkg, supportCatalog, catalogDependencyResolver);
-      needVitePlus = true;
+      needlined = true;
     }
   }
   // Promote dep-derived signal to the same flag the source-scan feeds, so the
@@ -310,7 +310,7 @@ export function rewritePackageJson(
   // specs (catalog:named, workspace:*, link:, file:, npm:, github:, git+/git:,
   // http(s)://) so deliberate user pins survive; only vanilla version ranges
   // (e.g. `^0.1.20`, `latest`) are rewritten.
-  const canonicalVitePlusSpec =
+  const canonicallinedSpec =
     supportCatalog && !LINED_VERSION.startsWith('file:')
       ? (catalogDependencyResolver?.preferredCatalogSpec ?? 'catalog:')
       : LINED_VERSION;
@@ -318,53 +318,53 @@ export function rewritePackageJson(
   // `dependencies` (devDeps wins when both exist). Re-pin/normalize happens in
   // whichever group already owns it so a `dependencies` entry is never
   // duplicated into `devDependencies`.
-  const existingVitePlusGroup =
+  const existinglinedGroup =
     pkg.devDependencies?.[LINED_NAME] !== undefined
       ? pkg.devDependencies
       : pkg.dependencies?.[LINED_NAME] !== undefined
         ? pkg.dependencies
         : undefined;
-  const existingVitePlus = existingVitePlusGroup?.[LINED_NAME];
-  const shouldNormalizeExistingVitePlus =
-    !!existingVitePlus &&
-    existingVitePlus !== canonicalVitePlusSpec &&
-    !isProtocolPinnedSpec(existingVitePlus);
+  const existinglined = existinglinedGroup?.[LINED_NAME];
+  const shouldNormalizeExistinglined =
+    !!existinglined &&
+    existinglined !== canonicallinedSpec &&
+    !isProtocolPinnedSpec(existinglined);
   // vitest-adjacent / browser-mode signals only trigger a lined INSTALL when the
   // project doesn't already have lined — otherwise lined is already present and
   // re-adding it would be churn. (The direct `vitest` pin those signals also require is
   // decided separately below, independent of whether lined is present.)
-  if (!existingVitePlus && (isVitestAdjacent || effectiveBrowserMode)) {
-    needVitePlus = true;
+  if (!existinglined && (isVitestAdjacent || effectiveBrowserMode)) {
+    needlined = true;
   }
   // Browser mode AND a vitest-adjacent dep (e.g. `vitest-browser-svelte`, which
   // declares a non-optional `vitest` peer) both need a direct `vitest` pin INDEPENDENT
   // of whether `lined` is already present: that peer must resolve from the package's
   // OWN root under pnpm strict / Yarn PnP, where `lined`'s transitive `vitest` is not
-  // visible. Tracked separately from `needVitePlus` so the pin is added without re-adding
+  // visible. Tracked separately from `needlined` so the pin is added without re-adding
   // an already-present `lined` — e.g. a monorepo root, where
   // `rewriteRootWorkspacePackageJson` injects `lined` BEFORE this runs (so
-  // `existingVitePlus` is already truthy here), or a re-migration of a project that
+  // `existinglined` is already truthy here), or a re-migration of a project that
   // already owns it. The guard below still no-ops when a direct `vitest` already exists,
   // so a genuine normalize pass of an already-correct project mutates nothing.
   const needDirectVitest =
-    needVitePlus ||
+    needlined ||
     effectiveBrowserMode ||
     isVitestAdjacent ||
     retainedVitestModule ||
     requiredVitestPeer ||
     hasNuxtTestUtils;
-  if (existingVitePlusGroup) {
+  if (existinglinedGroup) {
     // Already present in `dependencies` or `devDependencies`: re-pin in place
     // (only vanilla ranges are normalized; protocol pins are preserved) and
     // never add a cross-group duplicate.
-    if (shouldNormalizeExistingVitePlus) {
-      existingVitePlusGroup[LINED_NAME] = canonicalVitePlusSpec;
+    if (shouldNormalizeExistinglined) {
+      existinglinedGroup[LINED_NAME] = canonicallinedSpec;
     }
-  } else if (needVitePlus) {
+  } else if (needlined) {
     // Absent from both groups: add it to `devDependencies` as before.
     pkg.devDependencies = {
       ...pkg.devDependencies,
-      [LINED_NAME]: canonicalVitePlusSpec,
+      [LINED_NAME]: canonicallinedSpec,
     };
   }
   // Add `vitest` as a direct devDependency when:

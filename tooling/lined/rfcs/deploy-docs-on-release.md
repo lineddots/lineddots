@@ -1,28 +1,28 @@
 # RFC: Deploy docs on release
 
-- Motivating example: [#2346](https://github.com/voidzero-dev/vite-plus/pull/2346) (XDG directory layout, rewrites `install.sh` / `install.ps1`)
+- Motivating example: [#2346](https://github.com/lineddots/lined/pull/2346) (XDG directory layout, rewrites `install.sh` / `install.ps1`)
 
 ## Summary
 
-Stop deploying viteplus.dev on every push to `main`. Deploy it from the release
+Stop deploying lined.win on every push to `main`. Deploy it from the release
 workflow after the npm packages and the GitHub release are published, and keep
 `workflow_dispatch` for manual deploys. The site and the install scripts then
 always describe the latest released `lined`.
 
 Pushes to `main` keep an automatic deploy, but to a dedicated preview project
-at `https://main.viteplus.dev` (a CNAME to `viteplus-main.void.app`), so
+at `https://main.lined.win` (a CNAME to `lined-main.void.app`), so
 developers can read the latest docs on `main` before the next release.
 
 ## Current behavior
 
 `deploy-docs.yml` runs on every push to `main` that touches `docs/**`,
 `packages/cli/install.sh`, `packages/cli/install.ps1`, or the workflow file. It
-builds the VitePress site and deploys it to the `viteplus` void.app project.
+builds the VitePress site and deploys it to the `lined` void.app project.
 
 The docs build copies the install scripts into the site
 (`docs/package.json` `build` script copies them into `docs/public/`).
-`https://vite.plus` redirects to `https://viteplus.dev/install.sh`, and
-`https://vite.plus/ps1` to `install.ps1`. The docs deploy is therefore also the
+`https://lined.win` redirects to `https://lined.win/install.sh`, and
+`https://lined.win/ps1` to `install.ps1`. The docs deploy is therefore also the
 production channel for the installer.
 
 The release pipeline is separate. Merging a release PR bumps
@@ -37,7 +37,7 @@ This creates two failure modes:
    flags the released `lined` does not have. The gap between merge and release can
    be days, since releases need a version bump and manual approval.
 2. **Install-script changes go live before the binaries that match them.**
-   [#2346](https://github.com/voidzero-dev/vite-plus/pull/2346) is the concrete
+   [#2346](https://github.com/lineddots/lined/pull/2346) is the concrete
    case: merging it would serve an `install.sh` that installs into the split
    XDG layout, while `lined` from the latest release still resolves the legacy
    `~/.lined` layout. Fresh installs break until the next release ships.
@@ -54,13 +54,13 @@ Four parts:
 3. Add a `deploy-docs` job to `release.yml` that runs the composite after the
    release is published.
 4. Add `deploy-docs-main.yml`, which takes over the push trigger and deploys
-   `main` to the `viteplus-main` preview project.
+   `main` to the `lined-main` preview project.
 5. Switch `deploy-docs-preview.yml` to the composite; its trigger, staging
    target, and PR comment step stay as they are.
 
 ### `.github/actions/deploy-docs`
 
-The composite action holds the steps shared by every docs deploy: `setup-vp`,
+The composite action holds the steps shared by every docs deploy: `setup-lined`,
 `lined run build` with the Vite Task remote cache, and `linedx void deploy`. Its
 inputs:
 
@@ -89,7 +89,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.repository == 'voidzero-dev/vite-plus'
+    if: github.repository == 'lineddots/lined'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -98,7 +98,7 @@ jobs:
 
       - uses: ./.github/actions/deploy-docs
         with:
-          void-project: viteplus
+          void-project: lined
           void-token: ${{ secrets.VOID_TOKEN }}
 ```
 
@@ -124,7 +124,7 @@ deploy-docs:
 
     - uses: ./.github/actions/deploy-docs
       with:
-        void-project: viteplus
+        void-project: lined
         void-token: ${{ secrets.VOID_TOKEN }}
 ```
 
@@ -152,7 +152,7 @@ deploy-docs:
 ### `deploy-docs-main.yml`: standing preview of `main`
 
 A new workflow takes over the push trigger that `deploy-docs.yml` loses. It
-runs the same composite and deploys to a dedicated `viteplus-main` void.app
+runs the same composite and deploys to a dedicated `lined-main` void.app
 project instead of production:
 
 ```yaml
@@ -176,7 +176,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.repository == 'voidzero-dev/vite-plus'
+    if: github.repository == 'lineddots/lined'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -185,42 +185,42 @@ jobs:
 
       - uses: ./.github/actions/deploy-docs
         with:
-          void-project: viteplus-main
+          void-project: lined-main
           void-token: ${{ secrets.VOID_TOKEN }}
 ```
 
-- `https://main.viteplus.dev` always shows the docs at the head of `main`,
+- `https://main.lined.win` always shows the docs at the head of `main`,
   including unreleased features. Developers get a stable link to share,
   without a release or a manual dispatch.
-- A dedicated project, not the shared `viteplus-staging` one: PR previews
+- A dedicated project, not the shared `lined-staging` one: PR previews
   deploy there and would overwrite the `main` preview on every PR push.
 - `cancel-in-progress: true`: only the newest `main` deploy matters for a
   preview. Production keeps `false`.
 - All docs deploys share the Vite Task remote cache; `DOCS_SITE_ORIGIN` is
   part of the task fingerprint, so each deploy target reuses only its own
   builds.
-- Setup before the workflow lands: create the `viteplus-main` project on the
+- Setup before the workflow lands: create the `lined-main` project on the
   void platform (the deploy uses the same `VOID_TOKEN` secret), add the DNS
-  CNAME `main.viteplus.dev` -> `viteplus-main.void.app`, and attach the
+  CNAME `main.lined.win` -> `lined-main.void.app`, and attach the
   custom domain to the project.
 
-`deploy-docs-preview.yml` keeps its trigger, its `viteplus-staging.void.app`
+`deploy-docs-preview.yml` keeps its trigger, its `lined-staging.void.app`
 target, and its PR comment step, and now runs the same composite. Per-PR
 staging deploys remain the place to review docs changes before merge.
 
 ### Origin-aware install URLs in the docs
 
-The docs hardcode the production installer shortcuts (`https://vite.plus`,
-`https://vite.plus/ps1`) in markdown code blocks and in the homepage Vue
+The docs hardcode the production installer shortcuts (`https://lined.win`,
+`https://lined.win/ps1`) in markdown code blocks and in the homepage Vue
 components. A preview deploy must point them at its own install scripts
-instead (for example `https://main.viteplus.dev/install.sh`), or readers of
+instead (for example `https://main.lined.win/install.sh`), or readers of
 unreleased install docs run the production installer.
 
 The composite action passes its `site-origin` input to the docs build as
 `DOCS_SITE_ORIGIN`. When the variable is set:
 
 - A markdown-it rule in `.vitepress/config.mts` rewrites the install URLs in
-  fenced code, inline code, text, and link hrefs. Other `viteplus.dev`
+  fenced code, inline code, text, and link hrefs. Other `lined.win`
   subdomains (`setup.`, `registry-bridge.`) stay untouched.
 - The Vue components (homepage install command, AI copy prompt) read
   `__DOCS_*__` define constants computed from the same origin. The AI prompt
@@ -248,8 +248,8 @@ safe path.
 
 ### No chicken-and-egg on the installer
 
-The docs build in the release run installs `lined` through `setup-vp`, which
-fetches the install script currently deployed on viteplus.dev. The run builds
+The docs build in the release run installs `lined` through `setup-lined`, which
+fetches the install script currently deployed on lined.win. The run builds
 the site with the previous script, then the deploy replaces it. Fresh installs
 after the deploy get the new script together with the new binaries.
 
@@ -271,8 +271,8 @@ after the deploy get the new script together with the new binaries.
 
 | Event                                                | Before                      | After                                           |
 | ---------------------------------------------------- | --------------------------- | ----------------------------------------------- |
-| Docs change merges to `main`                         | Production deploy           | Preview deploy to `main.viteplus.dev`           |
-| `install.sh` / `install.ps1` change merges to `main` | Production deploy           | Preview deploy to `main.viteplus.dev`           |
+| Docs change merges to `main`                         | Production deploy           | Preview deploy to `main.lined.win`           |
+| `install.sh` / `install.ps1` change merges to `main` | Production deploy           | Preview deploy to `main.lined.win`           |
 | Stable release published                             | No docs deploy              | Production deploy from the release commit       |
 | Prerelease published                                 | No docs deploy              | No docs deploy (`main` preview already current) |
 | Manual dispatch                                      | Redundant with push deploys | The escape hatch for urgent production updates  |
@@ -281,15 +281,15 @@ after the deploy get the new script together with the new binaries.
 
 - Docs-only fixes (typos, clarifications) reach production with the next
   release unless someone dispatches a deploy. Today they go live within
-  minutes of merge. They do reach `viteplus-main` within minutes.
+  minutes of merge. They do reach `lined-main` within minutes.
 - The production site lags `main` by design. Contributors who expect merged
-  docs on viteplus.dev must link to `main.viteplus.dev` until the next
+  docs on lined.win must link to `main.lined.win` until the next
   release.
 - One more job in `release.yml`, and the release run gains the docs build time
   (a few minutes, in parallel with the Docker publish).
 - Two sites can index in search engines. The preview project should send
   `noindex` (or the theme should emit it when the site URL is not
-  viteplus.dev) so `main.viteplus.dev` does not compete with production.
+  lined.win) so `main.lined.win` does not compete with production.
 
 ## Alternatives considered
 
@@ -311,7 +311,7 @@ after the deploy get the new script together with the new binaries.
   chosen by trigger.** Selecting `VOID_PROJECT` from `github.event_name` is
   implicit and fragile, and `release.yml` still needs its own release-gated
   job. Thin wrappers with explicit projects read clearer.
-- **Deploy `main` preview to the existing `viteplus-staging` project.** PR
+- **Deploy `main` preview to the existing `lined-staging` project.** PR
   previews deploy there and would overwrite the `main` preview on every PR
   push.
 

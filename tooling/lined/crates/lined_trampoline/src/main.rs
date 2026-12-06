@@ -20,7 +20,7 @@
 //! The non-Windows implementation exists for portable tests.
 //! Lined does not ship this binary for Unix shims because they are symlinks.
 //!
-//! See: <https://github.com/voidzero-dev/vite-plus/issues/835>
+//! See: <https://github.com/lineddots/lined/issues/835>
 
 #![cfg_attr(windows, no_main)]
 #![cfg_attr(windows, windows_subsystem = "console")]

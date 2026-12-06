@@ -36,7 +36,7 @@ export function toolchainFromManifest(input: unknown): SyncVersionsToolchain {
   const manifest = toolchainManifestSchema.parse(input);
   return {
     lined: requiredToolVersion(manifest.nodes, 'lined'),
-    vitePlusCore: requiredToolVersion(manifest.nodes, 'lined-core'),
+    linedCore: requiredToolVersion(manifest.nodes, 'lined-core'),
     vitest: requiredToolVersion(manifest.nodes, 'vitest'),
   };
 }

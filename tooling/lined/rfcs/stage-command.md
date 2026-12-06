@@ -1,7 +1,7 @@
 # RFC: Lined `lined pm stage` Command
 
-- Issue: [#1674](https://github.com/voidzero-dev/vite-plus/issues/1674)
-- Status: Implemented in [#1715](https://github.com/voidzero-dev/vite-plus/pull/1715)
+- Issue: [#1674](https://github.com/lineddots/lined/issues/1674)
+- Status: Implemented in [#1715](https://github.com/lineddots/lined/pull/1715)
 
 ## Summary
 

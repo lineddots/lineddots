@@ -33,7 +33,7 @@ if [ "$#" -eq 0 ]; then
   if [ "$scenario" = failure ]; then exit 42; fi
   test "${LINED_SELF_SETUP_SHELL:-}" = sh || exit 98
   if [[ "$scenario" == *pr ]]; then
-    test "$NPM_CONFIG_REGISTRY" = https://registry-bridge.viteplus.dev/ || exit 97
+    test "$NPM_CONFIG_REGISTRY" = https://registry-bridge.lined.win/ || exit 97
   fi
   if [[ "$scenario" == env-forbidden* ]]; then
     test "${LINED_ENV_FORBIDDEN:-}" = 1 || exit 95
@@ -125,9 +125,9 @@ curl() {
   printf '%s\n' "$*" >> "$test_root/requests"
   case "$*" in
     *file://*) command curl "$@" ;;
-    *-fsSIL*) printf 'x-commit-key: voidzero-dev:lined:%s\r\n' "$fixture_sha" ;;
+    *-fsSIL*) printf 'x-commit-key: lineddots:lined:%s\r\n' "$fixture_sha" ;;
     *'https://custom.example/lined/'*) printf '{"version":"0.2.9"}\n' ;;
-    *'/@voidzero-dev%2Flined-cli-'*)
+    *'/@lined%2Flined-cli-'*)
       # Release payloads must pass the real provenance gate before handoff.
       local attestations='"attestations":{"provenance":{"predicateType":"https://slsa.dev/provenance/v1"}},'
       if [[ "$scenario" == *pr ]]; then attestations=""; fi
@@ -231,7 +231,7 @@ for scenario in supported legacy legacy-failure piped-legacy piped-legacy-failur
   if [ "$scenario" = pr ]; then
     test "$(head -1 "$test_root/legacy")" = "0.0.0-commit.$fixture_sha"
     test "$(tail -1 "$test_root/legacy")" = 2406
-    grep -q "https://registry-bridge.viteplus.dev/@voidzero-dev%2Flined-cli-.*/0.0.0-commit.$fixture_sha" "$test_root/requests"
+    grep -q "https://registry-bridge.lined.win/@lined%2Flined-cli-.*/0.0.0-commit.$fixture_sha" "$test_root/requests"
     test "$(wc -l < "$test_root/requests" | tr -d ' ')" = 3
   fi
   test -z "$(ls -A "$test_root/tmp")"

@@ -48,7 +48,7 @@ fn find_nearest_package_json(cwd: &AbsolutePath) -> Option<AbsolutePathBuf> {
     }
 }
 
-fn package_json_has_vite_plus_dependency(package_json_path: &AbsolutePath) -> bool {
+fn package_json_has_lined_dependency(package_json_path: &AbsolutePath) -> bool {
     if let Ok(file) = std::fs::File::open(package_json_path)
         && let Ok(pkg) = serde_json::from_reader::<_, DepCheckPackageJson>(BufReader::new(file))
     {
@@ -59,10 +59,10 @@ fn package_json_has_vite_plus_dependency(package_json_path: &AbsolutePath) -> bo
     false
 }
 
-fn find_vite_plus_dependency(cwd: &AbsolutePath) -> Option<AbsolutePathBuf> {
+fn find_lined_dependency(cwd: &AbsolutePath) -> Option<AbsolutePathBuf> {
     let mut current = cwd;
     loop {
-        if package_json_has_vite_plus_dependency(&current.join("package.json")) {
+        if package_json_has_lined_dependency(&current.join("package.json")) {
             return Some(current.to_absolute_path_buf());
         }
         match current.parent() {
@@ -77,9 +77,9 @@ fn find_vite_plus_dependency(cwd: &AbsolutePath) -> Option<AbsolutePathBuf> {
 ///
 /// Returns `true` if lined is found, `false` if not found
 /// or if no package.json exists.
-pub fn has_vite_plus_dependency(cwd: &AbsolutePath) -> bool {
+pub fn has_lined_dependency(cwd: &AbsolutePath) -> bool {
     find_nearest_package_json(cwd)
-        .is_some_and(|package_json_path| package_json_has_vite_plus_dependency(&package_json_path))
+        .is_some_and(|package_json_path| package_json_has_lined_dependency(&package_json_path))
 }
 
 pub(crate) fn warn_missing_local_cli_if_project(cwd: &AbsolutePath) {
@@ -87,13 +87,13 @@ pub(crate) fn warn_missing_local_cli_if_project(cwd: &AbsolutePath) {
         return;
     }
 
-    let install_dir = if has_vite_plus_dependency(cwd)
+    let install_dir = if has_lined_dependency(cwd)
         || vt_workspace::find_workspace_root(cwd)
-            .is_ok_and(|(workspace_root, _)| has_vite_plus_dependency(workspace_root.path.as_ref()))
+            .is_ok_and(|(workspace_root, _)| has_lined_dependency(workspace_root.path.as_ref()))
     {
         Some(cwd.to_absolute_path_buf())
     } else {
-        find_vite_plus_dependency(cwd)
+        find_lined_dependency(cwd)
     };
 
     if let Some(install_dir) = install_dir {
@@ -134,7 +134,7 @@ pub async fn prepend_js_runtime_to_path_env(project_path: &AbsolutePath) -> Resu
     // package manager before that directory is prepended, so its npm does not
     // replace the system one.
     let system_path_before_prepend =
-        system_first_tool.as_deref().and_then(crate::shim::dispatch::find_tool_outside_vite_plus);
+        system_first_tool.as_deref().and_then(crate::shim::dispatch::find_tool_outside_lined);
 
     let (node_bin_prefix, system_runtime) = if config.node_shim_mode
         == env::config::ShimMode::SystemFirst
@@ -232,7 +232,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_has_vite_plus_in_dev_dependencies() {
+    fn test_has_lined_in_dev_dependencies() {
         let temp_dir = tempfile::tempdir().unwrap();
         let temp_path = AbsolutePathBuf::new(temp_dir.path().to_path_buf()).unwrap();
         std::fs::write(
@@ -240,11 +240,11 @@ mod tests {
             r#"{ "devDependencies": { "lined": "^1.0.0" } }"#,
         )
         .unwrap();
-        assert!(has_vite_plus_dependency(&temp_path));
+        assert!(has_lined_dependency(&temp_path));
     }
 
     #[test]
-    fn test_has_vite_plus_in_dependencies() {
+    fn test_has_lined_in_dependencies() {
         let temp_dir = tempfile::tempdir().unwrap();
         let temp_path = AbsolutePathBuf::new(temp_dir.path().to_path_buf()).unwrap();
         std::fs::write(
@@ -252,11 +252,11 @@ mod tests {
             r#"{ "dependencies": { "lined": "^1.0.0" } }"#,
         )
         .unwrap();
-        assert!(has_vite_plus_dependency(&temp_path));
+        assert!(has_lined_dependency(&temp_path));
     }
 
     #[test]
-    fn test_no_vite_plus_dependency() {
+    fn test_no_lined_dependency() {
         let temp_dir = tempfile::tempdir().unwrap();
         let temp_path = AbsolutePathBuf::new(temp_dir.path().to_path_buf()).unwrap();
         std::fs::write(
@@ -264,14 +264,14 @@ mod tests {
             r#"{ "devDependencies": { "vite": "^6.0.0" } }"#,
         )
         .unwrap();
-        assert!(!has_vite_plus_dependency(&temp_path));
+        assert!(!has_lined_dependency(&temp_path));
     }
 
     #[test]
     fn test_no_package_json() {
         let temp_dir = tempfile::tempdir().unwrap();
         let temp_path = AbsolutePathBuf::new(temp_dir.path().to_path_buf()).unwrap();
-        assert!(!has_vite_plus_dependency(&temp_path));
+        assert!(!has_lined_dependency(&temp_path));
     }
 
     #[test]
@@ -286,7 +286,7 @@ mod tests {
         let child_dir = temp_path.join("child");
         std::fs::create_dir(&child_dir).unwrap();
         let child_path = AbsolutePathBuf::new(child_dir.as_path().to_path_buf()).unwrap();
-        assert!(has_vite_plus_dependency(&child_path));
+        assert!(has_lined_dependency(&child_path));
     }
 
     #[test]
@@ -294,7 +294,7 @@ mod tests {
         let temp_dir = tempfile::tempdir().unwrap();
         let temp_path = AbsolutePathBuf::new(temp_dir.path().to_path_buf()).unwrap();
         std::fs::write(temp_path.join("package.json"), r#"{}"#).unwrap();
-        assert!(!has_vite_plus_dependency(&temp_path));
+        assert!(!has_lined_dependency(&temp_path));
     }
 
     #[test]
@@ -317,6 +317,6 @@ mod tests {
         .unwrap();
         let child_path = AbsolutePathBuf::new(child_dir.as_path().to_path_buf()).unwrap();
         // Should find the child's package.json first and return false
-        assert!(!has_vite_plus_dependency(&child_path));
+        assert!(!has_lined_dependency(&child_path));
     }
 }

@@ -240,7 +240,7 @@ writes one JSON object:
   "source": {
     "scope": "local",
     "path": "/project/node_modules/lined",
-    "vitePlusVersion": "0.2.4"
+    "linedVersion": "0.2.4"
   },
   "nodes": [
     {

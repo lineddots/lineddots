@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 const marker = '<!-- preview-binary-size -->';
-const repository = 'https://github.com/voidzero-dev/vite-plus';
+const repository = 'https://github.com/lineddots/lined';
 const maxBytes = 128 * 1024 ** 2;
 
 export const targets = [

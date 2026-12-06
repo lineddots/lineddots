@@ -166,7 +166,7 @@ export function installGlobalCli() {
       CI: 'true',
       // Skip lined install in install.sh — we handle deps ourselves:
       // - Local dev: symlink monorepo node_modules
-      // - CI (--tgz): rewrite @voidzero-dev/* deps to file: protocol and npm install
+      // - CI (--tgz): rewrite @lined/* deps to file: protocol and npm install
       LINED_SKIP_DEPS_INSTALL: '1',
     };
 
@@ -330,10 +330,10 @@ function getWindowsPowerShellCommand(): string {
 
 /**
  * Install dependencies for CI by generating a wrapper package.json with file: protocol
- * references to the main tgz and sibling @voidzero-dev/* tgz files, then running npm install.
+ * references to the main tgz and sibling @lined/* tgz files, then running npm install.
  */
 function installCiDeps(versionDir: string, mainTgzPath: string): void {
-  // Extract lined's package.json from the tgz to find @voidzero-dev/* deps
+  // Extract lined's package.json from the tgz to find @lined/* deps
   // On Windows, use the system tar (bsdtar) which handles Windows paths natively.
   // Git Bash's GNU tar misinterprets drive letters (D:, C:) as remote host references,
   // affecting both the archive path and the -C directory argument.
@@ -349,10 +349,10 @@ function installCiDeps(versionDir: string, mainTgzPath: string): void {
       stdio: 'pipe',
     });
   }
-  const vitePlusPkg = readPackageManifest(path.join(tempDir, 'package.json'));
+  const linedPkg = readPackageManifest(path.join(tempDir, 'package.json'));
   rmSync(tempDir, { recursive: true, force: true });
 
-  const wrapperPkg = createCiInstallPackage(vitePlusPkg.dependencies ?? {}, mainTgzPath);
+  const wrapperPkg = createCiInstallPackage(linedPkg.dependencies ?? {}, mainTgzPath);
 
   writeFileSync(path.join(versionDir, 'package.json'), JSON.stringify(wrapperPkg, null, 2) + '\n');
 
@@ -372,24 +372,24 @@ interface CiInstallPackage {
 
 /** Build a CI install manifest from the packed CLI's declared dependencies. */
 export function createCiInstallPackage(
-  vitePlusDeps: Record<string, string>,
+  linedDeps: Record<string, string>,
   mainTgzPath: string,
 ): CiInstallPackage {
   const tgzDir = path.dirname(mainTgzPath);
-  // Build wrapper deps: lined from tgz + @voidzero-dev/* from sibling tgz files
+  // Build wrapper deps: lined from tgz + @lined/* from sibling tgz files
   const wrapperDeps: CiInstallPackage['dependencies'] = {
     'lined': `file:${mainTgzPath}`,
   };
   const overrides: Record<string, string> = {};
 
-  for (const [name, specifier] of Object.entries(vitePlusDeps)) {
-    const alias = /^npm:(@voidzero-dev\/[^@]+)@(.+)$/.exec(specifier);
+  for (const [name, specifier] of Object.entries(linedDeps)) {
+    const alias = /^npm:(@lined\/[^@]+)@(.+)$/.exec(specifier);
     const packageName = alias?.[1] ?? name;
     const version = alias?.[2] ?? specifier;
-    if (!packageName.startsWith('@voidzero-dev/')) {
+    if (!packageName.startsWith('@lined/')) {
       continue;
     }
-    // @lined/core@0.0.0 -> voidzero-dev-lined-core-0.0.0.tgz
+    // @lined/core@0.0.0 -> lineddots-lined-core-0.0.0.tgz
     const tgzName = packageName.replace('@', '').replace('/', '-') + `-${version}.tgz`;
     const tgzFilePath = path.join(tgzDir, tgzName);
     if (existsSync(tgzFilePath)) {

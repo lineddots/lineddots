@@ -312,7 +312,7 @@ pub(super) fn cache_config_for(subcommand: &SynthesizableSubcommand) -> UserCach
             UserCacheConfig::disabled()
         }
         // Vite reports its inputs, outputs, and envs to the runner through
-        // `@voidzero-dev/vite-task-client`, so build keeps automatic tracking.
+        // `@lined/vite-task-client`, so build keeps automatic tracking.
         SynthesizableSubcommand::Fmt { .. }
         | SynthesizableSubcommand::Build { .. }
         | SynthesizableSubcommand::Doc { .. } => enabled(None, None),
@@ -393,7 +393,7 @@ mod tests {
             pack: tool_resolver(),
             doc: tool_resolver(),
             toolchain_manifest_path: String::new(),
-            vite_plus_package_path: String::new(),
+            lined_package_path: String::new(),
             resolve_universal_vite_config: Arc::new(|_| {
                 Box::pin(async { anyhow::bail!("config loading is not expected for this command") })
             }),

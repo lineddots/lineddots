@@ -744,7 +744,7 @@ async fn run_package_manager_command(
     // package manager before that directory is prepended, so its npm does not
     // replace the system one.
     let system_path_before_prepend = system_first
-        .and_then(|kind| crate::shim::dispatch::find_tool_outside_vite_plus(&kind.to_string()));
+        .and_then(|kind| crate::shim::dispatch::find_tool_outside_lined(&kind.to_string()));
     // Read the version after the prepend, so a JS-based manager runs on the selected Node.js.
     commands::prepend_js_runtime_to_path_env(&cwd).await?;
     spec?;
@@ -787,7 +787,7 @@ fn print_toolchain_why_hint(cwd: &vt_path::AbsolutePath, packages: &[String]) {
 
 fn active_toolchain_manifest(cwd: &vt_path::AbsolutePath) -> Option<lined_toolchain::Manifest> {
     let manifest_path =
-        if let Some(bin_js) = crate::js_executor::JsExecutor::resolve_local_vite_plus(cwd) {
+        if let Some(bin_js) = crate::js_executor::JsExecutor::resolve_local_lined(cwd) {
             bin_js.parent()?.join("toolchain.json")
         } else {
             crate::js_executor::JsExecutor::new(None).get_scripts_dir().ok()?.join("toolchain.json")
@@ -1350,7 +1350,7 @@ fn apply_custom_help(cmd: clap::Command, render_options: RenderOptions) -> clap:
     let after_help = help::render_help_doc(&help::top_level_help_doc());
     let options_heading = help::render_heading("Options");
     let header = if render_options.show_header && lined_shared::header::should_print_header() {
-        lined_shared::header::vite_plus_header()
+        lined_shared::header::lined_header()
     } else {
         String::new()
     };

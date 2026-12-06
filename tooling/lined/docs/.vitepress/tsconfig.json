@@ -14,8 +14,8 @@
     "forceConsistentCasingInFileNames": true,
     "paths": {
       "@local-assets/*": ["./theme/assets/*"],
-      "@assets/*": ["../node_modules/@voidzero-dev/vitepress-theme/src/assets/*"],
-      "@components/*": ["../node_modules/@voidzero-dev/vitepress-theme/src/components/*"]
+      "@assets/*": ["../node_modules/@lined/vitepress-theme/src/assets/*"],
+      "@components/*": ["../node_modules/@lined/vitepress-theme/src/components/*"]
     }
   },
   "include": ["**/*.ts", "**/*.d.ts", "**/*.vue", "theme/data/*.json"]

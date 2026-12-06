@@ -589,7 +589,7 @@ impl CaseHome {
         this
     }
 
-    fn provision_vite_plus(
+    fn provision_lined(
         &self,
         flavor: Flavor,
         runtime: &FlavorRuntime,
@@ -1307,7 +1307,7 @@ fn run_case(
     let home_phase = report.phase("case-setup/home");
     let case_home = CaseHome::provision(case_root, case.seed_runtime);
     drop(home_phase);
-    let case_install = case_home.provision_vite_plus(flavor, runtime, report)?;
+    let case_install = case_home.provision_lined(flavor, runtime, report)?;
     drop(setup_phase);
 
     let mut case_env = baseline_env(&case_home, &case_install);
@@ -1802,7 +1802,7 @@ fn main() {
     {
         let repo_root = flavor::repo_root();
         let node_modules = tmp_dir_path.join("node_modules");
-        let scoped = node_modules.join("@voidzero-dev");
+        let scoped = node_modules.join("@lined");
         std::fs::create_dir_all(&scoped).unwrap();
         flavor::link_dir(&repo_root.join("packages/cli"), &node_modules.join("lined"));
         flavor::link_dir(&repo_root.join("packages/core"), &scoped.join("lined-core"));

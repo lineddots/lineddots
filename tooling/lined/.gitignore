@@ -5,10 +5,8 @@ dist
 .claude/settings.local.json
 *.tsbuildinfo
 .DS_Store
-rolldown
-rolldown-vite
-vite
-oxc-node
+# rolldown/, vite/ and oxc-node/ are vendored: committed without their .git, so
+# a build never clones them. `sync-remote --clean` replaces them when a pin moves.
 /crates/lined_global_cli/lined
 .void/
 .direnv

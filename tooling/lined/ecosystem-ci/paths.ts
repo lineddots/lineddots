@@ -18,16 +18,16 @@ export const tgzDir = join(projectDir, '..', 'tmp', 'tgz');
  * build is always distinguishable from a published version), the checkout
  * version on a local run.
  */
-export function vitePlusTgzVersion(): string {
+export function linedTgzVersion(): string {
   return tgzVersion('lined');
 }
 
 /**
  * The version of the packed core tgz. It encodes the bundled Vite version, so
- * it differs from {@link vitePlusTgzVersion} (rfcs/core-version-alignment.md).
+ * it differs from {@link linedTgzVersion} (rfcs/core-version-alignment.md).
  */
-export function vitePlusCoreTgzVersion(): string {
-  return tgzVersion('voidzero-dev-lined-core');
+export function linedCoreTgzVersion(): string {
+  return tgzVersion('lineddots-lined-core');
 }
 
 function tgzVersion(prefix: string): string {

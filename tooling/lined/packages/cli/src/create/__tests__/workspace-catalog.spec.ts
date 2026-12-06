@@ -10,7 +10,7 @@ import {
   rewriteBunCatalog,
   rewriteMonorepoProject,
   rewriteYarnrcYml,
-  yarnrcSatisfiesVitePlus,
+  yarnrcSatisfieslined,
 } from '../../migration/migrator.ts';
 import { PackageManager } from '../../types/index.ts';
 import {
@@ -263,7 +263,7 @@ customMetadata: &metadata
       default: { 'lined': LINED_VERSION, vite: LINED_OVERRIDE_PACKAGES.vite },
     },
   });
-  expect(yarnrcSatisfiesVitePlus(root, false, true, false)).toBe(true);
+  expect(yarnrcSatisfieslined(root, false, true, false)).toBe(true);
 });
 
 describe.each(['root', 'nested'])('Bun %s shared default catalog', (location) => {

@@ -8,8 +8,8 @@ Stable installation downloads the executable and its dependency lockfile from Gi
 Install the tap:
 
 ```bash
-brew tap voidzero-dev/vite-plus https://github.com/voidzero-dev/vite-plus
-brew install voidzero-dev/vite-plus/lined
+brew tap lineddots/lined https://github.com/lineddots/lined
+brew install lineddots/lined/lined
 lined
 ```
 
@@ -87,26 +87,26 @@ Run the `brew tap` and `brew install` commands above. Then invoke Homebrew's exe
 The `lined` formula provides the same commands and must be removed before installing the tap:
 
 ```bash
-brew tap voidzero-dev/vite-plus https://github.com/voidzero-dev/vite-plus
+brew tap lineddots/lined https://github.com/lineddots/lined
 brew uninstall lined
-brew install voidzero-dev/vite-plus/lined
+brew install lineddots/lined/lined
 "$(brew --prefix)/bin/lined" env setup --refresh
 ```
 
 ## Upgrade or remove
 
 ```bash
-brew upgrade voidzero-dev/vite-plus/lined
+brew upgrade lineddots/lined/lined
 ```
 
 Run `lined` after upgrading to prepare its matching dependencies. Setup preserves your preferences.
-`lined upgrade` identifies the official tap and directs you to `brew upgrade voidzero-dev/vite-plus/lined`.
+`lined upgrade` identifies the official tap and directs you to `brew upgrade lineddots/lined/lined`.
 
 For complete removal, remove your user data before uninstalling the executable:
 
 ```bash
 lined implode
-brew uninstall voidzero-dev/vite-plus/lined
+brew uninstall lineddots/lined/lined
 ```
 
 `brew uninstall` alone keeps user data. On a shared machine, each operating-system account can remove its own data with `lined implode` before the executable is removed.
@@ -116,9 +116,9 @@ brew uninstall voidzero-dev/vite-plus/lined
 Set `HOMEBREW_VP_PR_VERSION` to a PR number or full commit SHA. The PR must have a published `preview-build` that includes Homebrew tap support. Use a full SHA to keep installation and verification on the same commit:
 
 ```bash
-brew tap voidzero-dev/vite-plus https://github.com/voidzero-dev/vite-plus
-HOMEBREW_VP_PR_VERSION="<full-commit-sha>" brew install voidzero-dev/vite-plus/lined
-HOMEBREW_VP_PR_VERSION="<full-commit-sha>" brew test voidzero-dev/vite-plus/lined
+brew tap lineddots/lined https://github.com/lineddots/lined
+HOMEBREW_VP_PR_VERSION="<full-commit-sha>" brew install lineddots/lined/lined
+HOMEBREW_VP_PR_VERSION="<full-commit-sha>" brew test lineddots/lined/lined
 ```
 
 Use `brew reinstall` instead of `brew install` to replace an installed tap build. If the `lined` formula is installed, run `brew uninstall lined` first; this keeps your user data.
@@ -134,7 +134,7 @@ To return to a stable release, clear the overrides, restore the tap's `main` bra
 
 ```bash
 unset HOMEBREW_VP_PR_VERSION HOMEBREW_NO_AUTO_UPDATE
-git -C "$(brew --repository voidzero-dev/vite-plus)" switch main
+git -C "$(brew --repository lineddots/lined)" switch main
 brew update
-brew reinstall voidzero-dev/vite-plus/lined
+brew reinstall lineddots/lined/lined
 ```

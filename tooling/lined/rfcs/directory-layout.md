@@ -2,11 +2,11 @@
 
 ## Status
 
-**Partially implemented.** [PR #2346](https://github.com/voidzero-dev/vite-plus/pull/2346)
+**Partially implemented.** [PR #2346](https://github.com/lineddots/lined/pull/2346)
 adds the split layout for fresh installs and centralizes directory resolution.
-It closes [issue #827](https://github.com/voidzero-dev/vite-plus/issues/827).
-[Issue #2371](https://github.com/voidzero-dev/vite-plus/issues/2371) tracks
-full `LINED_HOME` cleanup. [Issue #2372](https://github.com/voidzero-dev/vite-plus/issues/2372)
+It closes [issue #827](https://github.com/lineddots/lined/issues/827).
+[Issue #2371](https://github.com/lineddots/lined/issues/2371) tracks
+full `LINED_HOME` cleanup. [Issue #2372](https://github.com/lineddots/lined/issues/2372)
 tracks automatic migration of existing files.
 
 ## Background
@@ -65,10 +65,10 @@ platform conventions:
 ## Non-Goals (this phase)
 
 1. This phase does not move an existing `~/.lined` tree to the split roots.
-   [Issue #2372](https://github.com/voidzero-dev/vite-plus/issues/2372) tracks
+   [Issue #2372](https://github.com/lineddots/lined/issues/2372) tracks
    this work. See [Follow-up: layout migrate](#follow-up-layout-migrate-on-lined-upgrade).
 2. This phase does not remove `LINED_HOME` from the resolution chain.
-   [Issue #2371](https://github.com/voidzero-dev/vite-plus/issues/2371) tracks
+   [Issue #2371](https://github.com/lineddots/lined/issues/2371) tracks
    cleanup of code that sets this variable.
 3. This phase does not add a distribution channel or package format.
 4. This phase does not change the payload structure in a version directory.
@@ -590,7 +590,7 @@ group to its child because the trampoline must preserve its recorded layout.
 
 ## Follow-up: `LINED_HOME` cleanup
 
-**Issue:** [#2371](https://github.com/voidzero-dev/vite-plus/issues/2371)
+**Issue:** [#2371](https://github.com/lineddots/lined/issues/2371)
 
 Many files still set or expect `LINED_HOME` as the primary install root. PTY
 snapshot tests use it frequently. This behavior conflicts with the split layout.
@@ -605,7 +605,7 @@ snapshot tests use it frequently. This behavior conflicts with the split layout.
 
 ## Follow-up: layout migrate on `lined upgrade`
 
-**Issue:** [#2372](https://github.com/voidzero-dev/vite-plus/issues/2372)
+**Issue:** [#2372](https://github.com/lineddots/lined/issues/2372)
 
 After the split layout ships, stop keeping the default monolithic layout. During
 `lined upgrade`, move a default monolithic install to the split roots. Do the same
@@ -685,9 +685,9 @@ full-root pin.
 
 ## References
 
-- Issue: [#827](https://github.com/voidzero-dev/vite-plus/issues/827)
-- Implementation PR: [#2346](https://github.com/voidzero-dev/vite-plus/pull/2346)
-- Follow-ups: [#2371](https://github.com/voidzero-dev/vite-plus/issues/2371), [#2372](https://github.com/voidzero-dev/vite-plus/issues/2372)
+- Issue: [#827](https://github.com/lineddots/lined/issues/827)
+- Implementation PR: [#2346](https://github.com/lineddots/lined/pull/2346)
+- Follow-ups: [#2371](https://github.com/lineddots/lined/issues/2371), [#2372](https://github.com/lineddots/lined/issues/2372)
 - Code: `crates/lined_shared/src/dirs.rs`, `crates/lined_shared/src/dirs/resolution.rs`
 - Installers: `packages/cli/install.sh`, `packages/cli/install.ps1`, `packages/tools/src/install-global-cli.ts`
 - Related RFCs: [upgrade-command](./upgrade-command.md), [implode-command](./implode-command.md), [env-command](./env-command.md), [js-runtime](./js-runtime.md)

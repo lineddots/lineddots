@@ -213,7 +213,7 @@ Standalone `@tsdown/exe` and `@tsdown/css` hard-peer-depend on `tsdown` and impo
 `tsdown/internal`. Because Lined bundles tsdown internally rather than exposing a
 resolvable top-level `tsdown` package, installing them at the project level fails
 to resolve `tsdown/internal` (`Failed to import module "@tsdown/exe"`). See
-[issue #1586](https://github.com/voidzero-dev/vite-plus/issues/1586).
+[issue #1586](https://github.com/lineddots/lined/issues/1586).
 
 To fix this, both extensions are bundled into core instead of left as peers:
 

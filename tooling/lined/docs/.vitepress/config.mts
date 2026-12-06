@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 
-import type { VoidZeroThemeConfig } from '@voidzero-dev/vitepress-theme';
-import { extendConfig } from '@voidzero-dev/vitepress-theme/config';
+import type { VoidZeroThemeConfig } from '@lined/vitepress-theme';
+import { extendConfig } from '@lined/vitepress-theme/config';
 import type { HeadConfig } from 'vitepress';
 import { defineConfig } from 'vitepress';
 import { groupIconMdPlugin, groupIconVitePlugin } from 'vitepress-plugin-group-icons';
@@ -11,23 +11,23 @@ import { withMermaid } from 'vitepress-plugin-mermaid';
 import { resolveDocsSiteOrigin } from './site-origin.ts';
 
 // Non-production deploys (the main preview, PR staging) serve their own
-// copies of the install scripts and llms dumps, so the https://vite.plus
+// copies of the install scripts and llms dumps, so the https://lined.win
 // installer shortcuts and absolute site URLs must point at the deploy's
 // origin instead of production. The deploy workflows set DOCS_SITE_ORIGIN via
 // the deploy-docs composite action; markdown content is rewritten through
 // markdown-it below, and Vue components read the __DOCS_*__ define constants.
 const siteOrigin = resolveDocsSiteOrigin();
-const docsOrigin = siteOrigin || 'https://viteplus.dev';
-const installShUrl = siteOrigin ? `${siteOrigin}/install.sh` : 'https://vite.plus';
-const installPs1Url = siteOrigin ? `${siteOrigin}/install.ps1` : 'https://vite.plus/ps1';
+const docsOrigin = siteOrigin || 'https://lined.win';
+const installShUrl = siteOrigin ? `${siteOrigin}/install.sh` : 'https://lined.win';
+const installPs1Url = siteOrigin ? `${siteOrigin}/install.ps1` : 'https://lined.win/ps1';
 
 function rewriteInstallUrls(text: string): string {
   if (!siteOrigin) {
     return text;
   }
   return text
-    .replaceAll('https://vite.plus/ps1', installPs1Url)
-    .replaceAll('https://vite.plus', installShUrl);
+    .replaceAll('https://lined.win/ps1', installPs1Url)
+    .replaceAll('https://lined.win', installShUrl);
 }
 
 const guideSidebar = [
@@ -228,7 +228,7 @@ export default extendConfig(
         ['meta', { property: 'og:type', content: 'website' }],
         ['meta', { property: 'og:site_name', content: 'Lined' }],
         ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
-        ['meta', { name: 'twitter:site', content: '@voidzerodev' }],
+        ['meta', { name: 'twitter:site', content: '@lineddots' }],
       ],
       vite: {
         define: {
@@ -262,7 +262,7 @@ export default extendConfig(
         ],
       },
       themeConfig: {
-        variant: 'viteplus' as VoidZeroThemeConfig['variant'],
+        variant: 'lined' as VoidZeroThemeConfig['variant'],
         nav: [
           {
             text: 'Guide',
@@ -278,15 +278,15 @@ export default extendConfig(
             text: 'Resources',
             items: [
               { text: 'Team', link: '/team' },
-              { text: 'GitHub', link: 'https://github.com/voidzero-dev/vite-plus' },
-              { text: 'Releases', link: 'https://github.com/voidzero-dev/vite-plus/releases' },
+              { text: 'GitHub', link: 'https://github.com/lineddots/lined' },
+              { text: 'Releases', link: 'https://github.com/lineddots/lined/releases' },
               {
                 text: '1.0 Announcement',
-                link: 'https://voidzero.dev/posts/announcing-lined-1-0',
+                link: 'https://lineddots.dev/posts/announcing-lined-1-0',
               },
               {
                 text: 'Contributing',
-                link: 'https://github.com/voidzero-dev/vite-plus/blob/main/CONTRIBUTING.md',
+                link: 'https://github.com/lineddots/lined/blob/main/CONTRIBUTING.md',
               },
             ],
           },
@@ -312,10 +312,10 @@ export default extendConfig(
           ],
         },
         socialLinks: [
-          { icon: 'github', link: 'https://github.com/voidzero-dev/vite-plus' },
-          { icon: 'x', link: 'https://x.com/voidzerodev' },
+          { icon: 'github', link: 'https://github.com/lineddots/lined' },
+          { icon: 'x', link: 'https://x.com/lineddots' },
           { icon: 'discord', link: 'https://discord.gg/cC6TEVFKSx' },
-          { icon: 'bluesky', link: 'https://bsky.app/profile/voidzero.dev' },
+          { icon: 'bluesky', link: 'https://bsky.app/profile/lineddots.dev' },
         ],
         outline: {
           level: [2, 3],
@@ -325,12 +325,12 @@ export default extendConfig(
         },
 
         footer: {
-          copyright: `© ${new Date().getFullYear()} VoidZero Inc. and Lined contributors.`,
+          copyright: `© ${new Date().getFullYear()} lineddots Inc. and Lined contributors.`,
           nav: [
             {
               title: 'Company',
               items: [
-                { text: 'VoidZero', link: 'https://voidzero.dev' },
+                { text: 'lineddots', link: 'https://lineddots.dev' },
                 { text: 'Vite', link: 'https://vite.dev' },
                 { text: 'Vitest', link: 'https://vitest.dev' },
                 { text: 'Rolldown', link: 'https://rolldown.rs' },
@@ -339,15 +339,15 @@ export default extendConfig(
             },
           ],
           social: [
-            { icon: 'github', link: 'https://github.com/voidzero-dev/vite-plus' },
-            { icon: 'x', link: 'https://x.com/voidzerodev' },
+            { icon: 'github', link: 'https://github.com/lineddots/lined' },
+            { icon: 'x', link: 'https://x.com/lineddots' },
             { icon: 'discord', link: 'https://discord.gg/cC6TEVFKSx' },
-            { icon: 'bluesky', link: 'https://bsky.app/profile/voidzero.dev' },
+            { icon: 'bluesky', link: 'https://bsky.app/profile/lineddots.dev' },
           ],
         },
       },
       transformHead({ page, pageData: { frontmatter } }): Array<HeadConfig> {
-        const url = 'https://viteplus.dev/' + page.replace(/\.md$/, '').replace(/index$/, '');
+        const url = 'https://lined.win/' + page.replace(/\.md$/, '').replace(/index$/, '');
         const title = typeof frontmatter.title === 'string' ? frontmatter.title : 'Lined';
         const description =
           typeof frontmatter.description === 'string'
@@ -359,7 +359,7 @@ export default extendConfig(
             'meta',
             {
               property: 'og:image',
-              content: `https://viteplus.dev/${frontmatter.cover ?? 'og.jpg'}`,
+              content: `https://lined.win/${frontmatter.cover ?? 'og.jpg'}`,
             },
           ],
           ['meta', { property: 'og:url', content: url }],

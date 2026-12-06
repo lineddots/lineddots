@@ -13,7 +13,7 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 
-export async function packLocalVitePlusPackages(
+export async function packLocallinedPackages(
   repoRoot: string,
   destination: string,
 ): Promise<void> {

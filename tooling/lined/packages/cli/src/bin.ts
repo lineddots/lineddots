@@ -138,7 +138,7 @@ if (args[0] === 'help' && args[1]) {
 
 const command = args[0];
 const cliDistDir = import.meta.dirname;
-const vitePlusPackagePath = path.dirname(cliDistDir);
+const linedPackagePath = path.dirname(cliDistDir);
 
 if (maybePrintCommandHelp(args)) {
   // Help is rendered by the local CLI so it matches the installed toolchain.
@@ -181,7 +181,7 @@ if (maybePrintCommandHelp(args)) {
       test,
       doc,
       toolchainManifestPath: path.join(cliDistDir, 'toolchain.json'),
-      vitePlusPackagePath,
+      linedPackagePath,
       // Only task/config-metadata commands need this resolver. Importing it
       // eagerly also loads Vitest and Vite before `lined dev` starts Vite in
       // this process.

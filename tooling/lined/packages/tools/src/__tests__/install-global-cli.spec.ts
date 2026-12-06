@@ -16,7 +16,7 @@ describe('createCiInstallPackage', () => {
   afterEach(() => rmSync(directory, { recursive: true, force: true }));
 
   it.each(['0.3.0', '0.0.0-commit.1234567'])('installs the packed core alias for %s', (version) => {
-    const core = join(directory, `voidzero-dev-lined-core-${version}.tgz`);
+    const core = join(directory, `lineddots-lined-core-${version}.tgz`);
     const cli = join(directory, `lined-${version}.tgz`);
     writeFileSync(core, '');
     const result = createCiInstallPackage(
@@ -28,7 +28,7 @@ describe('createCiInstallPackage', () => {
   });
 
   it('keeps canonical dependencies compatible with older packed CLIs', () => {
-    const core = join(directory, 'voidzero-dev-lined-core-0.3.0.tgz');
+    const core = join(directory, 'lineddots-lined-core-0.3.0.tgz');
     writeFileSync(core, '');
     const result = createCiInstallPackage(
       { '@lined/core': '0.3.0' },

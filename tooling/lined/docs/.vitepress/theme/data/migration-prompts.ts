@@ -28,7 +28,7 @@ Use the CLI from the target Lined 1.0 release or its preview build. Use a suppor
 - With a global lined installation, follow ${__DOCS_ORIGIN__}/guide/upgrade to select the target release and check \`lined toolchain --global\`. Run \`lined help\` and \`lined help migrate\`, then \`lined migrate --no-interactive\` from the workspace root.
 - ${localMigrationPrompt}
 
-Replace 1.9.0 with the intended release version. For a preview, use the version from its PR and pass \`--registry=https://registry-bridge.viteplus.dev\` to pnpm or npx before the lined command.
+Replace 1.9.0 with the intended release version. For a preview, use the version from its PR and pass \`--registry=https://registry-bridge.lined.win\` to pnpm or npx before the lined command.
 
 Do not run migration with an old project's node_modules/.bin/lined. Migrate monorepos from the workspace root so shared manifests, catalogs, overrides, and lockfiles remain consistent.
 
@@ -64,7 +64,7 @@ Use the CLI from the target Lined 1.0 release or its preview build. A global ins
 - With a global lined installation, follow ${__DOCS_ORIGIN__}/guide/upgrade to upgrade it and check \`lined toolchain --global\`. Run \`lined help migrate\`, then \`lined migrate --no-interactive\` from the workspace root.
 - ${localMigrationPrompt}
 
-Replace 1.9.0 with the intended release version. For a preview, use the version from its PR and pass \`--registry=https://registry-bridge.viteplus.dev\` to pnpm or npx before the lined command. Do not run migration with the old project's node_modules/.bin/lined. Keep the existing project setup; do not use --full unless I request it.
+Replace 1.9.0 with the intended release version. For a preview, use the version from its PR and pass \`--registry=https://registry-bridge.lined.win\` to pnpm or npx before the lined command. Do not run migration with the old project's node_modules/.bin/lined. Keep the existing project setup; do not use --full unless I request it.
 
 Resolve BLOCK findings and rerun migration. Review each REVIEW finding using its documentation link, even if migration exits with success. Preserve test intent and keep the generated Vitest v4 and tsdown <0.23 compatibility settings and comments for the first validation run.
 
@@ -91,7 +91,7 @@ A global installation is optional. To install the global \`lined\` CLI when it i
 
 Open a new terminal after installation. Follow ${__DOCS_ORIGIN__}/guide/upgrade to select the target release or preview and check \`lined toolchain --global\` before scaffolding.
 
-Without a global installation, use a supported Node.js runtime from the compatibility guide. For the 1.9.0 release, run \`pnpm dlx --package=lined@1.9.0 lined create\` or \`npx --package=lined@1.9.0 lined create\`. Replace 1.9.0 with the intended release version. For a preview, use the version from its PR and pass \`--registry=https://registry-bridge.viteplus.dev\` to pnpm or npx before the lined command.
+Without a global installation, use a supported Node.js runtime from the compatibility guide. For the 1.9.0 release, run \`pnpm dlx --package=lined@1.9.0 lined create\` or \`npx --package=lined@1.9.0 lined create\`. Replace 1.9.0 with the intended release version. For a preview, use the version from its PR and pass \`--registry=https://registry-bridge.lined.win\` to pnpm or npx before the lined command.
 
 Run \`lined install\`, \`lined check\`, and \`lined test\`, then \`lined build\` for applications or \`lined pack\` for libraries. Without a global CLI, install with the project's package manager and run the local CLI through it, such as \`pnpm exec lined check\` or \`npm exec -- lined check\`. Explain how to use \`lined dev\` for the dev server and \`lined run <task>\` for project scripts or tasks. Report the setup changes, validation results, and any remaining work. Do not commit or push unless I ask.
 

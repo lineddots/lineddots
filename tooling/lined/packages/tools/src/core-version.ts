@@ -16,7 +16,7 @@
  * on a Vite prerelease.
  *
  * A release records its `lined` version in the core manifest
- * (`vitePlusVersion`). The release check uses it to tell a retry of the same
+ * (`linedVersion`). The release check uses it to tell a retry of the same
  * release from a core version that another release already published.
  *
  * Usage:
@@ -163,14 +163,14 @@ export function nextCoreVersion({
   lined: string;
   published: ReadonlyArray<string>;
 }): string {
-  const isVitePlusPrerelease = isPrereleaseVersion(lined);
+  const islinedPrerelease = isPrereleaseVersion(lined);
   const decoded = published.flatMap((version) => {
     const result = tryDecodeCoreVersion(version);
     return result ? [result] : [];
   });
 
   if (isPrereleaseVersion(vite)) {
-    if (!isVitePlusPrerelease) {
+    if (!islinedPrerelease) {
       throw new Error(`The stable lined ${lined} cannot bundle the Vite prerelease ${vite}`);
     }
     const k = nextCounter(
@@ -187,7 +187,7 @@ export function nextCoreVersion({
     `Vite ${vite}`,
   );
   const base = encodeCoreVersion(vite, n);
-  if (!isVitePlusPrerelease) {
+  if (!islinedPrerelease) {
     return base;
   }
   const k = nextCounter(
@@ -200,7 +200,7 @@ export function nextCoreVersion({
 }
 
 interface CoreReleaseMetadata {
-  vitePlusVersion?: string;
+  linedVersion?: string;
 }
 
 interface CoreManifest extends CoreReleaseMetadata {
@@ -247,9 +247,9 @@ export function assertCoreVersionMatchesVite(
       `${CORE_PACKAGE_NAME}@${pkg.version} uses the counter ${LOCAL_BUILD_COUNTER}, which is reserved for local builds`,
     );
   }
-  if (pkg.vitePlusVersion !== lined) {
+  if (pkg.linedVersion !== lined) {
     throw new Error(
-      `${CORE_PACKAGE_NAME}@${pkg.version} records lined ${pkg.vitePlusVersion ?? '(none)'}, but the release is lined ${lined}. ` +
+      `${CORE_PACKAGE_NAME}@${pkg.version} records lined ${pkg.linedVersion ?? '(none)'}, but the release is lined ${lined}. ` +
         'Run the Prepare Release workflow to select the core version.',
     );
   }
@@ -270,9 +270,9 @@ export function assertCoreVersionUnclaimed(
   const published = packument.versions?.[core];
   const rerun = 'Run the Prepare Release workflow again to select an unused core version.';
   if (published) {
-    if (published.vitePlusVersion !== lined) {
+    if (published.linedVersion !== lined) {
       throw new Error(
-        `${CORE_PACKAGE_NAME}@${core} is already published for lined ${published.vitePlusVersion ?? '(unknown)'}. ${rerun}`,
+        `${CORE_PACKAGE_NAME}@${core} is already published for lined ${published.linedVersion ?? '(unknown)'}. ${rerun}`,
       );
     }
     return;
@@ -292,7 +292,7 @@ function isObject(value: unknown): value is object {
 
 function isReleaseMetadata(value: unknown): value is CoreReleaseMetadata {
   return (
-    isObject(value) && (!('vitePlusVersion' in value) || typeof value.vitePlusVersion === 'string')
+    isObject(value) && (!('linedVersion' in value) || typeof value.linedVersion === 'string')
   );
 }
 
@@ -381,7 +381,7 @@ function isCorePackument(value: unknown): value is CorePackument {
 /**
  * Reads the full packument of the core package. `prepare` uses the version
  * numbers, and `check --release` uses the version numbers and the
- * `vitePlusVersion` field of one manifest. Returns an empty packument when the
+ * `linedVersion` field of one manifest. Returns an empty packument when the
  * package is not published.
  */
 async function readCorePackument(): Promise<CorePackument> {
@@ -430,7 +430,7 @@ async function main(argv: Array<string>): Promise<void> {
         lined,
         published: usedVersionNumbers(await readCorePackument()),
       });
-      core.vitePlusVersion = lined;
+      core.linedVersion = lined;
       writeFileSync(CORE_MANIFEST_URL, `${JSON.stringify(core, null, 2)}\n`);
       console.log(core.version);
       break;

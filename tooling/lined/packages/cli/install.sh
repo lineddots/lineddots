@@ -1,9 +1,9 @@
 #!/bin/bash
 # Lined CLI Installer
-# https://vite.plus
+# https://lined.win
 #
 # Usage:
-#   curl -fsSL https://vite.plus | bash
+#   curl -fsSL https://lined.win | bash
 #
 # Environment variables:
 #   LINED_VERSION - Version to install (default: latest)
@@ -40,8 +40,8 @@ PR_VERSION="${LINED_PR_VERSION:-}"
 # canonical 0.0.0-commit.<sha> tarball; the registry (BRIDGE_REGISTRY) resolves
 # those commit versions (and proxies everything else to npmjs) so a full install
 # pulls a coherent, clearly-defined test build.
-BRIDGE_DOWNLOAD_BASE="https://registry-bridge.viteplus.dev/voidzero-dev/vite-plus"
-BRIDGE_REGISTRY="https://registry-bridge.viteplus.dev/"
+BRIDGE_DOWNLOAD_BASE="https://registry-bridge.lined.win/lineddots/lined"
+BRIDGE_REGISTRY="https://registry-bridge.lined.win/"
 
 RED='\033[0;31m'
 BLUE='\033[0;34m'
@@ -51,7 +51,7 @@ PACKAGE_METADATA=""
 PLATFORM_TARBALL_URL=""
 PLATFORM_INTEGRITY=""
 # Legacy is published beside this bootstrap; preview builds rewrite this origin.
-LEGACY_INSTALLER_URL="${LINED_LEGACY_INSTALLER_URL:-https://viteplus.dev/install-legacy.sh}"
+LEGACY_INSTALLER_URL="${LINED_LEGACY_INSTALLER_URL:-https://lined.win/install-legacy.sh}"
 INSTALLER_PATH="${BASH_SOURCE[0]:-}"
 
 info() {
@@ -636,11 +636,11 @@ resolution_home_dir() {
   fi
 }
 
-# Released setup-vp versions add ~/.lined/bin to the GitHub Actions or
+# Released setup-lined versions add ~/.lined/bin to the GitHub Actions or
 # GitLab CI/CD PATH. They do this after the installer exits. Use the monolithic
-# layout until setup-vp declares support for LINED_DUMP_DIRS.
+# layout until setup-lined declares support for LINED_DUMP_DIRS.
 enable_setup_vp_legacy_compatibility() {
-  if [ "${GITHUB_ACTION_REPOSITORY:-}" != "voidzero-dev/setup-vp" ]; then
+  if [ "${GITHUB_ACTION_REPOSITORY:-}" != "lineddots/setup-lined" ]; then
     [ "${GITLAB_CI:-}" = "true" ] || return 0
     [ -n "${SETUP_VP_SETUP_REF:-}" ] || return 0
   fi
@@ -702,7 +702,7 @@ main() {
   platform=$(detect_platform)
   local result
   result="$(set -e; acquire_and_handoff "$platform")" || return $?
-  # setup-vp reads these assignments in the shell that sourced this installer.
+  # setup-lined reads these assignments in the shell that sourced this installer.
   eval "$result"
 }
 

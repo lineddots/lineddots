@@ -99,7 +99,7 @@ In non-interactive mode (`--no-interactive`), Phase 1 uses defaults (no prompts 
 ```bash
 $ lined migrate
 
-VITE+ - The Unified Toolchain for the Web
+LINED - The Unified Toolchain for the Web
 
 ◆ Migrate this project to Lined?
 │ Yes
@@ -598,7 +598,7 @@ Prettier are not formatted automatically.
 
 When an ESLint flat config (`eslint.config.{js,mjs,cjs,ts,mts,cts}`) and `eslint` dependency are detected, `lined migrate` offers to convert the ESLint configuration to oxlint using [`@oxlint/migrate`](https://www.npmjs.com/package/@oxlint/migrate).
 
-**Flow**: ESLint → oxlint (via `@oxlint/migrate`) → vite+ (existing merge flow)
+**Flow**: ESLint → oxlint (via `@oxlint/migrate`) → lined (existing merge flow)
 
 **Steps**:
 
@@ -649,7 +649,7 @@ If only a legacy ESLint config (`.eslintrc*`) is detected without a flat config 
 
 When a Prettier configuration file (`.prettierrc*`, `prettier.config.*`, or `"prettier"` key in package.json) and `prettier` dependency are detected, `lined migrate` offers to convert the Prettier configuration to oxfmt using `lined fmt --migrate=prettier`.
 
-**Flow**: Prettier → oxfmt (via `lined fmt --migrate=prettier`) → vite+ (existing merge flow)
+**Flow**: Prettier → oxfmt (via `lined fmt --migrate=prettier`) → lined (existing merge flow)
 
 **Steps**:
 

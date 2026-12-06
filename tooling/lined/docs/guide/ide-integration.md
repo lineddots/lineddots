@@ -4,7 +4,7 @@ Lined supports VS Code, Zed, and JetBrains IDEs through editor-specific settings
 
 ## VS Code
 
-For the best VS Code experience with Lined, install the [Vite Plus Extension Pack](https://marketplace.visualstudio.com/items?itemName=VoidZero.lined-extension-pack). It currently includes:
+For the best VS Code experience with Lined, install the [Vite Plus Extension Pack](https://marketplace.visualstudio.com/items?itemName=lineddots.lined-extension-pack). It currently includes:
 
 - `Oxc` for formatting and linting via `lined check`
 - `Vitest` for test runs via `lined test`
@@ -15,7 +15,7 @@ You can also manually set up the VS Code config:
 
 ```json [.vscode/extensions.json]
 {
-  "recommendations": ["VoidZero.lined-extension-pack"]
+  "recommendations": ["lineddots.lined-extension-pack"]
 }
 ```
 

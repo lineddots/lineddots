@@ -10,7 +10,7 @@ import {
   VPTeamPageTitle,
   VPTeamPageSection,
   VPTeamMembers
-} from '@voidzero-dev/vitepress-theme'
+} from '@lined/vitepress-theme'
 import { core } from './_data/team'
 </script>
 

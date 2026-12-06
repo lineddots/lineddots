@@ -392,16 +392,19 @@ importers:
     devDependencies:
       '@cloudflare/oxlint-config':
         specifier: 'catalog:'
-        version: 0.2.0(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(oxlint@1.96.0(lined@packages+cli))(tsrs@7.1.0-beta.tsrs9)(lined@packages+cli)
+        version: 0.2.0(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(oxlint@1.96.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1)))(tsrs@7.1.0-beta.tsrs9)(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1))
       '@e18e/eslint-plugin':
         specifier: 'catalog:'
-        version: 0.8.1(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(oxlint@1.96.0(lined@packages+cli))
+        version: 0.8.1(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(oxlint@1.96.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1)))
       '@emnapi/core':
         specifier: 'catalog:'
         version: 2.0.0-beta.2
       '@emnapi/runtime':
         specifier: 'catalog:'
         version: 2.0.0-beta.2
+      '@lined/tools':
+        specifier: workspace:*
+        version: link:packages/tools
       '@napi-rs/cli':
         specifier: 'catalog:'
         version: 3.10.12(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@types/node@24.10.3)(emnapi@2.0.0-beta.2(node-addon-api@7.1.1))(supports-color@8.1.1)
@@ -414,9 +417,9 @@ importers:
       '@typescript/native-preview':
         specifier: 'catalog:'
         version: 7.0.0-dev.20260707.2
-      '@lined/tools':
-        specifier: workspace:*
-        version: link:packages/tools
+      lined:
+        specifier: workspace:lined@*
+        version: link:packages/cli
       playwright:
         specifier: 'catalog:'
         version: 1.62.1
@@ -432,9 +435,6 @@ importers:
       vite:
         specifier: workspace:@lined/core@*
         version: link:packages/core
-      lined:
-        specifier: workspace:lined@*
-        version: link:packages/cli
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-preview@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(vite@packages+core)
@@ -473,10 +473,10 @@ importers:
         version: 5.1.2
       oxfmt:
         specifier: 'catalog:'
-        version: 0.81.0(lined@packages+cli)
+        version: 0.81.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1))
       oxlint:
         specifier: 'catalog:'
-        version: 1.96.0(lined@packages+cli)
+        version: 1.96.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1))
       playwright:
         specifier: '*'
         version: 1.62.1
@@ -492,13 +492,16 @@ importers:
     devDependencies:
       '@cloudflare/oxlint-config':
         specifier: 'catalog:'
-        version: 0.2.0(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(oxlint@1.96.0(lined@packages+cli))(tsrs@7.1.0-beta.tsrs9)(lined@packages+cli)
+        version: 0.2.0(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(oxlint@1.96.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1)))(tsrs@7.1.0-beta.tsrs9)(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1))
       '@emnapi/core':
         specifier: 'catalog:'
         version: 2.0.0-beta.2
       '@emnapi/runtime':
         specifier: 'catalog:'
         version: 2.0.0-beta.2
+      '@lined/prompts':
+        specifier: workspace:*
+        version: link:../prompts
       '@napi-rs/cli':
         specifier: 'catalog:'
         version: 3.10.12(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@types/node@24.10.3)(emnapi@2.0.0-beta.2(node-addon-api@7.1.1))(supports-color@8.1.1)
@@ -517,9 +520,6 @@ importers:
       '@vitest/browser-webdriverio':
         specifier: 'catalog:'
         version: 5.0.0(vite@packages+core)(vitest@5.1.2)(webdriverio@9.20.1(supports-color@8.1.1))
-      '@lined/prompts':
-        specifier: workspace:*
-        version: link:../prompts
       '@voidzero-dev/vite-task-client':
         specifier: 0.2.0
         version: 0.2.0
@@ -682,7 +682,7 @@ importers:
         version: 0.161.0
       oxfmt:
         specifier: 'catalog:'
-        version: 0.81.0(lined@packages+cli)
+        version: 0.81.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1))
       picocolors:
         specifier: 'catalog:'
         version: 1.1.1
@@ -814,9 +814,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
-      lined:
-        specifier: workspace:lined@*
-        version: link:../packages/cli
+      vite-plus:
+        specifier: ^1.8.0
+        version: 1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1)
 
   rolldown/packages/rolldown:
     dependencies:
@@ -898,7 +898,7 @@ importers:
     devDependencies:
       '@e18e/eslint-plugin':
         specifier: ^0.8.1
-        version: 0.8.1(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(oxlint@1.96.0(lined@packages+cli))
+        version: 0.8.1(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(oxlint@1.96.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1)))
       '@type-challenges/utils':
         specifier: ^0.1.1
         version: 0.1.1
@@ -943,10 +943,10 @@ importers:
         version: 17.6.3
       oxfmt:
         specifier: ^0.80.0
-        version: 0.80.0(lined@packages+cli)
+        version: 0.80.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1))
       oxlint:
         specifier: ^1.95.0
-        version: 1.96.0(lined@packages+cli)
+        version: 1.96.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1))
       picocolors:
         specifier: ^1.1.1
         version: 1.1.1
@@ -1335,13 +1335,13 @@ packages:
     peerDependencies:
       oxlint: ^1.94.0
       tsrs: '>=7.1.0-beta.tsrs2'
-      lined: workspace:lined@*
+      vite-plus: '>=1.7.0'
     peerDependenciesMeta:
       oxlint:
         optional: true
       tsrs:
         optional: true
-      lined:
+      vite-plus:
         optional: true
 
   '@conventional-changelog/git-client@3.1.2':
@@ -2326,7 +2326,7 @@ packages:
       eslint-plugin-perfectionist: ^5.14.0
       oxlint: '>=1.94.0'
       tsrs: '>=0.25.0-ts7.1.0-beta || ^7.1.0-beta.tsrs2'
-      lined: workspace:lined@*
+      vite-plus: '>=1.7.0'
     peerDependenciesMeta:
       eslint-plugin-perfectionist:
         optional: true
@@ -2334,7 +2334,7 @@ packages:
         optional: true
       tsrs:
         optional: true
-      lined:
+      vite-plus:
         optional: true
 
   '@nkzw/safe-word-list@3.1.0':
@@ -3704,6 +3704,12 @@ packages:
     cpu: [arm64]
     os: [darwin]
 
+  '@tsrs/darwin-arm64@7.1.0-beta.tsrs7':
+    resolution: {integrity: sha512-ReFWTefHpdpfeTr788cd8eQNZiwOingJhhFWRzdy2564NUz100F0hGUUFrJZr0dpGJ6ASML+YbGE6pU0KxyDrw==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [darwin]
+
   '@tsrs/darwin-arm64@7.1.0-beta.tsrs9':
     resolution: {integrity: sha512-YeIoghmK7gQRonpAInC5ahdaWc3PQHphj9UHHq5HWQpdam0L/zN1cnX0q8gW2SZcyLSpLePC8HXS6TkZA4woHw==}
     engines: {node: '>=16.20.0'}
@@ -3716,6 +3722,12 @@ packages:
     cpu: [x64]
     os: [darwin]
 
+  '@tsrs/darwin-x64@7.1.0-beta.tsrs7':
+    resolution: {integrity: sha512-GX/eu5Y9a2AeVrs6IiDKm1pe/LrR1qhCqWUqFcau9DxWvCHVzAnwMIEU/HvU4jVe2LvbtKrtl91CJI0ASWh/ZQ==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [darwin]
+
   '@tsrs/darwin-x64@7.1.0-beta.tsrs9':
     resolution: {integrity: sha512-5cK/Oqyf3ufhAvvOvBlHcMjNMgO9FRenhgTYwtYjBVwyfKWtHt7BT9SO4HonytpEFb3DltH5kMpnjnTBRtRGzA==}
     engines: {node: '>=16.20.0'}
@@ -3724,6 +3736,13 @@ packages:
 
   '@tsrs/linux-arm64-gnu@7.1.0-beta.tsrs6':
     resolution: {integrity: sha512-1aYYu1HtPriGHkJOdChCxxL4SZy9uC0UE3iZJeoptk2y54cwXalH4deetcwdpPLzRR/+bXIEIh7c6y6009Hj0Q==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@tsrs/linux-arm64-gnu@7.1.0-beta.tsrs7':
+    resolution: {integrity: sha512-Ot4+5Qh2QIKjzwYpM42E2r+b2I6y7e8Ltl6+c9RNO53QArhe+vDlJCwNQLocAvbrSvOrVQ5h7gPCi5W18CAZWQ==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
     os: [linux]
@@ -3743,6 +3762,13 @@ packages:
     os: [linux]
     libc: [musl]
 
+  '@tsrs/linux-arm64-musl@7.1.0-beta.tsrs7':
+    resolution: {integrity: sha512-fmTaUsOKS05EdQZcKyyBRyQ/fzbhIA1DHm0iK2po1d7wO6FhaeexlZumCS/eosIUmG8URNjdvrGCcVh4rGSI3Q==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
   '@tsrs/linux-arm64-musl@7.1.0-beta.tsrs9':
     resolution: {integrity: sha512-yp/XO9wRI3+V4FxV4wActbBHvdl+NrWAnDbU+rAUqpi0rEYQaIrzX9MXT0pge7P5Q7V5gaIcbUkd+pvIUiwVdg==}
     engines: {node: '>=16.20.0'}
@@ -3752,6 +3778,13 @@ packages:
 
   '@tsrs/linux-x64-gnu@7.1.0-beta.tsrs6':
     resolution: {integrity: sha512-iwhGrdOxdiBSmrgzkndVSkaMj1hNMe4xaOjVPBiWEJe5f34ZwB8fmjqaoNLphCy6oJKYmXgbVGDtiyfoSBKzRQ==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@tsrs/linux-x64-gnu@7.1.0-beta.tsrs7':
+    resolution: {integrity: sha512-tPjGe8rVlGlTGKx8i95/BMnKXiFJswKZ/e+1YbQuhK8HcWiyYdr8J6YnrO1jjdOATuFmI21WZ/xGI7m3tGPCwQ==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [linux]
@@ -3771,6 +3804,13 @@ packages:
     os: [linux]
     libc: [musl]
 
+  '@tsrs/linux-x64-musl@7.1.0-beta.tsrs7':
+    resolution: {integrity: sha512-Kl+p6jSFCjarIzTwBFhjq6mEd18crtL5vGTShDuJsftRemtLXQrMfns4E34wvA5+foAfvRJhF5ZUCeHnSkYL/g==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
   '@tsrs/linux-x64-musl@7.1.0-beta.tsrs9':
     resolution: {integrity: sha512-EGXW/6Sinz3KShqnp/7YgtBi824dphhdWbeSLV+dNkQ2p/PkMsZ8Sv4AXeZW9lB58tH+6aXIxoKRrowlepQWxw==}
     engines: {node: '>=16.20.0'}
@@ -3784,6 +3824,12 @@ packages:
     cpu: [arm64]
     os: [win32]
 
+  '@tsrs/win32-arm64@7.1.0-beta.tsrs7':
+    resolution: {integrity: sha512-ywUQPt7eauuy+x6yCs2jm2L3er+p7+zO0tuLfmXjhtcnLdt3iZTGAhsceOQHd8lOnckRcdq2nhDLJ4SsM8bemg==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [win32]
+
   '@tsrs/win32-arm64@7.1.0-beta.tsrs9':
     resolution: {integrity: sha512-toM96S6AK23wX3B8B5V0VoxLpq32GjAbvMy2NZkBE9IPvUcaqpJgmgdoCoN5QMB8/JPbu02Sea4MjWSpBJNE+A==}
     engines: {node: '>=16.20.0'}
@@ -3792,6 +3838,12 @@ packages:
 
   '@tsrs/win32-x64@7.1.0-beta.tsrs6':
     resolution: {integrity: sha512-4l13bFxQer0676XTxwVh8aQeamhN1Z4/fwG8voW//j8diSHOtd8E6yeCDgsHTx2XkaEMCTujYTCahZQUw01WrA==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [win32]
+
+  '@tsrs/win32-x64@7.1.0-beta.tsrs7':
+    resolution: {integrity: sha512-HbZGdTvMD1M9YXNCfPgbMHqRa2FBxKuW3JM1DYEm+8FvfD8HUBH7QUBp0/2ZZngtywqFwdwmNxpc7IxPQ4bmUw==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [win32]
@@ -4143,6 +4195,58 @@ packages:
 
   '@vitest/utils@5.1.2':
     resolution: {integrity: sha512-SledZ6XVTrtJlEs3ecDbuFWddjmc4QFCs1biOOaLjZGn6EHRwZuTJxgRN8KjHEb6a79XRIEdH9BtbFFXVelQKQ==}
+
+  '@voidzero-dev/vite-plus-darwin-arm64@1.9.0':
+    resolution: {integrity: sha512-Zo4y7U1zVM0EevHIqq8hqVuC4lnm8TNj92of1EF4To7zA7/15l9jq5HmnFGNeLqG5FIBL7k8o7R29depUz23RQ==}
+    engines: {node: '>=20.0.0'}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@voidzero-dev/vite-plus-darwin-x64@1.9.0':
+    resolution: {integrity: sha512-AtWt+lIhgAfjAKcHvXGXQP1ie6EY53oxMFCQsS3zvyOFZShPE0xg4x6ZOTJoRsS5b7CWnfxqNsPMq5GLGfpzzw==}
+    engines: {node: '>=20.0.0'}
+    cpu: [x64]
+    os: [darwin]
+
+  '@voidzero-dev/vite-plus-linux-arm64-gnu@1.9.0':
+    resolution: {integrity: sha512-cPzEQRUaEMyqpFY1kEDkNhtxKMwUuvKINSNG0MdG1s15Bu/lRNW6iudp/4+vMVnRRSWkTWDfZehmERHcJd201g==}
+    engines: {node: '>=20.0.0'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@voidzero-dev/vite-plus-linux-arm64-musl@1.9.0':
+    resolution: {integrity: sha512-RSswnt+TJXEEvTBwXjzlnT+pkc31mB/rfHVj5iagSKbW2De+36t8sagCV8Be9DdyZ6cCSgb8yWqeZ5NY+lj2+A==}
+    engines: {node: '>=20.0.0'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
+  '@voidzero-dev/vite-plus-linux-x64-gnu@1.9.0':
+    resolution: {integrity: sha512-c3Qzdltpq1l/K1nezgjW3wa/QHUSYoTeN+2RvY/UMH4aiRoVVgRfm+jrIFja5JNKe5sEaszCU8Fj9HacKOVEYg==}
+    engines: {node: '>=20.0.0'}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@voidzero-dev/vite-plus-linux-x64-musl@1.9.0':
+    resolution: {integrity: sha512-zJ9BE0wYk+0k06Sro2CJp8ft8zAdsxdOG2lHJEcyltMevbbkyqZm7ptlV4TisVRjwAu6YASoSueq24zwziK+6w==}
+    engines: {node: '>=20.0.0'}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
+  '@voidzero-dev/vite-plus-win32-arm64-msvc@1.9.0':
+    resolution: {integrity: sha512-OYm+tUm4905T3LitT3U2Vtom2CxA0p+AJEdEmhP8VAol9WAaDzETo8unNAJPX3+H+1uTXOCbVXX0N6Er6u1weg==}
+    engines: {node: '>=20.0.0'}
+    cpu: [arm64]
+    os: [win32]
+
+  '@voidzero-dev/vite-plus-win32-x64-msvc@1.9.0':
+    resolution: {integrity: sha512-pYxrBHFPRAyFvcxbX7TexlOfEp0SjK9oQqFp6flVR02VIDFwtseFoV5TqfWLHFYYlFQFZrePQYMpnA22tkVtVA==}
+    engines: {node: '>=20.0.0'}
+    cpu: [x64]
+    os: [win32]
 
   '@voidzero-dev/vite-task-client@0.2.0':
     resolution: {integrity: sha512-y932hw4I0qrdlqbDhOC4VS7mtLad+MtXToSVJIZ79Cd7Ib6p4bRuoTRrx6OeedhdPm2yf9+r8ndlhJjn8LbsxQ==}
@@ -5876,13 +5980,13 @@ packages:
     peerDependencies:
       '@astrojs/compiler-rs': ^0.5.0
       svelte: ^5.0.0
-      lined: workspace:lined@*
+      vite-plus: '*'
     peerDependenciesMeta:
       '@astrojs/compiler-rs':
         optional: true
       svelte:
         optional: true
-      lined:
+      vite-plus:
         optional: true
 
   oxfmt@0.81.0:
@@ -5892,13 +5996,13 @@ packages:
     peerDependencies:
       '@astrojs/compiler-rs': ^0.5.0
       svelte: ^5.0.0
-      lined: workspace:lined@*
+      vite-plus: '*'
     peerDependenciesMeta:
       '@astrojs/compiler-rs':
         optional: true
       svelte:
         optional: true
-      lined:
+      vite-plus:
         optional: true
 
   oxlint@1.96.0:
@@ -5906,9 +6010,9 @@ packages:
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
     peerDependencies:
-      lined: workspace:lined@*
+      vite-plus: '*'
     peerDependenciesMeta:
-      lined:
+      vite-plus:
         optional: true
 
   p-limit@3.1.0:
@@ -6828,6 +6932,11 @@ packages:
     engines: {node: '>=16.20.0'}
     hasBin: true
 
+  tsrs@7.1.0-beta.tsrs7:
+    resolution: {integrity: sha512-4icnd4E6UlDHfvKo/TgbdrIHl9ey3n0HlcIGKpy0WGLiud2/erKJs+QCJjZrEwNkeEPWPeR3Pu8oBo9yP71qoQ==}
+    engines: {node: '>=16.20.0'}
+    hasBin: true
+
   tsrs@7.1.0-beta.tsrs9:
     resolution: {integrity: sha512-anmjUQqES1sKE3R6SxedCXTKPDoV1OTMRFMLqQeppHYDoVvTs9D27qziKpsLSOizv5oqx78cugXmPNh8KULDpA==}
     engines: {node: '>=16.20.0'}
@@ -6985,6 +7094,22 @@ packages:
   verkit@0.5.0:
     resolution: {integrity: sha512-u4J1hr6Y+C/hit34GwL3eIcUf3wngT8TlYUjK7tk0jxydKLAq3sYvifjdTDA6U3KCKRcQCQDGf/srjxfZF3l7g==}
     engines: {node: '>=18.12.0'}
+
+  vite-plus@1.9.0:
+    resolution: {integrity: sha512-HgGvgE2G2HjnkaFkWPnUSCsBgDkXu0GiD9vKzACG64Wiu9Xoh6P5D34dIepPpTr6XJwnB0inYzz1WNnejUdfpQ==}
+    engines: {node: ^22.18.0 || ^24.11.0 || >=26.0.0}
+    hasBin: true
+    peerDependencies:
+      '@vitest/browser-playwright': 5.1.2
+      '@vitest/browser-webdriverio': ^5.0.0-beta.5 || >=5.0.0
+      playwright: '*'
+    peerDependenciesMeta:
+      '@vitest/browser-playwright':
+        optional: true
+      '@vitest/browser-webdriverio':
+        optional: true
+      playwright:
+        optional: true
 
   vitest@5.1.2:
     resolution: {integrity: sha512-VIa2wXV208WraXUbzH+dQUrGcFpPuaiRA8HlhXS8R6/sy9cynw6OMqGj8fmAlH1hot7huTCtWUE14+FdXU3eLw==}
@@ -7346,13 +7471,13 @@ snapshots:
       picocolors: 1.1.1
       sisteransi: 1.0.5
 
-  '@cloudflare/oxlint-config@0.2.0(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(oxlint@1.96.0(lined@packages+cli))(tsrs@7.1.0-beta.tsrs9)(lined@packages+cli)':
+  '@cloudflare/oxlint-config@0.2.0(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(oxlint@1.96.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1)))(tsrs@7.1.0-beta.tsrs9)(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1))':
     dependencies:
-      '@nkzw/oxlint-config': 4.1.0(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(oxlint@1.96.0(lined@packages+cli))(tsrs@7.1.0-beta.tsrs9)(lined@packages+cli)
+      '@nkzw/oxlint-config': 4.1.0(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(oxlint@1.96.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1)))(tsrs@7.1.0-beta.tsrs9)(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1))
     optionalDependencies:
-      oxlint: 1.96.0(lined@packages+cli)
+      oxlint: 1.96.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1))
       tsrs: 7.1.0-beta.tsrs9
-      lined: link:packages/cli
+      vite-plus: 1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1)
     transitivePeerDependencies:
       - eslint
       - eslint-plugin-perfectionist
@@ -7483,14 +7608,23 @@ snapshots:
       '@devframes/hub-ui': 1.4.0(@devframes/hub@1.4.0(@devframes/agentic@1.4.0)(crossws@0.4.17(srvx@1.0.6))(devframe@1.4.0))(@devframes/json-render@1.4.0(@devframes/hub@1.4.0(@devframes/agentic@1.4.0)(crossws@0.4.17(srvx@1.0.6))(devframe@1.4.0))(devframe@1.4.0))(devframe@1.4.0)
       vite: link:packages/core
 
-  '@e18e/eslint-plugin@0.8.1(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(oxlint@1.96.0(lined@packages+cli))':
+  '@e18e/eslint-plugin@0.8.1(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(oxlint@1.96.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1)))':
     dependencies:
       empathic: 2.1.0
       module-replacements: 3.3.0
       verkit: 0.4.0
     optionalDependencies:
       eslint: 9.39.5(jiti@2.7.0)(supports-color@8.1.1)
-      oxlint: 1.96.0(lined@packages+cli)
+      oxlint: 1.96.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1))
+
+  '@e18e/eslint-plugin@0.8.1(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(oxlint@1.96.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1)))':
+    dependencies:
+      empathic: 2.1.0
+      module-replacements: 3.3.0
+      verkit: 0.4.0
+    optionalDependencies:
+      eslint: 9.39.5(jiti@2.7.0)(supports-color@8.1.1)
+      oxlint: 1.96.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1))
 
   '@edge-runtime/primitives@6.0.0':
     optional: true
@@ -8294,14 +8428,14 @@ snapshots:
     optionalDependencies:
       eslint: 9.39.5(jiti@2.7.0)(supports-color@8.1.1)
 
-  '@nkzw/oxlint-config@4.1.0(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(oxlint@1.96.0(lined@packages+cli))(tsrs@7.1.0-beta.tsrs9)(lined@packages+cli)':
+  '@nkzw/oxlint-config@4.1.0(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(oxlint@1.96.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1)))(tsrs@7.1.0-beta.tsrs9)(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1))':
     dependencies:
       '@nkzw/eslint-plugin': 3.0.0(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))
       eslint-plugin-no-only-tests: 3.4.0
     optionalDependencies:
-      oxlint: 1.96.0(lined@packages+cli)
+      oxlint: 1.96.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1))
       tsrs: 7.1.0-beta.tsrs9
-      lined: link:packages/cli
+      vite-plus: 1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1)
     transitivePeerDependencies:
       - eslint
 
@@ -9211,10 +9345,16 @@ snapshots:
   '@tsrs/darwin-arm64@7.1.0-beta.tsrs6':
     optional: true
 
+  '@tsrs/darwin-arm64@7.1.0-beta.tsrs7':
+    optional: true
+
   '@tsrs/darwin-arm64@7.1.0-beta.tsrs9':
     optional: true
 
   '@tsrs/darwin-x64@7.1.0-beta.tsrs6':
+    optional: true
+
+  '@tsrs/darwin-x64@7.1.0-beta.tsrs7':
     optional: true
 
   '@tsrs/darwin-x64@7.1.0-beta.tsrs9':
@@ -9223,10 +9363,16 @@ snapshots:
   '@tsrs/linux-arm64-gnu@7.1.0-beta.tsrs6':
     optional: true
 
+  '@tsrs/linux-arm64-gnu@7.1.0-beta.tsrs7':
+    optional: true
+
   '@tsrs/linux-arm64-gnu@7.1.0-beta.tsrs9':
     optional: true
 
   '@tsrs/linux-arm64-musl@7.1.0-beta.tsrs6':
+    optional: true
+
+  '@tsrs/linux-arm64-musl@7.1.0-beta.tsrs7':
     optional: true
 
   '@tsrs/linux-arm64-musl@7.1.0-beta.tsrs9':
@@ -9235,10 +9381,16 @@ snapshots:
   '@tsrs/linux-x64-gnu@7.1.0-beta.tsrs6':
     optional: true
 
+  '@tsrs/linux-x64-gnu@7.1.0-beta.tsrs7':
+    optional: true
+
   '@tsrs/linux-x64-gnu@7.1.0-beta.tsrs9':
     optional: true
 
   '@tsrs/linux-x64-musl@7.1.0-beta.tsrs6':
+    optional: true
+
+  '@tsrs/linux-x64-musl@7.1.0-beta.tsrs7':
     optional: true
 
   '@tsrs/linux-x64-musl@7.1.0-beta.tsrs9':
@@ -9247,10 +9399,16 @@ snapshots:
   '@tsrs/win32-arm64@7.1.0-beta.tsrs6':
     optional: true
 
+  '@tsrs/win32-arm64@7.1.0-beta.tsrs7':
+    optional: true
+
   '@tsrs/win32-arm64@7.1.0-beta.tsrs9':
     optional: true
 
   '@tsrs/win32-x64@7.1.0-beta.tsrs6':
+    optional: true
+
+  '@tsrs/win32-x64@7.1.0-beta.tsrs7':
     optional: true
 
   '@tsrs/win32-x64@7.1.0-beta.tsrs9':
@@ -9594,6 +9752,30 @@ snapshots:
       '@vitest/pretty-format': 5.1.2
       convert-source-map: 2.0.0
       tinyrainbow: 3.2.0
+
+  '@voidzero-dev/vite-plus-darwin-arm64@1.9.0':
+    optional: true
+
+  '@voidzero-dev/vite-plus-darwin-x64@1.9.0':
+    optional: true
+
+  '@voidzero-dev/vite-plus-linux-arm64-gnu@1.9.0':
+    optional: true
+
+  '@voidzero-dev/vite-plus-linux-arm64-musl@1.9.0':
+    optional: true
+
+  '@voidzero-dev/vite-plus-linux-x64-gnu@1.9.0':
+    optional: true
+
+  '@voidzero-dev/vite-plus-linux-x64-musl@1.9.0':
+    optional: true
+
+  '@voidzero-dev/vite-plus-win32-arm64-msvc@1.9.0':
+    optional: true
+
+  '@voidzero-dev/vite-plus-win32-x64-msvc@1.9.0':
+    optional: true
 
   '@voidzero-dev/vite-task-client@0.2.0': {}
 
@@ -11426,7 +11608,7 @@ snapshots:
       '@oxc-resolver/binding-win32-arm64-msvc': 11.24.2
       '@oxc-resolver/binding-win32-x64-msvc': 11.24.2
 
-  oxfmt@0.80.0(lined@packages+cli):
+  oxfmt@0.80.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1)):
     dependencies:
       tinypool: 2.2.0
     optionalDependencies:
@@ -11449,9 +11631,9 @@ snapshots:
       '@oxfmt/binding-win32-arm64-msvc': 0.80.0
       '@oxfmt/binding-win32-ia32-msvc': 0.80.0
       '@oxfmt/binding-win32-x64-msvc': 0.80.0
-      lined: link:packages/cli
+      vite-plus: 1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1)
 
-  oxfmt@0.81.0(lined@packages+cli):
+  oxfmt@0.81.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1)):
     dependencies:
       tinypool: 2.2.0
     optionalDependencies:
@@ -11474,9 +11656,34 @@ snapshots:
       '@oxfmt/binding-win32-arm64-msvc': 0.81.0
       '@oxfmt/binding-win32-ia32-msvc': 0.81.0
       '@oxfmt/binding-win32-x64-msvc': 0.81.0
-      lined: link:packages/cli
+      vite-plus: 1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1)
 
-  oxlint@1.96.0(lined@packages+cli):
+  oxfmt@0.81.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1)):
+    dependencies:
+      tinypool: 2.2.0
+    optionalDependencies:
+      '@oxfmt/binding-android-arm-eabi': 0.81.0
+      '@oxfmt/binding-android-arm64': 0.81.0
+      '@oxfmt/binding-darwin-arm64': 0.81.0
+      '@oxfmt/binding-darwin-x64': 0.81.0
+      '@oxfmt/binding-freebsd-x64': 0.81.0
+      '@oxfmt/binding-linux-arm-gnueabihf': 0.81.0
+      '@oxfmt/binding-linux-arm-musleabihf': 0.81.0
+      '@oxfmt/binding-linux-arm64-gnu': 0.81.0
+      '@oxfmt/binding-linux-arm64-musl': 0.81.0
+      '@oxfmt/binding-linux-ppc64-gnu': 0.81.0
+      '@oxfmt/binding-linux-riscv64-gnu': 0.81.0
+      '@oxfmt/binding-linux-riscv64-musl': 0.81.0
+      '@oxfmt/binding-linux-s390x-gnu': 0.81.0
+      '@oxfmt/binding-linux-x64-gnu': 0.81.0
+      '@oxfmt/binding-linux-x64-musl': 0.81.0
+      '@oxfmt/binding-openharmony-arm64': 0.81.0
+      '@oxfmt/binding-win32-arm64-msvc': 0.81.0
+      '@oxfmt/binding-win32-ia32-msvc': 0.81.0
+      '@oxfmt/binding-win32-x64-msvc': 0.81.0
+      vite-plus: 1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1)
+
+  oxlint@1.96.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1)):
     optionalDependencies:
       '@oxlint/binding-android-arm-eabi': 1.96.0
       '@oxlint/binding-android-arm64': 1.96.0
@@ -11497,7 +11704,30 @@ snapshots:
       '@oxlint/binding-win32-arm64-msvc': 1.96.0
       '@oxlint/binding-win32-ia32-msvc': 1.96.0
       '@oxlint/binding-win32-x64-msvc': 1.96.0
-      lined: link:packages/cli
+      vite-plus: 1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1)
+
+  oxlint@1.96.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1)):
+    optionalDependencies:
+      '@oxlint/binding-android-arm-eabi': 1.96.0
+      '@oxlint/binding-android-arm64': 1.96.0
+      '@oxlint/binding-darwin-arm64': 1.96.0
+      '@oxlint/binding-darwin-x64': 1.96.0
+      '@oxlint/binding-freebsd-x64': 1.96.0
+      '@oxlint/binding-linux-arm-gnueabihf': 1.96.0
+      '@oxlint/binding-linux-arm-musleabihf': 1.96.0
+      '@oxlint/binding-linux-arm64-gnu': 1.96.0
+      '@oxlint/binding-linux-arm64-musl': 1.96.0
+      '@oxlint/binding-linux-ppc64-gnu': 1.96.0
+      '@oxlint/binding-linux-riscv64-gnu': 1.96.0
+      '@oxlint/binding-linux-riscv64-musl': 1.96.0
+      '@oxlint/binding-linux-s390x-gnu': 1.96.0
+      '@oxlint/binding-linux-x64-gnu': 1.96.0
+      '@oxlint/binding-linux-x64-musl': 1.96.0
+      '@oxlint/binding-openharmony-arm64': 1.96.0
+      '@oxlint/binding-win32-arm64-msvc': 1.96.0
+      '@oxlint/binding-win32-ia32-msvc': 1.96.0
+      '@oxlint/binding-win32-x64-msvc': 1.96.0
+      vite-plus: 1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1)
 
   p-limit@3.1.0:
     dependencies:
@@ -12407,6 +12637,17 @@ snapshots:
       '@tsrs/win32-arm64': 7.1.0-beta.tsrs6
       '@tsrs/win32-x64': 7.1.0-beta.tsrs6
 
+  tsrs@7.1.0-beta.tsrs7:
+    optionalDependencies:
+      '@tsrs/darwin-arm64': 7.1.0-beta.tsrs7
+      '@tsrs/darwin-x64': 7.1.0-beta.tsrs7
+      '@tsrs/linux-arm64-gnu': 7.1.0-beta.tsrs7
+      '@tsrs/linux-arm64-musl': 7.1.0-beta.tsrs7
+      '@tsrs/linux-x64-gnu': 7.1.0-beta.tsrs7
+      '@tsrs/linux-x64-musl': 7.1.0-beta.tsrs7
+      '@tsrs/win32-arm64': 7.1.0-beta.tsrs7
+      '@tsrs/win32-x64': 7.1.0-beta.tsrs7
+
   tsrs@7.1.0-beta.tsrs9:
     optionalDependencies:
       '@tsrs/darwin-arm64': 7.1.0-beta.tsrs9
@@ -12544,6 +12785,95 @@ snapshots:
   verkit@0.4.0: {}
 
   verkit@0.5.0: {}
+
+  vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1):
+    dependencies:
+      '@oxc-project/runtime': 0.161.0
+      '@oxc-project/types': 0.161.0
+      '@oxlint/plugins': 1.96.0
+      '@vitest/browser': 5.1.2(vite@packages+core)(vitest@5.1.2)
+      '@vitest/browser-preview': 5.1.2(vite@packages+core)(vitest@5.1.2)
+      '@vitest/mocker': 5.1.2(vite@packages+core)
+      '@vitest/pretty-format': 5.1.2
+      '@vitest/snapshot': 5.1.2
+      '@vitest/spy': 5.1.2
+      '@vitest/utils': 5.1.2
+      oxfmt: 0.81.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1))
+      oxlint: 1.96.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1))
+      tsrs: 7.1.0-beta.tsrs7
+      vite: link:packages/core
+      vitest: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-preview@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(vite@packages+core)
+    optionalDependencies:
+      '@vitest/browser-playwright': 5.1.2(playwright@1.62.1)(vite@packages+core)(vitest@5.1.2)
+      '@vitest/browser-webdriverio': 5.0.0(vite@packages+core)(vitest@5.1.2)(webdriverio@9.20.1(supports-color@8.1.1))
+      '@voidzero-dev/vite-plus-darwin-arm64': 1.9.0
+      '@voidzero-dev/vite-plus-darwin-x64': 1.9.0
+      '@voidzero-dev/vite-plus-linux-arm64-gnu': 1.9.0
+      '@voidzero-dev/vite-plus-linux-arm64-musl': 1.9.0
+      '@voidzero-dev/vite-plus-linux-x64-gnu': 1.9.0
+      '@voidzero-dev/vite-plus-linux-x64-musl': 1.9.0
+      '@voidzero-dev/vite-plus-win32-arm64-msvc': 1.9.0
+      '@voidzero-dev/vite-plus-win32-x64-msvc': 1.9.0
+      playwright: 1.62.1
+    transitivePeerDependencies:
+      - '@astrojs/compiler-rs'
+      - '@edge-runtime/vm'
+      - '@opentelemetry/api'
+      - '@types/node'
+      - '@vitest/coverage-istanbul'
+      - '@vitest/coverage-v8'
+      - '@vitest/ui'
+      - bufferutil
+      - happy-dom
+      - jsdom
+      - msw
+      - svelte
+      - utf-8-validate
+
+  vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1):
+    dependencies:
+      '@oxc-project/runtime': 0.161.0
+      '@oxc-project/types': 0.161.0
+      '@oxlint/plugins': 1.96.0
+      '@vitest/browser': 5.1.2(vite@packages+core)(vitest@5.1.2)
+      '@vitest/browser-preview': 5.1.2(vite@packages+core)(vitest@5.1.2)
+      '@vitest/mocker': 5.1.2(vite@packages+core)
+      '@vitest/pretty-format': 5.1.2
+      '@vitest/snapshot': 5.1.2
+      '@vitest/spy': 5.1.2
+      '@vitest/utils': 5.1.2
+      oxfmt: 0.81.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1))
+      oxlint: 1.96.0(vite-plus@1.9.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(playwright@1.62.1))
+      tsrs: 7.1.0-beta.tsrs7
+      vite: link:packages/core
+      vitest: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/browser-preview@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(vite@packages+core)
+    optionalDependencies:
+      '@vitest/browser-playwright': 5.1.2(playwright@1.62.1)(vite@packages+core)(vitest@5.1.2)
+      '@vitest/browser-webdriverio': 5.0.0(vite@packages+core)(vitest@5.1.2)(webdriverio@9.20.1(supports-color@8.1.1))
+      '@voidzero-dev/vite-plus-darwin-arm64': 1.9.0
+      '@voidzero-dev/vite-plus-darwin-x64': 1.9.0
+      '@voidzero-dev/vite-plus-linux-arm64-gnu': 1.9.0
+      '@voidzero-dev/vite-plus-linux-arm64-musl': 1.9.0
+      '@voidzero-dev/vite-plus-linux-x64-gnu': 1.9.0
+      '@voidzero-dev/vite-plus-linux-x64-musl': 1.9.0
+      '@voidzero-dev/vite-plus-win32-arm64-msvc': 1.9.0
+      '@voidzero-dev/vite-plus-win32-x64-msvc': 1.9.0
+      playwright: 1.62.1
+    transitivePeerDependencies:
+      - '@astrojs/compiler-rs'
+      - '@edge-runtime/vm'
+      - '@opentelemetry/api'
+      - '@types/node'
+      - '@vitest/coverage-istanbul'
+      - '@vitest/coverage-v8'
+      - '@vitest/ui'
+      - bufferutil
+      - happy-dom
+      - jsdom
+      - msw
+      - svelte
+      - utf-8-validate
+    optional: true
 
   vitest@5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@24.10.3)(@vitest/browser-playwright@5.1.2)(@vitest/browser-preview@5.1.2)(@vitest/browser-webdriverio@5.0.0)(@vitest/ui@5.1.2)(happy-dom@20.0.10)(jsdom@27.2.0(supports-color@8.1.1))(vite@packages+core):
     dependencies:

@@ -5,7 +5,7 @@ interface Package {
   name: string;
   dependencies: Array<string>;
   scripts: Record<string, string>;
-  hasVitePlusConfig: boolean;
+  haslinedConfig: boolean;
 }
 
 const benchDir = import.meta.dirname;
@@ -126,7 +126,7 @@ class MonorepoGenerator {
       const scripts = this.generateScripts(packageName);
 
       // 70% chance to have lined.json config
-      const hasVitePlusConfig = Math.random() > 0.3;
+      const haslinedConfig = Math.random() > 0.3;
 
       // Select dependencies from packages created before this one
       const dependencies = i === 0 ? [] : this.selectDependencies(i, allPackageNames.slice(0, i));
@@ -135,7 +135,7 @@ class MonorepoGenerator {
         name: packageName,
         dependencies,
         scripts,
-        hasVitePlusConfig,
+        haslinedConfig,
       });
     }
 
@@ -207,8 +207,8 @@ module.exports = { ${pkg.name.replace('-', '_')} };
     fs.writeFileSync(path.join(packageDir, 'src', 'index.js'), indexContent);
 
     // Write lined.json if needed
-    if (pkg.hasVitePlusConfig) {
-      const vitePlusConfig = {
+    if (pkg.haslinedConfig) {
+      const linedConfig = {
         extends: '../../lined.json',
         tasks: {
           build: {
@@ -222,7 +222,7 @@ module.exports = { ${pkg.name.replace('-', '_')} };
 
       fs.writeFileSync(
         path.join(packageDir, 'lined.json'),
-        JSON.stringify(vitePlusConfig, null, 2),
+        JSON.stringify(linedConfig, null, 2),
       );
     }
   }
@@ -278,7 +278,7 @@ module.exports = { ${pkg.name.replace('-', '_')} };
     fs.writeFileSync(path.join(this.rootDir, 'pnpm-workspace.yaml'), pnpmWorkspace);
 
     // Write root lined.json
-    const rootVitePlusConfig = {
+    const rootlinedConfig = {
       tasks: {
         build: {
           cache: true,
@@ -297,7 +297,7 @@ module.exports = { ${pkg.name.replace('-', '_')} };
 
     fs.writeFileSync(
       path.join(this.rootDir, 'lined.json'),
-      JSON.stringify(rootVitePlusConfig, null, 2),
+      JSON.stringify(rootlinedConfig, null, 2),
     );
 
     console.log(`Successfully generated monorepo with ${this.PACKAGE_COUNT} packages!`);
@@ -310,15 +310,15 @@ module.exports = { ${pkg.name.replace('-', '_')} };
   private printStatistics(): void {
     let totalDeps = 0;
     let maxDeps = 0;
-    let packagesWithVitePlus = 0;
+    let packagesWithlined = 0;
     const scriptCounts = new Map<string, number>();
 
     for (const [_, pkg] of this.packages) {
       totalDeps += pkg.dependencies.length;
       maxDeps = Math.max(maxDeps, pkg.dependencies.length);
 
-      if (pkg.hasVitePlusConfig) {
-        packagesWithVitePlus++;
+      if (pkg.haslinedConfig) {
+        packagesWithlined++;
       }
 
       for (const script of Object.keys(pkg.scripts)) {
@@ -332,7 +332,7 @@ module.exports = { ${pkg.name.replace('-', '_')} };
       `- Average dependencies per package: ${(totalDeps / this.packages.size).toFixed(2)}`,
     );
     console.log(`- Max dependencies in a package: ${maxDeps}`);
-    console.log(`- Packages with lined.json: ${packagesWithVitePlus}`);
+    console.log(`- Packages with lined.json: ${packagesWithlined}`);
     console.log('- Script distribution:');
     for (const [script, count] of scriptCounts) {
       console.log(`  - ${script}: ${count} packages`);

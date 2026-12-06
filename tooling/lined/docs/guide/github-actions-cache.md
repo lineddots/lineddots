@@ -65,9 +65,9 @@ lined run lint  # should print "cache hit"
 
 ## 2. Restore The Cache After Install
 
-Restore `node_modules/.vite/task-cache` after the `setup-vp` step, because package installation can recreate or modify `node_modules`.
+Restore `node_modules/.vite/task-cache` after the `setup-lined` step, because package installation can recreate or modify `node_modules`.
 
-Set `<setup-vp-version>` below to an exact version from the [`setup-vp` releases page](https://github.com/voidzero-dev/setup-vp/releases). You can use a commit SHA instead.
+Set `<setup-lined-version>` below to an exact version from the [`setup-lined` releases page](https://github.com/lineddots/setup-lined/releases). You can use a commit SHA instead.
 
 See [Automatic Version Updates](/guide/ci#automatic-version-updates) to configure Dependabot or Renovate.
 
@@ -88,7 +88,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: voidzero-dev/setup-vp@<setup-vp-version>
+      - uses: lineddots/setup-lined@<setup-lined-version>
         with:
           node-version: '24'
           cache: true

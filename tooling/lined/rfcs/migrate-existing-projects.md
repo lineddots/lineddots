@@ -1,7 +1,7 @@
 # RFC: Migrating Existing Lined Projects to a New Version
 
 - Status: Implemented on `rfc/migrate-upgrade-path`; end-to-end browser-mode verification remains (see Follow-ups)
-- Depends on: [#1588 replace @lined/test with upstream vitest](https://github.com/voidzero-dev/vite-plus/pull/1588) (merged, `342fd2f4`)
+- Depends on: [#1588 replace @lined/test with upstream vitest](https://github.com/lineddots/lined/pull/1588) (merged, `342fd2f4`)
 - Related: `docs/guide/upgrade.md`, [migration-command.md](./migration-command.md), [upgrade-command.md](./upgrade-command.md)
 
 ## Goal: upgrade in two commands

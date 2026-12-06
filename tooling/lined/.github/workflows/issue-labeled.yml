@@ -6,7 +6,7 @@ on:
 
 jobs:
   reply-labeled:
-    if: github.repository == 'voidzero-dev/vite-plus'
+    if: github.repository == 'lineddots/lined'
     runs-on: ubuntu-latest
     permissions:
       issues: write

@@ -19,7 +19,7 @@ name: Publish preview build
 # NOTE: the workflow NAME above is what publish-preview-register.yml matches on.
 # Renaming it silently stops preview publishing.
 #
-# Registered builds: https://registry-bridge.viteplus.dev/-/refs
+# Registered builds: https://registry-bridge.lined.win/-/refs
 
 permissions: {}
 
@@ -35,7 +35,7 @@ concurrency:
 jobs:
   prepare:
     if: >-
-      github.repository == 'voidzero-dev/vite-plus' &&
+      github.repository == 'lineddots/lined' &&
       github.event.label.name == 'preview-build'
     name: Compute preview metadata
     runs-on: ubuntu-latest
@@ -72,7 +72,7 @@ jobs:
   build-rust:
     name: Build bindings and binaries
     if: >-
-      github.repository == 'voidzero-dev/vite-plus' &&
+      github.repository == 'lineddots/lined' &&
       github.event.label.name == 'preview-build'
     needs: prepare
     permissions:
@@ -85,7 +85,7 @@ jobs:
 
   publish:
     if: >-
-      github.repository == 'voidzero-dev/vite-plus' &&
+      github.repository == 'lineddots/lined' &&
       github.event.label.name == 'preview-build'
     name: Pack preview packages
     runs-on: ubuntu-latest
@@ -185,7 +185,7 @@ jobs:
       # same-repo gate here existed only because fork runs cannot read the
       # admin token secret.
       - name: Pack packages for the registry bridge
-        uses: voidzero-dev/pkg-pr-registry-bridge@4ca2c31c250c7137ae191bf01a8bb106d30aa106 # main
+        uses: lineddots/pkg-pr-registry-bridge@4ca2c31c250c7137ae191bf01a8bb106d30aa106 # main
         with:
           mode: pack
           # The PR head commit, not the merge commit github.sha. Advisory here;
@@ -206,7 +206,7 @@ jobs:
           workspace-packages: lined,create-lined,@lined/*
 
       - name: Pack global CLI packages for the registry bridge
-        uses: voidzero-dev/pkg-pr-registry-bridge@4ca2c31c250c7137ae191bf01a8bb106d30aa106 # main
+        uses: lineddots/pkg-pr-registry-bridge@4ca2c31c250c7137ae191bf01a8bb106d30aa106 # main
         with:
           mode: pack
           sha: ${{ github.event.pull_request.head.sha }}

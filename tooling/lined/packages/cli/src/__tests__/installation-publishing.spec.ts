@@ -73,7 +73,7 @@ describe('installation publishing order', () => {
       const setOutput = vi.fn<(name: string, value: string) => void>();
       const result: Promise<void> = runInNewContext(`(async () => { ${check.with!.script} })()`, {
         github: { rest: { repos: { getReleaseByTag } } },
-        context: { repo: { owner: 'voidzero-dev', repo: 'lined' } },
+        context: { repo: { owner: 'lineddots', repo: 'lined' } },
         core: { setOutput },
         process: { env: { VERSION: '1.4.0' } },
       });
@@ -87,7 +87,7 @@ describe('installation publishing order', () => {
         state === 'unavailable' ? [] : [['published', String(state === 'published')]],
       );
       expect(getReleaseByTag).toHaveBeenCalledExactlyOnceWith({
-        owner: 'voidzero-dev',
+        owner: 'lineddots',
         repo: 'lined',
         tag: 'v1.4.0',
       });

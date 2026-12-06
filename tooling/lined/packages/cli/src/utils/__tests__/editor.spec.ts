@@ -433,7 +433,7 @@ describe('writeEditorConfigs', () => {
     assert(Array.isArray(extensions.recommendations));
     expect(extensions.recommendations).toContain('dbaeumer.vscode-eslint');
     expect(
-      extensions.recommendations.filter((r) => r === 'VoidZero.lined-extension-pack'),
+      extensions.recommendations.filter((r) => r === 'lineddots.lined-extension-pack'),
     ).toHaveLength(1);
   });
 
@@ -549,7 +549,7 @@ describe('writeEditorConfigs', () => {
     const zedSettings = readJsonFile(path.join(projectRoot, '.zed', 'settings.json'));
 
     expect(vscodeSettings['editor.defaultFormatter']).toBe('oxc.oxc-vscode');
-    expect(vscodeExtensions.recommendations).toContain('VoidZero.lined-extension-pack');
+    expect(vscodeExtensions.recommendations).toContain('lineddots.lined-extension-pack');
     expect(zedSettings.lsp).toBeDefined();
   });
 

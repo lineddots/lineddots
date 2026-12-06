@@ -80,7 +80,7 @@ if ($args.Count -eq 0) {
     if ($env:LINED_SELF_SETUP_SHELL -ne 'powershell') { exit 98 }
     $expectedVpShell = if ($scenario -eq 'supported-pr') { 'fish' } else { 'powershell' }
     if ($env:LINED_SHELL -ne $expectedVpShell) { exit 96 }
-    if ($scenario -eq 'supported-pr' -and $env:NPM_CONFIG_REGISTRY -ne 'https://registry-bridge.viteplus.dev/') { exit 97 }
+    if ($scenario -eq 'supported-pr' -and $env:NPM_CONFIG_REGISTRY -ne 'https://registry-bridge.lined.win/') { exit 97 }
     if ($scenario -like 'env-forbidden*' -and $env:LINED_ENV_FORBIDDEN -cne '1') { exit 94 }
     Write-Output ("`$script:InstallDir = '{0}'" -f "$testRoot/data")
     Write-Output ("`$script:ShimDir = '{0}'" -f "$testRoot/installed bin")
@@ -189,7 +189,7 @@ function Invoke-WebRequest {
     param($Uri, $Method, $OutFile, [switch]$UseBasicParsing, $ErrorAction)
     $script:Requests.Add("$Method $Uri")
     if ($Method -eq 'Head') {
-        return @{ Headers = @{ 'x-commit-key' = "voidzero-dev:lined:$fixtureSha" } }
+        return @{ Headers = @{ 'x-commit-key' = "lineddots:lined:$fixtureSha" } }
     }
     if (-not $OutFile) {
         $content = Get-Content -LiteralPath "$testRoot/scripts/install-legacy.ps1" -Raw
@@ -301,7 +301,7 @@ try {
         if ($scenario -eq 'pr') {
             $record = @(Get-Content -LiteralPath "$testRoot/legacy")
             Assert ($record[0] -eq "0.0.0-commit.$fixtureSha" -and $record[1] -eq '2406') 'Resolved preview identity was lost'
-            Assert ($script:Requests[1] -like "GET https://registry-bridge.viteplus.dev/*/0.0.0-commit.$fixtureSha") 'Preview metadata used a mutable ref or the wrong registry'
+            Assert ($script:Requests[1] -like "GET https://registry-bridge.lined.win/*/0.0.0-commit.$fixtureSha") 'Preview metadata used a mutable ref or the wrong registry'
             Assert ($script:Requests.Count -eq 3) 'Preview was resolved or downloaded more than once'
         }
         Write-Host "PASS: $scenario"

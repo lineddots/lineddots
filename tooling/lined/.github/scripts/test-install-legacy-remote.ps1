@@ -1,4 +1,4 @@
-# Reproduce setup-vp's remote install of 0.2.6 in cloudflare/vinext#3251.
+# Reproduce setup-lined's remote install of 0.2.6 in cloudflare/vinext#3251.
 # Serve this checkout's scripts so the test does not depend on the deployed installer.
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $env:RUNNER_TEMP 'lined-remote-legacy'
@@ -37,12 +37,12 @@ try {
         throw "Expected a byte-array legacy response, got $($response.Content.GetType().FullName)"
     }
 
-    # setup-vp evaluates downloaded text in a script block, with no sibling legacy file.
+    # setup-lined evaluates downloaded text in a script block, with no sibling legacy file.
     # A child process also keeps installer exit calls from bypassing server cleanup.
     $powershell = (Get-Process -Id $PID).Path
 
     # A legacy release cannot honor LINED_ENV_FORBIDDEN, so the installer must stop before legacy setup.
-    # Restore the workflow's value afterwards; the install below reproduces setup-vp with it.
+    # Restore the workflow's value afterwards; the install below reproduces setup-lined with it.
     $previousEnvForbidden = $env:LINED_ENV_FORBIDDEN
     $env:LINED_ENV_FORBIDDEN = '1'
     try {

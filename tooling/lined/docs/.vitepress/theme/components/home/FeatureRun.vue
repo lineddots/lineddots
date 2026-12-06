@@ -24,7 +24,7 @@ import FeatureRunTerminal from './FeatureRunTerminal.vue';
       </div>
     </div>
     <div class="flex flex-col min-h-[22rem] sm:min-h-[30rem]">
-      <div class="bg-viteplus pl-5 sm:pl-10 h-full overflow-clip flex flex-col justify-center py-6">
+      <div class="bg-lined pl-5 sm:pl-10 h-full overflow-clip flex flex-col justify-center py-6">
         <FeatureRunTerminal />
       </div>
     </div>
@@ -32,8 +32,8 @@ import FeatureRunTerminal from './FeatureRunTerminal.vue';
 </template>
 
 <style scoped>
-.bg-viteplus {
-  background-image: url('@local-assets/backgrounds/viteplus.jpg');
+.bg-lined {
+  background-image: url('@local-assets/backgrounds/lined.jpg');
   background-size: cover;
   background-position: center;
 }

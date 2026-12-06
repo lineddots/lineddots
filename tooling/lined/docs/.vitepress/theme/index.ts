@@ -1,5 +1,5 @@
 // note: import the specific variant directly!
-import BaseTheme from '@voidzero-dev/vitepress-theme/src/viteplus';
+import BaseTheme from '@lined/vitepress-theme/src/lined';
 import type { Theme } from 'vitepress';
 
 import CopyPrompt from './components/CopyPrompt.vue';

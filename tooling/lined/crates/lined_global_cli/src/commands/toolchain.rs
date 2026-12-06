@@ -11,7 +11,7 @@ pub async fn execute(
     global: bool,
     raw_subcommand: Option<&str>,
 ) -> Result<ExitStatus, Error> {
-    if !global && JsExecutor::resolve_local_vite_plus(&cwd).is_some() {
+    if !global && JsExecutor::resolve_local_lined(&cwd).is_some() {
         let mut args = tools;
         if json {
             args.push("--json".to_string());
@@ -28,7 +28,7 @@ pub async fn execute(
     let source = lined_toolchain::Source {
         scope: lined_toolchain::Scope::Global,
         path: package_dir.as_path().to_string_lossy().into_owned().into(),
-        vite_plus_version: version.into(),
+        lined_version: version.into(),
     };
     let report = match lined_toolchain::build_report(&manifest, &tools, source) {
         Ok(report) => report,

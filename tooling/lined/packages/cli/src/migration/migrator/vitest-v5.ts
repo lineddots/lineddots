@@ -344,7 +344,7 @@ function sourceVersion(
 ): string | undefined {
   const catalog = createCatalogDependencyResolver(root, manager ?? PackageManager.pnpm);
   const lined = dependency(pkg, 'lined');
-  const vitePlusRange = lined?.startsWith('catalog:')
+  const linedRange = lined?.startsWith('catalog:')
     ? catalog?.(lined, 'lined')
     : lined;
   let spec = dependency(pkg, 'vitest');
@@ -362,7 +362,7 @@ function sourceVersion(
   // used by its installed Lined toolchain. Prefer that runner on stateless
   // reruns; an explicit runtime/dev Vitest dependency still takes precedence.
   if (!hasOwnVitest && lined) {
-    const bundled = installedSourceVersion(directory, 'lined', 'lined', vitePlusRange);
+    const bundled = installedSourceVersion(directory, 'lined', 'lined', linedRange);
     if (bundled) {
       return bundled;
     }
@@ -403,7 +403,7 @@ function sourceVersion(
     return unambiguousRunnerVersion(spec);
   }
   if (lined) {
-    const bundled = installedSourceVersion(directory, 'lined', 'lined', vitePlusRange);
+    const bundled = installedSourceVersion(directory, 'lined', 'lined', linedRange);
     if (bundled) {
       return bundled;
     }

@@ -34,7 +34,7 @@ body:
     attributes:
       label: Relevant Page
       description: Link to the relevant doc page, section, or file.
-      placeholder: https://github.com/voidzero-dev/vite-plus/blob/main/docs/...
+      placeholder: https://github.com/lineddots/lined/blob/main/docs/...
   - type: input
     id: reproduction
     attributes:

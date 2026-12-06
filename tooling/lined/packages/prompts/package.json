@@ -2,15 +2,15 @@
   "name": "@lined/prompts",
   "version": "1.9.0",
   "description": "The Unified Toolchain for the Web",
-  "homepage": "https://viteplus.dev/guide",
+  "homepage": "https://lined.win/guide",
   "bugs": {
-    "url": "https://github.com/voidzero-dev/vite-plus/issues"
+    "url": "https://github.com/lineddots/lined/issues"
   },
   "license": "MIT",
-  "author": "VoidZero Inc.",
+  "author": "lineddots Inc.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/voidzero-dev/vite-plus.git",
+    "url": "git+https://github.com/lineddots/lined.git",
     "directory": "packages/prompts"
   },
   "files": [

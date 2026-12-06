@@ -1,11 +1,6 @@
 # dependencies
 node_modules/
 
-# Vite+ source fork (tooling/lined): the pristine upstream clone `npm run lined:build` reads,
-# and the stash the generator uses while it rebuilds the tree.
-.lined-src/
-tooling/lined.__preserve/
-
 # build output
 dist/
 .vite/

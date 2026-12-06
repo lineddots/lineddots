@@ -1,6 +1,6 @@
 # RFC: Native declaration generation for `lined pack`
 
-Status: Proposed, experimental. Researched on 2026-11-19 against `main` at `1fbe723e9`. Updated on 2026-11-23 for [#3511](https://github.com/voidzero-dev/vite-plus/pull/3511).
+Status: Proposed, experimental. Researched on 2026-11-19 against `main` at `1fbe723e9`. Updated on 2026-11-23 for [#3511](https://github.com/lineddots/lined/pull/3511).
 
 ## Decision
 
@@ -14,7 +14,7 @@ The change does not replace `tsc` tasks, the editor's compiler, Vue/Volar integr
 
 ## Baseline
 
-| Component                                 | Before #3511                  | After [#3511](https://github.com/voidzero-dev/vite-plus/pull/3511) |
+| Component                                 | Before #3511                  | After [#3511](https://github.com/lineddots/lined/pull/3511) |
 | ----------------------------------------- | ----------------------------- | ------------------------------------------------------------------ |
 | `tsdown`, `@tsdown/css`, `@tsdown/exe`    | `0.23.4`                      | `0.23.7`                                                           |
 | Declaration plugin bundled through tsdown | `0.28.8`, no `tsrs` generator | `0.30.2`. The `tsrs` generator first ships in `0.29.0`.            |
@@ -22,7 +22,7 @@ The change does not replace `tsc` tasks, the editor's compiler, Vue/Volar integr
 | Bundled Rolldown                          | `1.2.19`                      | `1.3.4`, which tsdown `0.23.7` requires (`~1.3.0`)                 |
 | Bundled Vite                              | `8.3.8`                       | `8.4.0`                                                            |
 
-[#3511](https://github.com/voidzero-dev/vite-plus/pull/3511) performs this upgrade. It is a prerequisite, not part of this design, and this change merges after it. See [Out of scope](#out-of-scope) for the upstream changes that it handles and the ones that stay open.
+[#3511](https://github.com/lineddots/lined/pull/3511) performs this upgrade. It is a prerequisite, not part of this design, and this change merges after it. See [Out of scope](#out-of-scope) for the upstream changes that it handles and the ones that stay open.
 
 tsdown `0.23.7` and the declaration plugin `0.30.2` require Node `^22.18.0 || ^24.11.0 || >=26.0.0`, the same range as `packages/cli`. `packages/core` still advertises Node 20, but its bundled tsdown `0.23.4` already requires `^22.18.0`. Fix that metadata separately.
 
@@ -135,7 +135,7 @@ The experimental release does not need performance or memory benchmarks, parity 
 
 ## Out of scope
 
-- **Dependency upgrade.** [#3511](https://github.com/voidzero-dev/vite-plus/pull/3511) upgrades tsdown, the declaration plugin, Rolldown, and Vite. It handles these upstream changes:
+- **Dependency upgrade.** [#3511](https://github.com/lineddots/lined/pull/3511) upgrades tsdown, the declaration plugin, Rolldown, and Vite. It handles these upstream changes:
   - `@typescript/native-preview` is no longer supported ([plugin 0.29.0](https://github.com/sxzz/rolldown-plugin-dts/releases/tag/v0.29.0)). #3511 removes its core peer and development dependency. `lined migrate` moves TypeScript 5/6 packages that select it to the TypeScript release in `NATIVE_DTS_TYPESCRIPT_VERSION`, not to `tsrs`. That release is `7.1.0-beta` today, and the dependency upgrade keeps it current. The `command_pack_dts_native_preview` snapshot case becomes `command_pack_dts_typescript_5` and the `migration_pack_native_preview` regression.
   - `tsgo.path` selects an API server executable on TypeScript 7.1. `lined migrate` reports a custom `tsgo.path` for review.
   - The merged `typescript` peer range in `mergePackageJson()` admits the plugin's TypeScript 7.1 prereleases.

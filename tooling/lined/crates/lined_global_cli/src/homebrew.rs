@@ -77,7 +77,7 @@ fn installation(binary: &Path) -> Option<Installation> {
     };
     let source = match tap {
         Some("homebrew/core") => Source::Core,
-        Some("voidzero-dev/vite-plus") if name == "lined" => Source::OfficialTap,
+        Some("lineddots/lined") if name == "lined" => Source::OfficialTap,
         _ => Source::Other,
     };
     Some(Installation { binary: AbsolutePathBuf::new(binary)?, formula, source })
@@ -129,9 +129,9 @@ mod tests {
         std::fs::write(&binary, b"lined").unwrap();
         for (tap, path, expected, source) in [
             (
-                "voidzero-dev/vite-plus",
+                "lineddots/lined",
                 "/tap/HomebrewFormula/lined.rb",
-                "voidzero-dev/vite-plus/lined",
+                "lineddots/lined/lined",
                 Source::OfficialTap,
             ),
             ("homebrew/core", "/tap/Formula/v/lined.rb", "lined", Source::Core),

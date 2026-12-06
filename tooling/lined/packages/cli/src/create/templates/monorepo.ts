@@ -14,7 +14,7 @@ import { isObjectValue } from '../../utils/json-value.ts';
 import { editJsonFile, readJsonFile } from '../../utils/json.ts';
 import { getScopeFromPackageName } from '../../utils/package.ts';
 import { templatesDir } from '../../utils/path.ts';
-import { isPreviewVitePlusVersion } from '../../utils/preview-registry.ts';
+import { isPreviewlinedVersion } from '../../utils/preview-registry.ts';
 import { widenTsconfigInclude } from '../../utils/tsconfig.ts';
 import { editYamlFile, readYamlFile } from '../../utils/yaml.ts';
 import type { ExecutionWithProjectDir } from '../command.ts';
@@ -52,7 +52,7 @@ export async function executeMonorepoTemplate(
     pkg.name = templateInfo.packageName;
     if (
       workspaceInfo.packageManager === PackageManager.npm &&
-      (LINED_VERSION === '0.0.0' || isPreviewVitePlusVersion(LINED_VERSION))
+      (LINED_VERSION === '0.0.0' || isPreviewlinedVersion(LINED_VERSION))
     ) {
       // npm checks the preset's optional Lined peer against the CI or preview version.
       pkg.overrides = { '@cloudflare/oxlint-config': { 'lined': '$lined' } };

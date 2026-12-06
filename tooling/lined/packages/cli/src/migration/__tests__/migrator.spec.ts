@@ -47,9 +47,9 @@ const {
   detectPendingCoreMigration,
   getScriptRulesYaml,
   readRulesYaml,
-  detectVitePlusBootstrapPending,
-  ensureVitePlusBootstrap,
-  finalizeCoreMigrationForExistingVitePlus,
+  detectlinedBootstrapPending,
+  ensurelinedBootstrap,
+  finalizeCoreMigrationForExistinglined,
   detectNodeVersionManagerFile,
   migrateNodeVersionManagerFile,
   migrateSetupVpVersion,
@@ -258,7 +258,7 @@ describe('rewritePackageJson', () => {
     ['yarn monorepo project', PackageManager.yarn, true, 'catalog:'],
   ])(
     'should rewrite devDependencies and dependencies on %s',
-    (_, packageManager, isMonorepo, vitePlusSpec) => {
+    (_, packageManager, isMonorepo, linedSpec) => {
       const pkg = {
         devDependencies: {
           oxlint: '1.0.0',
@@ -272,7 +272,7 @@ describe('rewritePackageJson', () => {
       rewritePackageJson(pkg, packageManager, isMonorepo);
       expect(pkg).toEqual({
         dependencies: { foo: '1.0.0', tsdown: '1.0.0' },
-        devDependencies: { 'lined': vitePlusSpec },
+        devDependencies: { 'lined': linedSpec },
       });
     },
   );
@@ -336,7 +336,7 @@ describe('rewritePackageJson', () => {
   // catalog omits `vitest` — a dangling reference that breaks `pnpm install`.
   it('does not inject a direct vitest for an excluded @vitest/* dep', () => {
     const pkg = {
-      // oxlint is a managed tool → needVitePlus → the injection guard runs.
+      // oxlint is a managed tool → needlined → the injection guard runs.
       // @vitest/eslint-plugin is in VITEST_DIRECT_USAGE_EXCLUDED (a lint plugin,
       // not a direct vitest consumer), so no direct vitest should be added.
       devDependencies: { oxlint: '1.0.0', '@vitest/eslint-plugin': '1.0.0' },
@@ -1087,7 +1087,7 @@ describe('runtime tools keep their standalone configs', () => {
     fs.writeFileSync(path.join(tmpDir, 'tsdown.config.ts'), tsdownConfig);
 
     const workspaceInfo = makeWorkspaceInfo(tmpDir, PackageManager.pnpm);
-    expect(finalizeCoreMigrationForExistingVitePlus(workspaceInfo, true)).toMatchObject({
+    expect(finalizeCoreMigrationForExistinglined(workspaceInfo, true)).toMatchObject({
       tsdownConfig: false,
     });
 
@@ -1802,7 +1802,7 @@ describe('migrateSetupVpVersion', () => {
   let tmpDir: string;
 
   beforeEach(() => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lined-test-setup-vp-'));
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lined-test-setup-lined-'));
   });
 
   afterEach(() => {
@@ -1820,23 +1820,23 @@ describe('migrateSetupVpVersion', () => {
       workflowPath,
       [
         'steps:',
-        '  - uses: voidzero-dev/setup-vp@v1',
-        "  - uses: 'voidzero-dev/setup-vp@v1' # keep this comment",
-        '  - uses: "voidzero-dev/setup-vp@v1"',
-        '  - uses: voidzero-dev/setup-vp@v1.16.1',
-        '  - uses: voidzero-dev/setup-vp@v10',
-        '  - uses: voidzero-dev/setup-vp@313600b',
-        '  # - uses: voidzero-dev/setup-vp@v1',
+        '  - uses: lineddots/setup-lined@v1',
+        "  - uses: 'lineddots/setup-lined@v1' # keep this comment",
+        '  - uses: "lineddots/setup-lined@v1"',
+        '  - uses: lineddots/setup-lined@v1.16.1',
+        '  - uses: lineddots/setup-lined@v10',
+        '  - uses: lineddots/setup-lined@313600b',
+        '  # - uses: lineddots/setup-lined@v1',
         '',
       ].join('\r\n'),
     );
     const actionPath = path.join(actionDir, 'action.yaml');
     fs.writeFileSync(
       actionPath,
-      'runs:\n  using: composite\n  steps:\n    - uses : voidzero-dev/setup-vp@v1\n',
+      'runs:\n  using: composite\n  steps:\n    - uses : lineddots/setup-lined@v1\n',
     );
     const nestedWorkflowPath = path.join(workflowsDir, 'nested.yml', 'ignored.yml');
-    fs.writeFileSync(nestedWorkflowPath, '- uses: voidzero-dev/setup-vp@v1\n');
+    fs.writeFileSync(nestedWorkflowPath, '- uses: lineddots/setup-lined@v1\n');
     const report = createMigrationReport();
 
     const updatedFiles = migrateSetupVpVersion(tmpDir, report).map((filePath) =>
@@ -1850,20 +1850,20 @@ describe('migrateSetupVpVersion', () => {
     expect(fs.readFileSync(workflowPath, 'utf8')).toBe(
       [
         'steps:',
-        `  - uses: voidzero-dev/setup-vp@${SETUP_VP_VERSION}`,
-        `  - uses: 'voidzero-dev/setup-vp@${SETUP_VP_VERSION}' # keep this comment`,
-        `  - uses: "voidzero-dev/setup-vp@${SETUP_VP_VERSION}"`,
-        '  - uses: voidzero-dev/setup-vp@v1.16.1',
-        '  - uses: voidzero-dev/setup-vp@v10',
-        '  - uses: voidzero-dev/setup-vp@313600b',
-        '  # - uses: voidzero-dev/setup-vp@v1',
+        `  - uses: lineddots/setup-lined@${SETUP_VP_VERSION}`,
+        `  - uses: 'lineddots/setup-lined@${SETUP_VP_VERSION}' # keep this comment`,
+        `  - uses: "lineddots/setup-lined@${SETUP_VP_VERSION}"`,
+        '  - uses: lineddots/setup-lined@v1.16.1',
+        '  - uses: lineddots/setup-lined@v10',
+        '  - uses: lineddots/setup-lined@313600b',
+        '  # - uses: lineddots/setup-lined@v1',
         '',
       ].join('\r\n'),
     );
     expect(fs.readFileSync(actionPath, 'utf8')).toContain(
-      `uses : voidzero-dev/setup-vp@${SETUP_VP_VERSION}`,
+      `uses : lineddots/setup-lined@${SETUP_VP_VERSION}`,
     );
-    expect(fs.readFileSync(nestedWorkflowPath, 'utf8')).toContain('setup-vp@v1');
+    expect(fs.readFileSync(nestedWorkflowPath, 'utf8')).toContain('setup-lined@v1');
     expect(report.setupVpVersionUpdatedFileCount).toBe(2);
 
     expect(migrateSetupVpVersion(tmpDir, report)).toEqual([]);
@@ -1882,13 +1882,13 @@ describe('migrateSetupVpVersion', () => {
     );
     const outsideScopePath = path.join(tmpDir, 'ci', 'actions', 'outside-scope', 'action.yml');
     const compositeAction =
-      'runs:\n  using: composite\n  steps:\n    - uses: voidzero-dev/setup-vp@v1\n';
+      'runs:\n  using: composite\n  steps:\n    - uses: lineddots/setup-lined@v1\n';
     const nonCompositeAction = [
       'inputs:',
       '  example:',
       '    description: Example workflow text',
       '    default: |',
-      '      - uses: voidzero-dev/setup-vp@v1',
+      '      - uses: lineddots/setup-lined@v1',
       'runs:',
       '  using: node20',
       '  main: index.js',
@@ -1909,7 +1909,7 @@ describe('migrateSetupVpVersion', () => {
 
     expect(updatedFiles).toEqual(['.github/ci/actions/setup/action.yml']);
     expect(fs.readFileSync(actionPath, 'utf8')).toContain(
-      `uses: voidzero-dev/setup-vp@${SETUP_VP_VERSION}`,
+      `uses: lineddots/setup-lined@${SETUP_VP_VERSION}`,
     );
     expect(fs.readFileSync(nonCompositePath, 'utf8')).toBe(nonCompositeAction);
     expect(fs.readFileSync(outsideScopePath, 'utf8')).toBe(compositeAction);
@@ -2048,14 +2048,14 @@ function makeWorkspaceInfo(
 
 function checkBootstrapPass(workspace: WorkspaceInfo, expectedChange: boolean): void {
   const { rootDir, packageManager, packages, packageManagerVersion } = workspace;
-  const pending = detectVitePlusBootstrapPending(
+  const pending = detectlinedBootstrapPending(
     rootDir,
     packageManager,
     packages,
     packageManagerVersion,
   );
   expect(pending).toBe(expectedChange);
-  expect(ensureVitePlusBootstrap(workspace).changed).toBe(expectedChange);
+  expect(ensurelinedBootstrap(workspace).changed).toBe(expectedChange);
 }
 
 describe('first migration preserves pnpm workspace membership', () => {
@@ -2176,18 +2176,18 @@ describe('WebDriverIO browser overrides', () => {
     expect(
       fixtureObject(readJson(path.join(tmpDir, 'package.json')).devDependencies)[provider],
     ).toBe('^5.2.0');
-    expect(detectVitePlusBootstrapPending(tmpDir, manager, [], version)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, manager, [], version)).toBe(false);
 
     // Only this override is stale: it must trigger existing-Lined reconciliation.
     const file = path.join(tmpDir, overrideFile(manager, version));
     const pkg = file.endsWith('.yaml') ? readYamlObject(file) : readJson(file);
     fixtureObject(overrideMap(pkg, manager, version))[key] = '5.0.0';
     fs.writeFileSync(file, JSON.stringify(pkg));
-    expect(detectVitePlusBootstrapPending(tmpDir, manager, [], version)).toBe(true);
-    expect(ensureVitePlusBootstrap(workspace).changed).toBe(true);
+    expect(detectlinedBootstrapPending(tmpDir, manager, [], version)).toBe(true);
+    expect(ensurelinedBootstrap(workspace).changed).toBe(true);
     expect(readOverrides(manager, version)).toHaveProperty([key], VITEST_VERSION);
-    expect(detectVitePlusBootstrapPending(tmpDir, manager, [], version)).toBe(false);
-    expect(ensureVitePlusBootstrap(workspace).changed).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, manager, [], version)).toBe(false);
+    expect(ensurelinedBootstrap(workspace).changed).toBe(false);
   });
 
   it.each(managers)('detects the provider in a workspace member on %s %s', (manager, version) => {
@@ -2210,12 +2210,12 @@ describe('WebDriverIO browser overrides', () => {
     const key = manager === PackageManager.pnpm ? pnpmOverrideKey(browser) : browser;
     expect(readOverrides(manager, version)).toHaveProperty([key], VITEST_VERSION);
     // Reconcile workspace package-manager fields, then check repeat-run stability.
-    ensureVitePlusBootstrap(workspace);
+    ensurelinedBootstrap(workspace);
     expect(readOverrides(manager, version)).toHaveProperty([key], VITEST_VERSION);
-    expect(detectVitePlusBootstrapPending(tmpDir, manager, workspace.packages, version)).toBe(
+    expect(detectlinedBootstrapPending(tmpDir, manager, workspace.packages, version)).toBe(
       false,
     );
-    expect(ensureVitePlusBootstrap(workspace).changed).toBe(false);
+    expect(ensurelinedBootstrap(workspace).changed).toBe(false);
   });
 
   it.each(managers)(
@@ -2232,7 +2232,7 @@ describe('WebDriverIO browser overrides', () => {
   );
 });
 
-describe('ensureVitePlusBootstrap', () => {
+describe('ensurelinedBootstrap', () => {
   let tmpDir: string;
 
   beforeEach(() => {
@@ -2249,14 +2249,14 @@ describe('ensureVitePlusBootstrap', () => {
       JSON.stringify({ name: 'test', devDependencies: { 'lined': 'latest' } }),
     );
 
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.npm)).toBe(true);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.npm)).toBe(true);
 
     const report = createMigrationReport();
-    const result = ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm), report);
+    const result = ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm), report);
 
     expect(result.changed).toBe(true);
     expect(report.packageManagerBootstrapConfigured).toBe(true);
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.npm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.npm)).toBe(false);
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(fixtureObject(pkg, 'overrides').vite).toContain('@lined/core');
@@ -2280,9 +2280,9 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm, [], '10.5.0')).toBe(true);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm, [], '10.5.0')).toBe(true);
 
-    const result = ensureVitePlusBootstrap(
+    const result = ensurelinedBootstrap(
       makeWorkspaceInfo(tmpDir, PackageManager.pnpm, '10.5.0'),
     );
     expect(result.changed).toBe(true);
@@ -2296,7 +2296,7 @@ describe('ensureVitePlusBootstrap', () => {
 
     // A fully migrated project must converge to the "already using Lined"
     // fast exit instead of re-running the bootstrap forever.
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm, [], '10.5.0')).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm, [], '10.5.0')).toBe(false);
   });
 
   it('adds the direct bun `vite` edge as `catalog:` (not the concrete core alias) so the vitest peer resolves on a WORKSPACE upgrade', () => {
@@ -2316,7 +2316,7 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    const result = ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.bun));
+    const result = ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.bun));
 
     expect(result.changed).toBe(true);
     const pkg = readJson(path.join(tmpDir, 'package.json'));
@@ -2358,7 +2358,7 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.bun));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.bun));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg).toHaveProperty(['overrides', 'vite'], 'catalog:');
@@ -2398,7 +2398,7 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    const result = ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.bun));
+    const result = ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.bun));
     expect(result.changed).toBe(true);
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
@@ -2424,7 +2424,7 @@ describe('ensureVitePlusBootstrap', () => {
       expect(spec).not.toMatch(/^catalog:/);
     }
     // A second pass is a no-op: the standalone project is already settled.
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.bun)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.bun)).toBe(false);
   });
 
   it.each([
@@ -2485,8 +2485,8 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.bun)).toBe(false);
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.bun, '1.2.14'));
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.bun)).toBe(false);
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.bun, '1.2.14'));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg.devDependencies).toEqual({ vite: 'catalog:', 'lined': 'catalog:' });
@@ -2549,7 +2549,7 @@ describe('ensureVitePlusBootstrap', () => {
         }),
       );
       const workspace = makeWorkspaceInfo(tmpDir, PackageManager.bun, version);
-      ensureVitePlusBootstrap(workspace);
+      ensurelinedBootstrap(workspace);
       const pkg = readJson(file);
       expect(pkg).toHaveProperty(
         ['devDependencies', 'lined'],
@@ -2560,9 +2560,9 @@ describe('ensureVitePlusBootstrap', () => {
       expect(resolver(fixtureString(pkg, 'devDependencies', 'lined'), 'lined')).toBe(
         'latest',
       );
-      expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.bun)).toBe(false);
+      expect(detectlinedBootstrapPending(tmpDir, PackageManager.bun)).toBe(false);
       const before = fs.readFileSync(file, 'utf8');
-      ensureVitePlusBootstrap(workspace);
+      ensurelinedBootstrap(workspace);
       expect(fs.readFileSync(file, 'utf8')).toBe(before);
     },
   );
@@ -2589,7 +2589,7 @@ describe('ensureVitePlusBootstrap', () => {
           : { workspaces: [], ...catalogs }),
       }),
     );
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.bun, version));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.bun, version));
     const pkg = readJson(file);
     const active = location === 'nested' ? pkg.workspaces : pkg;
     expect(active).toHaveProperty(['catalog', 'vite'], LINED_OVERRIDE_PACKAGES.vite);
@@ -2600,7 +2600,7 @@ describe('ensureVitePlusBootstrap', () => {
     expect(resolver(fixtureString(pkg, 'devDependencies', 'vite'), 'vite')).toBe(
       LINED_OVERRIDE_PACKAGES.vite,
     );
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.bun)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.bun)).toBe(false);
   });
 
   it('adds a missing @vitest/* entry to the bun catalog it now references', () => {
@@ -2621,7 +2621,7 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.bun, '1.4.4'));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.bun, '1.4.4'));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg).toHaveProperty(['devDependencies', '@vitest/coverage-v8'], 'catalog:');
@@ -2644,7 +2644,7 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.bun, '1.2.20'));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.bun, '1.2.20'));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg).toHaveProperty(['devDependencies', '@vitest/utils'], 'catalog:');
@@ -2665,7 +2665,7 @@ describe('ensureVitePlusBootstrap', () => {
       `catalog:\n  vite: '${LINED_OVERRIDE_PACKAGES.vite}'\n  lined: 0.1.20\noverrides:\n  vite: 'catalog:'\n`,
     );
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm, '10.33.0'));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm, '10.33.0'));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     const workspace = fixtureObject(
@@ -2690,7 +2690,7 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.bun, '1.4.4'));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.bun, '1.4.4'));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg).toHaveProperty(['devDependencies', 'lined'], 'catalog:build');
@@ -2717,12 +2717,12 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.bun)).toBe(true);
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.bun, '1.4.4'));
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.bun)).toBe(true);
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.bun, '1.4.4'));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(fixtureObject(pkg, 'workspaces', 'catalog')['lined']).not.toBe('0.1.20');
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.bun)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.bun)).toBe(false);
   });
 
   it('keeps concrete specs on bun < 1.2.21, which ignores a top-level catalog', () => {
@@ -2740,7 +2740,7 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.bun, '1.2.20'));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.bun, '1.2.20'));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg.devDependencies).toEqual({
@@ -2748,7 +2748,7 @@ describe('ensureVitePlusBootstrap', () => {
       'lined': 'latest',
     });
     expect(pkg.catalog).toBeUndefined();
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.bun)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.bun)).toBe(false);
   });
 
   it('rewrites a STANDALONE bun `catalog:` override to the concrete core alias (catalogs unsupported)', () => {
@@ -2780,9 +2780,9 @@ describe('ensureVitePlusBootstrap', () => {
 
     // Detection must not accept the dangling `catalog:` override as satisfied via
     // the unsupported catalog resolver: the project is still pending.
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.bun)).toBe(true);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.bun)).toBe(true);
 
-    const result = ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.bun));
+    const result = ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.bun));
     expect(result.changed).toBe(true);
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
@@ -2792,7 +2792,7 @@ describe('ensureVitePlusBootstrap', () => {
     expect(fixtureObject(pkg, 'overrides').vite).not.toMatch(/^catalog:/);
 
     // Settled afterward: a second detect pass is a no-op.
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.bun)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.bun)).toBe(false);
   });
 
   it('injects a SORTED direct `vite` edge for an npm opt-in-provider project on upgrade', () => {
@@ -2815,7 +2815,7 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    const result = ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
+    const result = ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
 
     expect(result.changed).toBe(true);
     const pkg = readJson(path.join(tmpDir, 'package.json'));
@@ -2837,7 +2837,7 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg.devDependencies).toEqual({ 'lined': 'catalog:' });
@@ -2853,7 +2853,7 @@ describe('ensureVitePlusBootstrap', () => {
         vitest: 'catalog:',
       },
     });
-    ensureVitePlusBootstrap(workspace);
+    ensurelinedBootstrap(workspace);
     const pkg = readJson(manifest);
     delete fixtureObject(pkg, 'devDependencies').vite;
     writePkgAt(tmpDir, pkg);
@@ -2878,8 +2878,8 @@ describe('ensureVitePlusBootstrap', () => {
         },
       }),
     );
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.npm)).toBe(true);
-    const result = ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.npm)).toBe(true);
+    const result = ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
 
     // Both managed aliases must match the active toolchain target. Keeping the
     // old core alias while rewriting a direct `vite` dependency causes npm's
@@ -2892,7 +2892,7 @@ describe('ensureVitePlusBootstrap', () => {
     expect(overrides.vitest).toBeUndefined();
     expect(overrides['@vitest/expect']).toBeUndefined();
     expect(overrides['@vitest/coverage-v8']).toBeUndefined();
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.npm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.npm)).toBe(false);
   });
 
   it('adds the Vite alias to a nested npm override and preserves its child overrides', () => {
@@ -2952,11 +2952,11 @@ describe('ensureVitePlusBootstrap', () => {
         JSON.stringify({
           name: 'test',
           devDependencies: {
-            'lined': 'https://pkg.pr.new/voidzero-dev/vite-plus@old',
-            vite: 'https://pkg.pr.new/voidzero-dev/vite-plus/@lined/core@old',
+            'lined': 'https://pkg.pr.new/lineddots/lined@old',
+            vite: 'https://pkg.pr.new/lineddots/lined/@lined/core@old',
           },
           overrides: {
-            vite: 'https://pkg.pr.new/voidzero-dev/vite-plus/@lined/core@old',
+            vite: 'https://pkg.pr.new/lineddots/lined/@lined/core@old',
           },
           devEngines: {
             packageManager: { name: 'npm', version: '10.33.0', onFail: 'download' },
@@ -2964,8 +2964,8 @@ describe('ensureVitePlusBootstrap', () => {
         }),
       );
 
-      expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.npm)).toBe(true);
-      ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
+      expect(detectlinedBootstrapPending(tmpDir, PackageManager.npm)).toBe(true);
+      ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
 
       const pkg = readJson(path.join(tmpDir, 'package.json'));
       expect(pkg).toHaveProperty(['devDependencies', 'lined'], 'latest');
@@ -2974,7 +2974,7 @@ describe('ensureVitePlusBootstrap', () => {
         'npm:@lined/core@latest',
       );
       expect(pkg).toHaveProperty(['overrides', 'vite'], 'npm:@lined/core@latest');
-      expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.npm)).toBe(false);
+      expect(detectlinedBootstrapPending(tmpDir, PackageManager.npm)).toBe(false);
     } finally {
       if (savedForceMigrate === undefined) {
         delete process.env.LINED_FORCE_MIGRATE;
@@ -3001,11 +3001,11 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.npm)).toBe(true);
-    const result = ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.npm)).toBe(true);
+    const result = ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
 
     expect(result.changed).toBe(true);
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.npm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.npm)).toBe(false);
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg).toHaveProperty(
       ['devDependencies', 'vite'],
@@ -3032,11 +3032,11 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.npm)).toBe(true);
-    const result = ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.npm)).toBe(true);
+    const result = ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
 
     expect(result.changed).toBe(true);
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.npm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.npm)).toBe(false);
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg).toHaveProperty(['devDependencies', 'lined'], 'latest');
   });
@@ -3047,20 +3047,20 @@ describe('ensureVitePlusBootstrap', () => {
       JSON.stringify({ name: 'test', devDependencies: { 'lined': 'catalog:' } }),
     );
 
-    const result = ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
+    const result = ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
 
     expect(result.changed).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, 'pnpm-workspace.yaml'))).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, 'AGENTS.md'))).toBe(false);
     expect(fs.existsSync(path.join(tmpDir, '.vite-hooks'))).toBe(false);
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
   });
 
   it('allows pkg.pr.new transitive URLs in pnpm workspace config and is idempotent', () => {
     const savedForceMigrate = process.env.LINED_FORCE_MIGRATE;
     const savedViteOverride = LINED_OVERRIDE_PACKAGES.vite;
     const viteOverride =
-      'https://pkg.pr.new/voidzero-dev/vite-plus/@lined/core@0c515e3fbf5c140db35280d700df0bd600838617';
+      'https://pkg.pr.new/lineddots/lined/@lined/core@0c515e3fbf5c140db35280d700df0bd600838617';
     process.env.LINED_FORCE_MIGRATE = '1';
     LINED_OVERRIDE_PACKAGES.vite = viteOverride;
     try {
@@ -3091,15 +3091,15 @@ describe('ensureVitePlusBootstrap', () => {
         ].join('\n'),
       );
 
-      expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
-      const first = ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
+      expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
+      const first = ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
 
       expect(first.packageManagerConfig).toBe(true);
       expect(readYamlObject(path.join(tmpDir, 'pnpm-workspace.yaml')).blockExoticSubdeps).toBe(
         false,
       );
-      expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
-      expect(ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm)).changed).toBe(
+      expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+      expect(ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm)).changed).toBe(
         false,
       );
     } finally {
@@ -3132,7 +3132,7 @@ describe('ensureVitePlusBootstrap', () => {
     );
 
     expect(() =>
-      ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm)),
+      ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm)),
     ).not.toThrow();
 
     const workspace = readYamlObject(path.join(tmpDir, 'pnpm-workspace.yaml'));
@@ -3172,11 +3172,11 @@ describe('ensureVitePlusBootstrap', () => {
       ].join('\n'),
     );
 
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
-    const result = ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
+    const result = ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
 
     expect(result.changed).toBe(true);
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
     const workspace = readYamlObject(path.join(tmpDir, 'pnpm-workspace.yaml'));
     expect(workspace).toHaveProperty(['catalog', 'lined'], 'latest');
   });
@@ -3210,7 +3210,7 @@ describe('ensureVitePlusBootstrap', () => {
       ].join('\n'),
     );
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     const devDependencies = fixtureObject(pkg, 'devDependencies');
@@ -3266,7 +3266,7 @@ describe('ensureVitePlusBootstrap', () => {
       ].join('\n'),
     );
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
 
     // The deleted wrapper alias must no longer survive in the workspace.yaml.
     const workspaceRaw = fs.readFileSync(path.join(tmpDir, 'pnpm-workspace.yaml'), 'utf8');
@@ -3276,7 +3276,7 @@ describe('ensureVitePlusBootstrap', () => {
     expect(JSON.stringify(pkg)).not.toContain('@lined/test');
 
     // And the project must not be left pending (no stale wrapper override anywhere).
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
   });
 
   it('aligns coverage providers to the bundled vitest version (urllib coverage-v8 symptom)', () => {
@@ -3301,13 +3301,13 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.npm)).toBe(true);
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.npm)).toBe(true);
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg).toHaveProperty(['devDependencies', '@vitest/coverage-v8'], VITEST_VERSION);
     expect(pkg).toHaveProperty(['devDependencies', 'vitest'], VITEST_VERSION);
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.npm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.npm)).toBe(false);
   });
 
   it('aligns the full @vitest/* ecosystem (ui, web-worker) but leaves @vitest/eslint-plugin alone', () => {
@@ -3333,7 +3333,7 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg).toHaveProperty(['devDependencies', '@vitest/ui'], VITEST_VERSION);
@@ -3402,9 +3402,9 @@ describe('ensureVitePlusBootstrap', () => {
     };
 
     expect(
-      detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm, workspaceInfo.packages),
+      detectlinedBootstrapPending(tmpDir, PackageManager.pnpm, workspaceInfo.packages),
     ).toBe(true);
-    ensureVitePlusBootstrap(workspaceInfo);
+    ensurelinedBootstrap(workspaceInfo);
 
     const pkg = readJson(path.join(appDir, 'package.json'));
     expect(pkg).toHaveProperty(['devDependencies', '@vitest/coverage-istanbul'], 'catalog:');
@@ -3417,7 +3417,7 @@ describe('ensureVitePlusBootstrap', () => {
     expect(workspace).toHaveProperty(['catalog', '@vitest/web-worker'], VITEST_VERSION);
     expect(workspace).toHaveProperty(['catalogs', 'test', '@vitest/ui'], VITEST_VERSION);
     expect(
-      detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm, workspaceInfo.packages),
+      detectlinedBootstrapPending(tmpDir, PackageManager.pnpm, workspaceInfo.packages),
     ).toBe(false);
   });
 
@@ -3462,7 +3462,7 @@ describe('ensureVitePlusBootstrap', () => {
       ].join('\n'),
     );
 
-    ensureVitePlusBootstrap({
+    ensurelinedBootstrap({
       ...makeWorkspaceInfo(tmpDir, PackageManager.pnpm),
       isMonorepo: true,
       workspacePatterns: ['packages/*'],
@@ -3524,7 +3524,7 @@ describe('ensureVitePlusBootstrap', () => {
       ].join('\n'),
     );
 
-    ensureVitePlusBootstrap({
+    ensurelinedBootstrap({
       ...makeWorkspaceInfo(tmpDir, PackageManager.pnpm),
       isMonorepo: true,
       workspacePatterns: ['packages/*'],
@@ -3581,7 +3581,7 @@ describe('ensureVitePlusBootstrap', () => {
       ...workspaceInfo.downloadPackageManager,
       version: '9.15.9',
     };
-    ensureVitePlusBootstrap(workspaceInfo);
+    ensurelinedBootstrap(workspaceInfo);
 
     const pkg = readJson(path.join(pkgDir, 'package.json'));
     // pnpm 9.15.9 supports catalogs (>= 9.5.0), so the reconciled toolchain edges
@@ -3637,7 +3637,7 @@ describe('ensureVitePlusBootstrap', () => {
       ...workspaceInfo.downloadPackageManager,
       version: '9.4.0',
     };
-    ensureVitePlusBootstrap(workspaceInfo);
+    ensurelinedBootstrap(workspaceInfo);
 
     const pkg = readJson(path.join(pkgDir, 'package.json'));
     // 9.4.0 < 9.5.0: the existing toolchain edge is concrete.
@@ -3689,7 +3689,7 @@ describe('ensureVitePlusBootstrap', () => {
       ...workspaceInfo.downloadPackageManager,
       version: '9.15.9',
     };
-    ensureVitePlusBootstrap(workspaceInfo);
+    ensurelinedBootstrap(workspaceInfo);
 
     const rootPkg = readJson(path.join(tmpDir, 'package.json')) as {
       pnpm?: { overrides?: Record<string, string> };
@@ -3722,7 +3722,7 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg).toHaveProperty(['devDependencies', '@vitest/coverage-c8'], '^0.33.0');
@@ -3773,12 +3773,12 @@ describe('ensureVitePlusBootstrap', () => {
     );
     fs.writeFileSync(path.join(tmpDir, '.yarnrc.yml'), 'nodeLinker: pnp\n');
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.yarn));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.yarn));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg).toHaveProperty(['devDependencies', 'vitest'], 'catalog:');
     expect(pkg).toHaveProperty(['resolutions', 'vitest'], VITEST_VERSION);
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.yarn)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.yarn)).toBe(false);
   });
 
   it('preserves existing Vitest when dependency peer metadata is unavailable', () => {
@@ -3801,12 +3801,12 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg).toHaveProperty(['devDependencies', 'vitest'], VITEST_VERSION);
     expect(pkg).toHaveProperty(['overrides', 'vitest'], VITEST_VERSION);
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.npm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.npm)).toBe(false);
   });
 
   it.each([
@@ -3859,12 +3859,12 @@ describe('ensureVitePlusBootstrap', () => {
     );
     writeReference(tmpDir);
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg).toHaveProperty(['devDependencies', 'vitest'], VITEST_VERSION);
     expect(pkg).toHaveProperty(['overrides', 'vitest'], VITEST_VERSION);
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.npm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.npm)).toBe(false);
   });
 
   it('does not treat @vitest/eslint-plugin as runner usage', () => {
@@ -3892,7 +3892,7 @@ describe('ensureVitePlusBootstrap', () => {
       "import vitest from '@vitest/eslint-plugin';\nimport { diff } from '@vitest/utils';\nexport default [vitest.configs.recommended, diff];\n",
     );
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg).toHaveProperty(['devDependencies', '@vitest/eslint-plugin'], '^1.6.0');
@@ -3951,7 +3951,7 @@ describe('ensureVitePlusBootstrap', () => {
       packages: [{ name: 'starter', path: 'templates/starter' }],
     };
     const pending = (owners?: RetainedImportDependencies) =>
-      detectVitePlusBootstrapPending(
+      detectlinedBootstrapPending(
         tmpDir,
         workspace.packageManager,
         workspace.packages,
@@ -3959,12 +3959,12 @@ describe('ensureVitePlusBootstrap', () => {
         owners,
       );
 
-    ensureVitePlusBootstrap(workspace);
+    ensurelinedBootstrap(workspace);
     expect(pending()).toBe(false);
 
     const owners = { vitest: new Set([templateDir]), browser: new Map<string, Set<string>>() };
     expect(pending(owners)).toBe(true);
-    ensureVitePlusBootstrap(workspace, undefined, owners);
+    ensurelinedBootstrap(workspace, undefined, owners);
     expect(readJson(path.join(templateDir, 'package.json'))).toHaveProperty(
       'devDependencies.vitest',
       'catalog:',
@@ -4019,7 +4019,7 @@ describe('ensureVitePlusBootstrap', () => {
         browser: new Map([[templateDir, new Set([browser, preview])]]),
       };
 
-      ensureVitePlusBootstrap(workspace, undefined, retained);
+      ensurelinedBootstrap(workspace, undefined, retained);
 
       const result = readCatalog(catalogFile);
       expect(result).toHaveProperty(['catalogs', 'tools', browser], VITEST_VERSION);
@@ -4029,7 +4029,7 @@ describe('ensureVitePlusBootstrap', () => {
         peerDependencies: { [preview]: 'catalog:tools' },
       });
       expect(
-        detectVitePlusBootstrapPending(tmpDir, manager, workspace.packages, version, retained),
+        detectlinedBootstrapPending(tmpDir, manager, workspace.packages, version, retained),
       ).toBe(false);
     },
   );
@@ -4084,9 +4084,9 @@ describe('ensureVitePlusBootstrap', () => {
     };
 
     expect(
-      detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm, workspaceInfo.packages),
+      detectlinedBootstrapPending(tmpDir, PackageManager.pnpm, workspaceInfo.packages),
     ).toBe(true);
-    ensureVitePlusBootstrap(workspaceInfo);
+    ensurelinedBootstrap(workspaceInfo);
 
     const rootPkg = readJson(path.join(tmpDir, 'package.json'));
     const appPkg = readJson(path.join(appDir, 'package.json'));
@@ -4096,7 +4096,7 @@ describe('ensureVitePlusBootstrap', () => {
     expect(appPkg).toHaveProperty(['devDependencies', 'vitest'], 'catalog:');
     expect(JSON.stringify(appPkg)).not.toContain('@lined/test');
     expect(
-      detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm, workspaceInfo.packages),
+      detectlinedBootstrapPending(tmpDir, PackageManager.pnpm, workspaceInfo.packages),
     ).toBe(false);
   });
 
@@ -4155,15 +4155,15 @@ describe('ensureVitePlusBootstrap', () => {
     // The stale `catalog:legacy` reference in the workspace package must keep the
     // bootstrap pending even though the root manifest's default catalog is current.
     expect(
-      detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm, workspaceInfo.packages),
+      detectlinedBootstrapPending(tmpDir, PackageManager.pnpm, workspaceInfo.packages),
     ).toBe(true);
 
-    ensureVitePlusBootstrap(workspaceInfo);
+    ensurelinedBootstrap(workspaceInfo);
 
     const workspace = readYamlObject(path.join(tmpDir, 'pnpm-workspace.yaml'));
     expect(workspace).toHaveProperty(['catalogs', 'legacy', 'lined'], 'latest');
     expect(
-      detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm, workspaceInfo.packages),
+      detectlinedBootstrapPending(tmpDir, PackageManager.pnpm, workspaceInfo.packages),
     ).toBe(false);
   });
 
@@ -4202,8 +4202,8 @@ describe('ensureVitePlusBootstrap', () => {
       ].join('\n'),
     );
 
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg).toHaveProperty(['devDependencies', '@vitest/browser-playwright'], 'catalog:');
@@ -4211,7 +4211,7 @@ describe('ensureVitePlusBootstrap', () => {
     expect(pkg).toHaveProperty(['devDependencies', 'vitest'], 'catalog:');
     const workspace = readYamlObject(path.join(tmpDir, 'pnpm-workspace.yaml'));
     expect(workspace).toHaveProperty(['catalog', '@vitest/browser-playwright'], VITEST_VERSION);
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
   });
 
   it('does not add playwright on upgrade when @playwright/test already provides it', () => {
@@ -4252,14 +4252,14 @@ describe('ensureVitePlusBootstrap', () => {
       ].join('\n'),
     );
 
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg.devDependencies).not.toHaveProperty('playwright');
     expect(pkg).toHaveProperty(['devDependencies', 'vitest'], 'catalog:');
     expect(pkg).toHaveProperty(['devDependencies', '@vitest/browser-playwright'], 'catalog:');
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
   });
 
   it('references the catalog for an installed browser provider the injection adds to the catalog', () => {
@@ -4326,7 +4326,7 @@ describe('ensureVitePlusBootstrap', () => {
       workspacePatterns: ['packages/*'],
       packages: [{ name: 'app', path: 'packages/app' }],
     };
-    ensureVitePlusBootstrap(workspaceInfo);
+    ensurelinedBootstrap(workspaceInfo);
 
     const rootPkg = readJson(path.join(tmpDir, 'package.json'));
     const appPkg = readJson(path.join(appDir, 'package.json'));
@@ -4372,15 +4372,15 @@ describe('ensureVitePlusBootstrap', () => {
       ].join('\n'),
     );
 
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg).toHaveProperty(['peerDependencies', 'vitest'], '^4.0.0');
     expect(fixtureObject(pkg, 'devDependencies').vitest).toBeUndefined();
     const workspace = readYamlObject(path.join(tmpDir, 'pnpm-workspace.yaml'));
     expect(fixtureObject(workspace, 'catalogs', 'test').vitest).toBeUndefined();
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
   });
 
   it('keeps Vitest managed when promoting a peer-only browser provider', () => {
@@ -4411,7 +4411,7 @@ describe('ensureVitePlusBootstrap', () => {
       ].join('\n'),
     );
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg).toHaveProperty(['peerDependencies', '@vitest/browser-playwright'], '^4.0.0');
@@ -4422,7 +4422,7 @@ describe('ensureVitePlusBootstrap', () => {
     expect(workspace).toHaveProperty(['catalog', '@vitest/browser-playwright'], VITEST_VERSION);
     expect(workspace).toHaveProperty(['catalog', 'vitest'], VITEST_VERSION);
     expect(workspace).toHaveProperty(['overrides', PNPM_VITEST_OVERRIDE_KEY], 'catalog:');
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
   });
 
   it('rewrites whitespace-tolerant Vitest directives without leaving rerun mutations', () => {
@@ -4483,8 +4483,8 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.npm)).toBe(false);
-    const result = ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.npm)).toBe(false);
+    const result = ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
     expect(result.changed).toBe(false);
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg).toHaveProperty(['overrides', 'vitest'], { '@vitest/runner': '4.0.0' });
@@ -4512,13 +4512,13 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.npm)).toBe(true);
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.npm)).toBe(true);
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(fixtureObject(pkg, 'overrides').vitest).toBeUndefined();
     expect(pkg).toHaveProperty(['overrides', 'vite'], 'npm:@lined/core@latest');
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.npm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.npm)).toBe(false);
   });
 
   it('keeps vitest managed for a direct-usage npm project (@vitest/coverage-v8) and aligns coverage', () => {
@@ -4543,15 +4543,15 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.npm)).toBe(true);
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.npm)).toBe(true);
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.npm));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     // vitest stays managed (the stale wrapper is re-pinned to the bundled version).
     expect(pkg).toHaveProperty(['overrides', 'vitest'], VITEST_VERSION);
     // Coverage provider aligned to the same bundled vitest version.
     expect(pkg).toHaveProperty(['devDependencies', '@vitest/coverage-v8'], VITEST_VERSION);
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.npm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.npm)).toBe(false);
   });
 
   it('removes managed vitest catalog/override/peer entries from pnpm-workspace.yaml in the common case', () => {
@@ -4590,8 +4590,8 @@ describe('ensureVitePlusBootstrap', () => {
       ].join('\n'),
     );
 
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
 
     const workspace = readYamlObject(path.join(tmpDir, 'pnpm-workspace.yaml'));
     // Managed `vitest` is gone from every sink; `vite` stays managed.
@@ -4605,7 +4605,7 @@ describe('ensureVitePlusBootstrap', () => {
     expect(workspace).toHaveProperty(['overrides', PNPM_VITE_OVERRIDE_KEY], 'catalog:');
     expect(workspace).toHaveProperty(['peerDependencyRules', 'allowAny'], ['vite']);
     expect(workspace).toHaveProperty(['peerDependencyRules', 'allowedVersions'], { vite: '*' });
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
   });
 
   it('re-pins a behind lined spec so the upgrade moves off the old version (urllib)', () => {
@@ -4638,12 +4638,12 @@ describe('ensureVitePlusBootstrap', () => {
       ].join('\n'),
     );
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     // lined must no longer be pinned to the old 0.1.x range.
     expect(fixtureObject(pkg, 'devDependencies')['lined']).not.toContain('0.1.24');
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
   });
 
   it('removes an empty pnpm field and creates pnpm-workspace.yaml on pnpm 10.6.2+', () => {
@@ -4656,7 +4656,7 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    const result = ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
+    const result = ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
 
     expect(result.changed).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, 'pnpm-workspace.yaml'))).toBe(true);
@@ -4721,8 +4721,8 @@ describe('ensureVitePlusBootstrap', () => {
       ].join('\n'),
     );
 
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
-    const result = ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
+    const result = ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
 
     expect(result.changed).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, 'pnpm-workspace.yaml'))).toBe(true);
@@ -4745,7 +4745,7 @@ describe('ensureVitePlusBootstrap', () => {
       react: '*',
       vite: '*',
     });
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
   });
 
   it('keeps pnpm settings in package.json before pnpm 10.6.2', () => {
@@ -4764,7 +4764,7 @@ describe('ensureVitePlusBootstrap', () => {
     workspaceInfo.packageManagerVersion = '10.6.1';
     workspaceInfo.downloadPackageManager.version = '10.6.1';
 
-    ensureVitePlusBootstrap(workspaceInfo);
+    ensurelinedBootstrap(workspaceInfo);
 
     // Catalogs are supported from 9.5.0, so the reconcile rewrites the
     // toolchain deps to `catalog:` and the catalog itself MUST be written
@@ -4796,13 +4796,13 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
 
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg.pnpm).toEqual({ app: { target: 'desktop' } });
     const workspace = readYamlObject(path.join(tmpDir, 'pnpm-workspace.yaml'));
     expect(workspace).toHaveProperty(['overrides', 'react'], '18.3.1');
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
   });
 
   it('keeps catalog lined pins outside devDependencies while moving pnpm settings', () => {
@@ -4828,8 +4828,8 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
-    const result = ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
+    const result = ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
 
     expect(result.changed).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, 'pnpm-workspace.yaml'))).toBe(true);
@@ -4840,7 +4840,7 @@ describe('ensureVitePlusBootstrap', () => {
     expect(pkg).toHaveProperty(['dependencies', 'lined'], 'catalog:');
     expect(pkg).toHaveProperty(['optionalDependencies', 'lined'], 'catalog:');
     expect(pkg.pnpm).toBeUndefined();
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
   });
 
   it('uses workspace catalog settings for pnpm 10.6.2+ monorepos', () => {
@@ -4853,7 +4853,7 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    const result = ensureVitePlusBootstrap({
+    const result = ensurelinedBootstrap({
       ...makeWorkspaceInfo(tmpDir, PackageManager.pnpm),
       isMonorepo: true,
       workspacePatterns: ['packages/*'],
@@ -4882,8 +4882,8 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.yarn)).toBe(true);
-    const result = ensureVitePlusBootstrap({
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.yarn)).toBe(true);
+    const result = ensurelinedBootstrap({
       ...makeWorkspaceInfo(tmpDir, PackageManager.yarn),
       isMonorepo: true,
       workspacePatterns: ['packages/*'],
@@ -4891,7 +4891,7 @@ describe('ensureVitePlusBootstrap', () => {
 
     expect(result.changed).toBe(true);
     expect(result.packageManagerConfig).toBe(true);
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.yarn)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.yarn)).toBe(false);
     const pkg = readJson(path.join(tmpDir, 'package.json'));
     expect(pkg).toHaveProperty(['devDependencies', 'vite'], 'catalog:');
     expect(pkg).toHaveProperty(['devDependencies', 'lined'], 'catalog:');
@@ -4930,11 +4930,11 @@ describe('ensureVitePlusBootstrap', () => {
       ].join('\n'),
     );
 
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
-    const result = ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
+    const result = ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
 
     expect(result.changed).toBe(true);
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
     // Common case (no @vitest/* dep, no vitest source): the pre-existing managed
     // `vitest` catalog/override/peer entries are REMOVED — only `vite` stays
     // managed. vitest arrives transitively through lined.
@@ -4971,7 +4971,7 @@ describe('ensureVitePlusBootstrap', () => {
       ].join('\n'),
     );
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
 
     const workspace = readYamlObject(path.join(tmpDir, 'pnpm-workspace.yaml'));
     // Lined pins a possibly-fresh vitest; its family must bypass the gate.
@@ -5005,7 +5005,7 @@ describe('ensureVitePlusBootstrap', () => {
       ].join('\n'),
     );
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
 
     const workspace = readYamlObject(path.join(tmpDir, 'pnpm-workspace.yaml')) as {
       minimumReleaseAgeExclude?: Array<string>;
@@ -5033,13 +5033,13 @@ describe('ensureVitePlusBootstrap', () => {
     );
 
     const workspaceInfo = makeWorkspaceInfo(tmpDir, PackageManager.pnpm);
-    ensureVitePlusBootstrap(workspaceInfo);
+    ensurelinedBootstrap(workspaceInfo);
 
     const workspace = readYamlObject(workspacePath);
     expect(workspace.trustPolicy).toBe('no-downgrade');
     expect(workspace.trustPolicyExclude).toEqual(excludes);
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
-    expect(ensureVitePlusBootstrap(workspaceInfo).changed).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+    expect(ensurelinedBootstrap(workspaceInfo).changed).toBe(false);
   });
 
   it('merges the vitest family into an existing yarn npmPreapprovedPackages list', () => {
@@ -5059,7 +5059,7 @@ describe('ensureVitePlusBootstrap', () => {
       ['npmPreapprovedPackages:', '  - "@my-org/*"', ''].join('\n'),
     );
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.yarn));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.yarn));
 
     const yarnrc = readYamlObject(path.join(tmpDir, '.yarnrc.yml'));
     expect(yarnrc.npmPreapprovedPackages).toContain('@my-org/*');
@@ -5077,7 +5077,7 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    const result = ensureVitePlusBootstrap({
+    const result = ensurelinedBootstrap({
       ...makeWorkspaceInfo(tmpDir, PackageManager.pnpm),
       isMonorepo: true,
       workspacePatterns: ['packages/*'],
@@ -5111,7 +5111,7 @@ describe('ensureVitePlusBootstrap', () => {
     expect(pkg).toHaveProperty(['devDependencies', 'lined'], 'catalog:');
     expect(fixtureObject(pkg, 'devDependencies').vitest).toBeUndefined();
     expect(pkg.devEngines).toBeUndefined();
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.yarn)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.yarn)).toBe(false);
 
     rewriteStandaloneProject(tmpDir, workspaceInfo, true, true);
     expect(fs.readFileSync(path.join(tmpDir, 'package.json'), 'utf8')).toBe(firstPackageJson);
@@ -5119,7 +5119,7 @@ describe('ensureVitePlusBootstrap', () => {
   });
 
   // Finding 1: rewriteYarnrcYml ALWAYS writes the vitest age-gate exemptions to
-  // npmPreapprovedPackages, but yarnrcSatisfiesVitePlus never checked them, so an
+  // npmPreapprovedPackages, but yarnrcSatisfieslined never checked them, so an
   // otherwise-current Yarn project that lacked them took the "already Lined" path
   // and never got the exemptions -> hardened-mode install rejects fresh vitest.
   it('treats a yarn project missing the npmPreapprovedPackages vitest exemptions as pending', () => {
@@ -5147,14 +5147,14 @@ describe('ensureVitePlusBootstrap', () => {
     );
 
     // Missing exemptions -> still pending (so they get written).
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.yarn)).toBe(true);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.yarn)).toBe(true);
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.yarn));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.yarn));
 
     const yarnrc = readYamlObject(path.join(tmpDir, '.yarnrc.yml'));
     expect(yarnrc.npmPreapprovedPackages).toContain('vitest');
     expect(yarnrc.npmPreapprovedPackages).toContain('@vitest/*');
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.yarn)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.yarn)).toBe(false);
   });
 
   it('keeps npmPreapprovedPackages out of a yarn project below 4.10.0', () => {
@@ -5167,12 +5167,12 @@ describe('ensureVitePlusBootstrap', () => {
       }),
     );
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.yarn, '3.6.0'));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.yarn, '3.6.0'));
 
     expect(readYamlObject(path.join(tmpDir, '.yarnrc.yml'))).toEqual({
       nodeLinker: 'node-modules',
     });
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.yarn)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.yarn)).toBe(false);
   });
 
   // Finding 2: rewritePnpmWorkspaceYaml adds the Lined/vitest exemptions to
@@ -5209,15 +5209,15 @@ describe('ensureVitePlusBootstrap', () => {
       ].join('\n'),
     );
 
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
 
-    ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
+    ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, PackageManager.pnpm));
 
     const workspace = readYamlObject(path.join(tmpDir, 'pnpm-workspace.yaml'));
     expect(workspace.minimumReleaseAgeExclude).toContain('vitest');
     expect(workspace.minimumReleaseAgeExclude).toContain('@vitest/*');
     expect(workspace.minimumReleaseAgeExclude).toContain('lined');
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
   });
 
   // Finding 4: the bun reconcile injected a direct `vite` devDependency into EVERY
@@ -5262,7 +5262,7 @@ describe('ensureVitePlusBootstrap', () => {
         { name: '@scope/util', path: 'packages/util' },
       ],
     };
-    ensureVitePlusBootstrap(workspaceInfo);
+    ensurelinedBootstrap(workspaceInfo);
 
     // The lined-depending workspace still gets the direct vite edge.
     const libPkg = readJson(path.join(libDir, 'package.json'));
@@ -5279,7 +5279,7 @@ describe('ensureVitePlusBootstrap', () => {
   });
 });
 
-describe('ensureVitePlusBootstrap yarn workspace hoisting', () => {
+describe('ensurelinedBootstrap yarn workspace hoisting', () => {
   let tmpDir: string;
   const savedEnv: Record<string, string | undefined> = {};
   // The Yarn-hoisting resolver consults these at highest precedence; clear them so
@@ -5316,7 +5316,7 @@ describe('ensureVitePlusBootstrap yarn workspace hoisting', () => {
   });
 
   // Finding 3: the bootstrap pending check only simulated
-  // reconcileVitePlusBootstrapPackage and ignored the Yarn workspace-hoisting
+  // reconcilelinedBootstrapPackage and ignored the Yarn workspace-hoisting
   // opt-out. An existing Lined Yarn monorepo on `node-modules` +
   // `nmHoistingLimits: workspaces` whose lined workspace lacked
   // `installConfig.hoistingLimits: none` was reported "already using Lined" and
@@ -5366,17 +5366,17 @@ describe('ensureVitePlusBootstrap yarn workspace hoisting', () => {
 
     // The only pending reason is the missing hoisting opt-out.
     expect(
-      detectVitePlusBootstrapPending(tmpDir, PackageManager.yarn, workspaceInfo.packages, '4.12.0'),
+      detectlinedBootstrapPending(tmpDir, PackageManager.yarn, workspaceInfo.packages, '4.12.0'),
     ).toBe(true);
 
-    ensureVitePlusBootstrap(workspaceInfo);
+    ensurelinedBootstrap(workspaceInfo);
 
     const libPkg = readJson(path.join(libDir, 'package.json')) as {
       installConfig?: { hoistingLimits?: string };
     };
     expect(libPkg.installConfig?.hoistingLimits).toBe('none');
     expect(
-      detectVitePlusBootstrapPending(tmpDir, PackageManager.yarn, workspaceInfo.packages, '4.12.0'),
+      detectlinedBootstrapPending(tmpDir, PackageManager.yarn, workspaceInfo.packages, '4.12.0'),
     ).toBe(false);
   });
 });
@@ -5423,7 +5423,7 @@ describe('yarn catalog version gating', () => {
     expect(yarnrc.nodeLinker).toBe('node-modules');
 
     // Idempotent: the project is fully migrated under the same below-floor version.
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.yarn, undefined, '3.6.0')).toBe(
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.yarn, undefined, '3.6.0')).toBe(
       false,
     );
   });
@@ -5443,7 +5443,7 @@ describe('yarn catalog version gating', () => {
     const yarnrc = readYamlObject(path.join(tmpDir, '.yarnrc.yml'));
     expect(yarnrc).toHaveProperty(['catalog', 'vite'], LINED_OVERRIDE_PACKAGES.vite);
 
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.yarn, undefined, '4.12.0')).toBe(
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.yarn, undefined, '4.12.0')).toBe(
       false,
     );
   });
@@ -5798,7 +5798,7 @@ describe('rewriteStandaloneProject pnpm workspace yaml', () => {
     expect(workspace).toHaveProperty(['overrides', 'react'], '18.3.1');
     // A project still on the bare key must read as pending so one `lined migrate`
     // repairs it; once re-keyed it converges.
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
   });
 
   it('re-keys pnpm.overrides in a monorepo root below pnpm 10.6.2 (#2309 review P1)', () => {
@@ -5864,7 +5864,7 @@ describe('rewriteStandaloneProject pnpm workspace yaml', () => {
       JSON.stringify({ name: 'test', devDependencies: { vite: '^7.0.0' } }),
     );
     rewriteStandaloneProject(tmpDir, makeWorkspaceInfo(tmpDir, PackageManager.pnpm), true, true);
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
 
     // Re-introduce the pre-#2309 bare key next to the ranged key.
     const workspacePath = path.join(tmpDir, 'pnpm-workspace.yaml');
@@ -5875,7 +5875,7 @@ describe('rewriteStandaloneProject pnpm workspace yaml', () => {
         .replace('overrides:\n', "overrides:\n  vite: 'catalog:'\n"),
     );
 
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
 
     // One more migrate run drops the bare key and converges again.
     rewriteStandaloneProject(tmpDir, makeWorkspaceInfo(tmpDir, PackageManager.pnpm), true, true);
@@ -6061,7 +6061,7 @@ describe('rewriteStandaloneProject pnpm workspace yaml', () => {
     expect(workspace).toHaveProperty(['overrides', PNPM_VITE_OVERRIDE_KEY], 'catalog:build');
     expect(pkg).toHaveProperty(['devDependencies', 'vite'], 'catalog:build');
     expect(pkg).toHaveProperty(['devDependencies', 'lined'], 'catalog:build');
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
   });
 
   it.each([
@@ -6148,7 +6148,7 @@ describe('rewriteStandaloneProject pnpm workspace yaml', () => {
     );
     expect(workspace).toHaveProperty(['catalogs', 'default', 'lined'], 'latest');
     expect(workspace).toHaveProperty(['overrides', PNPM_VITE_OVERRIDE_KEY], 'catalog:');
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
   });
 
   it('reuses a named-only Vite stack catalog without creating a default catalog', () => {
@@ -6201,7 +6201,7 @@ describe('rewriteStandaloneProject pnpm workspace yaml', () => {
     expect(workspace).toHaveProperty(['overrides', PNPM_VITE_OVERRIDE_KEY], 'catalog:vite-stack');
     expect(pkg).toHaveProperty(['devDependencies', 'vite'], 'catalog:vite-stack');
     expect(pkg).toHaveProperty(['devDependencies', 'lined'], 'catalog:vite-stack');
-    expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+    expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
   });
 
   it('drops only global/lined-parent selector-shaped REMOVE_PACKAGES overrides after moving pnpm config', () => {
@@ -8748,14 +8748,14 @@ describe('rewriteMonorepo bun catalog', () => {
 
       rewriteMonorepo(workspaceInfo, true);
 
-      const vitePlusSpec = (name: string) =>
+      const linedSpec = (name: string) =>
         fixtureObject(
           readJson(path.join(tmpDir, 'packages', name, 'package.json')),
           'devDependencies',
         )['lined'];
-      expect(vitePlusSpec('app')).toBe('latest');
+      expect(linedSpec('app')).toBe('latest');
       // A protocol pin is a deliberate user choice and survives.
-      expect(vitePlusSpec('linked')).toBe('workspace:*');
+      expect(linedSpec('linked')).toBe('workspace:*');
     },
   );
 
@@ -9597,7 +9597,7 @@ describe('existing Lined core migration finalization', () => {
       tsconfigTypes: true,
     });
 
-    expect(finalizeCoreMigrationForExistingVitePlus(workspaceInfo, true)).toEqual({
+    expect(finalizeCoreMigrationForExistinglined(workspaceInfo, true)).toEqual({
       dependencies: false,
       scripts: true,
       tsconfigTypes: true,
@@ -9644,7 +9644,7 @@ describe('existing Lined core migration finalization', () => {
       tsconfigTypes: false,
     });
 
-    finalizeCoreMigrationForExistingVitePlus(workspaceInfo, true, undefined, {
+    finalizeCoreMigrationForExistinglined(workspaceInfo, true, undefined, {
       scripts: true,
       tsconfigTypes: true,
     });
@@ -9678,7 +9678,7 @@ describe('existing Lined core migration finalization', () => {
     };
 
     expect(detectPendingCoreMigration(workspaceInfo).scripts).toBe(true);
-    expect(finalizeCoreMigrationForExistingVitePlus(workspaceInfo, true).scripts).toBe(true);
+    expect(finalizeCoreMigrationForExistinglined(workspaceInfo, true).scripts).toBe(true);
     const appPkg = readJson(path.join(appDir, 'package.json'));
     expect(appPkg).toHaveProperty(['scripts', 'dev'], 'lined dev');
   });
@@ -9699,7 +9699,7 @@ export default defineConfig({
     );
 
     const workspaceInfo = makeWorkspaceInfo(tmpDir, PackageManager.pnpm);
-    expect(finalizeCoreMigrationForExistingVitePlus(workspaceInfo, true)).toEqual({
+    expect(finalizeCoreMigrationForExistinglined(workspaceInfo, true)).toEqual({
       dependencies: false,
       scripts: false,
       tsconfigTypes: false,
@@ -9718,7 +9718,7 @@ export default defineConfig({
       "from 'lined/pack'",
     );
 
-    expect(finalizeCoreMigrationForExistingVitePlus(workspaceInfo, true)).toEqual({
+    expect(finalizeCoreMigrationForExistinglined(workspaceInfo, true)).toEqual({
       dependencies: false,
       scripts: false,
       tsconfigTypes: false,
@@ -9751,7 +9751,7 @@ export default defineConfig({ entry: 'src/index.ts' });
 
     const originalViteConfig = fs.readFileSync(path.join(tmpDir, 'vite.config.ts'), 'utf8');
     const report = createMigrationReport();
-    const result = finalizeCoreMigrationForExistingVitePlus(
+    const result = finalizeCoreMigrationForExistinglined(
       makeWorkspaceInfo(tmpDir, PackageManager.pnpm),
       true,
       report,
@@ -9810,7 +9810,7 @@ export default defineConfig({
     };
     const report = createMigrationReport();
 
-    expect(finalizeCoreMigrationForExistingVitePlus(workspaceInfo, true, report)).toMatchObject({
+    expect(finalizeCoreMigrationForExistinglined(workspaceInfo, true, report)).toMatchObject({
       taskCacheConfig: true,
     });
     expect(fs.readFileSync(path.join(tmpDir, 'vite.config.ts'), 'utf8')).toContain(`      build: {
@@ -9826,7 +9826,7 @@ export default defineConfig({
     expect(report.migratedTaskCacheConfigCount).toBe(2);
     expect(report.warnings).toEqual([]);
 
-    expect(finalizeCoreMigrationForExistingVitePlus(workspaceInfo, true, report)).toMatchObject({
+    expect(finalizeCoreMigrationForExistinglined(workspaceInfo, true, report)).toMatchObject({
       taskCacheConfig: false,
       taskCacheWarnings: [],
     });
@@ -9852,7 +9852,7 @@ export default defineConfig({
     fs.writeFileSync(path.join(tmpDir, 'vite.config.ts'), viteConfig);
     const report = createMigrationReport();
 
-    const result = finalizeCoreMigrationForExistingVitePlus(
+    const result = finalizeCoreMigrationForExistinglined(
       makeWorkspaceInfo(tmpDir, PackageManager.pnpm),
       true,
       report,

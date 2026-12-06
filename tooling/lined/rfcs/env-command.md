@@ -857,14 +857,14 @@ The global CLI installation script (`packages/global/install.sh`) will be update
 5. If already configured, skip silently
 
 ```bash
-$ curl -fsSL https://vite.plus | sh
+$ curl -fsSL https://lined.win | sh
 
-Setting up VITE+...
+Setting up LINED...
 
 Would you want Lined to manage Node.js versions?
 Press Enter to accept (Y/n):
 
-✔ VITE+ successfully installed!
+✔ LINED successfully installed!
 
   The Unified Toolchain for the Web.
 
@@ -1183,7 +1183,7 @@ The `install.sh` script configures PATH in multiple shell files for maximum comp
 
 1. Only modifies files that **already exist** - does not create new rc files
 2. Checks for existing PATH entry to avoid duplicates
-3. Appends with comment marker: `# Lined bin (https://viteplus.dev)`
+3. Appends with comment marker: `# Lined bin (https://lined.win)`
 
 ### Troubleshooting PATH Issues
 

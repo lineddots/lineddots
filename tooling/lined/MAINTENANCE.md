@@ -3,18 +3,18 @@
 ## Publishing preview packages
 
 Add the `preview-build` label to the PR. Each labeled commit is published to the
-[registry bridge](https://registry-bridge.viteplus.dev/-/refs) as the npm
+[registry bridge](https://registry-bridge.lined.win/-/refs) as the npm
 version `0.0.0-commit.<sha>`; the PR gets a sticky comment with the exact
 version and install steps.
 
 Install a preview build with the install script (PR number or commit sha):
 
 ```sh
-curl -fsSL https://vite.plus | LINED_PR_VERSION=1569 bash
+curl -fsSL https://lined.win | LINED_PR_VERSION=1569 bash
 ```
 
 Or pin it in a project through the bridge registry (`.npmrc`:
-`registry=https://registry-bridge.viteplus.dev/`):
+`registry=https://registry-bridge.lined.win/`):
 
 ```sh
 pnpm add lined@0.0.0-commit.<sha>

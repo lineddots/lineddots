@@ -12,7 +12,7 @@ import {
   text,
 } from '@lined/prompts';
 
-import { getPackageManagerOverride, parseCreateArgs, vitePlusHeader } from '../../binding/index.js';
+import { getPackageManagerOverride, parseCreateArgs, linedHeader } from '../../binding/index.js';
 import {
   addFrameworkShim,
   createCatalogDependencyResolver,
@@ -57,7 +57,7 @@ import { findGitRoot, initGitRepository } from '../utils/git.ts';
 import { renderCliDoc } from '../utils/help.ts';
 import { readJsonFile } from '../utils/json.ts';
 import { hasOwnKey } from '../utils/object.ts';
-import { hasVitePlusDependency } from '../utils/package.ts';
+import { haslinedDependency } from '../utils/package.ts';
 import { displayRelative } from '../utils/path.ts';
 import type { CommandRunSummary } from '../utils/prompts.ts';
 import {
@@ -336,7 +336,7 @@ async function main() {
 
   // #region Prepare Stage
   if (options.interactive) {
-    intro(vitePlusHeader());
+    intro(linedHeader());
   }
 
   // check --directory option is valid
@@ -1206,12 +1206,12 @@ Use \`lined create --list\` to list all available templates, or run \`lined crea
   // does for Lined projects. Monorepo packages still need the rewrite to align
   // with the workspace catalog.
   const packageJsonPath = path.join(fullPath, 'package.json');
-  const isVitePlusTemplate =
+  const islinedTemplate =
     !isMonorepo &&
     templateInfo.type === TemplateType.remote &&
     !isForceOverrideMode() &&
     fs.existsSync(packageJsonPath) &&
-    hasVitePlusDependency(readJsonFile(packageJsonPath));
+    haslinedDependency(readJsonFile(packageJsonPath));
 
   // The migrate-before-rewrite reorder is only needed when the template
   // actually ships ESLint or Prettier (e.g. `create-vite --template
@@ -1220,7 +1220,7 @@ Use \`lined create --list\` to list all available templates, or run \`lined crea
   // and relies on `rewrite*Project` to add tarball overrides BEFORE the
   // first install, so install-first would break CI's local-tarball resolve.
   const shouldMigrateLintFmtTools =
-    !isVitePlusTemplate &&
+    !islinedTemplate &&
     (detectEslintProject(fullPath).hasDependency ||
       detectPrettierProject(fullPath).hasDependency ||
       detectTsupProject(fullPath).hasDependency);
@@ -1424,7 +1424,7 @@ Use \`lined create --list\` to list all available templates, or run \`lined crea
       await installAndMigrate(fullPath);
     }
     updateCreateProgress('Applying Lined project setup');
-    if (!isVitePlusTemplate) {
+    if (!islinedTemplate) {
       const skipStagedMigration = shouldSkipStagedMigrationForHooks(
         fullPath,
         shouldSetupHooks,

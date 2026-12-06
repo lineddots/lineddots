@@ -15,7 +15,7 @@ The global CLI is a single binary that combines all the functionality of the lin
 Install the global CLI first
 
 ```bash
-npm install -g @voidzero-dev/global
+npm install -g @lined/global
 ```
 
 ### Global CLI Commands

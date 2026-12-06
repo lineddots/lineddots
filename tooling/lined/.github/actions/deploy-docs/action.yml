@@ -7,16 +7,16 @@ description: >-
 
 inputs:
   void-project:
-    description: 'void.app project to deploy to (e.g. viteplus, viteplus-main).'
+    description: 'void.app project to deploy to (e.g. lined, lined-main).'
     required: true
   void-token:
     description: 'void.app deploy token (pass secrets.VOID_TOKEN).'
     required: true
   site-origin:
     description: >-
-      Origin of this deploy when it is not production viteplus.dev
-      (e.g. https://main.viteplus.dev). When set, the docs build rewrites the
-      https://vite.plus installer URLs to this origin's install scripts.
+      Origin of this deploy when it is not production lined.win
+      (e.g. https://main.lined.win). When set, the docs build rewrites the
+      https://lined.win installer URLs to this origin's install scripts.
       Leave empty for production.
     required: false
     default: ''
@@ -30,10 +30,10 @@ inputs:
 runs:
   using: 'composite'
   steps:
-    - uses: voidzero-dev/setup-vp@3754dd7dbdb32bd8f6d28b6043de13ad3a75f21f # v1.21.1
+    - uses: lineddots/setup-lined@3754dd7dbdb32bd8f6d28b6043de13ad3a75f21f # v1.21.1
       with:
         # Remote caching is not released yet; use the registry bridge build of
-        # https://github.com/voidzero-dev/vite-plus/pull/2842 until it is.
+        # https://github.com/lineddots/lined/pull/2842 until it is.
         version: 0.0.0-commit.11393b1a9ec1739c5897fefd418bdb095a34db7e
         cache: true
         working-directory: docs
@@ -47,7 +47,7 @@ runs:
       working-directory: docs
       env:
         DOCS_SITE_ORIGIN: ${{ inputs.site-origin }}
-        LINED_REMOTE_CACHE_URL: https://voidzero-remote-cache.voidzero-docs.workers.dev/projects/lined
+        LINED_REMOTE_CACHE_URL: https://lineddots-remote-cache.lineddots-docs.workers.dev/projects/lined
         LINED_REMOTE_CACHE: ${{ inputs.remote-cache }}
 
     - run: |

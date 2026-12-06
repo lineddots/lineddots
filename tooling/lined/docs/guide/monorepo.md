@@ -166,7 +166,7 @@ $ lined dev
 Selected package: web (apps/web)
 Tip: run this directly with `lined -C apps/web dev`
 
-  VITE+ v0.2.2
+  LINED v0.2.2
 
   ➜  Local:   http://localhost:5173/
   ➜  Network: use --host to expose
@@ -233,7 +233,7 @@ export default {
 $ lined dev
 note: lined dev: using ./apps/web (defaultPackage in vite.config.ts)
 
-  VITE+ v0.2.2
+  LINED v0.2.2
 
   ➜  Local:   http://localhost:5173/
 ```

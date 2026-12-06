@@ -252,7 +252,7 @@ jobs:
               lined run type-check
               lined run build
               lined run test real-browser-flicker.test.tsx workflow-onboarding-integration.test.tsx
-          - name: viteplus-ws-repro
+          - name: lined-ws-repro
             node-version: 24
             command: |
               lined test run

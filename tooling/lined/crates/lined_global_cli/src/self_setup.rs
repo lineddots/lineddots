@@ -251,7 +251,7 @@ async fn run(
         .filter(|value| !value.is_empty())
         .or_else(|| {
             is_commit_preview_version(version)
-                .then(|| "https://registry-bridge.viteplus.dev/".to_string())
+                .then(|| "https://registry-bridge.lined.win/".to_string())
         });
     let registry = registry.as_deref();
     // The local bootstrap provisions JS dependencies itself after this invocation.
@@ -552,7 +552,7 @@ async fn prepare_mode_change(scope: EnvScope, binary: &Path) -> Result<config::C
         // An explicit mode change skips the combined prompt. Detect other tools independently.
         let node_mode = node_management_override().or_else(|| {
             (!scope.includes_node()
-                && crate::shim::dispatch::find_tool_outside_vite_plus("node").is_some())
+                && crate::shim::dispatch::find_tool_outside_lined("node").is_some())
             .then_some(config::ShimMode::SystemFirst)
         });
         save_management_preferences(node_mode, None).await?

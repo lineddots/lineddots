@@ -396,10 +396,10 @@ async function bundleRolldown() {
   // suffix convention, so these are the loader branches release builds
   // redirect to `<napi.packageName>-<suffix>`. `@napi-rs/cli` loads lazily
   // because only release builds need it (it costs ~120ms to import).
-  let vitePlusPlatformSuffixes: ReadonlySet<string> | undefined;
+  let linedPlatformSuffixes: ReadonlySet<string> | undefined;
   if (process.env.RELEASE_BUILD) {
     const { parseTriple } = await import('@napi-rs/cli');
-    vitePlusPlatformSuffixes = new Set(
+    linedPlatformSuffixes = new Set(
       cliPkgJson.napi.targets.map((target) => parseTriple(target).platformArchABI),
     );
   }
@@ -423,10 +423,10 @@ async function bundleRolldown() {
         return JSON.stringify(rolldownVersion);
       });
       const rules: Array<ReplacementRule> = [...createRolldownRewriteRules(pkgJson.name)];
-      if (vitePlusPlatformSuffixes) {
+      if (linedPlatformSuffixes) {
         const result = rewriteRolldownBindingRequires(source, {
           packageName: cliPkgJson.napi.packageName,
-          platformSuffixes: vitePlusPlatformSuffixes,
+          platformSuffixes: linedPlatformSuffixes,
           // The platform packages publish at the CLI version. The core version
           // encodes the bundled Vite version instead (rfcs/core-version-alignment.md).
           version: cliPkgJson.version,
@@ -456,8 +456,8 @@ async function bundleRolldown() {
   // that reshapes the generated loader, or a Rolldown loader that drops a
   // branch, breaks these invariants; fail the release build instead of
   // shipping a partial rewrite.
-  if (vitePlusPlatformSuffixes) {
-    const missing = [...vitePlusPlatformSuffixes].filter((s) => !rewrittenSuffixes.has(s));
+  if (linedPlatformSuffixes) {
+    const missing = [...linedPlatformSuffixes].filter((s) => !rewrittenSuffixes.has(s));
     if (missing.length > 0 || bindingSpecifierRewrites !== bindingGuardRewrites * 2) {
       throw new Error(
         `bundleRolldown: unexpected Rolldown binding loader shape ` +
@@ -480,7 +480,7 @@ async function bundleTsdown() {
   // a resolvable top-level `tsdown` package. Bundling them here resolves
   // `tsdown/internal` against the bundled tsdown at build time, so `lined pack
   // --exe` and CSS bundling work without users installing anything extra.
-  // See https://github.com/voidzero-dev/vite-plus/issues/1586
+  // See https://github.com/lineddots/lined/issues/1586
   const bundledTsdownPackages = new Set(['@tsdown/exe', '@tsdown/css']);
 
   // Everything else in tsdown's peer dependencies stays external. `lightningcss`
@@ -637,7 +637,7 @@ async function brandTsdown() {
 
 // Wire the bundled `@tsdown/exe` and `@tsdown/css` extensions into the bundled
 // tsdown so they load from the local chunks instead of resolving external
-// top-level packages. See https://github.com/voidzero-dev/vite-plus/issues/1586
+// top-level packages. See https://github.com/lineddots/lined/issues/1586
 async function wireBundledTsdownExtensions() {
   const tsdownDistDir = join(projectDir, 'dist/tsdown');
   // Scan every emitted chunk, not just `build-*.js`: which chunk rolldown hoists

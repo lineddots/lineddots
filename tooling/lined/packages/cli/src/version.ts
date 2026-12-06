@@ -6,7 +6,7 @@ import { LINED_NAME } from './utils/constants.ts';
 import { renderCliDoc } from './utils/help.ts';
 import { isStringRecord } from './utils/json-value.ts';
 import { readJsonFile } from './utils/json.ts';
-import { detectPackageMetadata, hasVitePlusDependency } from './utils/package.ts';
+import { detectPackageMetadata, haslinedDependency } from './utils/package.ts';
 import { accent, log, printHeader } from './utils/terminal.ts';
 
 /** Tool display names in the order shown by `lined --version`. */
@@ -35,19 +35,19 @@ function getCliVersion(): string | null {
 }
 
 function getLocalMetadata(cwd: string): LocalPackageMetadata | null {
-  if (!isVitePlusDeclaredInAncestors(cwd)) {
+  if (!islinedDeclaredInAncestors(cwd)) {
     return null;
   }
   return detectPackageMetadata(cwd, LINED_NAME) ?? null;
 }
 
-function isVitePlusDeclaredInAncestors(cwd: string): boolean {
+function islinedDeclaredInAncestors(cwd: string): boolean {
   let currentDir = path.resolve(cwd);
   while (true) {
     const packageJsonPath = path.join(currentDir, 'package.json');
     try {
       const pkg = readJsonFile(packageJsonPath);
-      if (hasVitePlusDependency(pkg)) {
+      if (haslinedDependency(pkg)) {
         return true;
       }
     } catch {

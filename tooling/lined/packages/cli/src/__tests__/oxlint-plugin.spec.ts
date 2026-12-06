@@ -6,13 +6,13 @@ import { RuleTester } from 'oxlint/plugins-dev';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  createDefaultVitePlusLintConfig,
-  ensureVitePlusImportRuleDefaults,
+  createDefaultlinedLintConfig,
+  ensurelinedImportRuleDefaults,
   PREFER_LINED_IMPORTS_RULE,
   PREFER_LINED_IMPORTS_RULE_NAME,
   LINED_OXLINT_PLUGIN_SPECIFIER,
 } from '../oxlint-plugin-config.ts';
-import { preferVitePlusImportsRule, rewriteVitePlusImportSpecifier } from '../oxlint-plugin.ts';
+import { preferlinedImportsRule, rewritelinedImportSpecifier } from '../oxlint-plugin.ts';
 
 const nuxtTestFilename = path.join(
   import.meta.dirname,
@@ -70,7 +70,7 @@ const viteDevPackageConfig = path.join(
 describe('oxlint plugin config defaults', () => {
   it('adds lined js plugin and lint rule defaults', () => {
     expect(
-      createDefaultVitePlusLintConfig({
+      createDefaultlinedLintConfig({
         includeTypeAwareDefaults: true,
       }),
     ).toEqual({
@@ -92,7 +92,7 @@ describe('oxlint plugin config defaults', () => {
 
   it('preserves explicit user settings while backfilling defaults', () => {
     expect(
-      ensureVitePlusImportRuleDefaults({
+      ensurelinedImportRuleDefaults({
         jsPlugins: [LINED_OXLINT_PLUGIN_SPECIFIER],
         rules: {
           [PREFER_LINED_IMPORTS_RULE]: 'off',
@@ -109,7 +109,7 @@ describe('oxlint plugin config defaults', () => {
   });
 });
 
-describe('rewriteVitePlusImportSpecifier', () => {
+describe('rewritelinedImportSpecifier', () => {
   it.each([
     ['coverage', 'node'],
     ['reporters', 'node'],
@@ -117,39 +117,39 @@ describe('rewriteVitePlusImportSpecifier', () => {
     ['snapshot', 'runtime'],
   ])('migrates the legacy Lined %s alias to %s', (from, to) => {
     const target = `lined/test/${to}`;
-    expect(rewriteVitePlusImportSpecifier(`lined/test/${from}`)).toBe(target);
-    expect(rewriteVitePlusImportSpecifier(target)).toBeNull();
-    expect(rewriteVitePlusImportSpecifier('lined/test/mocker')).toBeNull();
+    expect(rewritelinedImportSpecifier(`lined/test/${from}`)).toBe(target);
+    expect(rewritelinedImportSpecifier(target)).toBeNull();
+    expect(rewritelinedImportSpecifier('lined/test/mocker')).toBeNull();
   });
 
   it('rewrites supported vite and vitest specifiers', () => {
-    expect(rewriteVitePlusImportSpecifier('vite')).toBe('lined');
-    expect(rewriteVitePlusImportSpecifier('vite/client')).toBe('lined/client');
-    expect(rewriteVitePlusImportSpecifier('vitest')).toBe('lined/test');
-    expect(rewriteVitePlusImportSpecifier('vitest/config')).toBe('lined');
-    expect(rewriteVitePlusImportSpecifier('@vitest/browser')).toBe('lined/test/browser');
-    expect(rewriteVitePlusImportSpecifier('@vitest/browser/context')).toBe(
+    expect(rewritelinedImportSpecifier('vite')).toBe('lined');
+    expect(rewritelinedImportSpecifier('vite/client')).toBe('lined/client');
+    expect(rewritelinedImportSpecifier('vitest')).toBe('lined/test');
+    expect(rewritelinedImportSpecifier('vitest/config')).toBe('lined');
+    expect(rewritelinedImportSpecifier('@vitest/browser')).toBe('lined/test/browser');
+    expect(rewritelinedImportSpecifier('@vitest/browser/context')).toBe(
       'lined/test/browser/context',
     );
-    expect(rewriteVitePlusImportSpecifier('@vitest/browser/client')).toBe('lined/test/client');
-    expect(rewriteVitePlusImportSpecifier('@vitest/browser/locators')).toBe(
+    expect(rewritelinedImportSpecifier('@vitest/browser/client')).toBe('lined/test/client');
+    expect(rewritelinedImportSpecifier('@vitest/browser/locators')).toBe(
       'lined/test/locators',
     );
-    expect(rewriteVitePlusImportSpecifier('@vitest/browser/matchers')).toBe(
+    expect(rewritelinedImportSpecifier('@vitest/browser/matchers')).toBe(
       'lined/test/matchers',
     );
-    expect(rewriteVitePlusImportSpecifier('@vitest/browser/utils')).toBe('lined/test/utils');
-    expect(rewriteVitePlusImportSpecifier('@vitest/browser-playwright/context')).toBe(
+    expect(rewritelinedImportSpecifier('@vitest/browser/utils')).toBe('lined/test/utils');
+    expect(rewritelinedImportSpecifier('@vitest/browser-playwright/context')).toBe(
       'lined/test/browser/context',
     );
-    expect(rewriteVitePlusImportSpecifier('@vitest/browser-playwright/provider')).toBe(
+    expect(rewritelinedImportSpecifier('@vitest/browser-playwright/provider')).toBe(
       'lined/test/browser/providers/playwright',
     );
-    expect(rewriteVitePlusImportSpecifier('@vitest/browser-preview/provider')).toBe(
+    expect(rewritelinedImportSpecifier('@vitest/browser-preview/provider')).toBe(
       'lined/test/browser/providers/preview',
     );
     for (const suffix of ['', '/provider', '/context', '/future']) {
-      expect(rewriteVitePlusImportSpecifier(`@vitest/browser-webdriverio${suffix}`)).toBeNull();
+      expect(rewritelinedImportSpecifier(`@vitest/browser-webdriverio${suffix}`)).toBeNull();
     }
     for (const source of [
       'lined/test/browser-webdriverio',
@@ -157,27 +157,27 @@ describe('rewriteVitePlusImportSpecifier', () => {
       'lined/test/plugins/browser-webdriverio',
       'vitest/browser-webdriverio',
     ]) {
-      expect(rewriteVitePlusImportSpecifier(source)).toBe('@vitest/browser-webdriverio');
+      expect(rewritelinedImportSpecifier(source)).toBe('@vitest/browser-webdriverio');
     }
-    expect(rewriteVitePlusImportSpecifier('lined/test/browser-webdriverio/context')).toBe(
+    expect(rewritelinedImportSpecifier('lined/test/browser-webdriverio/context')).toBe(
       'lined/test/browser/context',
     );
-    expect(rewriteVitePlusImportSpecifier('@vitest/browser-playwright/locators')).toBeNull();
+    expect(rewritelinedImportSpecifier('@vitest/browser-playwright/locators')).toBeNull();
     // `vitest/package.json` must NOT be rewritten — `lined` does not export
     // `./test/package.json`, so rewriting would break resolution. Mirrors the
     // migrate rewriter's exclusion.
-    expect(rewriteVitePlusImportSpecifier('vitest/package.json')).toBeNull();
+    expect(rewritelinedImportSpecifier('vitest/package.json')).toBeNull();
     // Same for `vite/rolldown` and its subpaths.
-    expect(rewriteVitePlusImportSpecifier('vite/rolldown')).toBeNull();
-    expect(rewriteVitePlusImportSpecifier('vite/rolldown/plugins')).toBeNull();
-    expect(rewriteVitePlusImportSpecifier('vite/rolldownish')).toBe('lined/rolldownish');
+    expect(rewritelinedImportSpecifier('vite/rolldown')).toBeNull();
+    expect(rewritelinedImportSpecifier('vite/rolldown/plugins')).toBeNull();
+    expect(rewritelinedImportSpecifier('vite/rolldownish')).toBe('lined/rolldownish');
     // ...but other `vitest/<sub>` specifiers still rewrite normally.
-    expect(rewriteVitePlusImportSpecifier('vitest/node')).toBe('lined/test/node');
-    expect(rewriteVitePlusImportSpecifier('vitest/coverage')).toBe('lined/test/node');
-    expect(rewriteVitePlusImportSpecifier('vitest/reporters')).toBe('lined/test/node');
-    expect(rewriteVitePlusImportSpecifier('vitest/environments')).toBe('lined/test/runtime');
-    expect(rewriteVitePlusImportSpecifier('vitest/snapshot')).toBe('lined/test/runtime');
-    expect(rewriteVitePlusImportSpecifier('vitest/mocker')).toBe('lined/test/mocker');
+    expect(rewritelinedImportSpecifier('vitest/node')).toBe('lined/test/node');
+    expect(rewritelinedImportSpecifier('vitest/coverage')).toBe('lined/test/node');
+    expect(rewritelinedImportSpecifier('vitest/reporters')).toBe('lined/test/node');
+    expect(rewritelinedImportSpecifier('vitest/environments')).toBe('lined/test/runtime');
+    expect(rewritelinedImportSpecifier('vitest/snapshot')).toBe('lined/test/runtime');
+    expect(rewritelinedImportSpecifier('vitest/mocker')).toBe('lined/test/mocker');
     for (const subpath of [
       'runners',
       'suite',
@@ -185,18 +185,18 @@ describe('rewriteVitePlusImportSpecifier', () => {
       'plugins/expect',
       'unknown',
     ]) {
-      expect(rewriteVitePlusImportSpecifier(`vitest/${subpath}`)).toBeNull();
+      expect(rewritelinedImportSpecifier(`vitest/${subpath}`)).toBeNull();
     }
-    expect(rewriteVitePlusImportSpecifier('tsx')).toBeNull();
+    expect(rewritelinedImportSpecifier('tsx')).toBeNull();
   });
 
   it('maps the Oxlint plugin authoring API to lined', () => {
-    expect(rewriteVitePlusImportSpecifier('@oxlint/plugins')).toBe('lined/lint/plugins');
-    expect(rewriteVitePlusImportSpecifier('oxlint/plugins-dev')).toBe('lined/lint/plugins-dev');
+    expect(rewritelinedImportSpecifier('@oxlint/plugins')).toBe('lined/lint/plugins');
+    expect(rewritelinedImportSpecifier('oxlint/plugins-dev')).toBe('lined/lint/plugins-dev');
     // The bare `oxlint` specifier still serves the config surface. The
     // specifier alone cannot decide it, so the rule checks each import
     // statement.
-    expect(rewriteVitePlusImportSpecifier('oxlint')).toBeNull();
+    expect(rewritelinedImportSpecifier('oxlint')).toBeNull();
   });
 });
 
@@ -214,11 +214,11 @@ function checkImports(filename: string, preservedSpecifiers: ReadonlyArray<strin
         filename,
         code,
         output: `import { ${binding} } from '${replacement}'`,
-        errors: [{ messageId: 'preferVitePlusImports' }],
+        errors: [{ messageId: 'preferlinedImports' }],
       });
     }
   }
-  new RuleTester().run(PREFER_LINED_IMPORTS_RULE_NAME, preferVitePlusImportsRule, tests);
+  new RuleTester().run(PREFER_LINED_IMPORTS_RULE_NAME, preferlinedImportsRule, tests);
 }
 
 describe('package import exceptions', () => {
@@ -268,7 +268,7 @@ new RuleTester({
   languageOptions: {
     sourceType: 'module',
   },
-}).run(PREFER_LINED_IMPORTS_RULE_NAME, preferVitePlusImportsRule, {
+}).run(PREFER_LINED_IMPORTS_RULE_NAME, preferlinedImportsRule, {
   valid: [
     `import { defineConfig } from 'lined'`,
     `export { expect } from 'lined/test'`,

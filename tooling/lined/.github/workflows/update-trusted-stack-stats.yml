@@ -14,7 +14,7 @@ defaults:
 
 jobs:
   update:
-    if: github.repository == 'voidzero-dev/vite-plus' && github.event.repository.fork == false
+    if: github.repository == 'lineddots/lined' && github.event.repository.fork == false
     runs-on: ubuntu-latest
     permissions:
       contents: read

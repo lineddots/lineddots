@@ -9,7 +9,7 @@ Usage: .github/scripts/test-pkg-pr-new-migrate.sh <PR-or-SHA> <project-path> [mi
 Installs an isolated global Lined CLI built from a registry bridge commit build
 and runs `lined migrate` against a local project. The global CLI and the migrated
 project both pin `lined` and `vite` to the matching commit build, resolved
-through the registry bridge (https://github.com/voidzero-dev/pkg-pr-registry-bridge)
+through the registry bridge (https://github.com/lineddots/pkg-pr-registry-bridge)
 so they install like ordinary npm versions (0.0.0-commit.<sha>) instead of
 mutable pkg.pr.new URLs.
 
@@ -74,8 +74,8 @@ if command -v git >/dev/null 2>&1 && git -C "$project_dir" rev-parse --is-inside
   fi
 fi
 
-bridge_registry="https://registry-bridge.viteplus.dev/"
-bridge_download_base="https://registry-bridge.viteplus.dev/voidzero-dev/vite-plus"
+bridge_registry="https://registry-bridge.lined.win/"
+bridge_download_base="https://registry-bridge.lined.win/lineddots/lined"
 
 # Commit builds are immutable; PR-number refs are mutable. The bridge's
 # pkg.pr.new-style download URL exposes the underlying commit via an
@@ -126,7 +126,7 @@ pr_home="${LINED_PKG_PR_NEW_HOME:-$cache_root/lined/pkg-pr-new/$pr_ref}"
 installer_home="$(mktemp -d "${TMPDIR:-/tmp}/lined-pr-installer.XXXXXX")"
 
 lined_bin="$pr_home/bin/lined"
-vite_plus_package_json="$pr_home/current/node_modules/lined/package.json"
+lined_package_json="$pr_home/current/node_modules/lined/package.json"
 global_cli_entry="$pr_home/current/node_modules/lined/dist/bin.js"
 # Follow the installer's active directory: native setup uses the commit version,
 # while the legacy installer uses pkg-pr-new-<sha>.
@@ -138,17 +138,17 @@ read_installed_commit() {
     return
   fi
 
-  if [ -f "$vite_plus_package_json" ]; then
+  if [ -f "$lined_package_json" ]; then
     awk -F '"' '
       $2 == "@lined/core" ||
-        ($2 == "vite" && $4 ~ /^npm:@voidzero-dev\/lined-core@/) {
+        ($2 == "vite" && $4 ~ /^npm:@lined\/lined-core@/) {
         value = $4
         sub(/^.*@/, "", value)               # pkg.pr.new URL form: keep trailing sha
         sub(/^0\.0\.0-commit\./, "", value)  # registry bridge version form: keep sha
         print value
         exit
       }
-    ' "$vite_plus_package_json"
+    ' "$lined_package_json"
   fi
 }
 
@@ -163,7 +163,7 @@ esac
 if [ "$installed_commit" = "$resolved_ref" ] &&
   [ "$current_target_matches" -eq 1 ] &&
   [ -x "$lined_bin" ] &&
-  [ -f "$vite_plus_package_json" ] &&
+  [ -f "$lined_package_json" ] &&
   [ -f "$global_cli_entry" ]; then
   reuse_install=1
 fi
@@ -212,8 +212,8 @@ if [ ! -x "$lined_bin" ]; then
   exit 1
 fi
 
-if [ ! -f "$vite_plus_package_json" ]; then
-  echo "error: installed lined package not found: $vite_plus_package_json" >&2
+if [ ! -f "$lined_package_json" ]; then
+  echo "error: installed lined package not found: $lined_package_json" >&2
   exit 1
 fi
 
@@ -224,9 +224,9 @@ fi
 
 printf '%s\n' "$resolved_ref" > "$commit_marker"
 
-vitest_version="$(awk -F '"' '$2 == "vitest" { print $4; exit }' "$vite_plus_package_json")"
+vitest_version="$(awk -F '"' '$2 == "vitest" { print $4; exit }' "$lined_package_json")"
 if [ -z "$vitest_version" ]; then
-  echo "error: could not determine the bundled Vitest version from $vite_plus_package_json" >&2
+  echo "error: could not determine the bundled Vitest version from $lined_package_json" >&2
   exit 1
 fi
 
@@ -302,7 +302,7 @@ if [ "$is_git_repo" -eq 1 ]; then
   # run. A pre-existing ignored `.npmrc`/`.yarnrc.yml` (private-registry auth
   # tokens) that migrate never touched must not land in the migration diff.
   for cfg in .npmrc .yarnrc.yml; do
-    if [ -f "$project_dir/$cfg" ] && grep -q "registry-bridge.viteplus.dev" "$project_dir/$cfg" 2>/dev/null; then
+    if [ -f "$project_dir/$cfg" ] && grep -q "registry-bridge.lined.win" "$project_dir/$cfg" 2>/dev/null; then
       git -C "$project_dir" add -f "$cfg" 2>/dev/null || true
     fi
   done

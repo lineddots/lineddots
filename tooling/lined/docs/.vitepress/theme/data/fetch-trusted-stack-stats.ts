@@ -83,7 +83,7 @@ async function fetchGithubStargazers(repo: string): Promise<number> {
     Accept: 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
     'User-Agent':
-      'voidzero-dev/vite-plus (docs/.vitepress/theme/data/fetch-trusted-stack-stats.ts)',
+      'lineddots/lined (docs/.vitepress/theme/data/fetch-trusted-stack-stats.ts)',
   });
   const token = process.env.GITHUB_TOKEN;
   if (token !== undefined && token !== '') {

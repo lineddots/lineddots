@@ -2,14 +2,14 @@
  * Apply Lined branding and config-resolution patches to vite source after sync.
  *
  * This script modifies user-visible branding strings in the vite
- * source to show "VITE+" instead of "VITE". It is called automatically
+ * source to show "LINED" instead of "VITE". It is called automatically
  * at the end of `sync-remote-deps.ts` and can also be run independently.
  *
  * Changes applied:
  * 1. constants.ts: Add LINED_VERSION constant
  * 2. cli.ts: Import LINED_VERSION, change CLI name/version, and make banner blue
  * 3. build.ts: Remove startup build banner and change error prefix
- * 4. logger.ts: Change default prefix from '[vite]' to '[vite+]'
+ * 4. logger.ts: Change default prefix from '[vite]' to '[lined]'
  * 5. plugins/reporter.ts: Suppress redundant "vite v<version>" native reporter line
  * 6. config.ts: Suppress the native-loader notice and support an explicit root base
  * 7. rolldown.dts.config.ts: Keep Rolldown's runtime chunk out of declaration output
@@ -150,12 +150,12 @@ export function brandVite(rootDir: string = process.cwd()): void {
     replaceInFile(
       cliFile,
       "`${colors.bold('VITE')} v${VERSION}`",
-      "`${colors.bold('VITE+')} v${LINED_VERSION}`",
+      "`${colors.bold('LINED')} v${LINED_VERSION}`",
     ),
     replaceInFile(
       cliFile,
-      "colors.green(\n            `${colors.bold('VITE+')} v${LINED_VERSION}`,\n          )",
-      "colors.blue(\n            `${colors.bold('VITE+')} v${LINED_VERSION}`,\n          )",
+      "colors.green(\n            `${colors.bold('LINED')} v${LINED_VERSION}`,\n          )",
+      "colors.blue(\n            `${colors.bold('LINED')} v${LINED_VERSION}`,\n          )",
     ),
   ];
   logPatch(
@@ -171,7 +171,7 @@ export function brandVite(rootDir: string = process.cwd()): void {
       / {2}logger\.info\(\n {4}colors\.[a-zA-Z]+\(\n {6}`vite v\$\{VERSION\} \$\{colors\.green\(\n {8}`building \$\{environment\.name\} environment for \$\{environment\.config\.mode\}\.\.\.`,\n {6}\)\}`,\n {4}\),\n {2}\)\n/,
       / {2}logger\.info\(\n {4}colors\.[a-zA-Z]+\(\n {6}`vite\+ v\$\{LINED_VERSION\} \$\{colors\.green\(\n {8}`building \$\{environment\.name\} environment for \$\{environment\.config\.mode\}\.\.\.`,\n {6}\)\}`,\n {4}\),\n {2}\)\n/,
     ]),
-    replaceInFile(buildFile, '`[vite]: Rolldown failed', '`[vite+]: Rolldown failed'),
+    replaceInFile(buildFile, '`[vite]: Rolldown failed', '`[lined]: Rolldown failed'),
   ];
   logPatch(
     'build.ts',
@@ -183,8 +183,8 @@ export function brandVite(rootDir: string = process.cwd()): void {
   const loggerFile = join(nodeDir, 'logger.ts');
   logPatch(
     'logger.ts',
-    "Changed prefix to '[vite+]'",
-    replaceInFile(loggerFile, "prefix = '[vite]'", "prefix = '[vite+]'"),
+    "Changed prefix to '[lined]'",
+    replaceInFile(loggerFile, "prefix = '[vite]'", "prefix = '[lined]'"),
   );
 
   // 5. reporter.ts: Suppress redundant version-only line from native reporter

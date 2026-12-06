@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { types } from 'node:util';
 
-import { ignoreInput, ignoreOutput } from '@voidzero-dev/vite-task-client';
+import { ignoreInput, ignoreOutput } from '@lined/vite-task-client';
 import type { OxfmtConfig } from 'oxfmt';
 import type { OxlintConfig } from 'oxlint';
 import type {
@@ -149,7 +149,7 @@ type DefinedViteUserConfig<T extends ViteUserConfigExport> = T extends ViteUserC
  * and for subpaths the CJS build (e.g. `vitest/config` → `config.cjs`) rather
  * than the ESM entry the test server's module graph needs. Module entries are
  * resolved through Vite's own resolver instead (see
- * [[vitePlusVitestResolverPlugin]]), which honours ESM conditions.
+ * [[linedVitestResolverPlugin]]), which honours ESM conditions.
  *
  * `define-config.ts` is bundled by tsdown in BOTH formats: ESM (`shims: true`,
  * which defines a module-scoped `__dirname`) and CJS (where `__dirname` is the
@@ -157,7 +157,7 @@ type DefinedViteUserConfig<T extends ViteUserConfigExport> = T extends ViteUserC
  * falls back to `import.meta.url`; tsdown rewrites the latter to
  * `pathToFileURL(__filename).href` in the CJS bundle, so it is safe in both.
  */
-const vitePlusRequire = createRequire(
+const linedRequire = createRequire(
   typeof __dirname !== 'undefined' ? __dirname : import.meta.url,
 );
 
@@ -172,12 +172,12 @@ const vitePlusRequire = createRequire(
  * in both.
  */
 // oxlint-disable-next-line unicorn/prefer-import-meta-properties -- The CommonJS build rewrites import.meta.url for this dual-format module.
-const vitePlusModuleFile = fileURLToPath(import.meta.url);
+const linedModuleFile = fileURLToPath(import.meta.url);
 
 /**
  * Absolute path to the bundled `vitest` package's `package.json`, used as a
  * second `this.resolve` importer. Supported transitive packages can be
- * reachable from `vitest`'s location but not from [[vitePlusModuleFile]]
+ * reachable from `vitest`'s location but not from [[linedModuleFile]]
  * under pnpm's isolated layout.
  * Resolving `package.json` is condition-agnostic, so this is safe with
  * `require.resolve`. Cached; `null` once an attempt has failed so we never retry.
@@ -188,7 +188,7 @@ function getVitestAnchor(): string | null {
     return vitestAnchor;
   }
   try {
-    vitestAnchor = vitePlusRequire.resolve('vitest/package.json');
+    vitestAnchor = linedRequire.resolve('vitest/package.json');
   } catch {
     vitestAnchor = null;
   }
@@ -254,7 +254,7 @@ export function isVitestFamilySpecifier(id: string): boolean {
  * module runner handles resolution there.
  *
  * This plugin re-resolves the explicit Vitest runtime allowlist through Vite's OWN
- * resolver, but ROOTED at `lined`'s location ([[vitePlusModuleFile]]) and
+ * resolver, but ROOTED at `lined`'s location ([[linedModuleFile]]) and
  * then the bundled `vitest`'s location ([[getVitestAnchor]]) BEFORE the
  * project. So every such import binds to the same physical (pinned) Vitest that
  * `lined test` spawns as the runner (see `resolveBundled` in `resolve-test.ts`)
@@ -269,12 +269,12 @@ export function isVitestFamilySpecifier(id: string): boolean {
  * bundle-first only changes the project-keeps-its-own-`vitest` case, which is
  * exactly the case we want pinned.
  *
- * Resolution goes through `this.resolve` (NOT [[vitePlusRequire]].resolve) so
+ * Resolution goes through `this.resolve` (NOT [[linedRequire]].resolve) so
  * Vite's ESM export conditions are honoured: a raw `require.resolve` would pick
  * Vitest's CJS `require`-condition entry — a throw-stub for the bare `vitest`
  * root (`index.cjs`), and the CJS build for subpaths (e.g. `vitest/config` →
  * `config.cjs`) instead of the ESM entry. Two bundled anchors are tried because `@vitest/browser*` are
- * direct deps of `lined` (reachable from [[vitePlusModuleFile]]) while the
+ * direct deps of `lined` (reachable from [[linedModuleFile]]) while the
  * nested `@vitest/*` family are deps of `vitest` (reachable only from the
  * `vitest` anchor). The project root remains the last resort for any family id
  * the bundled tree cannot resolve, so this is never worse than deferring first.
@@ -291,9 +291,9 @@ export function isVitestFamilySpecifier(id: string): boolean {
  *     with the bundled runner; Vitest only WARNS on the version skew and then
  *     runs mixed versions (its provider `_initialize` logs and continues, it
  *     does not throw), which silently yields unreliable coverage — so
- *     [[vitePlusCoverageVersionGuardPlugin]] fails fast on a mismatch instead.
+ *     [[linedCoverageVersionGuardPlugin]] fails fast on a mismatch instead.
  */
-function vitePlusVitestResolverPlugin(): PluginOption {
+function linedVitestResolverPlugin(): PluginOption {
   let isVitestServer = false;
   return {
     name: 'lined:vitest-resolver',
@@ -335,7 +335,7 @@ function vitePlusVitestResolverPlugin(): PluginOption {
           ]),
         );
         if (config.test.browser.provider?.name === 'preview') {
-          const previewRequire = createRequire(vitePlusRequire.resolve('@vitest/browser-preview'));
+          const previewRequire = createRequire(linedRequire.resolve('@vitest/browser-preview'));
           // Preview's forced includes need the same isolated-layout fallback.
           // These entries may be CommonJS; the browser optimizer converts them.
           for (const id of ['@testing-library/user-event', '@testing-library/dom']) {
@@ -405,8 +405,8 @@ function vitePlusVitestResolverPlugin(): PluginOption {
         // `skipSelf` avoids infinite recursion back into this plugin.
         const vitestAnchorPath = getVitestAnchor();
         const bundledAnchors = vitestAnchorPath
-          ? [vitePlusModuleFile, vitestAnchorPath]
-          : [vitePlusModuleFile];
+          ? [linedModuleFile, vitestAnchorPath]
+          : [linedModuleFile];
         for (const anchor of bundledAnchors) {
           const resolved = await this.resolve(id, anchor, { ...options, skipSelf: true });
           if (resolved) {
@@ -503,7 +503,7 @@ export function computeAutoInlineList(
   return merged;
 }
 
-function vitePlusAutoInlineMatcherPlugin(): PluginOption {
+function linedAutoInlineMatcherPlugin(): PluginOption {
   let projectRoot = '';
   let isVitestServer = false;
   const installedByRoot = new Map<string, Map<string, boolean>>();
@@ -741,7 +741,7 @@ interface VitestConfigureContext {
  */
 const coverageGuardedVitestInstances = new WeakSet<object>();
 
-function vitePlusCoverageVersionGuardPlugin(): PluginOption {
+function linedCoverageVersionGuardPlugin(): PluginOption {
   return {
     name: 'lined:coverage-version-guard',
     // Vitest invokes this hook via `getSortedPluginHooks('configureVitest')`.
@@ -808,7 +808,7 @@ interface VitestCachePathContext {
  * `configureVitest` again. Observe those attachments as well as the initial
  * list. Both ignore calls are no-ops outside `lined run`.
  */
-function vitePlusVitestCachePathsPlugin(): PluginOption {
+function linedVitestCachePathsPlugin(): PluginOption {
   const observedProjectLists = new WeakSet<object>();
   return {
     name: 'lined:vitest-cache-paths',
@@ -877,9 +877,9 @@ const LINED_TEST_PLUGIN_NAMES: ReadonlySet<string> = new Set([
   'lined:vitest-cache-paths',
 ]);
 
-function withoutVitePlusTestPlugins(plugin: PluginOption): PluginOption {
+function withoutlinedTestPlugins(plugin: PluginOption): PluginOption {
   if (Array.isArray(plugin)) {
-    return plugin.filter(keepUserPlugin).map(withoutVitePlusTestPlugins);
+    return plugin.filter(keepUserPlugin).map(withoutlinedTestPlugins);
   }
   // Injected plugins are never async, and re-wrapping with `.then` drops own props that tools like Vike look up.
   if (types.isPromise(plugin)) {
@@ -901,11 +901,11 @@ function injectPluginIntoInlineConfig<
   return {
     ...config,
     plugins: [
-      vitePlusVitestResolverPlugin(),
-      vitePlusAutoInlineMatcherPlugin(),
-      vitePlusCoverageVersionGuardPlugin(),
-      vitePlusVitestCachePathsPlugin(),
-      ...(config.plugins ?? []).filter(keepUserPlugin).map(withoutVitePlusTestPlugins),
+      linedVitestResolverPlugin(),
+      linedAutoInlineMatcherPlugin(),
+      linedCoverageVersionGuardPlugin(),
+      linedVitestCachePathsPlugin(),
+      ...(config.plugins ?? []).filter(keepUserPlugin).map(withoutlinedTestPlugins),
     ],
   };
 }

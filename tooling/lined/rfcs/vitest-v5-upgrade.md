@@ -1,7 +1,7 @@
 # RFC: Upgrade the Bundled Vitest to v5
 
 - Status: Proposed
-- Tracking issue: [#2405](https://github.com/voidzero-dev/vite-plus/issues/2405)
+- Tracking issue: [#2405](https://github.com/lineddots/lined/issues/2405)
 - Upstream baseline: [`v5.0.1`](https://github.com/vitest-dev/vitest/releases/tag/v5.0.1)
 - Release target: Lined before `1.0`
 
@@ -464,7 +464,7 @@ Local checks on macOS recorded the following results:
 - Rust: 314 migration tests, the global-CLI Node-range test, and 24 snapshot-redaction tests passed. `cargo fmt --all --check` and Clippy with warnings denied passed for the changed migration and global-CLI crates.
 - The September 6 upstream-suite run passed 1,904 tests and skipped 19 across Vite, Rolldown, Rolldown watch, and dev-server fixture suites. The `test:vendored` command and its CI step were later removed; these upstream suites are outside the scope of this upgrade.
 - A full CLI snapshot rerun passed 774 cases with one ignored. Three upstream-failure regression cases passed separate comparison runs; they verified expected failures, not successful browser behavior. That suite included five package-manager installation cases and covered mixed Node/browser assertions, plugin config references, container runtime pins, jest-dom type guidance, and Yarn without project `vite` or `vitest` dependencies. Container runtime checks were later removed from migration scope.
-- The three required ecosystem projects passed their prescribed test or type-check commands against the packed checkout. Additional runs covered `lined-jest-dom-repro`, `viteplus-ws-repro`, `lined-config`, and `vite-vue-vercel`. The complete `oxlint-plugin-complexity` workflow passed with lint warnings, including 494 tests. The `lined-monorepo-overrides` check and verification workflow also passed.
+- The three required ecosystem projects passed their prescribed test or type-check commands against the packed checkout. Additional runs covered `lined-jest-dom-repro`, `lined-ws-repro`, `lined-config`, and `vite-vue-vercel`. The complete `oxlint-plugin-complexity` workflow passed with lint warnings, including 494 tests. The `lined-monorepo-overrides` check and verification workflow also passed.
 - `tanstack-start-helloworld` passed eight browser tests and its build. `bun-vite-template` passed its validation workflow after the fixture applied the reported jest-dom type-entry repair. On Node `22.18.0`, `rollipop` passed its builds, formatting, and 24 tests; its report-only lint and type-check steps reported errors.
 - On Node `24.11.0`, `vibe-dashboard` passed formatting, five browser tests, and its build. `nuxt-devtools` passed its build, type check, and 67 tests. Its migration reported an automatic-formatting failure; its prescribed workflow did not include formatting.
 - `reactive-resume` passed formatting, type-aware lint, its build, and 196 tests on Node `24.11.0`. On the same runtime, `vitepress` passed formatting, its build, 69 unit tests, 35 development-mode browser tests, 34 production-mode browser tests, and six initialization tests; one production-mode test was skipped.

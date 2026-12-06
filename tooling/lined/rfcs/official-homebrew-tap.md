@@ -5,7 +5,7 @@ disabled until maintainers publish a compatible release and merge its formula up
 
 ## Motivation
 
-Issue [#1171](https://github.com/voidzero-dev/vite-plus/issues/1171) requested
+Issue [#1171](https://github.com/lineddots/lined/issues/1171) requested
 Homebrew distribution for atomic Linux desktops and enterprise management.
 We maintain our own tap as the official Homebrew distribution so it can use the
 same release artifacts and dependency setup as the script installer. Two Core
@@ -30,8 +30,8 @@ also isolates `HOME`, overrides `NPM_CONFIG_USERCONFIG`, and clears sensitive
 environment variables. This applies to taps too. Homebrew can execute commands,
 but we run user setup in a subsequent `lined` invocation to use the account's
 registry credentials and shell configuration. Issue
-[#2719](https://github.com/voidzero-dev/vite-plus/issues/2719), fixed by
-[#2729](https://github.com/voidzero-dev/vite-plus/pull/2729), exposed the need to
+[#2719](https://github.com/lineddots/lined/issues/2719), fixed by
+[#2729](https://github.com/lineddots/lined/pull/2729), exposed the need to
 keep installation and user setup consistent.
 
 Owning the tap also lets our release workflow open the formula update automatically
@@ -46,8 +46,8 @@ Keep [`HomebrewFormula/lined.rb`](../HomebrewFormula/lined.rb) in this repositor
 Once the tap is available, install it with:
 
 ```sh
-brew tap voidzero-dev/vite-plus https://github.com/voidzero-dev/vite-plus
-brew install voidzero-dev/vite-plus/lined
+brew tap lineddots/lined https://github.com/lineddots/lined
+brew install lineddots/lined/lined
 lined
 ```
 
@@ -252,11 +252,11 @@ installed formula. For the official tap:
 
 | Command                                    | Behavior                                                                                                                 |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `lined upgrade`                               | Directs users to `brew upgrade voidzero-dev/vite-plus/lined`, including requests for explicit versions, force, or rollback. |
-| `lined upgrade --check`                       | Directs users to `brew outdated voidzero-dev/vite-plus/lined`.                                                              |
+| `lined upgrade`                               | Directs users to `brew upgrade lineddots/lined/lined`, including requests for explicit versions, force, or rollback. |
+| `lined upgrade --check`                       | Directs users to `brew outdated lineddots/lined/lined`.                                                              |
 | `lined env doctor`                            | Reports the Homebrew executable and checks local CLI dependency state without installing dependencies.                   |
 | `lined implode`                               | Removes user-managed dependencies, runtimes, settings, and shims.                                                        |
-| `brew uninstall voidzero-dev/vite-plus/lined` | Removes the Homebrew package and keeps user data.                                                                        |
+| `brew uninstall lineddots/lined/lined` | Removes the Homebrew package and keeps user data.                                                                        |
 
 Homebrew installations disable npm update checks for the CLI. Complete removal
 requires `lined implode` before `brew uninstall`; migration must preserve user data.

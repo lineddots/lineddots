@@ -107,7 +107,7 @@ pub fn execute(yes: bool) -> Result<ExitStatus, Error> {
         )));
     }
 
-    let source_matcher = VitePlusSourceMatcher::new(&dirs.config, user_home);
+    let source_matcher = linedSourceMatcher::new(&dirs.config, user_home);
 
     // Find shell profiles that contain Lined lines. Keep their content for cleanup.
     let affected_profiles = collect_affected_profiles(user_home, &source_matcher);
@@ -153,9 +153,9 @@ pub fn execute(yes: bool) -> Result<ExitStatus, Error> {
     for root in &plan.directories {
         if root.as_path().exists() {
             #[cfg(unix)]
-            remove_vite_plus_dir(root)?;
+            remove_lined_dir(root)?;
             #[cfg(windows)]
-            remove_vite_plus_dir(root, &cleanup_source)?;
+            remove_lined_dir(root, &cleanup_source)?;
         }
     }
 
@@ -371,7 +371,7 @@ enum AffectedProfileKind {
 /// cleanup does not read the files again.
 fn collect_affected_profiles(
     user_home: &AbsolutePathBuf,
-    source_matcher: &VitePlusSourceMatcher,
+    source_matcher: &linedSourceMatcher,
 ) -> Vec<AffectedProfile> {
     let mut affected = Vec::new();
 
@@ -382,7 +382,7 @@ fn collect_affected_profiles(
         // Read directly — if the file doesn't exist, read_to_string returns Err
         // which .ok().filter() handles gracefully (no redundant exists() check).
         if let Some(content) = std::fs::read_to_string(&path).ok().filter(|c| {
-            c.lines().any(|line| source_matcher.is_vite_plus_source_line(line, profile.env_file))
+            c.lines().any(|line| source_matcher.is_lined_source_line(line, profile.env_file))
         }) {
             if matches!(profile.kind, ShellProfileKind::Snippet) {
                 affected.push(AffectedProfile { name, path, kind: AffectedProfileKind::Snippet });
@@ -476,12 +476,12 @@ fn confirm_implode(
 /// Clean all affected shell profiles using cached content (no re-read).
 fn clean_affected_profiles(
     affected_profiles: &[AffectedProfile],
-    source_matcher: &VitePlusSourceMatcher,
+    source_matcher: &linedSourceMatcher,
 ) {
     for profile in affected_profiles {
         match &profile.kind {
             AffectedProfileKind::Main { content, env_file } => {
-                let cleaned = remove_vite_plus_lines(content, source_matcher, env_file);
+                let cleaned = remove_lined_lines(content, source_matcher, env_file);
                 match std::fs::write(&profile.path, cleaned.as_bytes()) {
                     Ok(()) => output::success(&vt_str::format!("Cleaned {}", profile.name)),
                     Err(e) => {
@@ -501,7 +501,7 @@ fn clean_affected_profiles(
 
 /// Remove a lined root directory.
 #[cfg(unix)]
-fn remove_vite_plus_dir(home_dir: &AbsolutePathBuf) -> Result<(), Error> {
+fn remove_lined_dir(home_dir: &AbsolutePathBuf) -> Result<(), Error> {
     match std::fs::remove_dir_all(home_dir) {
         Ok(()) => {
             output::success(&vt_str::format!("Removed {}", home_dir.as_path().display()));
@@ -521,7 +521,7 @@ fn remove_vite_plus_dir(home_dir: &AbsolutePathBuf) -> Result<(), Error> {
 /// process exits. The helper uses Rust's Windows filesystem implementation,
 /// which supports extended-length paths and does not follow reparse points.
 #[cfg(windows)]
-fn remove_vite_plus_dir(home_dir: &AbsolutePathBuf, cleanup_source: &Path) -> Result<(), Error> {
+fn remove_lined_dir(home_dir: &AbsolutePathBuf, cleanup_source: &Path) -> Result<(), Error> {
     let parent_pid = std::process::id();
     let suffix = deferred_delete_suffix(parent_pid);
     let trash_path = home_dir.as_path().with_extension(&suffix);
@@ -912,13 +912,13 @@ fn spawn_deferred_shim_delete(paths: &DeferredShimPaths) -> std::io::Result<std:
 /// `env/setup.rs`. Detection (`commands::shell::profile_sources_env`) accepts
 /// any spelling, but removal only takes lines that start with the sourcing
 /// command, so it never deletes other commands on the same line.
-struct VitePlusSourceMatcher {
+struct linedSourceMatcher {
     /// Env-dir spellings with forward-slash separators: the absolute path,
     /// plus `$HOME`- and `~`-relative forms when the dir is under `$HOME`.
     roots: Vec<Str>,
 }
 
-impl VitePlusSourceMatcher {
+impl linedSourceMatcher {
     fn new(env_dir: &AbsolutePathBuf, user_home: &AbsolutePathBuf) -> Self {
         let mut roots = vec![normalize_path_separators(&env_dir.as_path().display().to_string())];
 
@@ -937,7 +937,7 @@ impl VitePlusSourceMatcher {
         Self { roots }
     }
 
-    fn is_vite_plus_source_line(&self, line: &str, env_file: &str) -> bool {
+    fn is_lined_source_line(&self, line: &str, env_file: &str) -> bool {
         let Some(arg) = source_line_arg(line) else {
             return false;
         };
@@ -975,16 +975,16 @@ fn source_command_remainder(line: &str) -> Option<&str> {
 }
 
 /// Remove Lined lines from content, returning the cleaned string.
-fn remove_vite_plus_lines(
+fn remove_lined_lines(
     content: &str,
-    source_matcher: &VitePlusSourceMatcher,
+    source_matcher: &linedSourceMatcher,
     env_file: &str,
 ) -> Str {
     let lines: Vec<&str> = content.lines().collect();
     let mut remove_indices = Vec::new();
 
     for (i, line) in lines.iter().enumerate() {
-        if source_matcher.is_vite_plus_source_line(line, env_file) {
+        if source_matcher.is_lined_source_line(line, env_file) {
             remove_indices.push(i);
             // Also remove the comment line above
             if i > 0 && lines[i - 1].contains(LINED_COMMENT) {
@@ -1063,115 +1063,115 @@ mod tests {
         normalize_path_separators(&path.as_path().display().to_string())
     }
 
-    fn default_source_matcher() -> VitePlusSourceMatcher {
+    fn default_source_matcher() -> linedSourceMatcher {
         let user_home = default_user_home();
         let home_dir = user_home.join(".lined");
-        VitePlusSourceMatcher::new(&home_dir, &user_home)
+        linedSourceMatcher::new(&home_dir, &user_home)
     }
 
     #[test]
-    fn test_remove_vite_plus_lines_posix() {
+    fn test_remove_lined_lines_posix() {
         let matcher = default_source_matcher();
-        let content = "# existing config\nexport FOO=bar\n\n# Lined bin (https://viteplus.dev)\n. \"$HOME/.lined/env\"\n";
-        let result = remove_vite_plus_lines(content, &matcher, "env");
+        let content = "# existing config\nexport FOO=bar\n\n# Lined bin (https://lined.win)\n. \"$HOME/.lined/env\"\n";
+        let result = remove_lined_lines(content, &matcher, "env");
         assert_eq!(&*result, "# existing config\nexport FOO=bar\n");
     }
 
     #[test]
-    fn test_remove_vite_plus_lines_no_match() {
+    fn test_remove_lined_lines_no_match() {
         let matcher = default_source_matcher();
         let content = "# just a normal config\nexport PATH=/usr/bin\n";
-        let result = remove_vite_plus_lines(content, &matcher, "env");
+        let result = remove_lined_lines(content, &matcher, "env");
         assert_eq!(&*result, content);
     }
 
     #[test]
-    fn test_remove_vite_plus_lines_absolute_path() {
+    fn test_remove_lined_lines_absolute_path() {
         let user_home = default_user_home();
         let home_dir = user_home.join(".lined");
-        let matcher = VitePlusSourceMatcher::new(&home_dir, &user_home);
+        let matcher = linedSourceMatcher::new(&home_dir, &user_home);
         let env_path = shell_path(&home_dir.join("env"));
         let content = vt_str::format!("# existing\n. \"{env_path}\"\n");
-        let result = remove_vite_plus_lines(&content, &matcher, "env");
+        let result = remove_lined_lines(&content, &matcher, "env");
         assert_eq!(&*result, "# existing\n");
     }
 
     #[test]
-    fn test_remove_vite_plus_lines_custom_absolute_path() {
+    fn test_remove_lined_lines_custom_absolute_path() {
         let user_home = custom_user_home();
         let home_dir = user_home.join("tools").join("lined");
-        let matcher = VitePlusSourceMatcher::new(&home_dir, &user_home);
+        let matcher = linedSourceMatcher::new(&home_dir, &user_home);
         let env_path = shell_path(&home_dir.join("env"));
         let content = vt_str::format!("# existing\n. \"{env_path}\"\n");
-        let result = remove_vite_plus_lines(&content, &matcher, "env");
+        let result = remove_lined_lines(&content, &matcher, "env");
         assert_eq!(&*result, "# existing\n");
     }
 
     #[test]
-    fn test_remove_vite_plus_lines_custom_home_relative_path() {
+    fn test_remove_lined_lines_custom_home_relative_path() {
         let user_home = custom_user_home();
         let home_dir = user_home.join("tools").join("lined");
-        let matcher = VitePlusSourceMatcher::new(&home_dir, &user_home);
+        let matcher = linedSourceMatcher::new(&home_dir, &user_home);
         let content = "# existing\n. \"$HOME/tools/lined/env\"\n";
-        let result = remove_vite_plus_lines(content, &matcher, "env");
+        let result = remove_lined_lines(content, &matcher, "env");
         assert_eq!(&*result, "# existing\n");
     }
 
     #[test]
-    fn test_remove_vite_plus_lines_custom_tilde_path() {
+    fn test_remove_lined_lines_custom_tilde_path() {
         let user_home = custom_user_home();
         let home_dir = user_home.join("tools").join("lined");
-        let matcher = VitePlusSourceMatcher::new(&home_dir, &user_home);
+        let matcher = linedSourceMatcher::new(&home_dir, &user_home);
         let content = "# existing\nsource '~/tools/lined/env.nu'\n";
-        let result = remove_vite_plus_lines(content, &matcher, "env.nu");
+        let result = remove_lined_lines(content, &matcher, "env.nu");
         assert_eq!(&*result, "# existing\n");
     }
 
     #[test]
-    fn test_remove_vite_plus_lines_ignores_marker_with_unmatched_path() {
+    fn test_remove_lined_lines_ignores_marker_with_unmatched_path() {
         let matcher = default_source_matcher();
-        let content = "# existing\n\n# Lined bin (https://viteplus.dev)\n. \"/opt/old-lined/env\"\n";
-        let result = remove_vite_plus_lines(content, &matcher, "env");
+        let content = "# existing\n\n# Lined bin (https://lined.win)\n. \"/opt/old-lined/env\"\n";
+        let result = remove_lined_lines(content, &matcher, "env");
         assert_eq!(&*result, content);
     }
 
     #[test]
-    fn test_remove_vite_plus_lines_env_does_not_match_env_fish() {
+    fn test_remove_lined_lines_env_does_not_match_env_fish() {
         let matcher = default_source_matcher();
         let content = "# existing\nsource \"$HOME/.lined/env.fish\"\n";
-        let result = remove_vite_plus_lines(content, &matcher, "env");
+        let result = remove_lined_lines(content, &matcher, "env");
         assert_eq!(&*result, content);
     }
 
     #[test]
-    fn test_remove_vite_plus_lines_fish() {
+    fn test_remove_lined_lines_fish() {
         let matcher = default_source_matcher();
-        let content = "# existing config\n\n# Lined bin (https://viteplus.dev)\nsource \"$HOME/.lined/env.fish\"\n";
-        let result = remove_vite_plus_lines(content, &matcher, "env.fish");
+        let content = "# existing config\n\n# Lined bin (https://lined.win)\nsource \"$HOME/.lined/env.fish\"\n";
+        let result = remove_lined_lines(content, &matcher, "env.fish");
         assert_eq!(&*result, "# existing config\n");
     }
 
     #[test]
-    fn test_remove_vite_plus_lines_nushell() {
+    fn test_remove_lined_lines_nushell() {
         let matcher = default_source_matcher();
-        let content = "# existing config\n\n# Lined bin (https://viteplus.dev)\nsource '~/.lined/env.nu'\n";
-        let result = remove_vite_plus_lines(content, &matcher, "env.nu");
+        let content = "# existing config\n\n# Lined bin (https://lined.win)\nsource '~/.lined/env.nu'\n";
+        let result = remove_lined_lines(content, &matcher, "env.nu");
         assert_eq!(&*result, "# existing config\n");
     }
 
     #[test]
-    fn test_remove_vite_plus_lines_nushell_windows_path() {
+    fn test_remove_lined_lines_nushell_windows_path() {
         let matcher = default_source_matcher();
         let content = "# existing config\nsource '~\\.lined\\env.nu'\n";
-        let result = remove_vite_plus_lines(content, &matcher, "env.nu");
+        let result = remove_lined_lines(content, &matcher, "env.nu");
         assert_eq!(&*result, "# existing config\n");
     }
 
     #[test]
-    fn test_remove_vite_plus_lines_preserves_surrounding() {
+    fn test_remove_lined_lines_preserves_surrounding() {
         let matcher = default_source_matcher();
-        let content = "# before\nexport A=1\n\n# Lined bin (https://viteplus.dev)\n. \"$HOME/.lined/env\"\n# after\nexport B=2\n";
-        let result = remove_vite_plus_lines(content, &matcher, "env");
+        let content = "# before\nexport A=1\n\n# Lined bin (https://lined.win)\n. \"$HOME/.lined/env\"\n# after\nexport B=2\n";
+        let result = remove_lined_lines(content, &matcher, "env");
         assert_eq!(&*result, "# before\nexport A=1\n# after\nexport B=2\n");
     }
 
@@ -1180,9 +1180,9 @@ mod tests {
         let temp_dir = tempfile::tempdir().unwrap();
         let temp_path = AbsolutePathBuf::new(temp_dir.path().to_path_buf()).unwrap();
         let home_dir = temp_path.join(".lined");
-        let matcher = VitePlusSourceMatcher::new(&home_dir, &temp_path);
+        let matcher = linedSourceMatcher::new(&home_dir, &temp_path);
         let profile_path = temp_path.join(".zshrc");
-        let original = "# my config\nexport FOO=bar\n\n# Lined bin (https://viteplus.dev)\n. \"$HOME/.lined/env\"\n";
+        let original = "# my config\nexport FOO=bar\n\n# Lined bin (https://lined.win)\n. \"$HOME/.lined/env\"\n";
         std::fs::write(&profile_path, original).unwrap();
 
         let profiles = vec![AffectedProfile {
@@ -1199,26 +1199,26 @@ mod tests {
 
     #[test]
     #[cfg(not(windows))]
-    fn test_remove_vite_plus_dir_success() {
+    fn test_remove_lined_dir_success() {
         let temp_dir = tempfile::tempdir().unwrap();
         let dir = AbsolutePathBuf::new(temp_dir.path().to_path_buf()).unwrap();
         let target = dir.join("to-remove");
         std::fs::create_dir_all(&target).unwrap();
         std::fs::write(target.join("file.txt"), "data").unwrap();
 
-        let result = remove_vite_plus_dir(&target);
+        let result = remove_lined_dir(&target);
         assert!(result.is_ok());
         assert!(!target.as_path().exists());
     }
 
     #[test]
     #[cfg(not(windows))]
-    fn test_remove_vite_plus_dir_nonexistent() {
+    fn test_remove_lined_dir_nonexistent() {
         let temp_dir = tempfile::tempdir().unwrap();
         let dir = AbsolutePathBuf::new(temp_dir.path().to_path_buf()).unwrap();
         let target = dir.join("does-not-exist");
 
-        let result = remove_vite_plus_dir(&target);
+        let result = remove_lined_dir(&target);
         assert!(result.is_err());
     }
 
@@ -1316,7 +1316,7 @@ mod tests {
         };
         let root = AbsolutePathBuf::new(root.into()).unwrap();
         let cleanup_source = prepare_deferred_delete_source(std::slice::from_ref(&root)).unwrap();
-        remove_vite_plus_dir(&root, &cleanup_source).unwrap();
+        remove_lined_dir(&root, &cleanup_source).unwrap();
         // Stay alive until the parent test closes stdin.
         std::io::copy(&mut std::io::stdin(), &mut std::io::sink()).unwrap();
     }
@@ -1505,7 +1505,7 @@ mod tests {
         let temp_dir = tempfile::tempdir().unwrap();
         let home = AbsolutePathBuf::new(temp_dir.path().to_path_buf()).unwrap();
         let home_dir = home.join(".lined");
-        let matcher = VitePlusSourceMatcher::new(&home_dir, &home);
+        let matcher = linedSourceMatcher::new(&home_dir, &home);
 
         // Clear env overrides so the test environment doesn't affect results
         temp_env::with_vars_unset(["ZDOTDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME"], || {
@@ -1532,7 +1532,7 @@ mod tests {
         let temp_dir = tempfile::tempdir().unwrap();
         let home = AbsolutePathBuf::new(temp_dir.path().to_path_buf()).unwrap();
         let home_dir = home.join("tools/lined");
-        let matcher = VitePlusSourceMatcher::new(&home_dir, &home);
+        let matcher = linedSourceMatcher::new(&home_dir, &home);
 
         temp_env::with_vars_unset(["ZDOTDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME"], || {
             std::fs::write(home.join(".zshrc"), ". \"$HOME/tools/lined/env\"\n").unwrap();
@@ -1566,7 +1566,7 @@ mod tests {
                 ("XDG_DATA_HOME", None),
             ],
             || {
-                let matcher = VitePlusSourceMatcher::new(&home.join(".lined"), &home);
+                let matcher = linedSourceMatcher::new(&home.join(".lined"), &home);
 
                 let profiles = collect_affected_profiles(&home, &matcher);
                 let zdotdir_profiles: Vec<_> =
@@ -1597,7 +1597,7 @@ mod tests {
                 ("XDG_DATA_HOME", None),
             ],
             || {
-                let matcher = VitePlusSourceMatcher::new(&home.join(".lined"), &home);
+                let matcher = linedSourceMatcher::new(&home.join(".lined"), &home);
 
                 let profiles = collect_affected_profiles(&home, &matcher);
                 let xdg_profiles: Vec<_> =
@@ -1627,7 +1627,7 @@ mod tests {
                 ("XDG_DATA_HOME", Some(xdg_data.as_os_str())),
             ],
             || {
-                let matcher = VitePlusSourceMatcher::new(&home.join(".lined"), &home);
+                let matcher = linedSourceMatcher::new(&home.join(".lined"), &home);
 
                 let profiles = collect_affected_profiles(&home, &matcher);
                 let xdg_profiles: Vec<_> =

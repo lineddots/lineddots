@@ -206,6 +206,14 @@ export function cloneOrResetRepo(
 ) {
   log(`Processing ${dir}...`);
 
+  // Vendored mode: the checkout is committed to the repository without a .git
+  // directory, so there is nothing to clone, fetch or reset. Moving a pin means
+  // `sync-remote --clean`, which deletes the tree and clones the new one.
+  if (existsSync(dir) && !existsSync(join(dir, '.git'))) {
+    log(`${dir} is vendored (no .git); using the committed tree`);
+    return;
+  }
+
   if (existsSync(dir)) {
     log(`${dir} exists, checking git status...`);
     try {
@@ -945,6 +953,9 @@ export async function syncRemote() {
       clean: {
         type: 'boolean',
       },
+      offline: {
+        type: 'boolean',
+      },
       'update-hashes': {
         type: 'boolean',
       },
@@ -980,6 +991,9 @@ export async function syncRemote() {
   }
 
   for (const [dir, { repo, branch, hash }] of upstreamRepos) {
+    if (values.offline && !existsSync(join(rootDir, dir))) {
+      error(`${dir} is missing and --offline forbids cloning it`);
+    }
     cloneOrResetRepo(repo, join(rootDir, dir), branch, hash);
   }
 

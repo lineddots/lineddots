@@ -21,9 +21,9 @@ ignored = [
 [workspace.package]
 authors = ["Lined Authors"]
 edition = "2024"
-homepage = "https://github.com/voidzero-dev/vite-plus"
+homepage = "https://github.com/lineddots/lined"
 license = "MIT"
-repository = "https://github.com/voidzero-dev/vite-plus"
+repository = "https://github.com/lineddots/lined"
 rust-version = "1.92.0"
 
 [workspace.lints.rust]
@@ -193,7 +193,7 @@ event-listener = "5.4.2"
 fast-glob = "1.1.0"
 flate2 = { version = "1.1.10", features = ["zlib-rs"] }
 form_urlencoded = "1.2.2"
-fspy = { git = "https://github.com/voidzero-dev/vite-task.git", rev = "69ff9fcbde1bff9ec05b733dddcd86972cbc9eb9" }
+fspy = { git = "https://github.com/lineddots/vite-task.git", rev = "69ff9fcbde1bff9ec05b733dddcd86972cbc9eb9" }
 futures = "0.3.32"
 futures-util = "0.3.31"
 glob = "0.3.3"
@@ -317,16 +317,16 @@ lined_setup = { path = "crates/lined_setup" }
 lined_shared = { path = "crates/lined_shared" }
 lined_static_config = { path = "crates/lined_static_config" }
 lined_toolchain = { path = "crates/lined_toolchain" }
-vt = { git = "https://github.com/voidzero-dev/vite-task.git", rev = "69ff9fcbde1bff9ec05b733dddcd86972cbc9eb9" }
-vt_casefold = { git = "https://github.com/voidzero-dev/vite-task.git", rev = "69ff9fcbde1bff9ec05b733dddcd86972cbc9eb9" }
-vt_path = { git = "https://github.com/voidzero-dev/vite-task.git", rev = "69ff9fcbde1bff9ec05b733dddcd86972cbc9eb9" }
-vt_powershell = { git = "https://github.com/voidzero-dev/vite-task.git", rev = "69ff9fcbde1bff9ec05b733dddcd86972cbc9eb9" }
-vt_pty_terminal_test = { git = "https://github.com/voidzero-dev/vite-task.git", rev = "69ff9fcbde1bff9ec05b733dddcd86972cbc9eb9" }
-vt_pty_terminal_test_client = { git = "https://github.com/voidzero-dev/vite-task.git", rev = "69ff9fcbde1bff9ec05b733dddcd86972cbc9eb9" }
-vt_select = { git = "https://github.com/voidzero-dev/vite-task.git", rev = "69ff9fcbde1bff9ec05b733dddcd86972cbc9eb9" }
-vt_snapshot_test = { git = "https://github.com/voidzero-dev/vite-task.git", rev = "69ff9fcbde1bff9ec05b733dddcd86972cbc9eb9" }
-vt_str = { git = "https://github.com/voidzero-dev/vite-task.git", rev = "69ff9fcbde1bff9ec05b733dddcd86972cbc9eb9" }
-vt_workspace = { git = "https://github.com/voidzero-dev/vite-task.git", rev = "69ff9fcbde1bff9ec05b733dddcd86972cbc9eb9" }
+vt = { git = "https://github.com/lineddots/vite-task.git", rev = "69ff9fcbde1bff9ec05b733dddcd86972cbc9eb9" }
+vt_casefold = { git = "https://github.com/lineddots/vite-task.git", rev = "69ff9fcbde1bff9ec05b733dddcd86972cbc9eb9" }
+vt_path = { git = "https://github.com/lineddots/vite-task.git", rev = "69ff9fcbde1bff9ec05b733dddcd86972cbc9eb9" }
+vt_powershell = { git = "https://github.com/lineddots/vite-task.git", rev = "69ff9fcbde1bff9ec05b733dddcd86972cbc9eb9" }
+vt_pty_terminal_test = { git = "https://github.com/lineddots/vite-task.git", rev = "69ff9fcbde1bff9ec05b733dddcd86972cbc9eb9" }
+vt_pty_terminal_test_client = { git = "https://github.com/lineddots/vite-task.git", rev = "69ff9fcbde1bff9ec05b733dddcd86972cbc9eb9" }
+vt_select = { git = "https://github.com/lineddots/vite-task.git", rev = "69ff9fcbde1bff9ec05b733dddcd86972cbc9eb9" }
+vt_snapshot_test = { git = "https://github.com/lineddots/vite-task.git", rev = "69ff9fcbde1bff9ec05b733dddcd86972cbc9eb9" }
+vt_str = { git = "https://github.com/lineddots/vite-task.git", rev = "69ff9fcbde1bff9ec05b733dddcd86972cbc9eb9" }
+vt_workspace = { git = "https://github.com/lineddots/vite-task.git", rev = "69ff9fcbde1bff9ec05b733dddcd86972cbc9eb9" }
 # Rolldown pins 2.5.0: with 2.5.1, Vite's serve-bundled HMR test on Windows times out waiting for the update.
 walkdir = "=2.5.0"
 wax = "0.7.0"
@@ -439,7 +439,7 @@ string_wizard = { path = "./rolldown/crates/string_wizard", features = ["serde"]
 # To use: Ensure vite-task is cloned at ../vite-task relative to lined.
 # Comment out this section before committing.
 # =============================================================================
-# [patch."https://github.com/voidzero-dev/vite-task.git"]
+# [patch."https://github.com/lineddots/vite-task.git"]
 # fspy = { path = "../vite-task/crates/fspy" }
 # vt = { path = "../vite-task/crates/vt" }
 # vt_casefold = { path = "../vite-task/crates/vt_casefold" }

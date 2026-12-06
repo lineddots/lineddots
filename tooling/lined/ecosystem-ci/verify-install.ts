@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { isObjectValue } from '../packages/cli/src/utils/json-value.ts';
 import { readJsonObject } from '../scripts/json.ts';
-import { vitePlusTgzVersion } from './paths.ts';
+import { linedTgzVersion } from './paths.ts';
 
 const require = createRequire(`${process.cwd()}/`);
 
@@ -11,7 +11,7 @@ const require = createRequire(`${process.cwd()}/`);
 // correctly installed local build always reports the tgz version (0.0.0 on
 // CI, where the pack step pins it precisely so a local build is never
 // mistaken for a published registry version).
-const expectedVersion = vitePlusTgzVersion();
+const expectedVersion = linedTgzVersion();
 
 try {
   const pkgPath = require.resolve('lined/package.json');
@@ -26,7 +26,7 @@ try {
   const projectPkg = readJsonObject(path.join(process.cwd(), 'package.json'));
   const prod = projectPkg.dependencies;
   const dev = projectPkg.devDependencies;
-  const vitePlusSpec =
+  const linedSpec =
     (isObjectValue(prod) ? prod['lined'] : undefined) ??
     (isObjectValue(dev) ? dev['lined'] : undefined);
 
@@ -37,18 +37,18 @@ try {
   // installed `pkg.version` assertion above already proves which version the
   // catalog resolved to.
   if (
-    vitePlusSpec !== expectedVersion &&
-    !(typeof vitePlusSpec === 'string' && vitePlusSpec.startsWith('catalog:'))
+    linedSpec !== expectedVersion &&
+    !(typeof linedSpec === 'string' && linedSpec.startsWith('catalog:'))
   ) {
     console.error(
-      `x lined: expected exact registry spec ${expectedVersion} (or a catalog reference), got ${typeof vitePlusSpec === 'string' ? vitePlusSpec : '<missing>'}`,
+      `x lined: expected exact registry spec ${expectedVersion} (or a catalog reference), got ${typeof linedSpec === 'string' ? linedSpec : '<missing>'}`,
     );
     console.error(`  resolved to ${pkgPath}`);
     process.exit(1);
   }
 
-  const vitePlusRequire = createRequire(pkgPath);
-  const oxlintPkgPath = vitePlusRequire.resolve('oxlint/package.json');
+  const linedRequire = createRequire(pkgPath);
+  const oxlintPkgPath = linedRequire.resolve('oxlint/package.json');
   const oxlintPkg = readJsonObject(oxlintPkgPath);
   const expectedOxlint =
     isObjectValue(pkg.dependencies) &&
@@ -64,7 +64,7 @@ try {
     process.exit(1);
   }
 
-  console.log(`ok lined@${pkg.version} (${vitePlusSpec})`);
+  console.log(`ok lined@${pkg.version} (${linedSpec})`);
   console.log(`ok oxlint@${oxlintPkg.version} from lined dependency tree`);
 } catch (error) {
   console.error('x lined: not installed or incomplete');

@@ -105,8 +105,8 @@ export PATH="$d/node_modules/.bin:$PATH"
 "$__vp_shell" -e "$s" "$@"
 c=$?
 
-[ $c != 0 ] && echo "VITE+ - $n script failed (code $c)"
-[ $c = 127 ] && echo "VITE+ - command not found in PATH=$PATH"
+[ $c != 0 ] && echo "LINED - $n script failed (code $c)"
+[ $c = 127 ] && echo "LINED - command not found in PATH=$PATH"
 exit $c
 }
 `;

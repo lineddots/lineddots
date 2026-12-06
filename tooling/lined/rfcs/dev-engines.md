@@ -8,7 +8,7 @@ Make `package.json#devEngines` a first-class source for both Node.js runtime sel
 - **New projects**: `devEngines.runtime` and `devEngines.packageManager` become the recommended and default manifest.
 - **Conflicts**: conflicting declarations are surfaced by `lined env doctor` (semver-aware), never silently resolved.
 
-This RFC implements the plan agreed in [#864](https://github.com/voidzero-dev/vite-plus/issues/864), incorporating review notes from that thread (semver-aware conflict detection, range preservation for `devEngines.packageManager`, handling of all field shapes defined by the spec).
+This RFC implements the plan agreed in [#864](https://github.com/lineddots/lined/issues/864), incorporating review notes from that thread (semver-aware conflict detection, range preservation for `devEngines.packageManager`, handling of all field shapes defined by the spec).
 
 ## Motivation
 
@@ -445,7 +445,7 @@ Decisions from RFC review (2026-06-04):
 
 ## References
 
-- Issue: [voidzero-dev/vite-plus#864](https://github.com/voidzero-dev/vite-plus/issues/864) (plan: [comment](https://github.com/voidzero-dev/vite-plus/issues/864#issuecomment-4582332165), review notes from @TheAlexLichter)
+- Issue: [lineddots/lined#864](https://github.com/lineddots/lined/issues/864) (plan: [comment](https://github.com/lineddots/lined/issues/864#issuecomment-4582332165), review notes from @TheAlexLichter)
 - Spec: [OpenJS devEngines field proposal](https://github.com/openjs-foundation/package-metadata-interoperability-working-group/blob/main/devengines-field-proposal.md), [discussion #15](https://github.com/openjs-foundation/package-metadata-interoperability-working-group/issues/15)
 - npm: [package.json devEngines docs](https://docs.npmjs.com/cli/v11/configuring-npm/package-json#devengines)
 - pnpm: [devEngines.runtime support](https://github.com/pnpm/pnpm/issues/8153)

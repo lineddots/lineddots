@@ -1,7 +1,7 @@
 # RFC: Official Lined Docker Image
 
-- Issue: [#1490](https://github.com/voidzero-dev/vite-plus/issues/1490)
-- Plan: [#1324](https://github.com/voidzero-dev/vite-plus/issues/1324) ("Distribute `lined` across Homebrew, Windows installer, Docker image, apt etc.")
+- Issue: [#1490](https://github.com/lineddots/lined/issues/1490)
+- Plan: [#1324](https://github.com/lineddots/lined/issues/1324) ("Distribute `lined` across Homebrew, Windows installer, Docker image, apt etc.")
 
 ## Summary
 
@@ -17,7 +17,7 @@ multi-stage pattern where the `lined` builder resolves and downloads the exact
 official (glibc, signature-verified) Node.js, and a slim final stage copies just
 that Node.js binary plus the built app and production dependencies into a small
 glibc base (no `lined`). This keeps deployed images small while honoring the
-project's pinned Node.js version, which is what [#1490](https://github.com/voidzero-dev/vite-plus/issues/1490)
+project's pinned Node.js version, which is what [#1490](https://github.com/lineddots/lined/issues/1490)
 asks for.
 
 ## Motivation
@@ -120,14 +120,14 @@ order:
    Node.js from `.node-version` is copied into a slim final stage. This is the
    #1490 anchor.
 2. **Container-native CI (primary).** GitLab CI, Buildkite, CircleCI, Jenkins
-   agents, Tekton, etc. set `image: ghcr.io/voidzero-dev/vite-plus:<tag>` and run
+   agents, Tekton, etc. set `image: ghcr.io/lineddots/lined:<tag>` and run
    `lined install`, `lined check`, `lined test`, `lined build`. (GitHub Actions users are
-   already served by `setup-vp`, so this targets the rest of the ecosystem.)
+   already served by `setup-lined`, so this targets the rest of the ecosystem.)
 3. **Reproducible dev environments (secondary).** Devcontainers, Codespaces, and
    onboarding: a single image pins Node.js + package managers + lined so the toolchain
    matches the repo with zero host setup.
 4. **Ad-hoc / evaluation (secondary).** `docker run --rm -v $PWD:/app -w /app
-   ghcr.io/voidzero-dev/vite-plus lined <cmd>` to try lined or reproduce a bug report
+   ghcr.io/lineddots/lined lined <cmd>` to try lined or reproduce a bug report
    on a clean toolchain.
 5. **Platform / monorepo builders (secondary).** Internal PaaS and buildpack-style
    systems standardizing on a canonical lined builder; monorepo single-app builds
@@ -213,7 +213,7 @@ The image installs `lined` with the official install script, pinned to the relea
 version:
 
 ```dockerfile
-RUN curl -fsSL https://vite.plus | LINED_VERSION="${LINED_VERSION}" bash
+RUN curl -fsSL https://lined.win | LINED_VERSION="${LINED_VERSION}" bash
 ```
 
 The publish job runs after the npm release, so the pinned version is already on
@@ -231,10 +231,10 @@ not required for v1.
 
 Tags track the `lined` version, not Node.js:
 
-- `ghcr.io/voidzero-dev/vite-plus:latest`
-- `ghcr.io/voidzero-dev/vite-plus:<major>` (for example `:1`)
-- `ghcr.io/voidzero-dev/vite-plus:<major>.<minor>` (for example `:1.4`)
-- `ghcr.io/voidzero-dev/vite-plus:<major>.<minor>.<patch>` (for example `:1.4.2`)
+- `ghcr.io/lineddots/lined:latest`
+- `ghcr.io/lineddots/lined:<major>` (for example `:1`)
+- `ghcr.io/lineddots/lined:<major>.<minor>` (for example `:1.4`)
+- `ghcr.io/lineddots/lined:<major>.<minor>.<patch>` (for example `:1.4.2`)
 
 Users pin by exact tag or digest for reproducibility. No `node-<version>` tags.
 
@@ -265,7 +265,7 @@ release. (Exact wiring is an implementation detail for the PR.)
 To verify the image before a real release, the preview publish workflow
 (`publish-preview.yml`, triggered by the `preview-build` label) also builds the
 multi-arch image, but from the PR's registry bridge build (`LINED_PR_VERSION`),
-and pushes it as `ghcr.io/voidzero-dev/vite-plus:pr-<number>`
+and pushes it as `ghcr.io/lineddots/lined:pr-<number>`
 (never `latest`). This reuses the exact same `docker/Dockerfile` as the release,
 so labeling a PR with `preview-build` produces a pullable preview image that
 exercises the real build path.
@@ -287,7 +287,7 @@ assert the SSR runtime Node.js matches the pinned `.node-version`):
 # syntax=docker/dockerfile:1
 
 # --- build stage: official Lined toolchain image ---
-FROM ghcr.io/voidzero-dev/vite-plus:1 AS build
+FROM ghcr.io/lineddots/lined:1 AS build
 WORKDIR /app
 
 # Dependency layer first for cache reuse. --chown is required: the image runs as
@@ -305,7 +305,7 @@ RUN cp "$(lined env which node | head -1)" /tmp/node
 
 # --- deps stage: production-only dependencies (fresh --prod, so devDeps are
 # excluded; running --prod over the full install above would not prune them) ---
-FROM ghcr.io/voidzero-dev/vite-plus:1 AS deps
+FROM ghcr.io/lineddots/lined:1 AS deps
 WORKDIR /app
 COPY --chown=lined:lined package.json pnpm-lock.yaml .node-version* ./
 RUN lined install --frozen-lockfile --prod
@@ -339,7 +339,7 @@ not need a shell at runtime (see Future Work).
 ### 2. Static SPA / SSG
 
 ```dockerfile
-FROM ghcr.io/voidzero-dev/vite-plus:1 AS build
+FROM ghcr.io/lineddots/lined:1 AS build
 WORKDIR /app
 COPY --chown=lined:lined package.json pnpm-lock.yaml .node-version* ./
 RUN lined install --frozen-lockfile
@@ -357,7 +357,7 @@ No Node.js at runtime; the lined image is only the builder.
 ```yaml
 # e.g. GitLab CI
 build:
-  image: ghcr.io/voidzero-dev/vite-plus:1
+  image: ghcr.io/lineddots/lined:1
   script:
     - lined install --frozen-lockfile
     - lined check
@@ -370,14 +370,14 @@ build:
 ```jsonc
 // .devcontainer/devcontainer.json
 {
-  "image": "ghcr.io/voidzero-dev/vite-plus:1",
+  "image": "ghcr.io/lineddots/lined:1",
 }
 ```
 
 ### 5. Ad-hoc / evaluation
 
 ```bash
-docker run --rm -it -v "$PWD:/app" -w /app ghcr.io/voidzero-dev/vite-plus lined build
+docker run --rm -it -v "$PWD:/app" -w /app ghcr.io/lineddots/lined lined build
 ```
 
 ## Open questions
@@ -394,7 +394,7 @@ docker run --rm -it -v "$PWD:/app" -w /app ghcr.io/voidzero-dev/vite-plus lined 
 3. **`lined install --prod` semantics for the runtime copy.** Confirm the exact flag
    set lined exposes for a production-only install and whether a dedicated deps stage
    improves layer caching in the documented pattern.
-4. **Image naming.** `ghcr.io/voidzero-dev/vite-plus` vs a `-toolchain` suffix to
+4. **Image naming.** `ghcr.io/lineddots/lined` vs a `-toolchain` suffix to
    leave room for other images later.
 
 ## Future Work
@@ -438,8 +438,8 @@ docker run --rm -it -v "$PWD:/app" -w /app ghcr.io/voidzero-dev/vite-plus lined 
 
 ## References
 
-- Issue: [#1490](https://github.com/voidzero-dev/vite-plus/issues/1490)
-- Q2 plan: [#1324](https://github.com/voidzero-dev/vite-plus/issues/1324)
+- Issue: [#1490](https://github.com/lineddots/lined/issues/1490)
+- Q2 plan: [#1324](https://github.com/lineddots/lined/issues/1324)
 - JS runtime management: [`js-runtime.md`](./js-runtime.md)
 - Node.js signature verification: [`verify-node-shasums-signature.md`](./verify-node-shasums-signature.md)
 - CI guide: `docs/guide/ci.md`

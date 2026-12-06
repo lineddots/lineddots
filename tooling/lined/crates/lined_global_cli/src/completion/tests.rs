@@ -9,7 +9,7 @@ fn option(flags: &[&str], mode: &str) -> Value {
 
 fn metadata_value() -> Value {
     json!({
-        "schemaVersion":1,"vitePlusVersion":"1.2.0","vitestVersion":"5.0.5",
+        "schemaVersion":1,"linedVersion":"1.2.0","vitestVersion":"5.0.5",
         "globalOptions":[option(&["--coverage"],"none"),option(&["--coverage.reporter"],"required"),
             option(&["-w","--watch"],"none"),option(&["--reporter"],"required"),
             option(&["--silent"],"optional"),option(&["-u","--update"],"optional"),
@@ -388,7 +388,7 @@ fn invalid_metadata_preserves_nonempty_original_completion() {
 }
 
 #[test]
-fn implicit_run_scope_follows_vite_plus_dispatch_exceptions() {
+fn implicit_run_scope_follows_lined_dispatch_exceptions() {
     let mut value = metadata_value();
     value["commands"][0]["options"] = json!([option(&["--default-only"], "none")]);
     value["commands"][1]["options"] = json!([option(&["--run-only"], "none")]);

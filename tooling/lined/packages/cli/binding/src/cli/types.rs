@@ -196,7 +196,7 @@ pub struct CliOptions {
     pub pack: BoxedResolverFn,
     pub doc: BoxedResolverFn,
     pub toolchain_manifest_path: String,
-    pub vite_plus_package_path: String,
+    pub lined_package_path: String,
     pub resolve_universal_vite_config: ViteConfigResolverFn,
     /// Host Node.js version (`process.version`), used for the package-manager
     /// lifecycle env user agent.

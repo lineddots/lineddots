@@ -14,7 +14,7 @@ export const targets = [
   ['linux', 'arm', 'aarch64-unknown-linux-gnu', 'linux-arm64-gnu'],
   ['linux', 'intel', 'x86_64-unknown-linux-gnu', 'linux-x64-gnu'],
 ];
-const repository = 'voidzero-dev/vite-plus';
+const repository = 'lineddots/lined';
 const assetBlock = / {2}# BEGIN RELEASE ASSETS\n[\s\S]*? {2}# END RELEASE ASSETS/;
 const launchGate = / {2}# The updater removes this gate[^\n]*\n {2}disable! [^\n]*\n\n/;
 
@@ -24,7 +24,7 @@ export function publishedFormulaVersion(source) {
   assert.ok(!/^\s*disable!\s/m.test(source), 'The tap is waiting for its first compatible release');
   const urls = [
     ...source.matchAll(
-      /url "(https:\/\/github\.com\/voidzero-dev\/lined\/releases\/download\/v([^/]+)\/([^"]+))"/g,
+      /url "(https:\/\/github\.com\/lineddots\/lined\/releases\/download\/v([^/]+)\/([^"]+))"/g,
     ),
   ];
   assert.equal(urls.length, targets.length, 'Expected all four published release URLs');

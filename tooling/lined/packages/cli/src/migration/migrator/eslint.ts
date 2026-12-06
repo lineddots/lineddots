@@ -983,7 +983,7 @@ export function warnPackageLevelEslint() {
 // which the user's `eslint.config.mjs` re-exports. Migrating it
 // produces a broken state: `vite.config.ts` references `@nuxt/eslint-plugin`
 // (no longer installed) and `nuxt.config.ts` still tries to load the
-// removed module. Track at https://github.com/voidzero-dev/vite-plus/issues
+// removed module. Track at https://github.com/lineddots/lined/issues
 // once an issue exists.
 const INCOMPATIBLE_ESLINT_INTEGRATIONS = ['@nuxt/eslint'] as const;
 

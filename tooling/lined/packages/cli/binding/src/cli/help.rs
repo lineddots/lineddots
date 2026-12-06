@@ -143,9 +143,9 @@ fn print_invalid_subcommand_error(error: &clap::Error) -> bool {
         let command =
             style(format!("`{invalid_subcommand}`")).for_stderr().blue().bright().to_string();
         let install_command = if cfg!(windows) {
-            "powershell -c \"irm https://vite.plus/ps1 | iex\""
+            "powershell -c \"irm https://lined.win/ps1 | iex\""
         } else {
-            "curl -fsSL https://vite.plus | bash"
+            "curl -fsSL https://lined.win | bash"
         };
         let install_command = style(install_command).for_stderr().blue().bright();
         output::error(&format!(
@@ -173,7 +173,7 @@ fn print_invalid_subcommand_error(error: &clap::Error) -> bool {
 
 pub(super) fn print_help() {
     let header = if lined_shared::header::should_print_header() {
-        format!("{}\n\n", lined_shared::header::vite_plus_header())
+        format!("{}\n\n", lined_shared::header::lined_header())
     } else {
         String::new()
     };

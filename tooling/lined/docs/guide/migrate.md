@@ -132,7 +132,7 @@ npx --package=lined@1.9.0 lined migrate --no-interactive
 
 :::
 
-Replace `1.9.0` with your target release. For a preview, use the version from the PR and pass `--registry=https://registry-bridge.viteplus.dev` to `pnpm` or `npx` before the `lined` command. Keep the version in `--package` explicit so you run the target migrator rather than the old local CLI.
+Replace `1.9.0` with your target release. For a preview, use the version from the PR and pass `--registry=https://registry-bridge.lined.win` to `pnpm` or `npx` before the `lined` command. Keep the version in `--package` explicit so you run the target migrator rather than the old local CLI.
 
 After migration, finish dependency installation and validate with the updated local CLI:
 

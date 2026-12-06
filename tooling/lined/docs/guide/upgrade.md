@@ -62,7 +62,7 @@ To use the split layout now, remove the existing install. Then install Lined aga
 ```bash
 lined implode
 unset LINED_HOME LINED_DATA_DIR LINED_BIN_DIR LINED_CACHE_DIR
-curl -fsSL https://vite.plus | bash
+curl -fsSL https://lined.win | bash
 ```
 
 On Windows:
@@ -70,7 +70,7 @@ On Windows:
 ```powershell
 lined implode
 Remove-Item Env:\LINED_HOME, Env:\LINED_DATA_DIR, Env:\LINED_BIN_DIR, Env:\LINED_CACHE_DIR -ErrorAction SilentlyContinue
-irm https://vite.plus/ps1 | iex
+irm https://lined.win/ps1 | iex
 ```
 
 Also remove persistent definitions of `LINED_HOME`, `LINED_DATA_DIR`, `LINED_BIN_DIR`, and `LINED_CACHE_DIR` from your shell profile or system environment. A fresh install uses `LINED_HOME` or a complete `LINED_*_DIR` group that remains set. `LINED_HOME` selects the single-root layout. If you install Lined 0.2.x or earlier, the installer also uses this layout. The installer prints a notice.
@@ -90,14 +90,14 @@ Older versions are pruned automatically after each upgrade. The active version a
 The [official Homebrew tap](/guide/homebrew) owns its installed binary. Update it with:
 
 ```bash
-brew upgrade voidzero-dev/vite-plus/lined
+brew upgrade lineddots/lined/lined
 ```
 
 `lined upgrade` detects the installed formula and shows its Homebrew upgrade command without downloading or installing another version. This also applies to `--force`, a specific version, and `--rollback`. The script installer's rollback and automatic pruning do not apply to Homebrew installations.
 
 For the tap, run `lined` after upgrading to install the new version's dependencies in your user data directory. Setup preserves your management preferences.
 
-For the tap, `lined upgrade --check` directs you to `brew outdated voidzero-dev/vite-plus/lined`. Automatic npm update checks and notices are disabled for Homebrew installations.
+For the tap, `lined upgrade --check` directs you to `brew outdated lineddots/lined/lined`. Automatic npm update checks and notices are disabled for Homebrew installations.
 
 To switch to the tap, follow the [migration steps](/guide/homebrew#switch-an-existing-installation).
 
@@ -105,11 +105,11 @@ To switch to the tap, follow the [migration steps](/guide/homebrew#switch-an-exi
 
 Some Lined pull requests publish temporary packages for testing before an npm release. Treat these as nightly or bleeding-edge builds: they are useful when you want to verify a specific fix, test a fresh upstream dependency bump, or confirm a change before the next release. For day-to-day work, prefer the published `latest` release.
 
-Each commit on an eligible pull request is published to the [registry bridge](https://registry-bridge.viteplus.dev/). The bridge serves these builds as ordinary npm versions of the form `0.0.0-commit.<sha>` and proxies every other package to the npm registry. That means you install a preview with normal version specs instead of mutable URLs, and the same versions resolve in CI.
+Each commit on an eligible pull request is published to the [registry bridge](https://registry-bridge.lined.win/). The bridge serves these builds as ordinary npm versions of the form `0.0.0-commit.<sha>` and proxies every other package to the npm registry. That means you install a preview with normal version specs instead of mutable URLs, and the same versions resolve in CI.
 
 Both `lined` and `@lined/core` publish under the same `0.0.0-commit.<sha>` version. Each pull request carries a comment listing the exact version for its latest commit, along with ready-to-copy install steps.
 
-You can find preview builds in pull requests that automatically update upstream dependencies. For examples, search the merged pull requests for [upstream dependency updates](https://github.com/voidzero-dev/vite-plus/pulls?q=is%3Apr+is%3Amerged+upgrade+upstream+dependencies).
+You can find preview builds in pull requests that automatically update upstream dependencies. For examples, search the merged pull requests for [upstream dependency updates](https://github.com/lineddots/lined/pulls?q=is%3Apr+is%3Amerged+upgrade+upstream+dependencies).
 
 Preview builds are addressed by pull request number or commit SHA. They are not a stable version range, and you should avoid leaving them in long-lived branches unless a maintainer asks you to.
 
@@ -120,14 +120,14 @@ For a Homebrew installation, follow the [tap preview instructions](/guide/homebr
 Install a preview build of the global CLI by passing `LINED_PR_VERSION` to the installer. Pass a pull request number or a commit SHA:
 
 ```bash
-curl -fsSL https://vite.plus | LINED_PR_VERSION=<pr-or-sha> bash
+curl -fsSL https://lined.win | LINED_PR_VERSION=<pr-or-sha> bash
 ```
 
 On Windows:
 
 ```powershell
 $env:LINED_PR_VERSION = "<pr-or-sha>"
-irm https://vite.plus/ps1 | iex
+irm https://lined.win/ps1 | iex
 Remove-Item Env:\LINED_PR_VERSION
 ```
 

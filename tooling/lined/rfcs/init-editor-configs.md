@@ -54,7 +54,7 @@ Based on [oxc-vscode's own `.vscode/settings.json`](https://github.com/oxc-proje
 
 ```json
 {
-  "recommendations": ["VoidZero.lined-extension-pack"]
+  "recommendations": ["lineddots.lined-extension-pack"]
 }
 ```
 

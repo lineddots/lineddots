@@ -215,7 +215,7 @@ static DEV_ENGINES_VERSION_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
 // `lined migrate` prints the CLI's own version bare in its completion banner
 // (`◇ Migrated . to Lined 0.2.4`). Like the workspace's own lined version
 // above it bumps on every Lined release, so mask it by the `Lined ` context.
-// The mixed-case, `+ `-then-digit anchor leaves the all-caps `VITE+ - The
+// The mixed-case, `+ `-then-digit anchor leaves the all-caps `LINED - The
 // Unified Toolchain` header untouched.
 static LINED_BANNER_VERSION_RE: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"(Vite\+ )\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?").unwrap());
@@ -570,8 +570,8 @@ pub fn redact_output(
 ) -> String {
     // Keep installation guidance snapshots portable while matching the full platform command.
     output = output.replace(
-        "powershell -c \"irm https://vite.plus/ps1 | iex\"",
-        "curl -fsSL https://vite.plus | bash",
+        "powershell -c \"irm https://lined.win/ps1 | iex\"",
+        "curl -fsSL https://lined.win | bash",
     );
     // Piped Windows commands retain CRLF, unlike the rendered PTY output.
     {
@@ -634,7 +634,7 @@ pub fn redact_output(
     // semver values, which remain assertable in other snapshot output.
     if output.contains("Lined toolchain (")
         || output.contains("through its toolchain.")
-        || output.contains("\"vitePlusVersion\"")
+        || output.contains("\"linedVersion\"")
     {
         output = TOOLCHAIN_VERSION_RE.replace_all(&output, "<version>").into_owned();
         output = TOOLCHAIN_REVISION_RE.replace_all(&output, "<revision>").into_owned();

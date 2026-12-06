@@ -24,22 +24,22 @@ defaults:
 jobs:
   staging-deploy:
     if: >-
-      github.repository == 'voidzero-dev/vite-plus' &&
+      github.repository == 'lineddots/lined' &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: write
     env:
-      PREVIEW_URL: https://viteplus-staging.void.app/
+      PREVIEW_URL: https://lined-staging.void.app/
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
 
       - uses: ./.github/actions/deploy-docs
         with:
-          void-project: viteplus-staging
+          void-project: lined-staging
           void-token: ${{ secrets.VOID_TOKEN }}
-          site-origin: https://viteplus-staging.void.app
+          site-origin: https://lined-staging.void.app
           # PR builds reuse cached results but never upload them.
           remote-cache: read
 

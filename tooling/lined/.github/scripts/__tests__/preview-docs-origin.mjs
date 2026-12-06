@@ -8,8 +8,8 @@ import { previewDocsOrigin } from '../preview-docs-origin.ts';
 
 const pr = {
   number: 2551,
-  head: { ref: 'rfc/vitest-v5-upgrade', repo: { full_name: 'voidzero-dev/vite-plus' } },
-  base: { repo: { full_name: 'voidzero-dev/vite-plus' } },
+  head: { ref: 'rfc/vitest-v5-upgrade', repo: { full_name: 'lineddots/lined' } },
+  base: { repo: { full_name: 'lineddots/lined' } },
 };
 
 const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
@@ -17,7 +17,7 @@ const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
 await test('uses the head branch docs for same-repo and stacked PRs', () => {
   assert.equal(
     previewDocsOrigin(pr),
-    'https://rfc-vitest-v5-upgrade-viteplus-dev.voidzero-docs.workers.dev',
+    'https://rfc-vitest-v5-upgrade-lined-dev.lineddots-docs.workers.dev',
   );
   for (const branch of ['--RFC//Vitest_V5-Upgrade--', `feature/${'a'.repeat(80)}`]) {
     assert.equal(
@@ -44,7 +44,7 @@ await test('passes the origin to native builds and includes it in the native cac
   assert.match(preview, /previewDocsOrigin\(context\.payload\.pull_request\)/);
   assert.match(preview, /docs-origin: \$\{\{ steps\.docs\.outputs\.origin \}\}/);
   assert.match(preview, /docs-origin: \$\{\{ needs\.prepare\.outputs\.docs-origin \}\}/);
-  assert.match(release, /default: 'https:\/\/viteplus\.dev'/);
+  assert.match(release, /default: 'https:\/\/lined\.dev'/);
   assert.match(release, /LINED_DOCS_ORIGIN: \$\{\{ inputs\.docs-origin \}\}/);
   assert.match(build, /process\.env\.LINED_DOCS_ORIGIN/);
   assert.match(build, /napi-binding-v4-.*\$\{DOCS_ORIGIN_HASH\}/);

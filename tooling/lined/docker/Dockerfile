@@ -12,7 +12,7 @@
 
 FROM debian:bookworm-slim
 
-LABEL org.opencontainers.image.source="https://github.com/voidzero-dev/vite-plus" \
+LABEL org.opencontainers.image.source="https://github.com/lineddots/lined" \
       org.opencontainers.image.description="Lined toolchain image (lined CLI) for build, CI, and development" \
       org.opencontainers.image.licenses="MIT"
 
@@ -75,7 +75,7 @@ ENV LINED_HOME=/home/lined/.lined \
 # downloads its own pinned Node.js at build time, so the default is dead weight in a
 # builder image. The node/npm/npx shims remain and fetch the right version on
 # first use.
-RUN curl -fsSL https://vite.plus | LINED_VERSION="${LINED_VERSION}" LINED_PR_VERSION="${LINED_PR_VERSION}" LINED_NODE_DIST_MIRROR="${LINED_NODE_DIST_MIRROR}" bash \
+RUN curl -fsSL https://lined.win | LINED_VERSION="${LINED_VERSION}" LINED_PR_VERSION="${LINED_PR_VERSION}" LINED_NODE_DIST_MIRROR="${LINED_NODE_DIST_MIRROR}" bash \
  && lined --version \
  && rm -rf "$LINED_HOME/js_runtime"
 

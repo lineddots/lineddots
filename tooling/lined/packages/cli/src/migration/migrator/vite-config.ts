@@ -20,8 +20,8 @@ import {
   wrapLazyPlugins,
 } from '../../../binding/index.js';
 import {
-  createDefaultVitePlusLintConfig,
-  ensureVitePlusImportRuleDefaults,
+  createDefaultlinedLintConfig,
+  ensurelinedImportRuleDefaults,
   PREFER_LINED_IMPORTS_RULE,
 } from '../../oxlint-plugin-config.ts';
 import type { WorkspacePackage } from '../../types/index.ts';
@@ -489,7 +489,7 @@ function mergeOxlintConfigFile(
   const hasInheritedImportRule = layers.some(
     (layer) => layer.rules?.[PREFER_LINED_IMPORTS_RULE] !== undefined,
   );
-  const normalizedOxlintConfig = ensureVitePlusImportRuleDefaults(oxlintJson);
+  const normalizedOxlintConfig = ensurelinedImportRuleDefaults(oxlintJson);
   if (hasInheritedImportRule && oxlintJson.rules?.[PREFER_LINED_IMPORTS_RULE] === undefined) {
     // Keep the shared rule live: copying its value into the root would mask later edits.
     delete normalizedOxlintConfig.rules?.[PREFER_LINED_IMPORTS_RULE];
@@ -557,7 +557,7 @@ export function injectLintTypeCheckDefaults(
     'lint',
     '.lined-lint-init.oxlintrc.json',
     JSON.stringify(
-      createDefaultVitePlusLintConfig({
+      createDefaultlinedLintConfig({
         includeTypeAwareDefaults: true,
       }),
     ),
@@ -716,7 +716,7 @@ export function hasOnlyInjectedDefaults(viteConfigPath: string, configKey: strin
     configKey === 'fmt'
       ? {}
       : configKey === 'lint'
-        ? createDefaultVitePlusLintConfig({ includeTypeAwareDefaults: true })
+        ? createDefaultlinedLintConfig({ includeTypeAwareDefaults: true })
         : undefined;
   if (!injected) {
     return false;

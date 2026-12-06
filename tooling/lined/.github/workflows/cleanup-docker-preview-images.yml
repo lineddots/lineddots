@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   cleanup:
-    if: github.repository == 'voidzero-dev/vite-plus' && github.event.repository.fork == false
+    if: github.repository == 'lineddots/lined' && github.event.repository.fork == false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

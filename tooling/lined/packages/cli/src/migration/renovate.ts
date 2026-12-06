@@ -45,7 +45,7 @@ function hasDuplicateKeys(node: Node): boolean {
   return children.some(hasDuplicateKeys);
 }
 
-async function withVitePlusPreset(file: string, source: string): Promise<string | undefined> {
+async function withlinedPreset(file: string, source: string): Promise<string | undefined> {
   if (file.endsWith('.json5')) {
     return withJson5Preset(source, PRESET);
   }
@@ -99,7 +99,7 @@ export async function findRenovateConfigToUpdate(rootDir: string): Promise<strin
     const file = path.join(rootDir, name);
     try {
       const source = await fs.readFile(file, 'utf8');
-      const updated = await withVitePlusPreset(file, source);
+      const updated = await withlinedPreset(file, source);
       return updated === undefined ? undefined : file;
     } catch (error) {
       if (errorCode(error) !== 'ENOENT') {
@@ -110,7 +110,7 @@ export async function findRenovateConfigToUpdate(rootDir: string): Promise<strin
   return undefined;
 }
 
-export async function addVitePlusRenovatePreset(file: string): Promise<boolean> {
+export async function addlinedRenovatePreset(file: string): Promise<boolean> {
   // package.json may also have been edited by the migration since the prompt.
   let source: string;
   try {
@@ -121,7 +121,7 @@ export async function addVitePlusRenovatePreset(file: string): Promise<boolean> 
     }
     throw error;
   }
-  const updated = await withVitePlusPreset(file, source);
+  const updated = await withlinedPreset(file, source);
   if (updated === undefined) {
     return false;
   }

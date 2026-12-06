@@ -41,7 +41,7 @@ body:
       label: Validations
       description: Before submitting the issue, please confirm the following
       options:
-        - label: Read the [Contributing Guidelines](https://github.com/voidzero-dev/vite-plus/blob/main/CONTRIBUTING.md).
+        - label: Read the [Contributing Guidelines](https://github.com/lineddots/lined/blob/main/CONTRIBUTING.md).
           required: true
         - label: Confirm this request is for Lined itself and not for Vite, Vitest, tsdown, Rolldown, or Oxc.
           required: true

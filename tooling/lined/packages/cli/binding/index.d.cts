@@ -3832,7 +3832,7 @@ export interface CliOptions {
   /** Generated toolchain manifest shipped with this lined package. */
   toolchainManifestPath: string;
   /** Root directory of this lined package. */
-  vitePlusPackagePath: string;
+  linedPackagePath: string;
   /** Read the vite.config.ts in the Node.js side and return the `lint` and `fmt` config JSON string back to the Rust side */
   resolveUniversalViteConfig: (err: Error | null, arg: string) => Promise<string>;
 }
@@ -4405,7 +4405,7 @@ export interface RunResult {
  * Mirrors `lined_shared::header::should_print_header` so both CLIs apply
  * the same TTY + git-hook gating without duplicating the rules in JS.
  */
-export declare function shouldPrintVitePlusHeader(): boolean;
+export declare function shouldPrintlinedHeader(): boolean;
 
 export interface StagedArgs {
   allowEmpty?: boolean;
@@ -4475,7 +4475,7 @@ export declare function upsertJsonConfig(
 ): MergeJsonConfigResult;
 
 /** Render the Lined header using the Rust implementation. */
-export declare function vitePlusHeader(): string;
+export declare function linedHeader(): string;
 
 /** Resolved on-disk category roots from [`lined_shared::EnvConfig`]. */
 export interface VpDirsJs {

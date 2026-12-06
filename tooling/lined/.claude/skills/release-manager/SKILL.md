@@ -24,7 +24,7 @@ When given a release PR (URL or number), do not start from step 1. First audit t
 - Is a preview build present and for the current head? (step 4)
 - Does `main` have commits the release branch lacks? (`git log origin/release/vX.Y.Z..origin/main`, step 5)
 - What is CI status? (`gh pr checks <PR#>`, step 5)
-- Already merged? Check the Release workflow (`gh run list --workflow Release --repo voidzero-dev/vite-plus`) and whether the GitHub release body is still the generated stub, then continue at step 7 or 8.
+- Already merged? Check the Release workflow (`gh run list --workflow Release --repo lineddots/lined`) and whether the GitHub release body is still the generated stub, then continue at step 7 or 8.
 - For a published stable release, is its Homebrew formula update merged and does `HomebrewFormula/lined.rb` select that release? (steps 2 and 8)
 
 Report the detected state before making changes, so the previous release manager's work is not redone or overwritten.
@@ -43,7 +43,7 @@ Canonical sources: `.github/workflows/prepare_release.yml`, `.github/workflows/r
 ## 1. Start the release
 
 ```bash
-gh workflow run prepare_release.yml --repo voidzero-dev/vite-plus -f version=X.Y.Z
+gh workflow run prepare_release.yml --repo lineddots/lined -f version=X.Y.Z
 ```
 
 The workflow bumps `packages/cli/package.json`, `packages/core/package.json`, `packages/prompts/package.json`, `packages/cli/binding/Cargo.toml`, and `crates/lined_global_cli/Cargo.toml`, refreshes `Cargo.lock`, and opens a PR titled `release: vX.Y.Z` from branch `release/vX.Y.Z`. The PR body ends with `Merging this PR will trigger the release workflow.` and that line must survive every later edit.
@@ -119,7 +119,7 @@ The release tag does not exist yet, so read release files from the PR head branc
 ```bash
 git fetch --tags && git tag --sort=-version:refname | head -5   # find <prev>
 git log --oneline v<prev>..origin/main
-gh api repos/voidzero-dev/vite-plus/releases/generate-notes \
+gh api repos/lineddots/lined/releases/generate-notes \
   -f tag_name=v<curr> -f previous_tag_name=v<prev> -f target_commitish=main
 
 git show origin/release/v<curr>:packages/core/package.json          # bundledVersions: vite, rolldown, tsdown
@@ -150,7 +150,7 @@ git show origin/release/v<curr>:pnpm-workspace.yaml                 # vitest/oxl
 
 ### New Contributors
 
-**Full Changelog**: https://github.com/voidzero-dev/vite-plus/compare/v<prev>...v<curr>
+**Full Changelog**: https://github.com/lineddots/lined/compare/v<prev>...v<curr>
 
 ---
 
@@ -172,11 +172,11 @@ Merging this PR will trigger the release workflow.
 - **Check each claim against its source.** For every number, comparison, or emphasis, confirm that the PR body, RFC, or report states it with the same scope, and add no conclusion of your own (for example, a statement about real apps derived from a synthetic benchmark). Say what a measurement compared. Leave out design-document context that does not describe a change users observe, such as an RFC's list of things that stay unchanged or a comparison of package counts.
 - **A breaking change needs its migration path.** State what existing installs or projects do by default, then how to move to the new behaviour deliberately, then what that costs. Link the guide rather than restating it, and say plainly when doing nothing is a valid choice.
 - There is no separate Highlights section. Lead Features with up to 5 new capabilities a lined user will notice, plus security fixes from upstream dependency upgrades, then the remaining features; the upstream upgrade entry stays last. Bug fixes go in Fixes & Enhancements even when they are prominent. A security fix in lined's own code is a fix: put it first in Fixes & Enhancements with a `Security:` label, even when the same PR also adds behavior. Skip developer-tooling-only conveniences.
-- Entry format: `Description ([#N](https://github.com/voidzero-dev/vite-plus/pull/N)), by @author`. Describe the user-visible behavior, not the implementation. Group supporting implementation PRs under the user-visible change they enable instead of giving them separate entries, and fold a new feature's sub-mode (such as its `--watch` flag) into the feature's entry. In Refactor and Chore, keep one contributor's related refactors together in their own entry, and give a notable maintenance change (such as a security-release runtime bump) its own entry. Never include defensive edge cases or internal mechanics unless users need them to use or understand the feature; use concrete behavior instead of internal UI taxonomy that needs extra context. For a fix to an intermittent failure, say that it was rare and when it happened, so the entry does not read as if it always failed. When a PR carries over a superseded PR from another author (its body says so, or `gh pr view N --json commits` lists their commits), credit both authors. Credit only substantive commits: a `Merge branch 'main'` commit on a bot or contributor PR does not make its author a co-author. Check `gh pr view N --json commits` for every PR, not only bot or carried-over PRs, and credit other authors whose commits change code (fixes, behavior, or dependency changes); test-, snapshot-, or doc-only touch-ups do not earn credit.
+- Entry format: `Description ([#N](https://github.com/lineddots/lined/pull/N)), by @author`. Describe the user-visible behavior, not the implementation. Group supporting implementation PRs under the user-visible change they enable instead of giving them separate entries, and fold a new feature's sub-mode (such as its `--watch` flag) into the feature's entry. In Refactor and Chore, keep one contributor's related refactors together in their own entry, and give a notable maintenance change (such as a security-release runtime bump) its own entry. Never include defensive edge cases or internal mechanics unless users need them to use or understand the feature; use concrete behavior instead of internal UI taxonomy that needs extra context. For a fix to an intermittent failure, say that it was rare and when it happened, so the entry does not read as if it always failed. When a PR carries over a superseded PR from another author (its body says so, or `gh pr view N --json commits` lists their commits), credit both authors. Credit only substantive commits: a `Merge branch 'main'` commit on a bot or contributor PR does not make its author a co-author. Check `gh pr view N --json commits` for every PR, not only bot or carried-over PRs, and credit other authors whose commits change code (fixes, behavior, or dependency changes); test-, snapshot-, or doc-only touch-ups do not earn credit.
 - **Upstream dependency upgrade PRs** (`feat(deps): upgrade upstream dependencies`): consolidate all of them into one Features entry with net oldest-to-latest version changes (e.g. `vite 8.0.16 -> 8.1.2`), listing every PR number. Check the upgraded range for security fixes (search the upstream changelog for CVE/GHSA); if present, add a dedicated security entry quoting severity and linking the advisory. Cite only published advisories: a draft advisory that maintainer access lets you see is still embargoed, so keep it and its fix's security framing out of the notes and the announcement. When oxfmt or oxlint changed version, add one clause telling users the new versions can flag code that passed before, so they should run `lined check --fix --continue-on-error` after upgrading if their CI runs `lined check` (without `--continue-on-error`, `lined check --fix` skips its final format pass when unfixable lint or type errors remain); in ecosystem testing this is reliably the largest single class of post-upgrade CI failures. Put this entry last in Features as a parent bullet carrying the PR links and credits, with a nested table directly under it: columns `Tool`, `Version`, and `What changes for you`, one row per upgraded tool. Write the version as the old version, an arrow, and the new version linked to its upstream release notes, so readers can open the details. Keep each row to one short phrase about the change that matters most to users. Put the follow-up action (the `lined check --fix --continue-on-error` advice, migration or compatibility notes) as sub-items after the table. Long per-tool sentences are hard to read, and the linked release notes and the Bundled Versions table carry the details. Every sub-item must describe a change in this release: do not repeat a migration note from an earlier release when only the version inside it changed (for example, `lined migrate` writing the new bundled version into an exemption list that it already maintained).
-- **lined security advisories**: list the repository advisories (`gh api repos/voidzero-dev/vite-plus/security-advisories --jq '.[] | [.ghsa_id, .state, .summary] | @tsv'`) and match each draft advisory to its fix PR in the release. While the advisory is a draft, describe that PR by its behavior only: no GHSA ID, `Security:` label, or attack wording in the release PR, the release notes, or the announcement. Keep the credit for the reporter when they co-authored the fix, because the commit trailer already shows it. When the advisory is published (often soon after the npm publication), add the severity and the advisory link to the entry in the release notes and a `:lock:` line to the announcement. Link the repository advisory page (`https://github.com/voidzero-dev/vite-plus/security/advisories/GHSA-...`) until the global advisory database lists it.
-- **vite-task bumps** (`bump vite-task to <commit>`): expand the full rev range (compare `Cargo.toml` at `v<prev>` vs the release branch), run `git log <old>..<new>` in the local vite-task checkout, and read vite-task's `CHANGELOG.md` at the new commit for wording. Promote user-visible upstream changes into Features / Fixes with `[vite-task#N](https://github.com/voidzero-dev/vite-task/pull/N)` links, crediting the upstream PR author (`gh pr view N --repo voidzero-dev/vite-task --json author`). Cross-repo link format is `[vite-task#N]` / `[vite#N]`, not `[owner/repo#N]`. One lined bump PR often carries several upstream changes, and the duplicate check in the validation allows each PR link only once: put the bump PR link on one entry and only the `vite-task#N` links on the others.
-- New Contributors: copy from `generate-notes`, exclude bots (`renovate[bot]`, `voidzero-guard[bot]`, `github-actions[bot]`), list as inline `@mentions`. `generate-notes` only covers lined, so also add first-time contributors from the expanded vite-task range: an author is new when `gh api -X GET search/issues -f q='repo:voidzero-dev/vite-task is:pr is:merged author:<login> merged:<<date of the range start>' -q .total_count` is 0. List them with the others, without a repository label, in the release notes and the Discord thanks line.
+- **lined security advisories**: list the repository advisories (`gh api repos/lineddots/lined/security-advisories --jq '.[] | [.ghsa_id, .state, .summary] | @tsv'`) and match each draft advisory to its fix PR in the release. While the advisory is a draft, describe that PR by its behavior only: no GHSA ID, `Security:` label, or attack wording in the release PR, the release notes, or the announcement. Keep the credit for the reporter when they co-authored the fix, because the commit trailer already shows it. When the advisory is published (often soon after the npm publication), add the severity and the advisory link to the entry in the release notes and a `:lock:` line to the announcement. Link the repository advisory page (`https://github.com/lineddots/lined/security/advisories/GHSA-...`) until the global advisory database lists it.
+- **vite-task bumps** (`bump vite-task to <commit>`): expand the full rev range (compare `Cargo.toml` at `v<prev>` vs the release branch), run `git log <old>..<new>` in the local vite-task checkout, and read vite-task's `CHANGELOG.md` at the new commit for wording. Promote user-visible upstream changes into Features / Fixes with `[vite-task#N](https://github.com/lineddots/vite-task/pull/N)` links, crediting the upstream PR author (`gh pr view N --repo lineddots/vite-task --json author`). Cross-repo link format is `[vite-task#N]` / `[vite#N]`, not `[owner/repo#N]`. One lined bump PR often carries several upstream changes, and the duplicate check in the validation allows each PR link only once: put the bump PR link on one entry and only the `vite-task#N` links on the others.
+- New Contributors: copy from `generate-notes`, exclude bots (`renovate[bot]`, `lineddots-guard[bot]`, `github-actions[bot]`), list as inline `@mentions`. `generate-notes` only covers lined, so also add first-time contributors from the expanded vite-task range: an author is new when `gh api -X GET search/issues -f q='repo:lineddots/vite-task is:pr is:merged author:<login> merged:<<date of the range start>' -q .total_count` is 0. List them with the others, without a repository label, in the release notes and the Discord thanks line.
 
 ### Bundled Versions table
 
@@ -204,15 +204,15 @@ vite and rolldown are built from pinned commits, so link the commit. The npm-ins
 - Apply via a temp file, never a heredoc (heredoc quoting can escape backticks inside the table and break rendering):
 
 ```bash
-gh pr edit <PR#> --repo voidzero-dev/vite-plus --title "release: vX.Y.Z" --body-file /tmp/pr-body.md
+gh pr edit <PR#> --repo lineddots/lined --title "release: vX.Y.Z" --body-file /tmp/pr-body.md
 ```
 
 ### Validate before finishing
 
 ```bash
-BODY=$(gh pr view <PR#> --repo voidzero-dev/vite-plus --json body -q '.body')
+BODY=$(gh pr view <PR#> --repo lineddots/lined --json body -q '.body')
 # every generate-notes PR present (minus documented omissions), none duplicated:
-echo "$BODY" | grep -oE 'voidzero-dev/vite-plus/pull/[0-9]+' | sort -u | wc -l
+echo "$BODY" | grep -oE 'lineddots/lined/pull/[0-9]+' | sort -u | wc -l
 echo "$BODY" | grep -oE '(lined|vite-task)/pull/[0-9]+' | sort | uniq -d   # must be empty
 echo "$BODY" | grep -nE '[—–]'                                                  # must be empty
 echo "$BODY" | grep -c '\\`'                                                    # must be 0 (escaped backticks)
@@ -240,7 +240,7 @@ If the release manager says yes:
 1. Add the `preview-build` label to the release PR to publish installable `0.0.0-commit.<head-sha>` builds through the registry bridge:
 
    ```bash
-   gh pr edit <PR#> --repo voidzero-dev/vite-plus --add-label "preview-build"
+   gh pr edit <PR#> --repo lineddots/lined --add-label "preview-build"
    ```
 
 2. Wait for the `Publish preview build` workflow run on the release branch to succeed (it packs the built package directories), then for the `publish-preview-register.yml` run that it triggers. The register run publishes the local CLI packages, generates the installation lockfile, publishes the global CLI packages (`@lined/cli-<platform>`), updates the PR tag, and comments the build info on the PR. Until its last publish job finishes, resolving the build by PR number returns 404 from the bridge and the global install fails; confirm a `@lined/cli-<platform>` packument lists the commit version before you start.
@@ -250,7 +250,7 @@ If the release manager says yes:
 
 > **Mandatory: open any test PR against the `lined-ecosystem-ci` fork, never the upstream repo.** `gh pr create` inside a fork defaults its base repo to the parent (upstream), so pass `--repo lined-ecosystem-ci/<repo>` (or run `gh repo set-default lined-ecosystem-ci/<repo>` first). See TESTING.md.
 
-Keep fork PR descriptions, comments, and commit messages free of references to lined PRs or issues (`voidzero-dev/vite-plus#N` or their URLs). GitHub records each one as a cross-reference on the lined timeline, and editing the text later does not remove it. Write plain text such as `lined X.Y.Z` instead.
+Keep fork PR descriptions, comments, and commit messages free of references to lined PRs or issues (`lineddots/lined#N` or their URLs). GitHub records each one as a cross-reference on the lined timeline, and editing the text later does not remove it. Write plain text such as `lined X.Y.Z` instead.
 
 `test-pkg-pr-new-migrate` needs a **local** checkout on the fork's **tracked branch** (often not the default branch, e.g. `vue-core` tracks `minor`). Clone under one directory so the whole test environment cleans up in one step:
 
@@ -319,20 +319,20 @@ Across the full catalog most failures are not regressions, and reporting them as
 - **Registry-bridge fetch flakes.** Check these first, because they are common and they masquerade as something far worse. The bridge drops tarball requests under load: pnpm logs `error (23). Will retry`, or the install dies with `ECONNRESET  aborted`. The dangerous case is a platform binding, because `@lined/<platform>` is an **optional** dependency: when its download exhausts the retries, the installer skips it and still reports success, and the job then fails much later at the first command that loads the binding, with `Cannot find native binding` / `Cannot find module '@lined/linux-x64-gnu'`. That is a local `node_modules` resolution failure and says nothing about the registry, but NAPI's loader appends generic "npm has a bug related to optional dependencies" boilerplate that reads like a publishing problem. Do not conclude the addon was unpublished; the bridge publishes every platform package for every commit build. Confirm, then re-run:
 
   ```bash
-  curl -s "https://registry-bridge.viteplus.dev/@voidzero-dev%2flined-linux-x64-gnu" \
+  curl -s "https://registry-bridge.lined.win/@lined%2flined-linux-x64-gnu" \
     | python3 -c "import json,sys; print('0.0.0-commit.<sha>' in json.load(sys.stdin)['versions'])"
   gh run rerun <run-id> --failed --repo <owner>/<repo>
   ```
 
   Grep every failing log for `error (23)` and `ECONNRESET` before classifying it as anything else. In one release this single cause accounted for 8 fork failures, all of which passed on re-run.
 
-- **Local TLS inspection.** If every package fails locally with `ERR_PNPM_META_FETCH_FAIL ... fetch failed` while `curl` to the bridge succeeds, a TLS-inspecting client (such as a corporate zero-trust agent) may be re-signing `registry-bridge.viteplus.dev` with a root that the OS trusts but Node does not. `node -e "fetch('https://registry-bridge.viteplus.dev/lined')"` then fails with `SELF_SIGNED_CERT_IN_CHAIN`. Export that root certificate and set `NODE_EXTRA_CA_CERTS` for the harness and every control run. A follow-up "latest release is ..." message comes from pnpm's stale metadata cache and is a symptom, not the cause.
+- **Local TLS inspection.** If every package fails locally with `ERR_PNPM_META_FETCH_FAIL ... fetch failed` while `curl` to the bridge succeeds, a TLS-inspecting client (such as a corporate zero-trust agent) may be re-signing `registry-bridge.lined.win` with a root that the OS trusts but Node does not. `node -e "fetch('https://registry-bridge.lined.win/lined')"` then fails with `SELF_SIGNED_CERT_IN_CHAIN`. Export that root certificate and set `NODE_EXTRA_CA_CERTS` for the harness and every control run. A follow-up "latest release is ..." message comes from pnpm's stale metadata cache and is a symptom, not the cause.
 
-- **Stale pnpm metadata from an earlier sweep.** If migrate's install fails with `ERR_PNPM_NO_MATCHING_VERSION` for a version that npm serves, and pnpm names an older "latest release", pnpm read metadata that it cached under the bridge registry during an earlier sweep. Delete the bridge-keyed metadata older than a day (on macOS: `find ~/Library/Caches/pnpm/v*/metadata* -path '*registry-bridge.viteplus.dev*' -type f -mtime +0 -delete`) and rerun the fork.
+- **Stale pnpm metadata from an earlier sweep.** If migrate's install fails with `ERR_PNPM_NO_MATCHING_VERSION` for a version that npm serves, and pnpm names an older "latest release", pnpm read metadata that it cached under the bridge registry during an earlier sweep. Delete the bridge-keyed metadata older than a day (on macOS: `find ~/Library/Caches/pnpm/v*/metadata* -path '*registry-bridge.lined.win*' -type f -mtime +0 -delete`) and rerun the fork.
 
 - **Forks that report no checks.** Before you count a fork as passing, check its last workflow run (`gh api 'repos/lined-ecosystem-ci/<repo>/actions/runs?per_page=1'`). GitHub can disable Actions on a fork while the settings API still reports `enabled: true`; `gh workflow run` then fails with `Actions has been disabled for this repository`. Run the fork's main CI commands locally against the preview and report that evidence separately. A fork with working Actions can also miss one PR event: when a sync pushes to the tracked branch seconds before the PR opens, GitHub can start no `pull_request` run. If the fork's other runs are recent, close and reopen the draft PR to send a new event before you classify the fork as Actions-disabled.
 
-- **Preview-build artifacts.** These are caused by the `0.0.0-commit.<sha>` version string itself and cannot happen for a real npm release, so they are never blockers. The recurring ones: pnpm `ERR_PNPM_TRUST_DOWNGRADE` ("possible package takeover"), npm `ETARGET` from a `before`/min-release-age policy, bun `minimum release age`, `ERR_PNPM_INVALID_PEER_DEPENDENCY_SPECIFICATION` when a project declares `vite` as a peer (migrate writes the `npm:@lined/core@...` alias there), `ERR_PNPM_TARBALL_URL_MISMATCH` or a failed supply-chain policy check against the bridge tarball URLs, Docker builds whose context does not carry the bridge `.npmrc`, checks that compare the generated Lined block in `AGENTS.md` (preview builds compile the PR's docs preview origin into CLI output, while release builds use `https://viteplus.dev`), project scripts that query `vite@*` or `lined@*` and find nothing (the prerelease does not match `*`), and npm 10 failing with `Unable to resolve reference $lined` on a nested `overrides` entry. Confirm the last two by swapping the commit version for a real release in a scratch copy.
+- **Preview-build artifacts.** These are caused by the `0.0.0-commit.<sha>` version string itself and cannot happen for a real npm release, so they are never blockers. The recurring ones: pnpm `ERR_PNPM_TRUST_DOWNGRADE` ("possible package takeover"), npm `ETARGET` from a `before`/min-release-age policy, bun `minimum release age`, `ERR_PNPM_INVALID_PEER_DEPENDENCY_SPECIFICATION` when a project declares `vite` as a peer (migrate writes the `npm:@lined/core@...` alias there), `ERR_PNPM_TARBALL_URL_MISMATCH` or a failed supply-chain policy check against the bridge tarball URLs, Docker builds whose context does not carry the bridge `.npmrc`, checks that compare the generated Lined block in `AGENTS.md` (preview builds compile the PR's docs preview origin into CLI output, while release builds use `https://lined.win`), project scripts that query `vite@*` or `lined@*` and find nothing (the prerelease does not match `*`), and npm 10 failing with `Unable to resolve reference $lined` on a nested `overrides` entry. Confirm the last two by swapping the commit version for a real release in a scratch copy.
 - **Pre-existing failures.** Prove it rather than asserting it, with whichever control is cheaper: install the previous release into an isolated home and re-run the same command, or check whether the fork's base branch CI already fails. The isolated-home control is the highest-value technique in this step, since it converts a scary-looking failure into a one-line fact:
 
   ```bash
@@ -395,7 +395,7 @@ git checkout release/vX.Y.Z && git merge origin/main --no-edit && git push origi
 
 Do not assume the merge brought in only the fix PR: `main` may have accumulated several. Before merging, list everything that will come in with `git log origin/release/vX.Y.Z..origin/main --oneline`, then add a changelog entry for **every** newly included PR and rerun the step 3 validation (its missing/extra diff against `generate-notes` catches any entry you missed). When the merged commits change bundled tool versions or `lined migrate` behavior, rebuild the preview (step 4) and repeat the smoke test on the new build: start each fork from its current test branch so earlier fixes carry over, open new fork PRs, close the superseded ones, and report results per build. The new migrate commit can undo an earlier test-branch fix that sits below it, for example by removing a dependency again or by writing package-manager files again. Compare each earlier fix commit with the new migrate diff, and apply the fix again on top when migrate undid it. Compare each build's failures with the fork PRs of the previous release, not only with the previous build: a regression that every preview of this release shares otherwise looks pre-existing.
 
-When the merged commits change `bundledVersions.vite` in `packages/core/package.json`, the core version on the release branch no longer encodes the bundled Vite, and the merge usually conflicts on that `version` line. Take either side, then select a new core version on the release branch: run `node packages/tools/src/core-version.ts prepare --lined X.Y.Z` (it reads the registry and writes `version` and `vitePlusVersion`), commit `packages/core/package.json`, and change the core version in the first line of the PR body. `node packages/tools/src/core-version.ts check --release` must pass before the merge.
+When the merged commits change `bundledVersions.vite` in `packages/core/package.json`, the core version on the release branch no longer encodes the bundled Vite, and the merge usually conflicts on that `version` line. Take either side, then select a new core version on the release branch: run `node packages/tools/src/core-version.ts prepare --lined X.Y.Z` (it reads the registry and writes `version` and `linedVersion`), commit `packages/core/package.json`, and change the core version in the first line of the PR body. `node packages/tools/src/core-version.ts check --release` must pass before the merge.
 
 When several fix PRs merge back to back, the required `done` check must pass again on each later PR after `main` moves: update that PR's branch and let CI rerun before merging it.
 
@@ -411,7 +411,7 @@ Known release-branch-only failure modes:
 
 Merging the release PR is the release trigger. Before merging confirm: CI green, changelog validated, binding and documentation versions synced (including all three prompts), and (if used) the preview build verified.
 
-When the release publishes an npm package for the first time, confirm before merging that the package's npm settings list a trusted publisher for `voidzero-dev/vite-plus`, workflow `release.yml`, environment `release`. A missing or mismatched entry fails that publish with `ERR_PNPM_AUTH_TOKEN_EXCHANGE ... (status code 404)` after `lined` is already on `latest`, and the GitHub release, Docker image, docs deployment, and Discord notification are skipped until the job is rerun.
+When the release publishes an npm package for the first time, confirm before merging that the package's npm settings list a trusted publisher for `lineddots/lined`, workflow `release.yml`, environment `release`. A missing or mismatched entry fails that publish with `ERR_PNPM_AUTH_TOKEN_EXCHANGE ... (status code 404)` after `lined` is already on `latest`, and the GitHub release, Docker image, docs deployment, and Discord notification are skipped until the job is rerun.
 
 Auto-merge being enabled is not a completed merge. Confirm `mergedAt` and the merge commit, then follow the Release run for that commit; older successful runs can have skipped publishing because the version did not change.
 
@@ -424,12 +424,12 @@ Auto-merge being enabled is not a completed merge. Confirm `mergedAt` and the me
 3. `request-approval`: posts an approval request to the releases Discord channel, and the `Release` job waits on the `release` GitHub environment. **A person with environment approval rights must approve the run in the Actions UI.** The environment sets `prevent_self_review: true`, so whoever merged the release PR triggered the run and cannot approve it: a _different_ reviewer must. Check who can, and tell the release manager rather than leaving them waiting on themselves:
 
    ```bash
-   gh api repos/voidzero-dev/vite-plus/actions/runs/<run-id>/pending_deployments \
+   gh api repos/lineddots/lined/actions/runs/<run-id>/pending_deployments \
      -q '.[] | "\(.environment.name) can_approve=\(.current_user_can_approve) reviewers=\([.reviewers[]?.reviewer.login] | join(","))"'
    ```
 
 4. `Release`: publishes the NAPI bindings (`@lined/<platform>`) and standalone CLI packages (`@lined/cli-<platform>`, via `packages/cli/publish-native-addons.ts`), then `@lined/core`, `lined`, and `create-lined` to npm (`--tag latest`). Each dependency tier waits for npm propagation before publication advances. It then creates the `vX.Y.Z` GitHub release (draft, with installer/binary assets, then undrafted). The generated body has only Published Packages and Installation sections.
-5. `publish-docker`: multi-arch toolchain image to `ghcr.io/voidzero-dev/vite-plus`, after npm publish (the image installs lined from npm).
+5. `publish-docker`: multi-arch toolchain image to `ghcr.io/lineddots/lined`, after npm publish (the image installs lined from npm).
 6. `deploy-docs`: deploys the production docs after a stable release is published. It is skipped for prereleases. When a prerelease is published to `latest` and its notes or CLI messages link to docs that production does not serve yet, ask the release manager whether to run `gh workflow run deploy-docs.yml --ref <ref>` once the `Release` job is publishing. Use the `vX.Y.Z` tag, or `main` while it still points at the release commit, and confirm the run's head SHA. The `lined` version that builds the docs does not need to match the release: the site and its install scripts come from the checked-out commit. The job authenticates with the `VOID_TOKEN` repository secret. When that token has expired, the job fails with `` `VOID_TOKEN` is invalid or expired `` and `discord-notify` is skipped. Ask someone with access to rotate the secret, then run `gh run rerun <run-id> --failed` to rerun the docs deployment and the Discord notification.
 7. `discord-notify`: announces to Discord after Docker publishing and docs deployment succeed (docs are skipped for prereleases).
 8. `update-homebrew`: after a stable release is published, verifies its archives and npm packages, then opens the Homebrew formula update PR. Published-artifact installation tests run on that PR on all four supported platforms before maintainer review and merge.
@@ -447,7 +447,7 @@ while read -r pkg ver; do
   curl -s -H 'Cache-Control: no-cache' "https://registry.npmjs.org/${pkg}?t=$(date +%s)" |
     PKG="$pkg" VER="$ver" python3 -c "import json,os,sys;d=json.load(sys.stdin);print(os.environ['PKG'], d['dist-tags'].get('latest'), os.environ['VER'] in d['versions'])"
 done <<'EOF'
-@voidzero-dev%2Flined-core <core>
+@lined%2Flined-core <core>
 lined X.Y.Z
 EOF
 ```
@@ -475,11 +475,11 @@ Local clients can also mislead in the other direction. npm and pnpm cache a look
      **Homebrew (macOS/Linux):**
 
      ```bash
-     brew tap voidzero-dev/vite-plus https://github.com/voidzero-dev/vite-plus
-     brew install voidzero-dev/vite-plus/lined
+     brew tap lineddots/lined https://github.com/lineddots/lined
+     brew install lineddots/lined/lined
      ```
 
-     See the [Homebrew guide](https://viteplus.dev/guide/homebrew) to switch from the script installer or the Homebrew Core `lined` formula.
+     See the [Homebrew guide](https://lined.win/guide/homebrew) to switch from the script installer or the Homebrew Core `lined` formula.
      ````
 
    - End Installation with a Docker usage block (keep the explanation to one short sentence):
@@ -488,10 +488,10 @@ Local clients can also mislead in the other direction. npm and pnpm cache a look
      **Docker:**
 
      ```bash
-     docker run --rm -it -v "$PWD:/app" -w /app ghcr.io/voidzero-dev/vite-plus:X.Y.Z lined build
+     docker run --rm -it -v "$PWD:/app" -w /app ghcr.io/lineddots/lined:X.Y.Z lined build
      ```
 
-     Run any `lined` command without installing it; see the [Docker guide](https://viteplus.dev/guide/docker) for more.
+     Run any `lined` command without installing it; see the [Docker guide](https://lined.win/guide/docker) for more.
      ````
 
    - After Installation, add a **Create a New App** section with the pnpm example only:
@@ -506,13 +506,13 @@ Local clients can also mislead in the other direction. npm and pnpm cache a look
      cd my-app && pnpm exec lined dev
      ```
 
-     Run the command without arguments to pick a template interactively, and see the [create guide](https://viteplus.dev/guide/create#without-the-global-cli) for other package managers, templates, and options.
+     Run the command without arguments to pick a template interactively, and see the [create guide](https://lined.win/guide/create#without-the-global-cli) for other package managers, templates, and options.
      ````
 
    - **Present the draft to the release manager and apply only after approval.** Before review, write the complete draft to a temporary Markdown file with the proposed release title at the top and the full body below it. Update that file after every requested revision; do not treat chat excerpts as the canonical draft. After approval, use a body-only notes file (without the review title) to retitle the release and apply the notes:
 
      ```bash
-     gh release edit vX.Y.Z --repo voidzero-dev/vite-plus \
+     gh release edit vX.Y.Z --repo lineddots/lined \
        --title "lined vX.Y.Z" --notes-file /tmp/release-notes.md
      ```
 
@@ -525,7 +525,7 @@ Local clients can also mislead in the other direction. npm and pnpm cache a look
 
    If a PR check fails, rerun it for a transient service failure or push formula and test-script fixes to the same PR. Each push reruns the published-artifact checks. Rerunning `update-homebrew` leaves an existing PR and its branch unchanged, preserving pushed fixes. A bug in the released CLI or npm packages requires a new patch release; do not replace published artifacts. If `update-homebrew` fails before opening the PR, fix the publication problem or merge an updater fix to `main`, then rerun that job. For manual recovery, run `node .github/scripts/update-homebrew-formula.mjs X.Y.Z` from current `main` and submit the resulting formula changes for review and the same four-platform checks. Do not replace version strings while retaining old checksums.
 
-   In an isolated Homebrew installation, update the tap, install or upgrade `voidzero-dev/vite-plus/lined`, and run `brew test voidzero-dev/vite-plus/lined`. Unset `HOMEBREW_VP_PR_VERSION` for stable verification. Confirm `"$(brew --prefix)/bin/lined" --version` reports the target version, so a script-install shim cannot mask the result. Keep the tap release pending if the formula update or these checks are incomplete.
+   In an isolated Homebrew installation, update the tap, install or upgrade `lineddots/lined/lined`, and run `brew test lineddots/lined/lined`. Unset `HOMEBREW_VP_PR_VERSION` for stable verification. Confirm `"$(brew --prefix)/bin/lined" --version` reports the target version, so a script-install shim cannot mask the result. Keep the tap release pending if the formula update or these checks are incomplete.
 
    On macOS, Homebrew refuses a prefix inside its temporary directory (`/private/tmp`), so put the isolated copy elsewhere or set `HOMEBREW_TEMP` to another directory. A sandboxed agent cannot run `brew install` (see step 2). Behind a TLS-inspecting proxy, an unpacked Homebrew copy runs `brew test` in developer mode, and its `bundle install` from `rubygems.org` fails the certificate check even with `SSL_CERT_FILE` set. In those cases, report the `Published Homebrew` checks of the formula PR as the evidence: on all four platforms they tap and install the formula, check `lined --version`, upgrade, and run `brew test`, `brew style`, and `brew audit --strict`. Give the release manager the local command to run, and say which evidence came from CI.
 
@@ -536,7 +536,7 @@ Local clients can also mislead in the other direction. npm and pnpm cache a look
    npm view create-lined version                # X.Y.Z
    npm view @lined/cli-darwin-arm64 version   # X.Y.Z, spot-check a native platform package
    npm view lined dist-tags.latest              # X.Y.Z
-   docker run --rm ghcr.io/voidzero-dev/vite-plus:X.Y.Z lined --version
+   docker run --rm ghcr.io/lineddots/lined:X.Y.Z lined --version
    ```
 
    In a project installation, the CLI depends on core through the `vite` npm alias. Resolve `vite/package.json` from `lined/package.json` when checking core's installed version. Check `@lined/<platform>` for the installed NAPI binding; the standalone CLI package is separate.
@@ -559,14 +559,14 @@ Local clients can also mislead in the other direction. npm and pnpm cache a look
 
    Require the target version directory, the expected `current` link, and `lined --version` output; a success message alone is insufficient. `Already up to date` passes only when the selected installation is already on the target version.
 
-   The Docker check must run `lined --version` inside the image, not just pull it: the output must report `lined vX.Y.Z`. Outside a project that output lists no bundled tools, so inspect the installed image package tree under `~/.lined/X.Y.Z/node_modules/.pnpm` and confirm the bundled tool packages and versions match the changelog's Bundled Versions table. `tsdown` will be absent from that tree because it is bundled into `@lined/core`; verify it with `npm view @lined/core@<core> bundledVersions --json` instead. If no local Docker runtime is available, confirm `publish-docker` succeeded and inspect the GHCR manifest for both `linux/amd64` and `linux/arm64`. For the current stable release, confirm the version tag and `latest` have the same digest. Record each architecture's `lined --version` output from the Docker build logs when available (`gh api --allow-escape-sequences repos/voidzero-dev/vite-plus/actions/jobs/<job-id>/logs`; without the flag, `gh` refuses logs containing terminal escape sequences), and distinguish that evidence from a local run:
+   The Docker check must run `lined --version` inside the image, not just pull it: the output must report `lined vX.Y.Z`. Outside a project that output lists no bundled tools, so inspect the installed image package tree under `~/.lined/X.Y.Z/node_modules/.pnpm` and confirm the bundled tool packages and versions match the changelog's Bundled Versions table. `tsdown` will be absent from that tree because it is bundled into `@lined/core`; verify it with `npm view @lined/core@<core> bundledVersions --json` instead. If no local Docker runtime is available, confirm `publish-docker` succeeded and inspect the GHCR manifest for both `linux/amd64` and `linux/arm64`. For the current stable release, confirm the version tag and `latest` have the same digest. Record each architecture's `lined --version` output from the Docker build logs when available (`gh api --allow-escape-sequences repos/lineddots/lined/actions/jobs/<job-id>/logs`; without the flag, `gh` refuses logs containing terminal escape sequences), and distinguish that evidence from a local run:
 
    ```bash
-   TOKEN=$(curl -s "https://ghcr.io/token?scope=repository:voidzero-dev/vite-plus:pull" \
+   TOKEN=$(curl -s "https://ghcr.io/token?scope=repository:lineddots/lined:pull" \
      | python3 -c "import json,sys; print(json.load(sys.stdin)['token'])")
    curl -sI -H "Authorization: Bearer $TOKEN" \
      -H "Accept: application/vnd.oci.image.index.v1+json" \
-     "https://ghcr.io/v2/voidzero-dev/vite-plus/manifests/X.Y.Z" | head -1   # HTTP/2 200
+     "https://ghcr.io/v2/lineddots/lined/manifests/X.Y.Z" | head -1   # HTTP/2 200
    ```
 
    Without Docker, package manifests can also be read from each architecture's published installer layer. Check the layer digest first. pnpm package files can be tar hardlinks into the package store; read their targets within the archive without extracting it.
@@ -574,7 +574,7 @@ Local clients can also mislead in the other direction. npm and pnpm cache a look
 3. **Announce on Discord** (concise format). Keep it tight: every line is a single short phrase, no heading-plus-explanation sentences, the whole message around 20 lines. No PR links, no tables, no per-entry credits, no em dashes. Make the theme and highlights self-contained by naming the affected capability rather than using vague benefit-only wording. Use verbs that match the actual behavior, especially distinguishing guidance or suggestions from automatic actions. One emoji per line by theme (`:lock:` security, `:zap:` performance, `:sparkles:` DX, `:seedling:` scaffolding, `:hammer_and_wrench:` tooling, `:package:` deps). Use **Upstream Upgrades** for dependency/tool version bumps, not Highlights, and list only tools whose version actually changed. Leave the full Bundled Versions table in the linked release notes rather than repeating it in the announcement. A security fix caused by a dependency bump can still have a Highlight focused on the vulnerability, and that line must link the CVE/GHSA/advisory when one exists. A breaking change gets its own `:warning:` Highlight naming the old and new names and what the reader must update. Include **Also in this release** only when there are meaningful secondary user-facing items, and omit the whole section for a narrow hotfix.
 
    ```markdown
-   :viteplus: **lined vX.Y.Z is out** :tada:
+   :lined: **lined vX.Y.Z is out** :tada:
 
    <One short theme line.>
 
@@ -593,11 +593,11 @@ Local clients can also mislead in the other direction. npm and pnpm cache a look
 
    **Upgrade**: `lined upgrade`
 
-   Full notes: <https://github.com/voidzero-dev/vite-plus/releases/tag/vX.Y.Z>
+   Full notes: <https://github.com/lineddots/lined/releases/tag/vX.Y.Z>
    Thanks to new contributors [@a](https://github.com/a), [@b](https://github.com/b) :wave:
    ```
 
-   The release-notes URL stays in `<angle brackets>` to suppress the embed; a blog post link (if any) goes bare so it unfurls. Lead the header with the server custom emoji `:viteplus:` (before the bold title, since it is a custom emoji). Link contributors as `[@user](https://github.com/user)` because Discord does not auto-link a bare GitHub handle. Keep the whole message user-facing: exclude lined's own tooling/CI work.
+   The release-notes URL stays in `<angle brackets>` to suppress the embed; a blog post link (if any) goes bare so it unfurls. Lead the header with the server custom emoji `:lined:` (before the bold title, since it is a custom emoji). Link contributors as `[@user](https://github.com/user)` because Discord does not auto-link a bare GitHub handle. Keep the whole message user-facing: exclude lined's own tooling/CI work.
 
    Never post to Discord yourself. Save the draft to a file, update that file after every requested revision, and hand the approved contents over in chat. Do **not** post it as a comment on the release PR: that PR is a code-review artifact, and an announcement draft there is noise for reviewers and a second copy that can drift from the approved wording. After the release manager approves the announcement or confirms announcements are complete, proceed directly to step 9; do not ask them to repeat a completed handoff.
 

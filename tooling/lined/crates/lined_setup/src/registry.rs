@@ -75,7 +75,7 @@ pub struct ResolvedVersion {
 }
 
 const MAIN_PACKAGE_NAME: &str = "lined";
-const PLATFORM_PACKAGE_SCOPE: &str = "@voidzero-dev";
+const PLATFORM_PACKAGE_SCOPE: &str = "@lined";
 const CLI_PACKAGE_NAME_PREFIX: &str = "lined-cli";
 const SUPPORTED_PROVENANCE_PREDICATE_TYPES: [&str; 2] =
     ["https://slsa.dev/provenance/v1", "https://slsa.dev/provenance/v0.2"];
@@ -504,7 +504,7 @@ mod tests {
                 }));
             });
             let platform_mock = server.mock(|when, then| {
-                when.method(GET).path_includes("/@voidzero-dev/");
+                when.method(GET).path_includes("/@lined/");
                 then.status(200);
             });
 

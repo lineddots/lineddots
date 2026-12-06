@@ -294,8 +294,8 @@ impl JsExecutor {
         // so a preview global build compares as a preview and wins. No need to
         // read the installed package.json.
         let global = env!("CARGO_PKG_VERSION");
-        let escalate = resolve_local_vite_plus_version(project_path)
-            .is_some_and(|local| local_vite_plus_is_older(&local, global));
+        let escalate = resolve_local_lined_version(project_path)
+            .is_some_and(|local| local_lined_is_older(&local, global));
         if escalate {
             tracing::debug!(
                 "Local lined is older than global lined {global}; running migrate from the global CLI"
@@ -357,7 +357,7 @@ impl JsExecutor {
         args: &[String],
     ) -> Result<Command, Error> {
         // Try to resolve lined from the project directory using oxc_resolver
-        let entry_point = match Self::resolve_local_vite_plus(project_path) {
+        let entry_point = match Self::resolve_local_lined(project_path) {
             Some(path) => path,
             None => {
                 if self.warn_on_missing_local_cli {
@@ -414,7 +414,7 @@ impl JsExecutor {
         &self,
         project_path: &AbsolutePath,
     ) -> Result<AbsolutePathBuf, Error> {
-        if let Some(entry) = Self::resolve_local_vite_plus(project_path) {
+        if let Some(entry) = Self::resolve_local_lined(project_path) {
             return entry
                 .parent()
                 .map(AbsolutePath::to_absolute_path_buf)
@@ -424,7 +424,7 @@ impl JsExecutor {
     }
 
     /// Resolve the local lined package root from the project directory.
-    pub(crate) fn resolve_local_vite_plus_package_dir(
+    pub(crate) fn resolve_local_lined_package_dir(
         project_path: &AbsolutePath,
     ) -> Option<AbsolutePathBuf> {
         use oxc_resolver::{ResolveOptions, Resolver};
@@ -441,8 +441,8 @@ impl JsExecutor {
     }
 
     /// Resolve the local lined package's `dist/bin.js` from the project directory.
-    pub(crate) fn resolve_local_vite_plus(project_path: &AbsolutePath) -> Option<AbsolutePathBuf> {
-        let pkg_dir = Self::resolve_local_vite_plus_package_dir(project_path)?;
+    pub(crate) fn resolve_local_lined(project_path: &AbsolutePath) -> Option<AbsolutePathBuf> {
+        let pkg_dir = Self::resolve_local_lined_package_dir(project_path)?;
         let bin_js = pkg_dir.join("dist").join("bin.js");
 
         if bin_js.as_path().exists() {
@@ -456,8 +456,8 @@ impl JsExecutor {
 }
 
 /// Resolve the version of the project-local `lined`, if one is installed.
-fn resolve_local_vite_plus_version(project_path: &AbsolutePath) -> Option<String> {
-    let package_dir = JsExecutor::resolve_local_vite_plus_package_dir(project_path)?;
+fn resolve_local_lined_version(project_path: &AbsolutePath) -> Option<String> {
+    let package_dir = JsExecutor::resolve_local_lined_package_dir(project_path)?;
     read_package_json_version(package_dir.join("package.json"))
 }
 
@@ -491,7 +491,7 @@ fn is_preview_version(version: &str) -> bool {
 /// When neither side is a preview, semver-compare and return false if a version
 /// fails to parse (be conservative: never escalate on a version we can't
 /// understand).
-fn local_vite_plus_is_older(local: &str, global: &str) -> bool {
+fn local_lined_is_older(local: &str, global: &str) -> bool {
     if is_preview_version(local) || is_preview_version(global) {
         return local != global;
     }
@@ -547,15 +547,15 @@ mod tests {
     }
 
     #[test]
-    fn test_local_vite_plus_is_older() {
+    fn test_local_lined_is_older() {
         // Older local should escalate.
-        assert!(local_vite_plus_is_older("0.1.24", "0.2.1"));
+        assert!(local_lined_is_older("0.1.24", "0.2.1"));
         // Equal versions keep local-first semantics.
-        assert!(!local_vite_plus_is_older("0.2.1", "0.2.1"));
+        assert!(!local_lined_is_older("0.2.1", "0.2.1"));
         // Newer local keeps local-first semantics.
-        assert!(!local_vite_plus_is_older("0.3.0", "0.2.1"));
+        assert!(!local_lined_is_older("0.3.0", "0.2.1"));
         // Unparsable versions are conservative: never escalate.
-        assert!(!local_vite_plus_is_older("latest", "0.2.1"));
+        assert!(!local_lined_is_older("latest", "0.2.1"));
     }
 
     #[test]
@@ -567,16 +567,16 @@ mod tests {
         // Preview local, stable-release global: escalate. A leftover preview build
         // under test is upgraded to the shipped release once it lands and you run
         // migrate with the released global.
-        assert!(local_vite_plus_is_older("0.0.0-commit.abc1234", "0.2.1"));
+        assert!(local_lined_is_older("0.0.0-commit.abc1234", "0.2.1"));
         // Stable-release local, preview global: escalate to the build under test,
         // even from a newer-looking release local.
-        assert!(local_vite_plus_is_older("0.2.1", "0.0.0-commit.abc1234"));
-        assert!(local_vite_plus_is_older("0.3.0", "0.0.0-commit.abc1234"));
+        assert!(local_lined_is_older("0.2.1", "0.0.0-commit.abc1234"));
+        assert!(local_lined_is_older("0.3.0", "0.0.0-commit.abc1234"));
         // Two different preview builds: escalate to the global (the latest test
         // build the user installed) instead of reporting "already using Lined".
-        assert!(local_vite_plus_is_older("0.0.0-commit.aaa", "0.0.0-commit.bbb"));
+        assert!(local_lined_is_older("0.0.0-commit.aaa", "0.0.0-commit.bbb"));
         // Same preview build on both sides: already on it, stay local (no-op).
-        assert!(!local_vite_plus_is_older("0.0.0-commit.aaa", "0.0.0-commit.aaa"));
+        assert!(!local_lined_is_older("0.0.0-commit.aaa", "0.0.0-commit.aaa"));
     }
 
     #[test]

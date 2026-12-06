@@ -2,10 +2,10 @@ name: Deploy Docs
 
 permissions: {}
 
-# Deploys production viteplus.dev, which also serves install.sh / install.ps1
-# behind https://vite.plus. Runs from release.yml after a stable release is
+# Deploys production lined.win, which also serves install.sh / install.ps1
+# behind https://lined.win. Runs from release.yml after a stable release is
 # published, or manually here for urgent updates. Pushes to main deploy to
-# main.viteplus.dev via deploy-docs-main.yml instead.
+# main.lined.win via deploy-docs-main.yml instead.
 # See rfcs/deploy-docs-on-release.md.
 on:
   workflow_dispatch:
@@ -24,7 +24,7 @@ defaults:
 
 jobs:
   deploy:
-    if: github.repository == 'voidzero-dev/vite-plus'
+    if: github.repository == 'lineddots/lined'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -34,5 +34,5 @@ jobs:
 
       - uses: ./.github/actions/deploy-docs
         with:
-          void-project: viteplus
+          void-project: lined
           void-token: ${{ secrets.VOID_TOKEN }}

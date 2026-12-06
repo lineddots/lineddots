@@ -2,7 +2,7 @@
 
 const ORIGIN: &str = match option_env!("LINED_DOCS_ORIGIN") {
     Some(origin) if !origin.is_empty() => origin,
-    _ => "https://viteplus.dev",
+    _ => "https://lined.win",
 };
 
 pub fn documentation_url(path: &str) -> String {

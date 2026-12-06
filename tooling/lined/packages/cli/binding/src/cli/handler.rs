@@ -16,24 +16,24 @@ use super::{
 
 /// CommandHandler implementation for lined.
 /// Handles `lined` commands in task scripts.
-pub(super) struct VitePlusCommandHandler {
+pub(super) struct linedCommandHandler {
     resolver: SubcommandResolver,
 }
 
-impl std::fmt::Debug for VitePlusCommandHandler {
+impl std::fmt::Debug for linedCommandHandler {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("VitePlusCommandHandler").finish()
+        f.debug_struct("linedCommandHandler").finish()
     }
 }
 
-impl VitePlusCommandHandler {
+impl linedCommandHandler {
     pub(super) fn new(resolver: SubcommandResolver) -> Self {
         Self { resolver }
     }
 }
 
 #[async_trait::async_trait(?Send)]
-impl CommandHandler for VitePlusCommandHandler {
+impl CommandHandler for linedCommandHandler {
     async fn handle_command(
         &mut self,
         command: &mut ScriptCommand,
@@ -193,24 +193,24 @@ fn rewrite_managed_script_command(command: &mut ScriptCommand) {
 }
 
 /// User config loader that resolves vite.config.ts via JavaScript callback
-pub(super) struct VitePlusConfigLoader {
+pub(super) struct linedConfigLoader {
     resolve_fn: ViteConfigResolverFn,
 }
 
-impl VitePlusConfigLoader {
+impl linedConfigLoader {
     pub(super) fn new(resolve_fn: ViteConfigResolverFn) -> Self {
         Self { resolve_fn }
     }
 }
 
-impl std::fmt::Debug for VitePlusConfigLoader {
+impl std::fmt::Debug for linedConfigLoader {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("VitePlusConfigLoader").finish()
+        f.debug_struct("linedConfigLoader").finish()
     }
 }
 
 #[async_trait::async_trait(?Send)]
-impl UserConfigLoader for VitePlusConfigLoader {
+impl UserConfigLoader for linedConfigLoader {
     async fn load_user_config_file(
         &self,
         package_path: &AbsolutePath,

@@ -2,7 +2,7 @@ import { lstat, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const repository = 'voidzero-dev/vite-plus';
+const repository = 'lineddots/lined';
 const buildWorkflow = '.github/workflows/build-docs-fork-preview.yml';
 const marker = '<!-- cloudflare-docs-fork-preview -->';
 const previewLabel = 'docs-preview';
@@ -19,7 +19,7 @@ export function previewAlias(number) {
 }
 
 export function previewUrl(number) {
-  return `https://${previewAlias(number)}-viteplus-dev.voidzero-docs.workers.dev`;
+  return `https://${previewAlias(number)}-lined-dev.lineddots-docs.workers.dev`;
 }
 
 function previewRun(context) {
@@ -194,10 +194,10 @@ function uploadedPreviewUrl(output, expectedAliasUrl) {
   const [upload] = uploads;
   if (
     upload.version !== 1 ||
-    upload.worker_name !== 'viteplus-dev' ||
+    upload.worker_name !== 'lined-dev' ||
     !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(upload.version_id) ||
     upload.preview_url !==
-      `https://${upload.version_id.slice(0, 8)}-viteplus-dev.voidzero-docs.workers.dev` ||
+      `https://${upload.version_id.slice(0, 8)}-lined-dev.lineddots-docs.workers.dev` ||
     upload.preview_alias_url !== expectedAliasUrl
   ) {
     throw new Error(

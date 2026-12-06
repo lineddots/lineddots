@@ -102,7 +102,7 @@ minimumReleaseAgeExclude:
   - '@vitejs/*'
   - '@vitest/*'
   - '@void/*'
-  - '@voidzero-dev/*'
+  - '@lined/*'
   - oxc-parser
   - oxfmt
   - oxlint
@@ -131,6 +131,7 @@ minimumReleaseAgeExclude:
   - '@vitejs/devtools-*'
   - resolve.exports@2.0.4
   - napi-windows-process-start-time@0.1.0
+  - vite-plus
 overrides:
   # tsrs provides the type-aware backend for Oxlint, including the vendored Vite workspace.
   oxlint-tsgolint: '-'

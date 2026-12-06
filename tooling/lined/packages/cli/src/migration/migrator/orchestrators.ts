@@ -25,7 +25,7 @@ import {
   ensurePnpmWorkspacePackages,
   findYarnWorkspaceHoisting,
   getWorkspaceProjectPaths,
-  hasDirectVitePlusInstallEntry,
+  hasDirectlinedInstallEntry,
   hasOwnWebdriverioDependency,
   injectFmtDefaults,
   injectLintTypeCheckDefaults,
@@ -135,7 +135,7 @@ export function rewriteStandaloneProject(
   const pnpmMajorVersion = pnpmMajor(workspaceInfo.downloadPackageManager.version);
   let extractedStagedConfig: Record<string, string | Array<string>> | null = null;
   let movedPnpmSettings: JsonObject | undefined;
-  let shouldAddPnpmWorkspaceVitePlusOverride = false;
+  let shouldAddPnpmWorkspacelinedOverride = false;
   let shouldAllowBrowserProviderBuilds = false;
   // Whether the project uses vitest directly (a required-peer consumer, an
   // upstream module reference, or browser mode). Computed inside the callback and
@@ -210,7 +210,7 @@ export function rewriteStandaloneProject(
       }
     } else if (packageManager === PackageManager.pnpm) {
       if (usePnpmWorkspaceYaml) {
-        shouldAddPnpmWorkspaceVitePlusOverride = isForceOverrideMode();
+        shouldAddPnpmWorkspacelinedOverride = isForceOverrideMode();
       }
       const overrideKeys = Object.keys(managedOverridePackages(usesVitest));
       if (!usePnpmWorkspaceYaml) {
@@ -282,12 +282,12 @@ export function rewriteStandaloneProject(
     // still re-pins a pre-existing devDependencies entry in place.
     const forceRepinExistingDevEntry =
       isForceOverrideMode() && pkg.devDependencies?.[LINED_NAME] !== undefined;
-    if (!hasDirectVitePlusInstallEntry(pkg) || forceRepinExistingDevEntry) {
-      const existingVitePlusSpec = pkg.devDependencies?.[LINED_NAME];
+    if (!hasDirectlinedInstallEntry(pkg) || forceRepinExistingDevEntry) {
+      const existinglinedSpec = pkg.devDependencies?.[LINED_NAME];
       const version =
         supportCatalog && !LINED_VERSION.startsWith('file:')
-          ? existingVitePlusSpec?.startsWith('catalog:')
-            ? existingVitePlusSpec
+          ? existinglinedSpec?.startsWith('catalog:')
+            ? existinglinedSpec
             : (catalogDependencyResolver?.preferredCatalogSpec ?? 'catalog:')
           : LINED_VERSION;
       pkg.devDependencies = {
@@ -320,7 +320,7 @@ export function rewriteStandaloneProject(
     );
   }
 
-  if (shouldAddPnpmWorkspaceVitePlusOverride) {
+  if (shouldAddPnpmWorkspacelinedOverride) {
     migratePnpmOverridesToWorkspaceYaml(projectPath, {
       [LINED_NAME]: LINED_VERSION,
     });
@@ -669,7 +669,7 @@ export function rewriteMonorepoProject(
     if (
       yarnHoisting &&
       path.resolve(projectPath) !== yarnHoisting.rootDir &&
-      hasDirectVitePlusInstallEntry(pkg)
+      hasDirectlinedInstallEntry(pkg)
     ) {
       applyYarnWorkspaceHoistingFix(
         pkg,

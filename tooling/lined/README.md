@@ -1,8 +1,8 @@
 <p align="center">
-  <a href="https://viteplus.dev/#gh-light-mode-only" target="_blank" rel="noopener noreferrer">
+  <a href="https://lined.win/#gh-light-mode-only" target="_blank" rel="noopener noreferrer">
     <img alt="Lined" src="./docs/public/logo.svg" width="412">
   </a>
-  <a href="https://viteplus.dev/#gh-dark-mode-only" target="_blank" rel="noopener noreferrer">
+  <a href="https://lined.win/#gh-dark-mode-only" target="_blank" rel="noopener noreferrer">
     <img alt="Lined" src="./docs/public/logo-dark.svg" width="412">
   </a>
 </p>
@@ -12,7 +12,7 @@ _runtime and package management, create, dev, check, test, build, pack, and mono
 
 ---
 
-Lined is the unified entry point for local web development. It combines [Vite](https://vite.dev/), [Vitest](https://vitest.dev/), [Oxlint](https://oxc.rs/docs/guide/usage/linter.html), [Oxfmt](https://oxc.rs/docs/guide/usage/formatter.html), [tsrs](https://oxc.rs/docs/guide/usage/typechecker.html), [oxc-node](https://oxc.rs/docs/guide/usage/oxc-node.html), [Rolldown](https://rolldown.rs/), [tsdown](https://tsdown.dev/), and [Vite Task](https://github.com/voidzero-dev/vite-task) into one zero-config toolchain that also manages runtime and package manager workflows:
+Lined is the unified entry point for local web development. It combines [Vite](https://vite.dev/), [Vitest](https://vitest.dev/), [Oxlint](https://oxc.rs/docs/guide/usage/linter.html), [Oxfmt](https://oxc.rs/docs/guide/usage/formatter.html), [tsrs](https://oxc.rs/docs/guide/usage/typechecker.html), [oxc-node](https://oxc.rs/docs/guide/usage/oxc-node.html), [Rolldown](https://rolldown.rs/), [tsdown](https://tsdown.dev/), and [Vite Task](https://github.com/lineddots/vite-task) into one zero-config toolchain that also manages runtime and package manager workflows:
 
 - **`lined env`:** Manage Node.js and package managers globally and per project
 - **`lined install`:** Install dependencies with automatic package manager detection
@@ -35,13 +35,13 @@ Install Lined globally as `lined`:
 For Linux or macOS:
 
 ```bash
-curl -fsSL https://vite.plus | bash
+curl -fsSL https://lined.win | bash
 ```
 
 For Windows:
 
 ```bash
-irm https://viteplus.dev/install.ps1 | iex
+irm https://lined.win/install.ps1 | iex
 ```
 
 `lined` handles the full development lifecycle such as package management, development servers, linting, formatting, testing and building for production.
@@ -167,9 +167,9 @@ publishing `@org/create` with a `createConfig.templates` manifest in its `packag
 Once published, `lined create @org` opens an interactive picker over those
 templates, and setting `create: { defaultTemplate: '@org' }` in
 `vite.config.ts` makes it the default for bare `lined create`. See the
-[Organization Templates guide](https://viteplus.dev/guide/create#organization-templates)
+[Organization Templates guide](https://lined.win/guide/create#organization-templates)
 for the authoring workflow and
-[`create.defaultTemplate`](https://viteplus.dev/config/create) for the
+[`create.defaultTemplate`](https://lined.win/config/create) for the
 config reference.
 
 ### Migrating an existing project
@@ -182,18 +182,18 @@ lined migrate
 
 ### GitHub Actions
 
-Use the official [`setup-vp`](https://github.com/voidzero-dev/setup-vp) action to install Lined in GitHub Actions:
+Use the official [`setup-lined`](https://github.com/lineddots/setup-lined) action to install Lined in GitHub Actions:
 
 ```yaml
-- uses: voidzero-dev/setup-vp@<setup-vp-version>
+- uses: lineddots/setup-lined@<setup-lined-version>
   with:
     node-version: '22'
     cache: true
 ```
 
-Set `<setup-vp-version>` to an exact version from the [`setup-vp` releases page](https://github.com/voidzero-dev/setup-vp/releases). You can use a commit SHA instead. Do not use the `v1` tag. The `v1` tag no longer receives updates.
+Set `<setup-lined-version>` to an exact version from the [`setup-lined` releases page](https://github.com/lineddots/setup-lined/releases). You can use a commit SHA instead. Do not use the `v1` tag. The `v1` tag no longer receives updates.
 
-See [Automatic Version Updates](https://viteplus.dev/guide/ci#automatic-version-updates) to configure Dependabot or Renovate.
+See [Automatic Version Updates](https://lined.win/guide/ci#automatic-version-updates) to configure Dependabot or Renovate.
 
 #### Manual Installation & Migration
 

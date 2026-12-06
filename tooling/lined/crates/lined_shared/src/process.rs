@@ -32,7 +32,7 @@ mod tests {
         assert_eq!(exit_code_from_status(status), 42);
     }
 
-    /// Regression test for https://github.com/voidzero-dev/vite-plus/issues/2041.
+    /// Regression test for https://github.com/lineddots/lined/issues/2041.
     #[cfg(unix)]
     #[test]
     fn preserves_signal_exit_code() {

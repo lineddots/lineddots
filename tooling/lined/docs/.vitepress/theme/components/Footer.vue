@@ -3,7 +3,7 @@
     <Sponsors
       description="Lined is free and open source, made possible by a full-time team and passionate open-source contributors."
       sponsorLinkText="Contribute"
-      sponsorLink="https://github.com/voidzero-dev/vite-plus/blob/main/CONTRIBUTING.md"
+      sponsorLink="https://github.com/lineddots/lined/blob/main/CONTRIBUTING.md"
     />
     <section class="wrapper">
       <Footer

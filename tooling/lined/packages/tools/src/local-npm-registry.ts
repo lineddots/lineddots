@@ -60,7 +60,7 @@ import { gunzipSync } from 'node:zlib';
 import type { JsonObject, JsonValue } from '../../cli/src/utils/json-value.ts';
 import { isObjectValue, parseJsonObject, isStringRecord } from '../../cli/src/utils/json-value.ts';
 import { exitCodeFromClose } from './exit-code.ts';
-import { packLocalVitePlusPackages } from './pack-local-lined.ts';
+import { packLocallinedPackages } from './pack-local-lined.ts';
 import { RegistryCache, rewriteTarballs, upstreamUrl } from './registry-cache.ts';
 
 interface PackageManifest extends JsonObject {
@@ -233,7 +233,7 @@ const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..');
 // serving. The PTY snapshot runner calls this once per run, then points each
 // case's `--serve` registry at the shared dir via SNAP_LOCAL_VP_PACKAGES_DIR.
 if (packTo) {
-  await packLocalVitePlusPackages(repoRoot, packTo);
+  await packLocallinedPackages(repoRoot, packTo);
   process.exit(0);
 }
 
@@ -250,7 +250,7 @@ if (!serve && command.length === 0) {
 let packedDir: string | undefined;
 if (pack && !packagesDir) {
   packedDir = mkdtempSync(path.join(tmpdir(), 'lined-local-registry-pack-'));
-  await packLocalVitePlusPackages(repoRoot, packedDir);
+  await packLocallinedPackages(repoRoot, packedDir);
   packagesDir = packedDir;
 }
 

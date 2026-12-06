@@ -82,7 +82,7 @@ This decouples the `lined` binary from lined's internal file layout.
 │       │   ├── templates/            # Project templates
 │       │   ├── rules/                # Oxlint rules
 │       │   └── package.json          # Real lined package.json
-│       ├── @voidzero-dev/            # Platform package (via optionalDeps)
+│       ├── @lined/            # Platform package (via optionalDeps)
 │       │   └── lined-<platform>/ # Contains .node NAPI binary
 │       └── [other transitive deps]
 ├── env, env.fish, env.ps1            # Shell PATH configuration
@@ -91,7 +91,7 @@ This decouples the `lined` binary from lined's internal file layout.
 
 **Install flows:**
 
-- **Production** (`curl -fsSL https://vite.plus | bash`):
+- **Production** (`curl -fsSL https://lined.win | bash`):
   Downloads the CLI platform archive from `@lined/cli-{platform}`
   and extracts the binary and its bundled `lined-install-lock.yaml`. The script
   delegates to the binary's self-setup, which generates the wrapper `package.json`,
@@ -236,7 +236,7 @@ let scripts_dir = version_dir.join("node_modules").join("lined").join("dist");
 // Uses oxc_resolver to resolve lined/package.json from the project directory
 // If found and dist/bin.js exists, runs the local installation
 // Otherwise falls back to the global installation's dist/bin.js
-fn resolve_local_vite_plus(project_path: &AbsolutePath) -> Option<AbsolutePathBuf> {
+fn resolve_local_lined(project_path: &AbsolutePath) -> Option<AbsolutePathBuf> {
     let resolver = Resolver::new(ResolveOptions {
         condition_names: vec!["import".into(), "node".into()],
         ..ResolveOptions::default()

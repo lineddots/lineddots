@@ -3,7 +3,7 @@
 Lined publishes an official Docker image with the `lined` CLI preinstalled:
 
 ```bash
-ghcr.io/voidzero-dev/vite-plus
+ghcr.io/lineddots/lined
 ```
 
 Use it for builds, CI, and devcontainers. It is not intended as a production runtime image.
@@ -18,14 +18,14 @@ Tags track the `lined` version:
 
 | Tag                                                      | Meaning        |
 | -------------------------------------------------------- | -------------- |
-| `ghcr.io/voidzero-dev/vite-plus:latest`                  | Latest release |
-| `ghcr.io/voidzero-dev/vite-plus:<major>`                 | Latest major   |
-| `ghcr.io/voidzero-dev/vite-plus:<major>.<minor>`         | Latest minor   |
-| `ghcr.io/voidzero-dev/vite-plus:<major>.<minor>.<patch>` | Exact version  |
+| `ghcr.io/lineddots/lined:latest`                  | Latest release |
+| `ghcr.io/lineddots/lined:<major>`                 | Latest major   |
+| `ghcr.io/lineddots/lined:<major>.<minor>`         | Latest minor   |
+| `ghcr.io/lineddots/lined:<major>.<minor>.<patch>` | Exact version  |
 
 The examples use `:latest` to track the newest release; pin an exact tag or a digest if you need reproducible builds. The image is published for `linux/amd64` and `linux/arm64` and runs as the non-root `lined` user by default. That user has passwordless `sudo`, so build/CI steps that need root (extra apt packages, `playwright install --with-deps`) work without changing the image user.
 
-Browse all published versions and digests on the [GitHub package page](https://github.com/voidzero-dev/vite-plus/pkgs/container/lined).
+Browse all published versions and digests on the [GitHub package page](https://github.com/lineddots/lined/pkgs/container/lined).
 
 ## Production: SSR / Node.js server app
 
@@ -35,7 +35,7 @@ For apps that run Node.js in production (SvelteKit, Nuxt, a custom Vite SSR serv
 # syntax=docker/dockerfile:1
 
 # --- build stage: the official Lined toolchain image ---
-FROM ghcr.io/voidzero-dev/vite-plus:latest AS build
+FROM ghcr.io/lineddots/lined:latest AS build
 WORKDIR /app
 
 # Install dependencies first so this layer is cached across source changes.
@@ -53,7 +53,7 @@ RUN cp "$(lined env which node | head -1)" /tmp/node
 # A separate, fresh `--prod` install so devDependencies (including the lined
 # toolchain) are excluded. Running `--prod` over the full install above would not
 # prune the already-installed devDependencies.
-FROM ghcr.io/voidzero-dev/vite-plus:latest AS deps
+FROM ghcr.io/lineddots/lined:latest AS deps
 WORKDIR /app
 COPY --chown=lined:lined package.json pnpm-lock.yaml pnpm-workspace.yaml .node-version* ./
 RUN lined install --frozen-lockfile --prod
@@ -90,7 +90,7 @@ For a shell-less, minimal-CVE runtime, swap the runtime base for distroless (`gc
 A static site needs no Node.js at runtime; serve the build output with any static server:
 
 ```dockerfile [Dockerfile]
-FROM ghcr.io/voidzero-dev/vite-plus:latest AS build
+FROM ghcr.io/lineddots/lined:latest AS build
 WORKDIR /app
 COPY --chown=lined:lined package.json pnpm-lock.yaml pnpm-workspace.yaml .node-version* ./
 RUN lined install --frozen-lockfile
@@ -107,7 +107,7 @@ Use the image directly in container-based CI (GitLab CI, Buildkite, CircleCI, Je
 
 ```yaml [.gitlab-ci.yml]
 build:
-  image: ghcr.io/voidzero-dev/vite-plus:latest
+  image: ghcr.io/lineddots/lined:latest
   script:
     - lined install --frozen-lockfile
     - lined check
@@ -115,7 +115,7 @@ build:
     - lined build
 ```
 
-On GitHub Actions, prefer [`setup-vp`](./ci) instead of the image.
+On GitHub Actions, prefer [`setup-lined`](./ci) instead of the image.
 
 ## Browser mode tests (Vitest / Playwright)
 
@@ -123,7 +123,7 @@ Running as the non-root `lined` user is what you want for browsers: Chromium kee
 
 ```yaml [.gitlab-ci.yml]
 test:
-  image: ghcr.io/voidzero-dev/vite-plus:latest
+  image: ghcr.io/lineddots/lined:latest
   script:
     - lined install --frozen-lockfile
     - lined exec playwright install --with-deps chromium
@@ -135,7 +135,7 @@ test:
 To bake the browser and its libraries into a derived image instead of installing them on every run, install the project dependencies first so the baked browser matches your lockfile, then install with the project's Playwright (root is available through `sudo`):
 
 ```dockerfile [Dockerfile]
-FROM ghcr.io/voidzero-dev/vite-plus:latest
+FROM ghcr.io/lineddots/lined:latest
 WORKDIR /app
 COPY --chown=lined:lined package.json pnpm-lock.yaml pnpm-workspace.yaml .node-version* ./
 RUN lined install --frozen-lockfile
@@ -150,7 +150,7 @@ Use the image as a ready-to-go development container with the toolchain preinsta
 
 ```jsonc [.devcontainer/devcontainer.json]
 {
-  "image": "ghcr.io/voidzero-dev/vite-plus:latest",
+  "image": "ghcr.io/lineddots/lined:latest",
 }
 ```
 
@@ -159,7 +159,7 @@ Use the image as a ready-to-go development container with the toolchain preinsta
 Run any `lined` command against a project without installing lined on your machine:
 
 ```bash
-docker run --rm -it -v "$PWD:/app" -w /app ghcr.io/voidzero-dev/vite-plus lined build
+docker run --rm -it -v "$PWD:/app" -w /app ghcr.io/lineddots/lined lined build
 ```
 
 ## Notes
@@ -168,4 +168,4 @@ docker run --rm -it -v "$PWD:/app" -w /app ghcr.io/voidzero-dev/vite-plus lined 
 - **Non-root user**: the image runs as the non-root `lined` user, so copy sources with `COPY --chown=lined:lined ...` as shown. Without it, `COPY` writes root-owned files that `lined install` cannot update (permission denied). The `lined` user has passwordless `sudo` for the occasional root step (installing extra apt packages or `playwright install --with-deps`), so you rarely need to switch the image user. The production runtime stage is a separate, lined-free base image, so this convenience does not reach your deployed image.
 - **Native addons**: the image includes a C/C++ build toolchain (`build-essential`, `python3`), so native dependencies such as `better-sqlite3` compile during `lined install`.
 - **glibc**: the image is glibc based so it uses the official, signature-verified Node.js builds.
-- **Custom base image**: to add `lined` to your own base image instead, run the installer: `curl -fsSL https://vite.plus | bash` (set `LINED_VERSION` to pin a version).
+- **Custom base image**: to add `lined` to your own base image instead, run the installer: `curl -fsSL https://lined.win | bash` (set `LINED_VERSION` to pin a version).

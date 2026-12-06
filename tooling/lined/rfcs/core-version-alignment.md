@@ -1,8 +1,8 @@
 # RFC: Align the Core Package Version with the Bundled Vite Version
 
 - Status: Proposed
-- Issue: [#2806](https://github.com/voidzero-dev/vite-plus/issues/2806)
-- Related: [Q4 2026 plan](https://github.com/voidzero-dev/vite-plus/issues/3277),
+- Issue: [#2806](https://github.com/lineddots/lined/issues/2806)
+- Related: [Q4 2026 plan](https://github.com/lineddots/lined/issues/3277),
   [Vite core module identity](./vite-core-module-identity.md),
   [Core binding resolution](./core-binding-resolution.md),
   [Migration rules](../docs/guide/migrate-rules.md),
@@ -171,11 +171,11 @@ three commands:
 
 - `prepare --lined <version>` runs in `prepare_release.yml`. It fetches
   the core packument, selects the next counter, and writes the core version
-  and `vitePlusVersion` to `packages/core/package.json`. A registry
+  and `linedVersion` to `packages/core/package.json`. A registry
   failure stops it. It does not select counter 0.
 - `check --release` runs in `release.yml`, in the `check` job and again before
   publishing. It requires the version to encode `bundledVersions.vite`,
-  `vitePlusVersion` to equal the CLI version, and the prerelease pairing to
+  `linedVersion` to equal the CLI version, and the prerelease pairing to
   match. It also rejects counter 999.
 - `local` prints the version for local and CI builds.
 

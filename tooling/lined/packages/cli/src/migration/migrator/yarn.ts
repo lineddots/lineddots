@@ -16,7 +16,7 @@ import {
 } from '../../utils/constants.ts';
 import { readJsonFile } from '../../utils/json.ts';
 import { editYamlFile, readYamlFile, scalarString } from '../../utils/yaml.ts';
-import { overridesSatisfyVitePlus, rewriteCatalog, usesWebdriverioProvider } from '../migrator.ts';
+import { overridesSatisfylined, rewriteCatalog, usesWebdriverioProvider } from '../migrator.ts';
 import type { MigrationReport } from '../report.ts';
 import type { DependencyBag } from './shared.ts';
 import {
@@ -404,7 +404,7 @@ export function rewriteYarnrcYml(
   });
 }
 
-export function yarnrcSatisfiesVitePlus(
+export function yarnrcSatisfieslined(
   projectPath: string,
   usesVitest: boolean,
   // When false (Yarn < 4.10.0), the managed packages are pinned through
@@ -450,7 +450,7 @@ export function yarnrcSatisfiesVitePlus(
   return (
     Object.hasOwn(doc, 'nodeLinker') &&
     npmPreapprovedSatisfied &&
-    overridesSatisfyVitePlus(managedCatalog, usesVitest) &&
+    overridesSatisfylined(managedCatalog, usesVitest) &&
     (LINED_VERSION.startsWith('file:') ||
       resolver(resolver.preferredCatalogSpec, LINED_NAME) === LINED_VERSION)
   );

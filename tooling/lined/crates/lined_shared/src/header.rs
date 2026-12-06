@@ -552,16 +552,16 @@ fn render_header_variant(
     prefix_bold: bool,
     suffix_bold: bool,
 ) -> String {
-    let vite_plus = format!("{}VITE+{RESET_FG}", fg_rgb(primary));
+    let lined = format!("{}LINED{RESET_FG}", fg_rgb(primary));
     let suffix = colorize(HEADER_SUFFIX, suffix_colors);
-    format!("{}{}", bold(&vite_plus, prefix_bold), bold(&suffix, suffix_bold))
+    format!("{}{}", bold(&lined, prefix_bold), bold(&suffix, suffix_bold))
 }
 
 /// Render the Lined CLI header string with JS-parity coloring behavior.
 #[must_use]
-pub fn vite_plus_header() -> String {
+pub fn lined_header() -> String {
     if !should_colorize() || !supports_true_color() {
-        return format!("VITE+{HEADER_SUFFIX}");
+        return format!("LINED{HEADER_SUFFIX}");
     }
 
     let header_colors = get_header_colors();
@@ -596,7 +596,7 @@ pub fn print_header() {
     }
     crate::output::print_and_flush(
         &mut io::stdout().lock(),
-        &format!("{}\n\n", vite_plus_header()),
+        &format!("{}\n\n", lined_header()),
     );
 }
 

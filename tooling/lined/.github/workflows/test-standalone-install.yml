@@ -364,7 +364,7 @@ jobs:
           touch "$TEST_BIN/node.exe" "$TEST_ROOT/lined.exe"
           printf '%s\n' "$INSTALL_DIR" > "$TEST_BIN/node.shim"
 
-          if is_vite_plus_node_shim "$TEST_BIN" "$TEST_ROOT/lined.exe"; then
+          if is_lined_node_shim "$TEST_BIN" "$TEST_ROOT/lined.exe"; then
             echo "install.sh accepted an unversioned node.shim"
             exit 1
           fi
@@ -414,18 +414,18 @@ jobs:
           cat "$OUTPUT"
           grep -F "Set all three variables together: LINED_BIN_DIR, LINED_DATA_DIR, and LINED_CACHE_DIR." "$OUTPUT"
 
-      - name: Existing GitHub setup-vp uses legacy layout
+      - name: Existing GitHub setup-lined uses legacy layout
         run: |
           set -euo pipefail
           LEGACY=$(mktemp -d)
           FAKE_TGZ=$(mktemp)
           export HOME="$LEGACY"
           export USERPROFILE="$LEGACY"
-          export GITHUB_ACTION_REPOSITORY=voidzero-dev/setup-vp
+          export GITHUB_ACTION_REPOSITORY=lineddots/setup-lined
           unset LINED_VPDIRS_AWARE
           unset LINED_HOME LINED_BIN_DIR LINED_DATA_DIR LINED_CACHE_DIR
           unset XDG_DATA_HOME XDG_CACHE_HOME XDG_CONFIG_HOME XDG_STATE_HOME
-          LINED_LOCAL_TGZ="$FAKE_TGZ" LINED_VERSION=local-setup-vp-legacy bash packages/cli/install.sh
+          LINED_LOCAL_TGZ="$FAKE_TGZ" LINED_VERSION=local-setup-lined-legacy bash packages/cli/install.sh
 
           test -e "$LEGACY/.lined/current"
           test -e "$LEGACY/.lined/bin/lined"
@@ -433,7 +433,7 @@ jobs:
           test "$(readlink "$LEGACY/.lined/bin/lined")" = "$LEGACY/.lined/current/bin/lined"
           "$LEGACY/.lined/bin/lined" --version
 
-      - name: Existing GitLab setup-vp uses legacy layout
+      - name: Existing GitLab setup-lined uses legacy layout
         run: |
           set -euo pipefail
           LEGACY=$(mktemp -d)
@@ -446,7 +446,7 @@ jobs:
           unset LINED_VPDIRS_AWARE
           unset LINED_HOME LINED_BIN_DIR LINED_DATA_DIR LINED_CACHE_DIR
           unset XDG_DATA_HOME XDG_CACHE_HOME XDG_CONFIG_HOME XDG_STATE_HOME
-          LINED_LOCAL_TGZ="$FAKE_TGZ" LINED_VERSION=local-setup-vp-gitlab-legacy bash packages/cli/install.sh
+          LINED_LOCAL_TGZ="$FAKE_TGZ" LINED_VERSION=local-setup-lined-gitlab-legacy bash packages/cli/install.sh
 
           test -e "$LEGACY/.lined/current"
           test -e "$LEGACY/.lined/bin/lined"
@@ -462,11 +462,11 @@ jobs:
           FAKE_TGZ=$(mktemp)
           export HOME="$FRESH"
           export USERPROFILE="$FRESH"
-          export GITHUB_ACTION_REPOSITORY=voidzero-dev/setup-vp
+          export GITHUB_ACTION_REPOSITORY=lineddots/setup-lined
           export LINED_VPDIRS_AWARE=1
           unset LINED_HOME LINED_BIN_DIR LINED_DATA_DIR LINED_CACHE_DIR
           unset XDG_DATA_HOME XDG_CACHE_HOME XDG_CONFIG_HOME XDG_STATE_HOME
-          # setup-vp sources the installer and reads SHIM_DIR in its own shell.
+          # setup-lined sources the installer and reads SHIM_DIR in its own shell.
           LINED_LOCAL_TGZ="$FAKE_TGZ" LINED_VERSION=local-test source packages/cli/install.sh
           test "$SHIM_DIR" = "$FRESH/.local/share/lined/bin"
 
@@ -501,7 +501,7 @@ jobs:
           cp "$FOREIGN/.local/bin/node" "$FOREIGN/user-bin/node"
           export HOME="$FOREIGN"
           export USERPROFILE="$FOREIGN"
-          export GITHUB_ACTION_REPOSITORY=voidzero-dev/setup-vp
+          export GITHUB_ACTION_REPOSITORY=lineddots/setup-lined
           unset LINED_VPDIRS_AWARE
           export LINED_BIN_DIR="$FOREIGN/.local/bin"
           export LINED_DATA_DIR="$FOREIGN/.local/share/lined"
@@ -697,10 +697,10 @@ jobs:
       matrix:
         shell: [powershell, pwsh]
     env:
-      # Reproduce the setup-vp install that failed in cloudflare/vinext#3251.
+      # Reproduce the setup-lined install that failed in cloudflare/vinext#3251.
       LINED_VERSION: '0.2.6'
       LINED_NODE_MANAGER: 'yes'
-      GITHUB_ACTION_REPOSITORY: voidzero-dev/setup-vp
+      GITHUB_ACTION_REPOSITORY: lineddots/setup-lined
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
 
@@ -1775,18 +1775,18 @@ jobs:
             throw "install.ps1 did not report the incomplete override group"
           }
 
-      - name: Existing setup-vp uses legacy layout in PowerShell installer
+      - name: Existing setup-lined uses legacy layout in PowerShell installer
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $root = Join-Path $env:RUNNER_TEMP "lined-setup-vp-legacy-ps1"
+          $root = Join-Path $env:RUNNER_TEMP "lined-setup-lined-legacy-ps1"
           $fakeTgz = Join-Path $root "lined.tgz"
           Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force -Path $root | Out-Null
           New-Item -ItemType File -Force -Path $fakeTgz | Out-Null
 
           $env:USERPROFILE = $root
-          $env:GITHUB_ACTION_REPOSITORY = "voidzero-dev/setup-vp"
+          $env:GITHUB_ACTION_REPOSITORY = "lineddots/setup-lined"
           Remove-Item Env:LINED_VPDIRS_AWARE -ErrorAction SilentlyContinue
           Remove-Item Env:LINED_HOME -ErrorAction SilentlyContinue
           Remove-Item Env:LINED_BIN_DIR -ErrorAction SilentlyContinue
@@ -1795,7 +1795,7 @@ jobs:
           $env:LINED_LOCAL_BINARY = Join-Path $env:DEV_DRIVE "target/release/lined.exe"
           $env:LINED_LOCAL_TGZ = $fakeTgz
           $env:LINED_SKIP_DEPS_INSTALL = "1"
-          $env:LINED_VERSION = "local-setup-vp-legacy"
+          $env:LINED_VERSION = "local-setup-lined-legacy"
           $env:LINED_NODE_MANAGER = "no"
           $env:CI = "true"
 
@@ -1804,10 +1804,10 @@ jobs:
           $legacyRoot = Join-Path $root ".lined"
           $lined = Join-Path $legacyRoot "bin/lined.exe"
           if (-not (Test-Path (Join-Path $legacyRoot "current"))) {
-            Write-Error "setup-vp compatibility install did not use $legacyRoot"
+            Write-Error "setup-lined compatibility install did not use $legacyRoot"
           }
           if (-not (Test-Path $lined)) {
-            Write-Error "setup-vp compatibility entrypoint not found: $lined"
+            Write-Error "setup-lined compatibility entrypoint not found: $lined"
           }
           & $lined --version
 

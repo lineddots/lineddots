@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { addVitePlusRenovatePreset, findRenovateConfigToUpdate } from '../renovate.ts';
+import { addlinedRenovatePreset, findRenovateConfigToUpdate } from '../renovate.ts';
 
 describe('Renovate configuration', () => {
   let root: string;
@@ -26,7 +26,7 @@ describe('Renovate configuration', () => {
 
   async function expectSkipped(file: string, source: string): Promise<void> {
     expect(await findRenovateConfigToUpdate(root)).toBeUndefined();
-    expect(await addVitePlusRenovatePreset(file)).toBe(false);
+    expect(await addlinedRenovatePreset(file)).toBe(false);
     expect(await fs.readFile(file, 'utf8')).toBe(source);
   }
 
@@ -42,13 +42,13 @@ describe('Renovate configuration', () => {
     const active = await config('.github/renovate.jsonc', source);
     const ignored = await config('.renovaterc', '{}\n');
     expect(await findRenovateConfigToUpdate(root)).toBe(active);
-    expect(await addVitePlusRenovatePreset(active)).toBe(true);
+    expect(await addlinedRenovatePreset(active)).toBe(true);
     expect(await fs.readFile(active, 'utf8')).toBe(
       source.replace('"local>org/shared"', '"local>org/shared","group:lined"'),
     );
     expect(await fs.readFile(ignored, 'utf8')).toBe('{}\n');
     expect(await findRenovateConfigToUpdate(root)).toBeUndefined();
-    expect(await addVitePlusRenovatePreset(active)).toBe(false);
+    expect(await addlinedRenovatePreset(active)).toBe(false);
   });
 
   it('preserves JSON5 comments, quotes, indentation, and trailing commas', async () => {
@@ -65,17 +65,17 @@ describe('Renovate configuration', () => {
     ].join('\r\n');
     const file = await config('.gitlab/renovate.json5', source);
     expect(await findRenovateConfigToUpdate(root)).toBe(file);
-    expect(await addVitePlusRenovatePreset(file)).toBe(true);
+    expect(await addlinedRenovatePreset(file)).toBe(true);
     expect(await fs.readFile(file, 'utf8')).toBe(
       source.replace('\t],', "\t\t'group:lined',\r\n\t],"),
     );
-    expect(await addVitePlusRenovatePreset(file)).toBe(false);
+    expect(await addlinedRenovatePreset(file)).toBe(false);
   });
 
   it('inserts a missing comma before a trailing line comment', async () => {
     const source = "{extends: [\n  'first' // keep this comma, too\n]}";
     const file = await config('renovate.json5', source);
-    expect(await addVitePlusRenovatePreset(file)).toBe(true);
+    expect(await addlinedRenovatePreset(file)).toBe(true);
     expect(await fs.readFile(file, 'utf8')).toBe(
       "{extends: [\n  'first', // keep this comma, too\n  'group:lined'\n]}",
     );
@@ -90,7 +90,7 @@ describe('Renovate configuration', () => {
   ])('adds the first preset in %s', async (source, expected) => {
     const file = await config('.renovaterc.json5', source);
     expect(await findRenovateConfigToUpdate(root)).toBe(file);
-    expect(await addVitePlusRenovatePreset(file)).toBe(true);
+    expect(await addlinedRenovatePreset(file)).toBe(true);
     expect(await fs.readFile(file, 'utf8')).toBe(expected);
     expect(await findRenovateConfigToUpdate(root)).toBeUndefined();
   });
@@ -133,7 +133,7 @@ describe('Renovate configuration', () => {
       ].join('\n');
       const file = await config(name, source);
       expect(await findRenovateConfigToUpdate(root)).toBe(file);
-      expect(await addVitePlusRenovatePreset(file)).toBe(true);
+      expect(await addlinedRenovatePreset(file)).toBe(true);
       expect(await fs.readFile(file, 'utf8')).toBe(
         source.replace('    "local>org/shared",', '    "local>org/shared",\n    "group:lined",'),
       );
@@ -147,7 +147,7 @@ describe('Renovate configuration', () => {
       file,
       '{"name":"new","dependencies":{"constructor":"1"},"renovate":{"labels":["deps"]}}\n',
     );
-    await addVitePlusRenovatePreset(file);
+    await addlinedRenovatePreset(file);
     expect(JSON.parse(await fs.readFile(file, 'utf8'))).toEqual({
       name: 'new',
       dependencies: { constructor: '1' },
@@ -171,7 +171,7 @@ describe('Renovate configuration', () => {
   ] as const)('expands a single preset in %s: %j', async (name, original, expected) => {
     const file = await config(name, JSON.stringify(original));
     expect(await findRenovateConfigToUpdate(root)).toBe(file);
-    expect(await addVitePlusRenovatePreset(file)).toBe(true);
+    expect(await addlinedRenovatePreset(file)).toBe(true);
     const updated = await fs.readFile(file, 'utf8');
     expect(JSON.parse(updated)).toEqual(expected);
     await expectSkipped(file, updated);
@@ -186,7 +186,7 @@ describe('Renovate configuration', () => {
       const source = `{\r\n  ${key}: /* before */ ${literal} /* after */,\r\n}\r\n`;
       const file = await config(name, source);
       expect(await findRenovateConfigToUpdate(root)).toBe(file);
-      expect(await addVitePlusRenovatePreset(file)).toBe(true);
+      expect(await addlinedRenovatePreset(file)).toBe(true);
       const updated = await fs.readFile(file, 'utf8');
       expect(updated).toBe(source.replace(literal, `[${literal}, ${group}]`));
       await expectSkipped(file, updated);
@@ -233,7 +233,7 @@ describe('Renovate configuration', () => {
     const file = await config('.renovaterc', '{}');
     expect(await findRenovateConfigToUpdate(root)).toBe(file);
     await fs.unlink(file);
-    expect(await addVitePlusRenovatePreset(file)).toBe(false);
+    expect(await addlinedRenovatePreset(file)).toBe(false);
     expect(await fs.readdir(root)).toEqual(['package.json']);
   });
 });

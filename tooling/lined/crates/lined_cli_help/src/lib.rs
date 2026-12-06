@@ -386,7 +386,7 @@ fn render_help_doc_with_width(doc: &HelpDoc, content_width: usize) -> String {
 pub fn print_help_doc(doc: &HelpDoc) {
     let mut output = String::new();
     if lined_shared::header::should_print_header() {
-        let _ = writeln!(output, "{}\n", lined_shared::header::vite_plus_header());
+        let _ = writeln!(output, "{}\n", lined_shared::header::lined_header());
     }
     let _ = writeln!(output, "{}", render_help_doc(doc));
 
@@ -435,11 +435,11 @@ mod tests {
             )
             .subcommand(Command::new("inspect").visible_alias("show").about("Inspect the input"));
 
-        let doc = help_doc_from_command(command, Some("https://viteplus.dev/example".into()));
+        let doc = help_doc_from_command(command, Some("https://lined.win/example".into()));
 
         assert_eq!(doc.usage, "lined example [OPTIONS] [path] [COMMAND]");
         assert_eq!(doc.summary, ["Run an example command"]);
-        assert_eq!(doc.documentation_url.as_deref(), Some("https://viteplus.dev/example"));
+        assert_eq!(doc.documentation_url.as_deref(), Some("https://lined.win/example"));
         assert_eq!(doc.sections.len(), 4);
 
         let HelpSection::Rows { title, rows } = &doc.sections[0] else {

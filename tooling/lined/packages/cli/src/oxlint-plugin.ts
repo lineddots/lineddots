@@ -80,7 +80,7 @@ const OXLINT_CONFIG_SURFACE_EXPORTS = new Set([
   'RuleCategories',
 ]);
 
-function rewriteVitePlusImportSpecifier(specifier: string): string | null {
+function rewritelinedImportSpecifier(specifier: string): string | null {
   if (specifier === 'vite') {
     return 'lined';
   }
@@ -362,7 +362,7 @@ function reportSpecifier(
 ): void {
   context.report({
     node: literal,
-    messageId: 'preferVitePlusImports',
+    messageId: 'preferlinedImports',
     data: {
       from: literal.value,
       to: replacement,
@@ -423,7 +423,7 @@ function maybeReportLiteral(
     return;
   }
 
-  const replacement = rewriteVitePlusImportSpecifier(literal.value);
+  const replacement = rewritelinedImportSpecifier(literal.value);
   if (!replacement) {
     return;
   }
@@ -468,17 +468,17 @@ function reportLegacyOxlintPluginApiImport(
   reportSpecifier(context, literal, LINED_LINT_PLUGINS);
 }
 
-export const preferVitePlusImportsRule = defineRule({
+export const preferlinedImportsRule = defineRule({
   meta: {
     type: 'problem',
     docs: {
       description: 'Prefer lined module specifiers over vite and vitest packages.',
       recommended: true,
-      url: 'https://github.com/voidzero-dev/vite-plus/issues/1301',
+      url: 'https://github.com/lineddots/lined/issues/1301',
     },
     fixable: 'code',
     messages: {
-      preferVitePlusImports: "Use '{{to}}' instead of '{{from}}' in Lined projects.",
+      preferlinedImports: "Use '{{to}}' instead of '{{from}}' in Lined projects.",
     },
   },
   createOnce(context: Context) {
@@ -556,9 +556,9 @@ const plugin = definePlugin({
     name: LINED_OXLINT_PLUGIN_NAME,
   },
   rules: {
-    [PREFER_LINED_IMPORTS_RULE_NAME]: preferVitePlusImportsRule,
+    [PREFER_LINED_IMPORTS_RULE_NAME]: preferlinedImportsRule,
   },
 });
 
 export default plugin;
-export { rewriteVitePlusImportSpecifier };
+export { rewritelinedImportSpecifier };

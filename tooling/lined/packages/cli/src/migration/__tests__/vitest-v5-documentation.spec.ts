@@ -9,14 +9,14 @@ import { localSections, vitestV5Documentation } from '../vitest-v5/documentation
 
 it.each([
   ['benchmark-api', 'https://vitest.dev/guide/migration/#benchmarking-api-rewrite'],
-  ['node-runtime', 'https://viteplus.dev/guide/vitest-v5#node-runtime'],
-  ['source-version', 'https://viteplus.dev/guide/vitest-v5#before-you-migrate'],
-  ['global-api-ownership', 'https://viteplus.dev/guide/vitest-v5#resolve-migration-findings'],
+  ['node-runtime', 'https://lined.win/guide/vitest-v5#node-runtime'],
+  ['source-version', 'https://lined.win/guide/vitest-v5#before-you-migrate'],
+  ['global-api-ownership', 'https://lined.win/guide/vitest-v5#resolve-migration-findings'],
   [
     'unawaited-assertion',
     'https://vitest.dev/guide/migration/#unawaited-asynchronous-assertions-fail-the-test',
   ],
-  ['future-finding', 'https://viteplus.dev/guide/vitest-v5#resolve-migration-findings'],
+  ['future-finding', 'https://lined.win/guide/vitest-v5#resolve-migration-findings'],
 ])('links %s to its documentation', (code, url) => {
   expect(vitestV5Documentation(code)).toBe(url);
 });

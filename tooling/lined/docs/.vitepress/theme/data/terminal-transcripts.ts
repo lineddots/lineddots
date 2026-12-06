@@ -80,7 +80,7 @@ export const terminalTranscripts: Array<TerminalTranscript> = [
     lines: [
       {
         segments: [
-          { text: 'VITE+ ', tone: 'brand' },
+          { text: 'LINED ', tone: 'brand' },
           { text: 'ready in ', tone: 'muted' },
           { text: '68ms', tone: 'base' },
         ],

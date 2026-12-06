@@ -43,7 +43,7 @@ const replacementVersion = values['replacement-version'] ?? version;
 const root = await fs.realpath(await fs.mkdtemp(path.join(homedir(), 'lined-homebrew-e2e-')));
 const prefix = path.join(root, 'brew');
 const brew = path.join(prefix, 'bin/brew');
-const formulaName = 'viteplus/e2e/lined';
+const formulaName = 'lined/e2e/lined';
 const platform = `${process.platform}-${process.arch}${process.platform === 'linux' ? '-gnu' : ''}`;
 assert.ok(targets.some(([, , , suffix]) => suffix === platform));
 const baseEnv = Object.fromEntries(
@@ -302,7 +302,7 @@ try {
     '-m',
     'Test tap',
   ]);
-  await run(brew, ['tap', 'viteplus/e2e', pathToFileURL(tapSource).href], brewEnv);
+  await run(brew, ['tap', 'lined/e2e', pathToFileURL(tapSource).href], brewEnv);
   await run(brew, ['install', '--build-from-source', formulaName], brewEnv);
   const oldKeg = path.dirname(path.dirname(await fs.realpath(publicVp)));
   const before = createHash('sha256')
@@ -439,7 +439,7 @@ try {
       }
       nextRegistry = await registry(packages);
     }
-    const tap = (await run(brew, ['--repository', 'viteplus/e2e'], brewEnv)).trim();
+    const tap = (await run(brew, ['--repository', 'lined/e2e'], brewEnv)).trim();
     await fs.writeFile(
       path.join(tap, 'HomebrewFormula/lined.rb'),
       await formulaFor(
@@ -477,7 +477,7 @@ try {
     );
   }
   await run(brew, ['test', formulaName], brewEnv);
-  const tap = (await run(brew, ['--repository', 'viteplus/e2e'], brewEnv)).trim();
+  const tap = (await run(brew, ['--repository', 'lined/e2e'], brewEnv)).trim();
   if (values.published) {
     assert.equal(await fs.readFile(path.join(tap, 'HomebrewFormula/lined.rb'), 'utf8'), formula);
     console.log(

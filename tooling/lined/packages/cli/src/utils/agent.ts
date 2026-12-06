@@ -55,17 +55,17 @@ export const AGENTS = [
   },
   {
     id: 'cursor',
-    label: '.cursor/rules/viteplus.mdc',
-    targetPath: '.cursor/rules/viteplus.mdc',
+    label: '.cursor/rules/lined.mdc',
+    targetPath: '.cursor/rules/lined.mdc',
     hint: 'Cursor',
-    aliases: ['viteplus.mdc'],
+    aliases: ['lined.mdc'],
   },
   {
     id: 'jetbrains',
-    label: '.aiassistant/rules/viteplus.md',
-    targetPath: '.aiassistant/rules/viteplus.md',
+    label: '.aiassistant/rules/lined.md',
+    targetPath: '.aiassistant/rules/lined.md',
     hint: 'JetBrains AI Assistant',
-    aliases: ['jetbrains', 'jetbrains-ai-assistant', 'aiassistant', 'viteplus.md'],
+    aliases: ['jetbrains', 'jetbrains-ai-assistant', 'aiassistant', 'lined.md'],
   },
 ] as const;
 
@@ -108,7 +108,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Lined
-        uses: voidzero-dev/setup-vp@${SETUP_VP_VERSION}
+        uses: lineddots/setup-lined@${SETUP_VP_VERSION}
         with:
           cache: true
           run-install: true

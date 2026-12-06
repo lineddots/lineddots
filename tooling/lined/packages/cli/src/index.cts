@@ -1,7 +1,7 @@
 /* oxlint-disable typescript/no-require-imports -- This is the synchronous CommonJS entry for the require export condition. */
 import vite = require('vite');
 import vitestConfig = require('vitest/config');
-import vitePlusConfig = require('./define-config');
+import linedConfig = require('./define-config');
 /* oxlint-enable typescript/no-require-imports */
 
 const {
@@ -12,7 +12,7 @@ const {
   defaultInclude,
 } = vitestConfig;
 
-const { defineConfig, defineProject, lazyPlugins, resolveConfigFromFile } = vitePlusConfig;
+const { defineConfig, defineProject, lazyPlugins, resolveConfigFromFile } = linedConfig;
 
 module.exports = {
   ...vite,

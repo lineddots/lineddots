@@ -30,7 +30,7 @@ For the [official Homebrew tap](/guide/homebrew), run `lined implode` first to r
 
 ```bash
 lined implode
-brew uninstall voidzero-dev/vite-plus/lined
+brew uninstall lineddots/lined/lined
 ```
 
 The confirmation prompt explains that the Homebrew package will remain installed. After cleanup, `lined implode` shows the uninstall command for the owning formula.

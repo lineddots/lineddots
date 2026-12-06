@@ -100,7 +100,7 @@ impl Scope {
 pub struct Source {
     pub scope: Scope,
     pub path: Str,
-    pub vite_plus_version: Str,
+    pub lined_version: Str,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -570,7 +570,7 @@ mod tests {
             Source {
                 scope: Scope::Local,
                 path: "/project/node_modules/lined".into(),
-                vite_plus_version: "1.0.0".into(),
+                lined_version: "1.0.0".into(),
             },
         )
         .unwrap();

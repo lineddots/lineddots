@@ -8,17 +8,17 @@ import { LINED_VERSION } from './constants.ts';
 import { readJsonFile } from './json.ts';
 import { editYamlFile } from './yaml.ts';
 
-const DEFAULT_BRIDGE_REGISTRY = 'https://registry-bridge.viteplus.dev/';
+const DEFAULT_BRIDGE_REGISTRY = 'https://registry-bridge.lined.win/';
 const REGISTRY_MARKER = '# lined preview build registry bridge (auto-added by lined)';
 // Host used to recognize a bridge registry that we (or the harness) wrote, so a
 // non-preview run can clean it up. Matches the default and any LINED_REGISTRY_BRIDGE
 // pointed at the same host.
-const BRIDGE_HOST = 'registry-bridge.viteplus.dev';
+const BRIDGE_HOST = 'registry-bridge.lined.win';
 
 /**
  * Registry bridge that serves PR preview builds as ordinary `0.0.0-commit.<sha>`
  * versions (and proxies everything else to npmjs). Only ever used for preview
- * builds (see {@link isPreviewVitePlusVersion}); real releases never resolve
+ * builds (see {@link isPreviewlinedVersion}); real releases never resolve
  * through it. Overridable via `LINED_REGISTRY_BRIDGE` for testing or an alternate
  * bridge host; read at call time so the override applies per process.
  */
@@ -31,7 +31,7 @@ function bridgeRegistry(): string {
  * any `0.0.0-<prerelease>`). A real release is never `0.0.0`, so this reliably
  * flags a build under test with no false positives on real-user migrations.
  */
-export function isPreviewVitePlusVersion(
+export function isPreviewlinedVersion(
   version: string = process.env.LINED_VERSION || LINED_VERSION,
 ): boolean {
   return version.startsWith('0.0.0-');
@@ -193,7 +193,7 @@ export function reconcilePreviewBridgeRegistry(
   version: string = process.env.LINED_VERSION || LINED_VERSION,
   packageManager?: PackageManager,
 ): boolean {
-  if (isPreviewVitePlusVersion(version)) {
+  if (isPreviewlinedVersion(version)) {
     // Write the file the ACTIVE package manager reads: Yarn Berry uses
     // `.yarnrc.yml`, everything else uses `.npmrc`. Fall back to file-based
     // detection only when the manager is unknown, so a stray leftover

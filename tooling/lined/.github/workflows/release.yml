@@ -30,7 +30,7 @@ env:
 
 jobs:
   check:
-    if: github.repository == 'voidzero-dev/vite-plus'
+    if: github.repository == 'lineddots/lined'
     name: Check version
     runs-on: ubuntu-latest
     permissions:
@@ -336,8 +336,8 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           COMMIT_SHA: ${{ github.sha }}
         run: |
-          INSTALL_BASH="curl -fsSL https://vite.plus | bash"
-          INSTALL_PS1="irm https://vite.plus/ps1 | iex"
+          INSTALL_BASH="curl -fsSL https://lined.win | bash"
+          INSTALL_PS1="irm https://lined.win/ps1 | iex"
           cat > ./RELEASE_BODY.md <<EOF
           ## lined v${VERSION}
 
@@ -470,7 +470,7 @@ jobs:
 
             This PR runs installation checks against the published packages on all four supported platforms. Fix formula or test failures here before merging.
 
-  # Deploy viteplus.dev from the release commit after the npm packages and the
+  # Deploy lined.win from the release commit after the npm packages and the
   # GitHub release are published, so the site and the install scripts always
   # match the released lined. Skipped for prereleases: production docs must keep
   # describing the latest stable release. See rfcs/deploy-docs-on-release.md.
@@ -496,7 +496,7 @@ jobs:
 
       - uses: ./.github/actions/deploy-docs
         with:
-          void-project: viteplus
+          void-project: lined
           void-token: ${{ secrets.VOID_TOKEN }}
 
   # Build and push the official toolchain Docker image to GHCR after the npm
@@ -512,7 +512,7 @@ jobs:
       packages: write
     env:
       VERSION: ${{ needs.check.outputs.version }}
-      IMAGE: ghcr.io/voidzero-dev/vite-plus
+      IMAGE: ghcr.io/lineddots/lined
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
 
@@ -571,7 +571,7 @@ jobs:
     env:
       VERSION: ${{ needs.check.outputs.version }}
       CORE_VERSION: ${{ needs.check.outputs.core_version }}
-      IMAGE: ghcr.io/voidzero-dev/vite-plus
+      IMAGE: ghcr.io/lineddots/lined
     steps:
       # Non-blocking: a webhook failure must not mark the release run as failed
       # (npm, GitHub release, and Docker images are already published).
@@ -593,6 +593,6 @@ jobs:
             • `docker pull ${{ env.IMAGE }}:${{ env.VERSION }}`
 
             **Install:**
-            • macOS/Linux: `curl -fsSL https://vite.plus | bash`
-            • Windows: `irm https://vite.plus/ps1 | iex`
+            • macOS/Linux: `curl -fsSL https://lined.win | bash`
+            • Windows: `irm https://lined.win/ps1 | iex`
           embed-url: https://github.com/${{ github.repository }}/releases/tag/v${{ env.VERSION }}

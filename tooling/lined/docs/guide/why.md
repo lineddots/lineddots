@@ -18,7 +18,7 @@ Lined brings the tools needed for modern web development together into a single,
 - **[Vitest](https://vitest.dev/)** for testing
 - **[Oxlint](https://oxc.rs/docs/guide/usage/linter.html)** and **[Oxfmt](https://oxc.rs/docs/guide/usage/formatter.html)** for linting and formatting
 - **[tsdown](https://tsdown.dev/)** for library builds or standalone executables
-- **[Vite Task](https://github.com/voidzero-dev/vite-task)** for task orchestration
+- **[Vite Task](https://github.com/lineddots/vite-task)** for task orchestration
 
 In practice, this means developers interact with one consistent workflow: `lined dev`, `lined check`, `lined test`, and `lined build`.
 
@@ -26,7 +26,7 @@ This unified toolchain reduces configuration overhead, improves performance, and
 
 ## Fast and Scalable by Default
 
-Lined is built on top of modern tooling such as Vite, Rolldown, Oxc, Vitest, and Vite Task to keep your projects fast and scalable as your codebase grows. By using Rust, we can speed up common tasks by [10× or sometimes even by 100×](https://voidzero.dev/posts/announcing-lined-alpha#performance-scale). However, many Rust-based toolchains are incompatible with existing tools, or aren't extensible using JavaScript.
+Lined is built on top of modern tooling such as Vite, Rolldown, Oxc, Vitest, and Vite Task to keep your projects fast and scalable as your codebase grows. By using Rust, we can speed up common tasks by [10× or sometimes even by 100×](https://lineddots.dev/posts/announcing-lined-alpha#performance-scale). However, many Rust-based toolchains are incompatible with existing tools, or aren't extensible using JavaScript.
 
 Lined bridges Rust to JavaScript via [NAPI-RS](https://napi.rs/) which allows it to provide a familiar, easy-to-configure, and extensible interface in JavaScript with a great ecosystem-compatible developer experience.
 
@@ -36,4 +36,4 @@ Unifying the toolchain has performance benefits beyond just using faster tools o
 
 Lined is fully open source and not a new framework or locked-down platform. Lined integrates with the existing Vite ecosystem and the frameworks built on top of it, including React, Vue, Svelte, and others. It can use pnpm, npm, yarn, or Bun as package manager, and manages the Node.js runtime for you.
 
-We always welcome contributions from the community. See our [Contributing Guidelines](https://github.com/voidzero-dev/vite-plus/blob/main/CONTRIBUTING.md) to get involved.
+We always welcome contributions from the community. See our [Contributing Guidelines](https://github.com/lineddots/lined/blob/main/CONTRIBUTING.md) to get involved.

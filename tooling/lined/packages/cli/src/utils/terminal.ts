@@ -1,6 +1,6 @@
 import { styleText } from 'node:util';
 
-import { shouldPrintVitePlusHeader, vitePlusHeader } from '../../binding/index.js';
+import { shouldPrintlinedHeader, linedHeader } from '../../binding/index.js';
 
 export function log(message: string) {
   /* oxlint-disable-next-line no-console */
@@ -9,14 +9,14 @@ export function log(message: string) {
 
 /**
  * Emit the Lined banner (header line + trailing blank line) to stdout.
- * Gating (non-TTY, git hooks) lives in `shouldPrintVitePlusHeader` on the
+ * Gating (non-TTY, git hooks) lives in `shouldPrintlinedHeader` on the
  * Rust side so both CLIs stay in sync.
  */
 export function printHeader() {
-  if (!shouldPrintVitePlusHeader()) {
+  if (!shouldPrintlinedHeader()) {
     return;
   }
-  log(vitePlusHeader());
+  log(linedHeader());
   log('');
 }
 

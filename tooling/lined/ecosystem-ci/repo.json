@@ -11,7 +11,7 @@
     "hash": "6d57f29b823275c6e3fb267c6834da5d39558fb6"
   },
   "vibe-dashboard": {
-    "repository": "https://github.com/voidzero-dev/vibe-dashboard.git",
+    "repository": "https://github.com/lineddots/vibe-dashboard.git",
     "branch": "main",
     "hash": "be10551d4b73b7bcb53491311b574fb214a38e1f",
     "forceFreshMigration": true,
@@ -65,8 +65,8 @@
     "hash": "f2bf9fc40880c6a80f5d89bff70641c2eeaf77ef",
     "playwright": true
   },
-  "viteplus-ws-repro": {
-    "repository": "https://github.com/Charles5277/viteplus-ws-repro.git",
+  "lined-ws-repro": {
+    "repository": "https://github.com/Charles5277/lined-ws-repro.git",
     "branch": "main",
     "hash": "451925ad7c07750a23de1d6ed454825d0eb14092",
     "forceFreshMigration": true

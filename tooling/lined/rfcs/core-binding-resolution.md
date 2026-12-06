@@ -1,7 +1,7 @@
 # RFC: Resolve Core's Rolldown Binding via Platform Packages
 
-- Issue: [#2054](https://github.com/voidzero-dev/vite-plus/issues/2054)
-- Supersedes: [#2067](https://github.com/voidzero-dev/vite-plus/pull/2067) (same rewrite direction, different version wiring)
+- Issue: [#2054](https://github.com/lineddots/lined/issues/2054)
+- Supersedes: [#2067](https://github.com/lineddots/lined/pull/2067) (same rewrite direction, different version wiring)
 
 ## Problem
 

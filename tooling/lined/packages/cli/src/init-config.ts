@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { hasConfigKey, mergeJsonConfig } from '../binding/index.js';
-import { createDefaultVitePlusLintConfig } from './oxlint-plugin-config.ts';
+import { createDefaultlinedLintConfig } from './oxlint-plugin-config.ts';
 import { fmt as resolveFmt } from './resolve-fmt.ts';
 import { BASEURL_TSCONFIG_WARNING, VITE_CONFIG_FILES, LINED_NAME } from './utils/constants.ts';
 import { hasOwnKey } from './utils/object.ts';
@@ -230,7 +230,7 @@ export async function applyToolInitConfigToViteConfig(
     await fixBaseUrlInTsconfig(projectPath);
     // Skip typeAware/typeCheck when tsconfig still has baseUrl (unsupported by TypeScript 7)
     const hasBaseUrl = hasBaseUrlInTsconfig(projectPath);
-    const initConfig = createDefaultVitePlusLintConfig({
+    const initConfig = createDefaultlinedLintConfig({
       includeTypeAwareDefaults: !hasBaseUrl,
     });
     if (hasBaseUrl) {

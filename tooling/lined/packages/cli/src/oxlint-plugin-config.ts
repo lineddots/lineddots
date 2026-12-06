@@ -9,7 +9,7 @@ export const PREFER_LINED_IMPORTS_RULE = `${LINED_OXLINT_PLUGIN_NAME}/${PREFER_L
 
 type JsPluginEntry = NonNullable<OxlintConfig['jsPlugins']>[number];
 
-function hasVitePlusPlugin(entry: JsPluginEntry): boolean {
+function haslinedPlugin(entry: JsPluginEntry): boolean {
   if (typeof entry === 'string') {
     return entry === LINED_OXLINT_PLUGIN_SPECIFIER;
   }
@@ -23,11 +23,11 @@ function isRuleRecord(
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export function ensureVitePlusImportRuleDefaults<
+export function ensurelinedImportRuleDefaults<
   T extends Pick<OxlintConfig, 'jsPlugins' | 'rules'>,
 >(config: T): T {
   const jsPlugins = Array.isArray(config.jsPlugins) ? [...config.jsPlugins] : [];
-  if (!jsPlugins.some(hasVitePlusPlugin)) {
+  if (!jsPlugins.some(haslinedPlugin)) {
     jsPlugins.push({
       name: LINED_OXLINT_PLUGIN_NAME,
       specifier: LINED_OXLINT_PLUGIN_SPECIFIER,
@@ -46,11 +46,11 @@ export function ensureVitePlusImportRuleDefaults<
   };
 }
 
-export function createDefaultVitePlusLintConfig(options?: {
+export function createDefaultlinedLintConfig(options?: {
   includeTypeAwareDefaults?: boolean;
 }): Pick<OxlintConfig, 'jsPlugins' | 'options' | 'rules'> {
   const config: Pick<OxlintConfig, 'jsPlugins' | 'options' | 'rules'> =
-    ensureVitePlusImportRuleDefaults({});
+    ensurelinedImportRuleDefaults({});
   if (options?.includeTypeAwareDefaults) {
     config.options = {
       typeAware: true,

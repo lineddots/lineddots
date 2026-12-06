@@ -123,7 +123,7 @@ describe('isVitestFamilySpecifier', () => {
   });
 });
 
-describe('vitePlusVitestResolverPlugin', () => {
+describe('linedVitestResolverPlugin', () => {
   it('lets every resolver package through the hook filter', () => {
     const plugin = findResolverPlugin(defineConfig({}).plugins)!;
     const { filter } = plugin.resolveId;
@@ -419,7 +419,7 @@ describe('workspace test API identity', () => {
   );
 });
 
-describe('vitePlusVitestResolverPlugin resolveId (bundle-first)', () => {
+describe('linedVitestResolverPlugin resolveId (bundle-first)', () => {
   // The runner `lined test` spawns is the Vitest bundled with lined (see
   // resolve-test.ts). For the run to use a SINGLE physical Vitest, every
   // `vitest` / `@vitest/*` import must resolve to that same bundled copy — even

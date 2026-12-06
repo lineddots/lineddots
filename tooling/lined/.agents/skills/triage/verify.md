@@ -16,7 +16,7 @@ Check these sources:
 - Design notes in `rfcs/`.
 - Code comments, explicit conditionals, tests, and CLI snapshots near the affected code.
 - `git blame` and `git show --no-patch <commit>` for relevant lines.
-- Prior discussions with `gh search issues --repo voidzero-dev/vite-plus "<keywords>"` and `gh search prs --repo voidzero-dev/vite-plus "<keywords>"`.
+- Prior discussions with `gh search issues --repo lineddots/lined "<keywords>"` and `gh search prs --repo lineddots/lined "<keywords>"`.
 
 If Lined intentionally forwards unchanged behavior from Vite, Vitest, Rolldown, tsdown, Oxlint, or Oxfmt, classify it as intended Lined behavior and note the upstream owner.
 

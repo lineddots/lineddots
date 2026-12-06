@@ -34,7 +34,7 @@ use vt_str::Str;
 
 use self::{
     execution::{FilterStream, resolve_and_execute, resolve_and_execute_with_filter},
-    handler::{VitePlusCommandHandler, VitePlusConfigLoader},
+    handler::{linedCommandHandler, linedConfigLoader},
     help::{
         handle_cli_parse_error, normalize_help_args, print_help, should_print_help,
         should_suppress_subcommand_stdout,
@@ -337,8 +337,8 @@ async fn execute_vite_task_command(
         SubcommandResolver::new(Arc::clone(&workspace_path))
     };
 
-    let mut command_handler = VitePlusCommandHandler::new(resolver);
-    let mut config_loader = VitePlusConfigLoader::new(resolve_vite_config_fn);
+    let mut command_handler = linedCommandHandler::new(resolver);
+    let mut config_loader = linedConfigLoader::new(resolve_vite_config_fn);
 
     // Update PATH to include package manager bin directory BEFORE session init
     match lined_pm_cli::PackageManager::builder(&cwd).for_local_cli().build().await {
@@ -394,8 +394,8 @@ fn execute_toolchain_command(
     })?;
     let source = lined_toolchain::Source {
         scope: lined_toolchain::Scope::Local,
-        path: options.vite_plus_package_path.clone().into(),
-        vite_plus_version: version.into(),
+        path: options.lined_package_path.clone().into(),
+        lined_version: version.into(),
     };
     let report = match lined_toolchain::build_report(&manifest, &args.tools, source) {
         Ok(report) => report,

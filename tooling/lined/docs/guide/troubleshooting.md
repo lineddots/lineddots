@@ -34,7 +34,7 @@ Configure your editor's linting and formatting to use the workspace-root `vite.c
 
 We're holding off on applying nested configs to individual files for now. Some of the factors we're considering are how implicit config discovery affects the predictability of linting and formatting, what context AI agents need to understand the settings that apply, and the potential performance cost of finding and loading multiple configs. At the same time, we recognize that keeping package-specific context close to the code may have benefits. The use cases we've heard so far haven't given us a strong enough reason to commit to those semantics. Waiting leaves room to add support later, and we'd like to hear why your project needs nested configs, especially where root-level overrides fall short.
 
-Do you need nested configs? [Share your use case and opinion on GitHub](https://github.com/voidzero-dev/vite-plus/discussions/2669), including your project structure, the reason why you want them and whether root-level overrides meet your needs.
+Do you need nested configs? [Share your use case and opinion on GitHub](https://github.com/lineddots/lined/discussions/2669), including your project structure, the reason why you want them and whether root-level overrides meet your needs.
 
 We sincerely hope to hear your feedback. This will help us decide whether to improve the current situation in the future.
 
@@ -121,7 +121,7 @@ Import the plugin packages directly inside the callback. A dynamic `import()` of
 If you are stuck, please reach out:
 
 - [Discord](https://discord.gg/cAnsqHh5PX) for real-time discussion and troubleshooting help
-- [GitHub](https://github.com/voidzero-dev/vite-plus) for issues, discussions, and bug reports
+- [GitHub](https://github.com/lineddots/lined) for issues, discussions, and bug reports
 
 When reporting a problem, please include:
 

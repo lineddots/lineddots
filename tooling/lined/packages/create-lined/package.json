@@ -5,15 +5,15 @@
   "keywords": [
     "lined"
   ],
-  "homepage": "https://viteplus.dev/guide/create",
+  "homepage": "https://lined.win/guide/create",
   "bugs": {
-    "url": "https://github.com/voidzero-dev/vite-plus/issues"
+    "url": "https://github.com/lineddots/lined/issues"
   },
   "license": "MIT",
-  "author": "VoidZero Inc.",
+  "author": "lineddots Inc.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/voidzero-dev/vite-plus.git",
+    "url": "git+https://github.com/lineddots/lined.git",
     "directory": "packages/create-lined"
   },
   "bin": {

@@ -630,7 +630,7 @@ mod tests {
     }
 
     #[test]
-    fn existing_vite_plus_reuses_single_root_without_setting_vp_home() {
+    fn existing_lined_reuses_single_root_without_setting_vp_home() {
         let tmp = tempfile::tempdir().unwrap();
         let legacy = tmp.path().join(".lined");
         // Grandfathering requires a real install: the `current` link, not a

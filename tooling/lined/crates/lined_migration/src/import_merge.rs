@@ -158,7 +158,7 @@ mod tests {
     }
 
     #[test]
-    fn merges_value_and_type_only_vite_plus_imports() {
+    fn merges_value_and_type_only_lined_imports() {
         // After the migration rewriter has rewritten the `vite` specifier to
         // `lined`, this helper collapses the resulting duplicate imports.
         let input = r#"import type { Plugin } from 'lined'

@@ -86,7 +86,7 @@ $ linedx
 
 ## Goals
 
-1. Establish a unified branding format where "VITE+" is the primary identity shown to users
+1. Establish a unified branding format where "LINED" is the primary identity shown to users
 2. Standardize message prefix formatting across all commands to a single convention
 3. Standardize status indicator symbols to a single set
 4. Apply branding changes to vite output (dev banner, build banner, logger prefix)
@@ -132,13 +132,13 @@ info(
 ```javascript
 info(
   `\n  ${colors.green(
-    `${colors.bold('VITE+')} v${LINED_VERSION}`,
+    `${colors.bold('LINED')} v${LINED_VERSION}`,
   )}${modeString}  ${startupDurationString}\n`,
   { clear: !hasExistingLogs },
 );
 ```
 
-**Output:** `VITE+ v0.3.0  ready in 312 ms`
+**Output:** `LINED v0.3.0  ready in 312 ms`
 
 Where `LINED_VERSION` is the lined package version, injected via:
 
@@ -176,14 +176,14 @@ logger.info(
 ```javascript
 logger.info(
   colors.blue(
-    `vite+ v${LINED_VERSION} ${colors.green(
+    `lined v${LINED_VERSION} ${colors.green(
       `building ${environment.name} environment for ${environment.config.mode}...`,
     )}`,
   ),
 );
 ```
 
-**Output:** `vite+ v0.3.0 building client environment for production...`
+**Output:** `lined v0.3.0 building client environment for production...`
 
 #### 1.3 Logger prefix
 
@@ -198,7 +198,7 @@ prefix = '[vite]',
 **Proposed:**
 
 ```javascript
-prefix = '[vite+]',
+prefix = '[lined]',
 ```
 
 #### 1.4 Other user-visible strings to audit
@@ -207,12 +207,12 @@ A full audit of vite source for user-visible "vite" strings:
 
 | Location                      | String                                                                       | Action                                                |
 | ----------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `cli.ts:256`                  | `'VITE'` in banner                                                           | Change to `'VITE+'`                                   |
-| `build.ts:789`                | `` `vite v${VERSION}` ``                                                     | Change to `` `vite+ v${LINED_VERSION}` ``         |
-| `logger.ts:78`                | `'[vite]'`                                                                   | Change to `'[vite+]'`                                 |
+| `cli.ts:256`                  | `'VITE'` in banner                                                           | Change to `'LINED'`                                   |
+| `build.ts:789`                | `` `vite v${VERSION}` ``                                                     | Change to `` `lined v${LINED_VERSION}` ``         |
+| `logger.ts:78`                | `'[vite]'`                                                                   | Change to `'[lined]'`                                 |
 | `build.ts:674`                | `"This is deprecated and will override all Vite.js default output options."` | Leave — refers to the Vite project name, not branding |
 | `build.ts:680`                | `"Vite does not support..."`                                                 | Leave — project name reference                        |
-| `build.ts:1079`               | `"[vite]: Rolldown failed to resolve..."`                                    | Change to `"[vite+]: ..."`                            |
+| `build.ts:1079`               | `"[vite]: Rolldown failed to resolve..."`                                    | Change to `"[lined]: ..."`                            |
 | Config error messages         | `"Vite requires Node.js..."`                                                 | Leave — project name reference                        |
 | `vite:*` plugin name prefixes | `'vite:esbuild-banner-footer-compat'` etc.                                   | Leave — internal plugin IDs, not user-facing          |
 | `VITE_*` env var detection    | `import.meta.env.VITE_*`                                                     | Leave — user API, not branding                        |
@@ -373,7 +373,7 @@ Migrate JS-side code (`migration/bin.ts`, `create/bin.ts`) to use these shared f
 
 ### D2: Only show lined version, not underlying vite version
 
-**Decision:** Banner shows `VITE+ v0.3.0`, not `VITE+ v0.3.0 (vite 8.0.0-beta.13)`.
+**Decision:** Banner shows `LINED v0.3.0`, not `LINED v0.3.0 (vite 8.0.0-beta.13)`.
 
 **Rationale:** Cleaner output. The underlying vite version is still available via `lined --version` which shows a detailed version table. The banner should communicate identity, not debug information.
 
@@ -391,7 +391,7 @@ Migrate JS-side code (`migration/bin.ts`, `create/bin.ts`) to use these shared f
 
 ### D5: Pre-spawn banners for sub-tools we don't control
 
-**Decision:** Print a single `vite+ v0.3.0 — <command>` line before spawning vitest/oxlint/oxfmt.
+**Decision:** Print a single `lined v0.3.0 — <command>` line before spawning vitest/oxlint/oxfmt.
 
 **Rationale:** Parsing or wrapping sub-tool stdout/stderr is fragile and can break ANSI colors, progress indicators, and interactive output. A single leading line is non-intrusive. Long-term, these sub-tools should be directly modified once their source is cloned.
 
@@ -407,10 +407,10 @@ Migrate JS-side code (`migration/bin.ts`, `create/bin.ts`) to use these shared f
 
 These are user-visible branding strings that appear in terminal output:
 
-1. **`cli.ts:256`** — Dev server banner: `'VITE'` → `'VITE+'`, `VERSION` → `LINED_VERSION`
-2. **`build.ts:789`** — Build banner: `` `vite v${VERSION}` `` → `` `vite+ v${LINED_VERSION}` ``
-3. **`logger.ts:78`** — Logger prefix: `'[vite]'` → `'[vite+]'`
-4. **`build.ts:1079`** — Error message prefix: `'[vite]:'` → `'[vite+]:'`
+1. **`cli.ts:256`** — Dev server banner: `'VITE'` → `'LINED'`, `VERSION` → `LINED_VERSION`
+2. **`build.ts:789`** — Build banner: `` `vite v${VERSION}` `` → `` `lined v${LINED_VERSION}` ``
+3. **`logger.ts:78`** — Logger prefix: `'[vite]'` → `'[lined]'`
+4. **`build.ts:1079`** — Error message prefix: `'[vite]:'` → `'[lined]:'`
 
 ### Strings to Leave Unchanged
 
@@ -485,8 +485,8 @@ Many existing snap tests will need updates due to prefix and branding changes:
 
 ### Manual Verification
 
-- `lined dev` shows `VITE+ v<version>  ready in X ms`
-- `lined build` shows `vite+ v<version> building ...`
+- `lined dev` shows `LINED v<version>  ready in X ms`
+- `lined build` shows `lined v<version> building ...`
 - `lined upgrade --check` shows `info: checking for updates...`
 - `lined env doctor` shows consistent ✓/✗/⚠ symbols
 - `linedx` (no args) shows `error: linedx requires a command to run`

@@ -18,7 +18,7 @@ function isViteInstallPath(packagePath: string): boolean {
   return packagePath === 'node_modules/vite' || packagePath.endsWith('/node_modules/vite');
 }
 
-function isVitePlusCorePackage(pkg: NpmLockPackage | undefined): boolean {
+function islinedCorePackage(pkg: NpmLockPackage | undefined): boolean {
   return (
     pkg?.name === LINED_CORE_PACKAGE ||
     pkg?.resolved?.includes('/@lined/core/') === true
@@ -107,7 +107,7 @@ export function prepareNpmViteAliasReinstall(
           continue;
         }
 
-        if (!isVitePlusCorePackage(pkg)) {
+        if (!islinedCorePackage(pkg)) {
           delete packageLock.packages?.[packagePath];
           lockChanged = true;
           removeStaleInstalledVite(installPath, moved);

@@ -861,7 +861,7 @@ mod tests {
     }
 
     #[test]
-    fn define_config_type_import_from_vite_plus_is_non_static() {
+    fn define_config_type_import_from_lined_is_non_static() {
         let result = parse(
             r"
             import type { defineConfig } from 'lined';

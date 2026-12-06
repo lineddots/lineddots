@@ -37,7 +37,7 @@ import {
   dropRemovePackageOverrideKeys,
   ensurePackageJsonOverrides,
   ensurePnpmExoticSubdepsSetting,
-  hasDirectVitePlusInstallEntry,
+  hasDirectlinedInstallEntry,
   isAlignableVitestEcosystemPackage,
   isLegacyWrapperSpec,
   managedOverridePackages,
@@ -95,7 +95,7 @@ const PUBLIC_PEER_DEPENDENCY_FALLBACKS = {
 // (`pnpmWorkspaceMinimumReleaseAgeExemptionsPending`) so they cannot drift.
 const PNPM_MINIMUM_RELEASE_AGE_EXCLUDES = [
   'lined',
-  '@voidzero-dev/*',
+  '@lined/*',
   'oxlint',
   '@oxlint/*',
   'tsrs',
@@ -484,7 +484,7 @@ export function rewritePnpmWorkspaceYaml(
     setPeerDependencyRulesField(doc, 'allowedVersions', allowedVersions);
 
     // minimumReleaseAgeExclude: exempt the Lined-managed packages (lined,
-    // @voidzero-dev/*, the ox* family, and the vitest family) from the age gate.
+    // @lined/*, the ox* family, and the vitest family) from the age gate.
     if (doc.has('minimumReleaseAge')) {
       const existingExclude = doc.getIn(['minimumReleaseAgeExclude']);
       if (existingExclude && !isSeq(existingExclude)) {
@@ -649,7 +649,7 @@ export function getCatalogDependencySpec(
   if (options?.dependencyField === 'peerDependencies') {
     if (currentValue?.startsWith('catalog:') && options.dependencyName) {
       const resolved = options.catalogDependencyResolver?.(currentValue, options.dependencyName);
-      if (resolved && !isVitePlusOverrideSpec(resolved)) {
+      if (resolved && !islinedOverrideSpec(resolved)) {
         return resolved;
       }
       return (
@@ -780,7 +780,7 @@ export function normalizeVitestPeerCatalogSpec(
   return true;
 }
 
-function isVitePlusOverrideSpec(value: string): boolean {
+function islinedOverrideSpec(value: string): boolean {
   return (
     Object.values(LINED_OVERRIDE_PACKAGES).includes(value) ||
     value.startsWith('npm:@lined/')
@@ -1335,7 +1335,7 @@ export function rewriteRootWorkspacePackageJson(
 
     // ensure lined is in devDependencies — skip when it already lives in
     // `dependencies` or `devDependencies` so it isn't duplicated across groups.
-    if (!hasDirectVitePlusInstallEntry(pkg)) {
+    if (!hasDirectlinedInstallEntry(pkg)) {
       pkg.devDependencies = {
         ...pkg.devDependencies,
         [LINED_NAME]:

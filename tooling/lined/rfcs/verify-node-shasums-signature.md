@@ -1,7 +1,7 @@
 # RFC: Verify Node.js `SHASUMS256.txt` PGP Signature
 
-- Issue: [#1807](https://github.com/voidzero-dev/vite-plus/issues/1807)
-- Status: Implemented in [#1848](https://github.com/voidzero-dev/vite-plus/pull/1848)
+- Issue: [#1807](https://github.com/lineddots/lined/issues/1807)
+- Status: Implemented in [#1848](https://github.com/lineddots/lined/pull/1848)
 
 ## Summary
 
@@ -297,7 +297,7 @@ verify through this code exactly when `gpgv` accepts them, and the end-to-end
 
 ## References
 
-- Issue [#1807](https://github.com/voidzero-dev/vite-plus/issues/1807)
+- Issue [#1807](https://github.com/lineddots/lined/issues/1807)
 - [Node.js: Verifying binaries](https://github.com/nodejs/node#verifying-binaries)
 - [`nodejs/release-keys`](https://github.com/nodejs/release-keys)
 - [`pgp` (rPGP)](https://crates.io/crates/pgp)

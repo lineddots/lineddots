@@ -2,7 +2,7 @@
 
 Lined is the unified toolchain and entry point for web development.
 
-It brings together [Vite](https://vite.dev/), [Vitest](https://vitest.dev/), [Oxlint](https://oxc.rs/docs/guide/usage/linter.html), [Oxfmt](https://oxc.rs/docs/guide/usage/formatter.html), [Rolldown](https://rolldown.rs/), [tsdown](https://tsdown.dev/), and [Vite Task](https://github.com/voidzero-dev/vite-task) in a single [`lined` package](/guide/local-cli) for a blazing fast frontend toolchain.
+It brings together [Vite](https://vite.dev/), [Vitest](https://vitest.dev/), [Oxlint](https://oxc.rs/docs/guide/usage/linter.html), [Oxfmt](https://oxc.rs/docs/guide/usage/formatter.html), [Rolldown](https://rolldown.rs/), [tsdown](https://tsdown.dev/), and [Vite Task](https://github.com/lineddots/vite-task) in a single [`lined` package](/guide/local-cli) for a blazing fast frontend toolchain.
 
 Lined also ships a [global `lined` CLI](/guide/global-cli) that manages Node.js and package managers and makes Lined easier to use across projects. You can use either CLI independently, but we recommend [using them together](/guide/global-cli#use-both-clis-together).
 
@@ -19,16 +19,16 @@ The commands below install the global `lined` CLI, which manages Node.js and pac
 ### macOS / Linux
 
 ```bash
-curl -fsSL https://vite.plus | bash
+curl -fsSL https://lined.win | bash
 ```
 
 ### Windows
 
 ```powershell
-irm https://vite.plus/ps1 | iex
+irm https://lined.win/ps1 | iex
 ```
 
-Alternatively, download and run [`lined-setup.exe`](https://setup.viteplus.dev).
+Alternatively, download and run [`lined-setup.exe`](https://setup.lined.win).
 
 ::: tip SmartScreen warning
 The `lined-setup.exe` is not yet code-signed. Your browser may show a warning when downloading. Click **"..."** → **"Keep"** → **"Keep anyway"** to proceed. If Windows Defender SmartScreen blocks the file when you run it, click **"More info"** → **"Run anyway"**.

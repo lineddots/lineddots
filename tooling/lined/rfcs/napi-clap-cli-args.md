@@ -39,11 +39,11 @@ Thus, Lined has two argument parsers:
 - Rust commands use `clap`.
 - JavaScript commands use `mri`.
 
-[Issue #2488](https://github.com/voidzero-dev/vite-plus/issues/2488) showed a defect in the two-parser design. `mri` returns `false` for `--no-concurrent`.
+[Issue #2488](https://github.com/lineddots/lined/issues/2488) showed a defect in the two-parser design. `mri` returns `false` for `--no-concurrent`.
 
 The old `staged` code converted `false` to `0`. The code then gave `concurrent: 0` to `lint-staged`.
 
-The task queue did not start. [PR #2501](https://github.com/voidzero-dev/vite-plus/pull/2501) added JavaScript checks for the zero concurrency value.
+The task queue did not start. [PR #2501](https://github.com/lineddots/lined/pull/2501) added JavaScript checks for the zero concurrency value.
 
 The new checks prevent the task-queue failure. Lined still has two parsers. The other commands have related risks:
 
@@ -853,8 +853,8 @@ The complete migration must meet these criteria:
 
 ## References
 
-- [Issue #2488: `lined staged --no-concurrent` does not start tasks](https://github.com/voidzero-dev/vite-plus/issues/2488)
-- [PR #2501: Check staged concurrency options](https://github.com/voidzero-dev/vite-plus/pull/2501)
+- [Issue #2488: `lined staged --no-concurrent` does not start tasks](https://github.com/lineddots/lined/issues/2488)
+- [PR #2501: Check staged concurrency options](https://github.com/lineddots/lined/pull/2501)
 - [RFC: Add `lined config` and `lined staged`](./config-and-staged-commands.md)
 - [RFC: Merge the Global and Local CLIs](./merge-global-and-local-cli.md)
 - [CLI snapshot runner](../crates/lined_cli_snapshots/tests/cli_snapshots/README.md)

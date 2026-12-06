@@ -2,9 +2,9 @@ name: Deploy Docs Main Preview
 
 permissions: {}
 
-# Deploys the docs at the head of main to main.viteplus.dev (the viteplus-main
+# Deploys the docs at the head of main to main.lined.win (the lined-main
 # void.app project) so developers can preview unreleased docs. Production
-# viteplus.dev deploys from release.yml instead.
+# lined.win deploys from release.yml instead.
 # See rfcs/deploy-docs-on-release.md.
 on:
   push:
@@ -28,7 +28,7 @@ defaults:
 
 jobs:
   deploy:
-    if: github.repository == 'voidzero-dev/vite-plus'
+    if: github.repository == 'lineddots/lined'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -38,6 +38,6 @@ jobs:
 
       - uses: ./.github/actions/deploy-docs
         with:
-          void-project: viteplus-main
+          void-project: lined-main
           void-token: ${{ secrets.VOID_TOKEN }}
-          site-origin: https://main.viteplus.dev
+          site-origin: https://main.lined.win

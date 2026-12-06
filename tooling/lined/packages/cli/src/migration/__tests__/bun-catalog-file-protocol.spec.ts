@@ -16,8 +16,8 @@ vi.mock(import('../../utils/constants.ts'), async (importOriginal) => {
     ...mod,
     LINED_VERSION: 'file:/tmp/tgz/lined-0.0.0.tgz',
     LINED_OVERRIDE_PACKAGES: {
-      vite: 'file:/tmp/tgz/voidzero-dev-lined-core-0.0.0.tgz',
-      '@lined/core': 'file:/tmp/tgz/voidzero-dev-lined-core-0.0.0.tgz',
+      vite: 'file:/tmp/tgz/lineddots-lined-core-0.0.0.tgz',
+      '@lined/core': 'file:/tmp/tgz/lineddots-lined-core-0.0.0.tgz',
     },
   };
 });
@@ -75,10 +75,10 @@ describe('rewriteMonorepo bun catalog with file: protocol', () => {
     expect(catalog.vitest).toBeUndefined();
     // overrides should use file: paths directly, not catalog:
     const overrides = fixtureObject(pkg.overrides);
-    expect(overrides.vite).toBe('file:/tmp/tgz/voidzero-dev-lined-core-0.0.0.tgz');
+    expect(overrides.vite).toBe('file:/tmp/tgz/lineddots-lined-core-0.0.0.tgz');
     expect(overrides.vitest).toBeUndefined();
     expect(overrides['@lined/core']).toBe(
-      'file:/tmp/tgz/voidzero-dev-lined-core-0.0.0.tgz',
+      'file:/tmp/tgz/lineddots-lined-core-0.0.0.tgz',
     );
     expect(overrides['@lined/test']).toBeUndefined();
   });
@@ -116,11 +116,11 @@ describe('rewriteMonorepo bun catalog with file: protocol', () => {
     expect(fixtureObject(pkg, 'workspaces', 'catalogs', 'build').tsdown).toBeUndefined();
     expect(pkg).toHaveProperty(
       ['overrides', 'vite'],
-      'file:/tmp/tgz/voidzero-dev-lined-core-0.0.0.tgz',
+      'file:/tmp/tgz/lineddots-lined-core-0.0.0.tgz',
     );
     expect(pkg).toHaveProperty(
       ['devDependencies', 'vite'],
-      'file:/tmp/tgz/voidzero-dev-lined-core-0.0.0.tgz',
+      'file:/tmp/tgz/lineddots-lined-core-0.0.0.tgz',
     );
   });
 
@@ -192,7 +192,7 @@ describe('rewriteMonorepo bun catalog with file: protocol', () => {
     // leaking either a dangling catalog reference or the managed file: path.
     expect(pkg.peerDependencies.vitest).toBe('*');
     expect(pkg.optionalDependencies.vite).toBe(
-      'file:/tmp/tgz/voidzero-dev-lined-core-0.0.0.tgz',
+      'file:/tmp/tgz/lineddots-lined-core-0.0.0.tgz',
     );
     expect(pkg).toHaveProperty(
       ['devDependencies', 'lined'],

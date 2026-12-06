@@ -5,22 +5,22 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { PackageManager } from '../../types/index.ts';
-import { isPreviewVitePlusVersion, reconcilePreviewBridgeRegistry } from '../preview-registry.ts';
+import { isPreviewlinedVersion, reconcilePreviewBridgeRegistry } from '../preview-registry.ts';
 
 const PREVIEW = '0.0.0-commit.81dee3abe99a61a28ebf112da4f76f2a32aec8b4';
-const BRIDGE = 'https://registry-bridge.viteplus.dev/';
+const BRIDGE = 'https://registry-bridge.lined.win/';
 
-describe('isPreviewVitePlusVersion', () => {
+describe('isPreviewlinedVersion', () => {
   it('flags 0.0.0-<prerelease> preview builds', () => {
-    expect(isPreviewVitePlusVersion('0.0.0-commit.abc1234')).toBe(true);
-    expect(isPreviewVitePlusVersion('0.0.0-pr.1891')).toBe(true);
+    expect(isPreviewlinedVersion('0.0.0-commit.abc1234')).toBe(true);
+    expect(isPreviewlinedVersion('0.0.0-pr.1891')).toBe(true);
   });
 
   it('does not flag real releases or plain 0.0.0', () => {
-    expect(isPreviewVitePlusVersion('0.2.1')).toBe(false);
-    expect(isPreviewVitePlusVersion('0.0.1')).toBe(false);
-    expect(isPreviewVitePlusVersion('0.0.0')).toBe(false);
-    expect(isPreviewVitePlusVersion('1.0.0-beta.1')).toBe(false);
+    expect(isPreviewlinedVersion('0.2.1')).toBe(false);
+    expect(isPreviewlinedVersion('0.0.1')).toBe(false);
+    expect(isPreviewlinedVersion('0.0.0')).toBe(false);
+    expect(isPreviewlinedVersion('1.0.0-beta.1')).toBe(false);
   });
 });
 

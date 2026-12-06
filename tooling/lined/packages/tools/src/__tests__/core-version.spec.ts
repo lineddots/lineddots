@@ -57,9 +57,9 @@ describe('decodeCoreVersion', () => {
 });
 
 // Each release publishes its core version before the next one is prepared.
-function releaseSequence(vite: string, vitePlusVersions: Array<string>): Array<string> {
+function releaseSequence(vite: string, linedVersions: Array<string>): Array<string> {
   const published: Array<string> = [];
-  for (const lined of vitePlusVersions) {
+  for (const lined of linedVersions) {
     published.push(nextCoreVersion({ vite, lined, published }));
   }
   return published;
@@ -148,8 +148,8 @@ describe('initialCoreVersion', () => {
   });
 });
 
-function manifest(version: string, vite = '8.3.5', vitePlusVersion?: string) {
-  return { version, bundledVersions: { vite }, vitePlusVersion };
+function manifest(version: string, vite = '8.3.5', linedVersion?: string) {
+  return { version, bundledVersions: { vite }, linedVersion };
 }
 
 describe('assertCoreVersionMatchesVite', () => {
@@ -218,7 +218,7 @@ describe('assertCoreVersionMatchesVite', () => {
 });
 
 // A packument where core 8.3.7001 is published with the given manifest fields.
-function publishedPackument(fields: { vitePlusVersion?: string }) {
+function publishedPackument(fields: { linedVersion?: string }) {
   return { versions: { '8.3.7001': fields } };
 }
 
@@ -227,7 +227,7 @@ describe('assertCoreVersionUnclaimed', () => {
     expect(() => assertCoreVersionUnclaimed({}, '8.3.7001', '1.7.1')).not.toThrow();
     expect(() =>
       assertCoreVersionUnclaimed(
-        publishedPackument({ vitePlusVersion: '1.7.1' }),
+        publishedPackument({ linedVersion: '1.7.1' }),
         '8.3.7001',
         '1.7.1',
       ),
@@ -237,7 +237,7 @@ describe('assertCoreVersionUnclaimed', () => {
   test('rejects a core version that another release published', () => {
     expect(() =>
       assertCoreVersionUnclaimed(
-        publishedPackument({ vitePlusVersion: '1.7.1' }),
+        publishedPackument({ linedVersion: '1.7.1' }),
         '8.3.7001',
         '1.8.0',
       ),
@@ -325,7 +325,7 @@ describe('localCoreVersion', () => {
 // `check`) or from packages/core (`local`). Make a temporary copy of that
 // layout with the given core manifest and CLI version.
 function repoLayout(
-  core: { version: string; bundledVersions?: { vite: string }; vitePlusVersion?: string },
+  core: { version: string; bundledVersions?: { vite: string }; linedVersion?: string },
   cliVersion = '0.0.0',
 ): string {
   const root = mkdtempSync(path.join(tmpdir(), 'lined-core-version-'));
@@ -392,7 +392,7 @@ async function runScript(
 // other path.
 async function startRegistry(status: number, body: unknown = {}): Promise<string> {
   const server = createServer((request, response) => {
-    if (request.url !== '/@voidzero-dev%2flined-core') {
+    if (request.url !== '/@lined%2flined-core') {
       response.writeHead(404).end();
       return;
     }
@@ -435,7 +435,7 @@ describe('core-version.ts prepare', () => {
   test('writes the next unused version and the lined version', async () => {
     const root = repoLayout(core);
     const registry = await startRegistry(200, {
-      versions: { '8.3.7000': { vitePlusVersion: '1.7.0' } },
+      versions: { '8.3.7000': { linedVersion: '1.7.0' } },
       time: { created: '', modified: '', '8.3.7000': '', '8.3.7001': '' },
     });
     const result = await runScript(root, ['prepare', '--lined', '1.8.0'], { registry });
@@ -443,7 +443,7 @@ describe('core-version.ts prepare', () => {
     expect(readCoreManifest(root)).toEqual({
       ...core,
       version: '8.3.7002',
-      vitePlusVersion: '1.8.0',
+      linedVersion: '1.8.0',
     });
   });
 
@@ -468,14 +468,14 @@ describe('core-version.ts check --release', () => {
   const core = {
     version: '8.3.7001',
     bundledVersions: { vite: '8.3.7' },
-    vitePlusVersion: '1.8.0',
+    linedVersion: '1.8.0',
   };
 
   test('passes for an unused version and for a retry of the same release', async () => {
     const root = repoLayout(core, '1.8.0');
     for (const registry of [
       await startRegistry(404),
-      await startRegistry(200, { versions: { '8.3.7001': { vitePlusVersion: '1.8.0' } } }),
+      await startRegistry(200, { versions: { '8.3.7001': { linedVersion: '1.8.0' } } }),
     ]) {
       const result = await runScript(root, ['check', '--release'], { registry });
       expect(result).toMatchObject({ code: 0 });
@@ -485,7 +485,7 @@ describe('core-version.ts check --release', () => {
   test('fails when another release published the version', async () => {
     const root = repoLayout(core, '1.8.0');
     const registry = await startRegistry(200, {
-      versions: { '8.3.7001': { vitePlusVersion: '1.7.1' } },
+      versions: { '8.3.7001': { linedVersion: '1.7.1' } },
     });
     const result = await runScript(root, ['check', '--release'], { registry });
     expect(result.code).toBe(1);

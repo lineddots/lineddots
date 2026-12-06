@@ -41,7 +41,7 @@ struct CommandMetadata {
 #[serde(rename_all = "camelCase")]
 struct Metadata {
     schema_version: u32,
-    vite_plus_version: String,
+    lined_version: String,
     vitest_version: String,
     global_options: Vec<OptionMetadata>,
     commands: Vec<CommandMetadata>,
@@ -111,7 +111,7 @@ fn read_metadata(scripts_dir: &Path, cwd: &Path) -> Option<Metadata> {
         return None;
     }
     let package = read_package(scripts_dir.parent()?.join("package.json").as_path())?;
-    if package["name"] != "lined" || package["version"].as_str()? != metadata.vite_plus_version
+    if package["name"] != "lined" || package["version"].as_str()? != metadata.lined_version
     {
         return None;
     }

@@ -32,7 +32,7 @@ jobs:
     # Keep helper checks automatic for same-repository PRs. Fork code runs
     # only when a maintainer explicitly requests a docs preview.
     if: >-
-      github.repository == 'voidzero-dev/vite-plus' &&
+      github.repository == 'lineddots/lined' &&
       (
         github.event.pull_request.head.repo.full_name == github.repository ||
         (github.event.action == 'labeled' && github.event.label.name == 'docs-preview')
@@ -66,7 +66,7 @@ jobs:
     name: Build fork docs
     needs: test
     if: >-
-      github.repository == 'voidzero-dev/vite-plus' &&
+      github.repository == 'lineddots/lined' &&
       github.event.pull_request.head.repo.full_name != github.repository &&
       github.event.action == 'labeled' &&
       github.event.label.name == 'docs-preview'
@@ -85,7 +85,7 @@ jobs:
           # Build the same commit that workflow_run.head_sha identifies.
           ref: ${{ github.event.pull_request.head.sha }}
 
-      - uses: voidzero-dev/setup-vp@3754dd7dbdb32bd8f6d28b6043de13ad3a75f21f # v1.21.1
+      - uses: lineddots/setup-lined@3754dd7dbdb32bd8f6d28b6043de13ad3a75f21f # v1.21.1
         with:
           working-directory: docs
           cache: false
@@ -96,7 +96,7 @@ jobs:
         env:
           # Use the PR's stable alias for absolute links and piped installers.
           # Keep this origin aligned with previewUrl in docs-fork-preview.mjs.
-          DOCS_SITE_ORIGIN: https://pr-${{ github.event.pull_request.number }}-viteplus-dev.voidzero-docs.workers.dev
+          DOCS_SITE_ORIGIN: https://pr-${{ github.event.pull_request.number }}-lined-dev.lineddots-docs.workers.dev
 
       # This job has no deployment secrets or write token. Its artifact is
       # untrusted static content, never executable input to the deploy job.

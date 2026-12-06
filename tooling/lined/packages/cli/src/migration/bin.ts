@@ -20,7 +20,7 @@ import { isForceOverrideMode, SETUP_VP_VERSION, LINED_VERSION } from '../utils/c
 import { writeEditorConfigs } from '../utils/editor.ts';
 import {
   hasPackageManagerDeclaration,
-  hasVitePlusDependency,
+  haslinedDependency,
   readNearestPackageJson,
 } from '../utils/package.ts';
 import { displayRelative } from '../utils/path.ts';
@@ -72,11 +72,11 @@ import {
   detectTsxProject,
   detectOxnodeProject,
   detectTsNodeProject,
-  detectVitePlusBootstrapPending,
+  detectlinedBootstrapPending,
   detectYarnPnpMode,
   DISABLED_IMPORT_RULE_CONFIG,
-  ensureVitePlusBootstrap,
-  finalizeCoreMigrationForExistingVitePlus,
+  ensurelinedBootstrap,
+  finalizeCoreMigrationForExistinglined,
   finishVitestV5Migration,
   formatVitestV5Findings,
   getWorkspaceProjectPaths,
@@ -113,7 +113,7 @@ import {
 } from './migrator.ts';
 import { prepareNpmViteAliasReinstall } from './npm-reinstall.ts';
 import type { MigrationOptions } from './options.ts';
-import { addVitePlusRenovatePreset, findRenovateConfigToUpdate } from './renovate.ts';
+import { addlinedRenovatePreset, findRenovateConfigToUpdate } from './renovate.ts';
 import type { MigrationReport } from './report.ts';
 import { addMigrationWarning, createMigrationReport } from './report.ts';
 import type { MigrationSetupPlan } from './setup-plan.ts';
@@ -398,13 +398,13 @@ function hasEnabledOption(value: string | Array<string> | false | undefined): bo
   return value !== undefined && value !== false && value !== '';
 }
 
-function hasExplicitExistingVitePlusSetupRequest(options: MigrationOptions): boolean {
+function hasExplicitExistinglinedSetupRequest(options: MigrationOptions): boolean {
   return (
     options.hooks === true || hasEnabledOption(options.agent) || hasEnabledOption(options.editor)
   );
 }
 
-function hasExistingVitePlusMigrationCandidates(
+function hasExistinglinedMigrationCandidates(
   workspaceInfo: WorkspaceInfoOptional,
   options: MigrationOptions,
 ): boolean {
@@ -412,7 +412,7 @@ function hasExistingVitePlusMigrationCandidates(
   const prettierProject = detectPrettierProject(workspaceInfo.rootDir, workspaceInfo.packages);
   const tsupProject = detectTsupProject(workspaceInfo.rootDir, workspaceInfo.packages);
   return (
-    hasExplicitExistingVitePlusSetupRequest(options) ||
+    hasExplicitExistinglinedSetupRequest(options) ||
     detectLegacyGitHooksMigrationCandidate(workspaceInfo.rootDir) ||
     hasBaseUrlInWorkspace(workspaceInfo) ||
     eslintProject.hasDependency ||
@@ -426,7 +426,7 @@ function hasExistingVitePlusMigrationCandidates(
   );
 }
 
-function getExistingVitePlusSetupOptions(
+function getExistinglinedSetupOptions(
   options: MigrationOptions,
   useFullMigrationDefaults = false,
 ): MigrationOptions {
@@ -539,7 +539,7 @@ function showMigrationSummary(options: {
   installDurationMs: number;
   finalInstallOk: boolean;
   report: MigrationReport;
-  updatedExistingVitePlus?: boolean;
+  updatedExistinglined?: boolean;
   suggestFullMigration?: boolean;
 }) {
   const {
@@ -549,7 +549,7 @@ function showMigrationSummary(options: {
     installDurationMs,
     finalInstallOk,
     report,
-    updatedExistingVitePlus,
+    updatedExistinglined,
     suggestFullMigration,
   } = options;
   const projectLabel = displayRelative(projectRoot) || '.';
@@ -564,7 +564,7 @@ function showMigrationSummary(options: {
     report.migratedTaskCacheConfigCount;
 
   log(
-    `${styleText('magenta', '◇')} ${updatedExistingVitePlus ? 'Updated' : 'Migrated'} ${accent(projectLabel)} to Lined ${LINED_VERSION}`,
+    `${styleText('magenta', '◇')} ${updatedExistinglined ? 'Updated' : 'Migrated'} ${accent(projectLabel)} to Lined ${LINED_VERSION}`,
   );
   log(
     `${styleText('gray', '•')} Node ${process.versions.node}  ${packageManager} ${packageManagerVersion}`,
@@ -643,7 +643,7 @@ function showMigrationSummary(options: {
   if (setupVpFileCount > 0) {
     const fileLabel = setupVpFileCount === 1 ? 'file' : 'files';
     log(
-      `${styleText('gray', '•')} setup-vp updated to ${SETUP_VP_VERSION} in ${setupVpFileCount} GitHub Actions ${fileLabel}`,
+      `${styleText('gray', '•')} setup-lined updated to ${SETUP_VP_VERSION} in ${setupVpFileCount} GitHub Actions ${fileLabel}`,
     );
   }
   if (report.wrappedPluginConfigCount > 0) {
@@ -845,7 +845,7 @@ async function executeMigrationPlan(
     }
   }
 
-  updateMigrationProgress('Updating setup-vp workflows');
+  updateMigrationProgress('Updating setup-lined workflows');
   migrateSetupVpVersion(workspaceInfo.rootDir, report);
 
   // 4. Run lined install to ensure the project is ready
@@ -970,7 +970,7 @@ async function executeMigrationPlan(
   }
 
   if (plan.renovateConfigPath) {
-    await addVitePlusRenovatePreset(plan.renovateConfigPath);
+    await addlinedRenovatePreset(plan.renovateConfigPath);
   }
 
   clearMigrationProgress();
@@ -1126,9 +1126,9 @@ async function main() {
       `No package manager is declared in package.json; using ${workspaceInfoOptional.packageManager} for this migration without adding a pin. Run \`lined env pin\` to declare it explicitly.`,
     );
   }
-  const alreadyUsesVitePlus = hasVitePlusDependency(rootPkg);
-  const fullSetup = !alreadyUsesVitePlus || options.full === true;
-  if (alreadyUsesVitePlus && !isForceOverrideMode()) {
+  const alreadyUseslined = haslinedDependency(rootPkg);
+  const fullSetup = !alreadyUseslined || options.full === true;
+  if (alreadyUseslined && !isForceOverrideMode()) {
     // Runs with the detected package manager, which may be undefined for an
     // existing Lined project that has no lockfile/`packageManager` pin. In that
     // case `confirmYarnNodeModulesMode` no-ops here and the guard is re-run
@@ -1180,7 +1180,7 @@ async function main() {
       }
     };
 
-    updateMigrationProgress('Updating setup-vp workflows');
+    updateMigrationProgress('Updating setup-lined workflows');
     if (migrateSetupVpVersion(workspaceInfoOptional.rootDir, report).length > 0) {
       didMigrate = true;
     }
@@ -1197,14 +1197,14 @@ async function main() {
     let downloadedPackageManager: WorkspaceInfo['downloadPackageManager'] | undefined;
     let packageManagerVersion = workspaceInfoOptional.packageManagerVersion;
     const bootstrapPending = (dependencies: RetainedImportDependencies) =>
-      detectVitePlusBootstrapPending(
+      detectlinedBootstrapPending(
         workspaceInfoOptional.rootDir,
         packageManager,
         workspaceInfoOptional.packages,
         packageManagerVersion,
         dependencies,
       );
-    const vitePlusBootstrapPending = bootstrapPending(retainedImportDependencies);
+    const linedBootstrapPending = bootstrapPending(retainedImportDependencies);
     async function ensureExistingPackageManager() {
       packageManager ??= await selectPackageManager(
         options.interactive,
@@ -1223,7 +1223,7 @@ async function main() {
       return { packageManager, downloadPackageManager: downloadedPackageManager };
     }
 
-    if (vitePlusBootstrapPending) {
+    if (linedBootstrapPending) {
       await ensureExistingPackageManager();
     }
 
@@ -1263,7 +1263,7 @@ async function main() {
         ? collectOxlintOwnerDirs(workspaceInfoOptional.rootDir, workspaceInfoOptional.packages)
         : [];
 
-    // finalizeCoreMigrationForExistingVitePlus rewrites Vite/Vitest imports across
+    // finalizeCoreMigrationForExistinglined rewrites Vite/Vitest imports across
     // every workspace package via a synchronous native directory walk; on a large
     // monorepo it is the slowest phase (several seconds) and blocks the event loop,
     // so surface it first instead of leaving the spinner silent. The spinner paints
@@ -1273,7 +1273,7 @@ async function main() {
     const nativePreview = migrateNativePreviewPack(workspaceInfoOptional, report, {
       deferUnchecked: true,
     });
-    const coreMigrationResult = finalizeCoreMigrationForExistingVitePlus(
+    const coreMigrationResult = finalizeCoreMigrationForExistinglined(
       workspaceInfoOptional,
       true,
       report,
@@ -1323,8 +1323,8 @@ async function main() {
     // "Skipped ... hooks ... setup" line would contradict the action above it.
     const skippedSetupCandidates =
       !fullSetup &&
-      !hasExplicitExistingVitePlusSetupRequest(options) &&
-      hasExistingVitePlusMigrationCandidates(workspaceInfoOptional, options);
+      !hasExplicitExistinglinedSetupRequest(options) &&
+      hasExistinglinedMigrationCandidates(workspaceInfoOptional, options);
 
     if (
       !didMigrate &&
@@ -1332,10 +1332,10 @@ async function main() {
       !convertYarnPnp &&
       !renovateConfigPath &&
       report.warnings.length === 0 &&
-      !vitePlusBootstrapPending &&
+      !linedBootstrapPending &&
       !(fullSetup
-        ? hasExistingVitePlusMigrationCandidates(workspaceInfoOptional, options)
-        : hasExplicitExistingVitePlusSetupRequest(options))
+        ? hasExistinglinedMigrationCandidates(workspaceInfoOptional, options)
+        : hasExplicitExistinglinedSetupRequest(options))
     ) {
       showMigrationWarnings(migrationWarnings);
       if (vitestV5Preflight) {
@@ -1355,7 +1355,7 @@ async function main() {
       addMigrationWarning(report, warning);
     }
 
-    const setupOptions = getExistingVitePlusSetupOptions(options, fullSetup);
+    const setupOptions = getExistinglinedSetupOptions(options, fullSetup);
     const plan = await collectMigrationSetupPlan(
       workspaceInfoOptional.rootDir,
       packageManager,
@@ -1380,13 +1380,13 @@ async function main() {
     async function reconcileBootstrap(dependencies: RetainedImportDependencies): Promise<boolean> {
       const resolved = await ensureExistingPackageManager();
       updateMigrationProgress('Configuring package manager');
-      return ensureVitePlusBootstrap(
+      return ensurelinedBootstrap(
         { ...workspaceInfoOptional, ...resolved },
         report,
         dependencies,
       ).changed;
     }
-    if (vitePlusBootstrapPending && (await reconcileBootstrap(retainedImportDependencies))) {
+    if (linedBootstrapPending && (await reconcileBootstrap(retainedImportDependencies))) {
       didMigrate = true;
       needsInstall = true;
     }
@@ -1810,7 +1810,7 @@ async function main() {
     }
 
     // The preset edit alone needs neither a dependency install nor a formatting pass.
-    if (renovateConfigPath && (await addVitePlusRenovatePreset(renovateConfigPath))) {
+    if (renovateConfigPath && (await addlinedRenovatePreset(renovateConfigPath))) {
       didMigrate = true;
     }
     if (didMigrate || report.warnings.length > 0) {
@@ -1824,7 +1824,7 @@ async function main() {
         report,
         // The existing-Lined branch always updates an existing project, so the
         // headline reads "Updated <project> to Lined <version>".
-        updatedExistingVitePlus: true,
+        updatedExistinglined: true,
         suggestFullMigration: skippedSetupCandidates,
       });
     } else {

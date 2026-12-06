@@ -1,7 +1,7 @@
 # RFC: Share the Vite Core Runtime Through One Dependency Name
 
 - Status: Proposed
-- Issue: [#1391](https://github.com/voidzero-dev/vite-plus/issues/1391)
+- Issue: [#1391](https://github.com/lineddots/lined/issues/1391)
 - Related: [Core package bundling](../packages/core/BUNDLING.md),
   [CLI package bundling](../packages/cli/BUNDLING.md),
   [Core binding resolution](./core-binding-resolution.md)

@@ -24,8 +24,8 @@ vi.mock(import('../../utils/constants.ts'), async (importOriginal) => {
 });
 
 const {
-  detectVitePlusBootstrapPending,
-  ensureVitePlusBootstrap,
+  detectlinedBootstrapPending,
+  ensurelinedBootstrap,
   rewriteStandaloneProject,
   vitePeerDependencyRuleRequired,
 } = await import('../migrator.ts');
@@ -68,7 +68,7 @@ function readPackageJsonRules(projectPath: string): PeerDependencyRules | undefi
   return pkg.pnpm?.peerDependencyRules;
 }
 
-function writeVitePlusProject(projectPath: string, peerDependencyRules: Array<string>) {
+function writelinedProject(projectPath: string, peerDependencyRules: Array<string>) {
   fs.writeFileSync(
     path.join(projectPath, 'package.json'),
     JSON.stringify({
@@ -104,8 +104,8 @@ describe('vitePeerDependencyRuleRequired', () => {
     ['npm:@lined/core@1.4.0', true],
     ['npm:@lined/core@8.3.5000+build.1', true],
     ['npm:@lined/core@latest', true],
-    ['file:../voidzero-dev-lined-core-8.3.5999.tgz', true],
-    ['https://pkg.pr.new/voidzero-dev/vite-plus/@lined/core@1891', true],
+    ['file:../lineddots-lined-core-8.3.5999.tgz', true],
+    ['https://pkg.pr.new/lineddots/lined/@lined/core@1891', true],
   ])('%s requires the rule: %s', (spec, required) => {
     expect(vitePeerDependencyRuleRequired(spec, undefined)).toBe(required);
   });
@@ -146,7 +146,7 @@ describe('pnpm vite peer rule', () => {
     });
 
     it('removes the vite rule from pnpm-workspace.yaml and keeps other entries', () => {
-      writeVitePlusProject(tmpDir, [
+      writelinedProject(tmpDir, [
         'peerDependencyRules:',
         '  allowAny:',
         '    - react',
@@ -157,20 +157,20 @@ describe('pnpm vite peer rule', () => {
       ]);
       const report = createMigrationReport();
 
-      expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
-      ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir), report);
+      expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
+      ensurelinedBootstrap(makeWorkspaceInfo(tmpDir), report);
 
       expect(readWorkspaceRules(tmpDir)).toEqual({
         allowAny: ['react'],
         allowedVersions: { react: '*' },
       });
       expect(report.vitePeerDependencyRuleRemoved).toBe(true);
-      expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
-      expect(ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir)).changed).toBe(false);
+      expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+      expect(ensurelinedBootstrap(makeWorkspaceInfo(tmpDir)).changed).toBe(false);
     });
 
     it('deletes peerDependencyRules from pnpm-workspace.yaml when no rule remains', () => {
-      writeVitePlusProject(tmpDir, [
+      writelinedProject(tmpDir, [
         'peerDependencyRules:',
         '  allowAny: [vite, vitest]',
         '  allowedVersions:',
@@ -179,19 +179,19 @@ describe('pnpm vite peer rule', () => {
       ]);
       const report = createMigrationReport();
 
-      ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir), report);
+      ensurelinedBootstrap(makeWorkspaceInfo(tmpDir), report);
 
       expect(readWorkspaceRules(tmpDir)).toBeUndefined();
       expect(report.vitePeerDependencyRuleRemoved).toBe(true);
-      expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+      expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
     });
 
     it('writes no peer rule for a project without one', () => {
-      writeVitePlusProject(tmpDir, []);
+      writelinedProject(tmpDir, []);
       const report = createMigrationReport();
 
-      expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
-      ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir), report);
+      expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+      ensurelinedBootstrap(makeWorkspaceInfo(tmpDir), report);
 
       expect(readWorkspaceRules(tmpDir)).toBeUndefined();
       expect(report.vitePeerDependencyRuleRemoved).toBe(false);
@@ -211,7 +211,7 @@ describe('pnpm vite peer rule', () => {
       );
       const report = createMigrationReport();
 
-      ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, '9.15.9'), report);
+      ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, '9.15.9'), report);
 
       expect(readPackageJsonRules(tmpDir)).toEqual({
         allowAny: ['vite'],
@@ -221,7 +221,7 @@ describe('pnpm vite peer rule', () => {
     });
 
     it('keeps a user vite range in pnpm-workspace.yaml', () => {
-      writeVitePlusProject(tmpDir, [
+      writelinedProject(tmpDir, [
         'peerDependencyRules:',
         '  allowAny:',
         '    - vite',
@@ -230,11 +230,11 @@ describe('pnpm vite peer rule', () => {
       ]);
       const report = createMigrationReport();
 
-      ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir), report);
+      ensurelinedBootstrap(makeWorkspaceInfo(tmpDir), report);
 
       expect(readWorkspaceRules(tmpDir)).toEqual({ allowedVersions: { vite: '7 || 8' } });
       expect(report.vitePeerDependencyRuleRemoved).toBe(true);
-      expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+      expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
     });
 
     it('keeps a user vite range in package.json before pnpm 10.6.2', () => {
@@ -251,7 +251,7 @@ describe('pnpm vite peer rule', () => {
       );
       const report = createMigrationReport();
 
-      ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, '10.6.1'), report);
+      ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, '10.6.1'), report);
 
       expect(readPackageJsonRules(tmpDir)).toEqual({ allowedVersions: { vite: '^8.0.0' } });
       expect(report.vitePeerDependencyRuleRemoved).toBe(false);
@@ -274,7 +274,7 @@ describe('pnpm vite peer rule', () => {
       );
       const report = createMigrationReport();
 
-      ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, '10.6.1'), report);
+      ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, '10.6.1'), report);
 
       expect(readPackageJsonRules(tmpDir)).toEqual({ allowAny: ['react'] });
       expect(report.vitePeerDependencyRuleRemoved).toBe(true);
@@ -292,7 +292,7 @@ describe('pnpm vite peer rule', () => {
         }),
       );
 
-      ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir, '10.6.1'));
+      ensurelinedBootstrap(makeWorkspaceInfo(tmpDir, '10.6.1'));
 
       const pkg = readJson(path.join(tmpDir, 'package.json'));
       expect(fixtureObject(pkg, 'pnpm').peerDependencyRules).toBeUndefined();
@@ -331,18 +331,18 @@ describe('pnpm vite peer rule', () => {
     });
 
     it('keeps writing the vite rule', () => {
-      writeVitePlusProject(tmpDir, []);
+      writelinedProject(tmpDir, []);
       const report = createMigrationReport();
 
-      expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
-      ensureVitePlusBootstrap(makeWorkspaceInfo(tmpDir), report);
+      expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(true);
+      ensurelinedBootstrap(makeWorkspaceInfo(tmpDir), report);
 
       expect(readWorkspaceRules(tmpDir)).toEqual({
         allowAny: ['vite'],
         allowedVersions: { vite: '*' },
       });
       expect(report.vitePeerDependencyRuleRemoved).toBe(false);
-      expect(detectVitePlusBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
+      expect(detectlinedBootstrapPending(tmpDir, PackageManager.pnpm)).toBe(false);
     });
   });
 });

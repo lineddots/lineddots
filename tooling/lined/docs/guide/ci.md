@@ -1,33 +1,33 @@
 # Continuous Integration
 
-You can use `voidzero-dev/setup-vp` to use Lined in CI environments.
+You can use `lineddots/setup-lined` to use Lined in CI environments.
 
 ## Overview
 
-[`voidzero-dev/setup-vp`](https://github.com/voidzero-dev/setup-vp) provides integrations for GitHub Actions, GitLab CI/CD, and Azure Pipelines. All three install Lined, can select the project's Node.js version, and can install project dependencies. The GitHub Action and Azure Pipelines template can also cache package-manager data automatically. GitLab CI/CD uses the job's native cache configuration and requires Node.js to start the setup runtime.
+[`lineddots/setup-lined`](https://github.com/lineddots/setup-lined) provides integrations for GitHub Actions, GitLab CI/CD, and Azure Pipelines. All three install Lined, can select the project's Node.js version, and can install project dependencies. The GitHub Action and Azure Pipelines template can also cache package-manager data automatically. GitLab CI/CD uses the job's native cache configuration and requires Node.js to start the setup runtime.
 
-## setup-vp Versioning
+## setup-lined Versioning
 
-Set `<setup-vp-version>` in each example to an exact version from the [`setup-vp` releases page](https://github.com/voidzero-dev/setup-vp/releases). You can use a commit SHA instead. Do not use the `v1` tag. The `v1` tag no longer receives updates.
+Set `<setup-lined-version>` in each example to an exact version from the [`setup-lined` releases page](https://github.com/lineddots/setup-lined/releases). You can use a commit SHA instead. Do not use the `v1` tag. The `v1` tag no longer receives updates.
 
-Run `lined migrate` to replace exact `voidzero-dev/setup-vp@v1` references in GitHub Actions workflows and composite actions under `.github` with the latest exact release known to your Lined version. Existing exact versions and commit SHAs remain unchanged.
+Run `lined migrate` to replace exact `lineddots/setup-lined@v1` references in GitHub Actions workflows and composite actions under `.github` with the latest exact release known to your Lined version. Existing exact versions and commit SHAs remain unchanged.
 
 ## Node.js During Installation
 
-The Lined installer uses the Node.js version pinned in the repository's [`.node-version`](https://github.com/voidzero-dev/vite-plus/blob/main/.node-version) by default. Each Lined release embeds this version at build time. The dependency-upgrade workflow keeps this pin up to date. With versions that support [`LINED_SETUP_NODE_VERSION`](/guide/global-cli#lined-setup-node-version), `setup-vp` can use the project's version for installation too. This avoids a second Node.js download when that version supports both the global CLI and its pinned `pnpm`.
+The Lined installer uses the Node.js version pinned in the repository's [`.node-version`](https://github.com/lineddots/lined/blob/main/.node-version) by default. Each Lined release embeds this version at build time. The dependency-upgrade workflow keeps this pin up to date. With versions that support [`LINED_SETUP_NODE_VERSION`](/guide/global-cli#lined-setup-node-version), `setup-lined` can use the project's version for installation too. This avoids a second Node.js download when that version supports both the global CLI and its pinned `pnpm`.
 
-`setup-vp` selects the version before it starts the installer. An explicit Node.js version takes precedence over a version-file input. Without either input, it checks the working directory and its parents using the [project declaration order](/guide/env#node-js-selection). The integration passes the selection through `LINED_SETUP_NODE_VERSION`; the installer itself does not read project declarations.
+`setup-lined` selects the version before it starts the installer. An explicit Node.js version takes precedence over a version-file input. Without either input, it checks the working directory and its parents using the [project declaration order](/guide/env#node-js-selection). The integration passes the selection through `LINED_SETUP_NODE_VERSION`; the installer itself does not read project declarations.
 
 Without a selection, with Node.js management disabled, or when the selected version is incompatible, installation uses the embedded default. Older installers keep their existing behavior. Automatic project discovery does not create a session override, so later commands retain normal directory-based version selection.
 
-The integration handles these installer variables automatically. Configure `node-version` or `node-version-file` in GitHub Actions and GitLab CI/CD, or `nodeVersion` or `nodeVersionFile` in Azure Pipelines. See the [`setup-vp` documentation](https://github.com/voidzero-dev/setup-vp#inputs) for the complete input reference.
+The integration handles these installer variables automatically. Configure `node-version` or `node-version-file` in GitHub Actions and GitLab CI/CD, or `nodeVersion` or `nodeVersionFile` in Azure Pipelines. See the [`setup-lined` documentation](https://github.com/lineddots/setup-lined#inputs) for the complete input reference.
 
 ## GitHub Actions
 
 The GitHub Action sets up Lined, the required Node.js version, and the package manager. This means you usually do not need separate `setup-node`, package-manager setup, dependency installation, or manual dependency caching steps in your workflow.
 
 ```yaml [.github/workflows/ci.yml]
-- uses: voidzero-dev/setup-vp@<setup-vp-version>
+- uses: lineddots/setup-lined@<setup-lined-version>
   with:
     node-version: '24'
     cache: true
@@ -36,24 +36,24 @@ The GitHub Action sets up Lined, the required Node.js version, and the package m
 - run: lined build
 ```
 
-`setup-vp` runs `lined install` by default. If you set `run-install: false`, make sure to add a `lined install` step before running other commands. With `cache: true`, `setup-vp` handles dependency caching for you automatically.
+`setup-lined` runs `lined install` by default. If you set `run-install: false`, make sure to add a `lined install` step before running other commands. With `cache: true`, `setup-lined` handles dependency caching for you automatically.
 
 ::: tip
-`setup-vp` caches package-manager data. To reuse Vite Task results across CI runs, see [GitHub Actions Cache](/guide/github-actions-cache) or [Remote Caching](/guide/remote-caching).
+`setup-lined` caches package-manager data. To reuse Vite Task results across CI runs, see [GitHub Actions Cache](/guide/github-actions-cache) or [Remote Caching](/guide/remote-caching).
 :::
 
 ## GitLab CI/CD
 
-Use the reusable `setup-vp` remote template in your GitLab CI/CD configuration. Set the remote URL and `setup-ref` to the same release tag or commit SHA:
+Use the reusable `setup-lined` remote template in your GitLab CI/CD configuration. Set the remote URL and `setup-ref` to the same release tag or commit SHA:
 
 ```yaml [.gitlab-ci.yml]
 include:
-  - remote: 'https://raw.githubusercontent.com/voidzero-dev/setup-vp/<setup-vp-version>/gitlab/setup-vp.yml'
+  - remote: 'https://raw.githubusercontent.com/lineddots/setup-lined/<setup-lined-version>/gitlab/setup-lined.yml'
     inputs:
-      setup-ref: '<setup-vp-version>'
+      setup-ref: '<setup-lined-version>'
 
 test:
-  extends: .setup-vp
+  extends: .setup-lined
   image: node:24
   script:
     - lined check
@@ -67,11 +67,11 @@ The GitLab CI/CD integration differs from the GitHub Action in a few ways:
 - Configure dependency caching with the job's GitLab [`cache`](https://docs.gitlab.com/ci/yaml/#cache) keyword.
 - Use a Unix-like runner environment with Bash and either `curl` or `wget`.
 
-For advanced configuration and the complete input reference, see the [`setup-vp` GitLab CI/CD documentation](https://github.com/voidzero-dev/setup-vp#gitlab-cicd).
+For advanced configuration and the complete input reference, see the [`setup-lined` GitLab CI/CD documentation](https://github.com/lineddots/setup-lined#gitlab-cicd).
 
 ## Azure Pipelines
 
-Use the reusable `setup-vp` step template in your Azure Pipelines configuration. Create a GitHub service connection named `github`, then reference the template from the `setup-vp` repository:
+Use the reusable `setup-lined` step template in your Azure Pipelines configuration. Create a GitHub service connection named `github`, then reference the template from the `setup-lined` repository:
 
 ```yaml [azure-pipelines.yml]
 resources:
@@ -79,17 +79,17 @@ resources:
     - repository: setupVp
       type: github
       endpoint: github
-      name: voidzero-dev/setup-vp
-      ref: refs/tags/<setup-vp-version>
+      name: lineddots/setup-lined
+      ref: refs/tags/<setup-lined-version>
 
 pool:
   vmImage: ubuntu-latest
 
 steps:
   - checkout: self
-  - template: azure/setup-vp.yml@setupVp
+  - template: azure/setup-lined.yml@setupVp
     parameters:
-      setupRef: '<setup-vp-version>'
+      setupRef: '<setup-lined-version>'
       nodeVersion: 24.x
       cache: true
       runInstall: true
@@ -102,7 +102,7 @@ Pin `ref` and `setupRef` to the same tag or commit SHA for strict reproducibilit
 
 The Azure Pipelines template supports Microsoft-hosted Linux, macOS, and Windows agents. `UseNode@1` provides Node.js to start the setup runtime through `bootstrapNodeVersion`. The `nodeVersion` and `nodeVersionFile` parameters select the managed project runtime with `lined env use`. `Cache@2` caches package-manager data.
 
-For advanced configuration and the complete parameter reference, see the [`setup-vp` Azure Pipelines documentation](https://github.com/voidzero-dev/setup-vp#azure-pipelines).
+For advanced configuration and the complete parameter reference, see the [`setup-lined` Azure Pipelines documentation](https://github.com/lineddots/setup-lined#azure-pipelines).
 
 ## Automatic Version Updates
 
@@ -121,19 +121,19 @@ updates:
 
 Dependabot checks `uses:` entries in `.github/workflows` each week.
 
-[Renovate's GitHub Actions manager](https://docs.renovatebot.com/modules/manager/github-actions/) detects `uses:` entries by default. You do not need a package rule for `setup-vp`.
+[Renovate's GitHub Actions manager](https://docs.renovatebot.com/modules/manager/github-actions/) detects `uses:` entries by default. You do not need a package rule for `setup-lined`.
 
 When you use a commit SHA, add the exact release tag in a comment. Renovate uses the comment to find updates:
 
 ```yaml
-- uses: voidzero-dev/setup-vp@<commit-sha> # <setup-vp-version>
+- uses: lineddots/setup-lined@<commit-sha> # <setup-lined-version>
 ```
 
 These settings apply only to GitHub Actions workflows. For GitLab CI/CD and Azure Pipelines, update both version values together.
 
 ## Simplifying Existing Workflows
 
-If you are migrating an existing GitHub Actions workflow, you can often replace large blocks of Node, package-manager, and cache setup with a single `setup-vp` step.
+If you are migrating an existing GitHub Actions workflow, you can often replace large blocks of Node, package-manager, and cache setup with a single `setup-lined` step.
 
 #### Before:
 
@@ -155,7 +155,7 @@ If you are migrating an existing GitHub Actions workflow, you can often replace 
 #### After:
 
 ```yaml [.github/workflows/ci.yml]
-- uses: voidzero-dev/setup-vp@<setup-vp-version>
+- uses: lineddots/setup-lined@<setup-lined-version>
   with:
     node-version: '24'
     cache: true

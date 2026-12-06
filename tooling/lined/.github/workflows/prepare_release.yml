@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   prepare:
-    if: github.repository == 'voidzero-dev/vite-plus'
+    if: github.repository == 'lineddots/lined'
     name: Prepare Release
     runs-on: ubuntu-latest
     permissions:

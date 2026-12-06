@@ -55,8 +55,8 @@ pub async fn execute(options: UpgradeOptions) -> Result<ExitStatus, Error> {
                 concat!(
                     "\n\nTo switch to the official Lined tap while keeping your settings:\n\n",
                     "  brew uninstall {}\n",
-                    "  brew tap voidzero-dev/vite-plus https://github.com/voidzero-dev/vite-plus\n",
-                    "  brew install voidzero-dev/vite-plus/lined\n",
+                    "  brew tap lineddots/lined https://github.com/lineddots/lined\n",
+                    "  brew install lineddots/lined/lined\n",
                     "  \"$(brew --prefix)/bin/lined\" env setup --refresh\n",
                     "  hash -r",
                 ),
@@ -332,7 +332,7 @@ async fn install_platform_and_main(
             new_version
         ));
         lined_shared::output::print_stdout_line(format_args!(
-            "\n  Release notes: https://github.com/voidzero-dev/vite-plus/releases/tag/v{}",
+            "\n  Release notes: https://github.com/lineddots/lined/releases/tag/v{}",
             new_version
         ));
     }

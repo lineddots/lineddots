@@ -593,7 +593,7 @@ fn has_conflicting_lazy_plugins_binding(content: &str) -> bool {
             continue;
         }
         let text = node.text();
-        if imports_from_vite_plus(&text) {
+        if imports_from_lined(&text) {
             continue;
         }
         if import_binds_lazy_plugins(&text) {
@@ -771,7 +771,7 @@ fn ensure_lazy_plugins_import(content: &str) -> String {
             Some(import_insert_at.map_or(node.range().end, |end: usize| end.max(node.range().end)));
 
         let text = node.text();
-        if !imports_from_vite_plus(&text) || text.trim_start().starts_with("import type") {
+        if !imports_from_lined(&text) || text.trim_start().starts_with("import type") {
             continue;
         }
         let Some(open_brace) = text.find('{') else { continue };
@@ -818,7 +818,7 @@ fn ensure_lazy_plugins_import(content: &str) -> String {
     }
 }
 
-fn imports_from_vite_plus(import_statement: &str) -> bool {
+fn imports_from_lined(import_statement: &str) -> bool {
     import_statement.contains("from 'lined'") || import_statement.contains("from \"lined\"")
 }
 

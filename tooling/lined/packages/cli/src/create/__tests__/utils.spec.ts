@@ -97,7 +97,7 @@ describe('formatTargetDir', () => {
     });
   });
 
-  // Regression test for https://github.com/voidzero-dev/vite-plus/issues/938
+  // Regression test for https://github.com/lineddots/lined/issues/938
   // On Windows, path.join/normalize produce backslashes which break when passed as CLI args.
   // The snapshots pin forward slashes in every nested directory.
   it('should format target dir with valid input', () => {

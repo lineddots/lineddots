@@ -145,8 +145,8 @@ fn masks_yarn_compound_elapsed_times_as_one_duration() {
 #[test]
 fn masks_durations_with_a_space_before_the_unit() {
     assert_eq!(
-        redact_output("  VITE+ v1.2.0  ready in 123 ms\n".to_owned(), &[], true),
-        "  VITE+ <version>  ready in <duration>\n"
+        redact_output("  LINED v1.2.0  ready in 123 ms\n".to_owned(), &[], true),
+        "  LINED <version>  ready in <duration>\n"
     );
 }
 
@@ -578,7 +578,7 @@ fn preserves_dependency_versions_without_pnpm_output() {
 }
 
 #[test]
-fn masks_current_vite_plus_version_in_upgrade_check_output() {
+fn masks_current_lined_version_in_upgrade_check_output() {
     let input = concat!(
         "info: found lined@0.1.21-alpha.7 (current: 0.2.4)\n",
         "Update available: 0.2.4 → 0.1.21-alpha.7\n",
@@ -596,7 +596,7 @@ fn masks_current_vite_plus_version_in_upgrade_check_output() {
 }
 
 #[test]
-fn masks_vite_plus_version_by_context_only() {
+fn masks_lined_version_by_context_only() {
     // The workspace lined/core version bumps every release and is masked by
     // package context; third-party dep versions, `catalog:` refs, and package
     // NAME values stay verbatim.
@@ -673,7 +673,7 @@ fn masks_vp_migrate_banner_version_but_not_the_header() {
     // every release and must be masked, while the all-caps toolchain header
     // (no version) and user semver on the same screen stay verbatim.
     let input = concat!(
-        "VITE+ - The Unified Toolchain for the Web\n",
+        "LINED - The Unified Toolchain for the Web\n",
         "◇ Migrated . to Lined 0.2.4\n",
         "◇ Migrated foo to Lined 0.0.0-commit.0c515e3\n",
         "  \"core-js\": \"3.39.0\"\n",
@@ -682,7 +682,7 @@ fn masks_vp_migrate_banner_version_but_not_the_header() {
     assert_eq!(
         redact_output(input, &[], true),
         concat!(
-            "VITE+ - The Unified Toolchain for the Web\n",
+            "LINED - The Unified Toolchain for the Web\n",
             "◇ Migrated . to Lined <version>\n",
             "◇ Migrated foo to Lined <version>\n",
             "  \"core-js\": \"3.39.0\"\n",
@@ -805,11 +805,11 @@ fn masks_toolchain_versions_and_revisions_in_human_hint_and_json_output() {
     );
 
     let json = format!(
-        "{{\n  \"schemaVersion\": 1,\n  \"source\": {{\"vitePlusVersion\": \"0.2.8\"}},\n  \"nodes\": [{{\"version\": \"8.2.1\", \"revision\": \"{revision}\"}}],\n  \"edges\": []\n}}\n"
+        "{{\n  \"schemaVersion\": 1,\n  \"source\": {{\"linedVersion\": \"0.2.8\"}},\n  \"nodes\": [{{\"version\": \"8.2.1\", \"revision\": \"{revision}\"}}],\n  \"edges\": []\n}}\n"
     );
     assert_eq!(
         redact_output(json, &[], true),
-        "{\n  \"schemaVersion\": 1,\n  \"source\": {\"vitePlusVersion\": \"<version>\"},\n  \"nodes\": [{\"version\": \"<version>\", \"revision\": \"<revision>\"}],\n  \"edges\": []\n}\n"
+        "{\n  \"schemaVersion\": 1,\n  \"source\": {\"linedVersion\": \"<version>\"},\n  \"nodes\": [{\"version\": \"<version>\", \"revision\": \"<revision>\"}],\n  \"edges\": []\n}\n"
     );
 }
 
@@ -873,10 +873,10 @@ fn normalizes_native_separators_without_a_matching_path_redaction() {
 #[cfg(windows)]
 #[test]
 fn collapses_debug_escaped_separators_and_preserves_urls() {
-    let input = "at \"E:\\\\Temp\\\\ws\\\\src\" see https://viteplus.dev/guide/\n".to_owned();
+    let input = "at \"E:\\\\Temp\\\\ws\\\\src\" see https://lined.win/guide/\n".to_owned();
     assert_eq!(
         redact_output(input, &[("E:\\Temp\\ws", "<workspace>")], true),
-        "at \"<workspace>/src\" see https://viteplus.dev/guide/\n"
+        "at \"<workspace>/src\" see https://lined.win/guide/\n"
     );
 }
 

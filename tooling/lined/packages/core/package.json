@@ -2,15 +2,15 @@
   "name": "@lined/core",
   "version": "8.4.1000",
   "description": "The Unified Toolchain for the Web",
-  "homepage": "https://viteplus.dev/guide",
+  "homepage": "https://lined.win/guide",
   "bugs": {
-    "url": "https://github.com/voidzero-dev/vite-plus/issues"
+    "url": "https://github.com/lineddots/lined/issues"
   },
   "license": "MIT",
-  "author": "VoidZero Inc.",
+  "author": "lineddots Inc.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/voidzero-dev/vite-plus.git",
+    "url": "git+https://github.com/lineddots/lined.git",
     "directory": "packages/core"
   },
   "files": [
@@ -234,5 +234,5 @@
     "rolldown": "1.3.4",
     "tsdown": "0.23.8"
   },
-  "vitePlusVersion": "1.9.0"
+  "linedVersion": "1.9.0"
 }

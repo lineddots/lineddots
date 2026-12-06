@@ -1097,7 +1097,7 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml ./
 
 # Production install only
-RUN npm install -g @voidzero/global && \
+RUN npm install -g @lineddots/global && \
     lined install --prod --frozen-lockfile
 
 COPY . .

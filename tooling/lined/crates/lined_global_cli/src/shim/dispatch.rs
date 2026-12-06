@@ -1452,7 +1452,7 @@ pub(crate) fn find_system_tool(tool: &str) -> Option<AbsolutePathBuf> {
 /// first on PATH can belong to another managed Node.js, and reusing it would
 /// move that runtime ahead of the selected one. Look such a tool up again after
 /// the change, as before.
-pub(crate) fn find_tool_outside_vite_plus(tool: &str) -> Option<AbsolutePathBuf> {
+pub(crate) fn find_tool_outside_lined(tool: &str) -> Option<AbsolutePathBuf> {
     find_system_tool(tool).filter(|path| {
         !lined_command::is_managed_install(path.as_path())
             && !lined_command::is_global_package(path.as_path())

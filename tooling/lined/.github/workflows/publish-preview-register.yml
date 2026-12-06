@@ -10,7 +10,7 @@ name: Register preview build
 # in base-repo context, so it can mint an OIDC token wherever the PR came from.
 # There is no variant of this that keeps the publish in the build workflow.
 # See rfcs/0002-zero-trust-github-oidc-publishing.md in
-# voidzero-dev/pkg-pr-registry-bridge.
+# lineddots/pkg-pr-registry-bridge.
 #
 # What is NOT a boundary: the `preview-build` label check in the build workflow.
 # On pull_request events GitHub runs the workflow file from the merge ref, so a
@@ -46,7 +46,7 @@ on: # zizmor: ignore[dangerous-triggers]
 permissions: {}
 
 env:
-  IMAGE: ghcr.io/voidzero-dev/vite-plus
+  IMAGE: ghcr.io/lineddots/lined
 
 concurrency:
   # Keyed on the built commit, so a re-label or re-run coalesces.
@@ -64,7 +64,7 @@ jobs:
   authorize:
     name: Authorize
     if: >-
-      github.repository == 'voidzero-dev/vite-plus' &&
+      github.repository == 'lineddots/lined' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.path == '.github/workflows/publish-preview.yml'
@@ -317,7 +317,7 @@ jobs:
       # validates and rebuilds every archive before it becomes installable.
       - name: Publish to the registry bridge
         id: bridge
-        uses: voidzero-dev/pkg-pr-registry-bridge@4ca2c31c250c7137ae191bf01a8bb106d30aa106 # main
+        uses: lineddots/pkg-pr-registry-bridge@4ca2c31c250c7137ae191bf01a8bb106d30aa106 # main
         with:
           mode: upload
           # Trusted: GitHub signs this into the event payload. The published
@@ -378,7 +378,7 @@ jobs:
         if: steps.prepared.outputs.exists != 'true'
         run: node .github/scripts/wait-for-npm-packages.ts "lined@${VERSION}"
         env:
-          PUBLISH_REGISTRY: https://registry-bridge.viteplus.dev
+          PUBLISH_REGISTRY: https://registry-bridge.lined.win
 
       - name: Generate and bundle the pnpm lockfile
         if: steps.prepared.outputs.exists != 'true'
@@ -421,7 +421,7 @@ jobs:
 
       - name: Publish global CLI packages and update the PR tag
         id: bridge
-        uses: voidzero-dev/pkg-pr-registry-bridge@4ca2c31c250c7137ae191bf01a8bb106d30aa106 # main
+        uses: lineddots/pkg-pr-registry-bridge@4ca2c31c250c7137ae191bf01a8bb106d30aa106 # main
         with:
           mode: upload
           sha: ${{ github.event.workflow_run.head_sha }}
@@ -530,7 +530,7 @@ jobs:
             const shortSha = headSha.slice(0, 7);
             const isFork = process.env.IS_FORK === 'true';
             const marker = '<!-- pkg-pr-bridge-version -->';
-            const bridge = 'https://registry-bridge.viteplus.dev/';
+            const bridge = 'https://registry-bridge.lined.win/';
             const installerScripts =
               `https://raw.githubusercontent.com/${process.env.HEAD_REPO}/${process.env.HEAD_SHA}/packages/cli`;
             const artifactUrl = (id) =>
@@ -567,7 +567,7 @@ jobs:
                     '',
                   ]
                 : []),
-              'This commit build is published to the [registry bridge](https://github.com/voidzero-dev/pkg-pr-registry-bridge), which serves these as ordinary npm versions (every other package proxies to npmjs):',
+              'This commit build is published to the [registry bridge](https://github.com/lineddots/pkg-pr-registry-bridge), which serves these as ordinary npm versions (every other package proxies to npmjs):',
               '',
               '| Package | Version |',
               '| --- | --- |',
@@ -598,12 +598,12 @@ jobs:
                     '  set -eu',
                     '  export HOMEBREW_NO_AUTO_UPDATE=1',
                     `  export HOMEBREW_VP_PR_VERSION=${headSha}`,
-                    '  brew tap voidzero-dev/vite-plus https://github.com/voidzero-dev/vite-plus',
-                    '  preview_tap="$(brew --repository voidzero-dev/vite-plus)"',
+                    '  brew tap lineddots/lined https://github.com/lineddots/lined',
+                    '  preview_tap="$(brew --repository lineddots/lined)"',
                     `  git -C "$preview_tap" fetch --depth=1 https://github.com/${process.env.HEAD_REPO}.git "$HOMEBREW_VP_PR_VERSION"`,
                     '  git -C "$preview_tap" switch --detach "$HOMEBREW_VP_PR_VERSION"',
-                    '  brew install voidzero-dev/vite-plus/lined',
-                    '  brew test voidzero-dev/vite-plus/lined',
+                    '  brew install lineddots/lined/lined',
+                    '  brew test lineddots/lined/lined',
                     '  "$(brew --prefix)/bin/lined"',
                     ')',
                     '```',
@@ -611,7 +611,7 @@ jobs:
                     'The tap stays at the tested commit. Return it to `main` after testing:',
                     '',
                     '```bash',
-                    'git -C "$(brew --repository voidzero-dev/vite-plus)" switch main',
+                    'git -C "$(brew --repository lineddots/lined)" switch main',
                     '```',
                     '',
                   ]
@@ -696,7 +696,7 @@ jobs:
   #
   # Same-repo PRs only, for now. This job installs the preview package, which
   # executes the PR's code, and pushes the result to the org's GHCR namespace as
-  # ghcr.io/voidzero-dev/vite-plus:pr-<n>. Before the split a fork PR did reach
+  # ghcr.io/lineddots/lined:pr-<n>. Before the split a fork PR did reach
   # this job and failed at the push, because fork runs get a read-only
   # GITHUB_TOKEN; running in base-repo context is what would make it succeed.
   # Whether to publish unreviewed fork code under the org's name is a product
@@ -803,7 +803,7 @@ jobs:
               `docker run --rm ${image}:pr-${pr} lined --version`,
               '```',
               '',
-              'See [docs/guide/docker.md](https://github.com/voidzero-dev/vite-plus/blob/main/docs/guide/docker.md) for usage.',
+              'See [docs/guide/docker.md](https://github.com/lineddots/lined/blob/main/docs/guide/docker.md) for usage.',
             ].join('\n');
             const comments = await github.paginate(github.rest.issues.listComments, {
               owner: context.repo.owner,

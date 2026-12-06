@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 // Keep this host aligned with docs/wrangler.jsonc and the Workers subdomain.
-const workersHost = 'viteplus-dev.voidzero-docs.workers.dev';
+const workersHost = 'lined-dev.lineddots-docs.workers.dev';
 
 export function resolveDocsSiteOrigin(env: NodeJS.ProcessEnv = process.env): string | undefined {
   if (env.DOCS_SITE_ORIGIN) {

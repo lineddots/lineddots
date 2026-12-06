@@ -164,7 +164,7 @@ export function detectPendingCoreMigration(
   };
 }
 
-export function finalizeCoreMigrationForExistingVitePlus(
+export function finalizeCoreMigrationForExistinglined(
   workspaceInfo: CoreMigrationWorkspace,
   silent = false,
   report?: MigrationReport,

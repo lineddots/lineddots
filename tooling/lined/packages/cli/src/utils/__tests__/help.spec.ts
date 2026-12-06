@@ -117,12 +117,12 @@ describe('renderCliDoc', () => {
   it('renders documentation footer when present', () => {
     const output = renderCliDoc({
       usage: 'lined demo',
-      documentationUrl: 'https://viteplus.dev/guide/demo',
+      documentationUrl: 'https://lined.win/guide/demo',
       sections: [{ title: 'Arguments', rows: [{ label: '<name>', description: 'Project name' }] }],
     });
 
     expect(stripVTControlCharacters(output)).toContain(
-      'Documentation: https://viteplus.dev/guide/demo',
+      'Documentation: https://lined.win/guide/demo',
     );
   });
 

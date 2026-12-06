@@ -24,7 +24,7 @@ concurrency:
 jobs:
   update-lockfiles:
     # Skip the retriggered run for this workflow's own lockfile commit.
-    if: github.event.repository.fork == false && github.actor != 'voidzero-guard[bot]'
+    if: github.event.repository.fork == false && github.actor != 'lineddots-guard[bot]'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -85,8 +85,8 @@ jobs:
         run: |
           # Identity must stay in sync with gitIgnoredAuthors in
           # .github/renovate.json so Renovate keeps managing the branch.
-          git config user.name "voidzero-guard[bot]"
-          git config user.email "278573678+voidzero-guard[bot]@users.noreply.github.com"
+          git config user.name "lineddots-guard[bot]"
+          git config user.email "278573678+lineddots-guard[bot]@users.noreply.github.com"
           git add pnpm-lock.yaml docs/pnpm-lock.yaml Cargo.lock
           git commit -m "chore: update lockfiles"
           git push "https://x-access-token:${APP_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"

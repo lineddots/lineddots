@@ -228,7 +228,7 @@ fix: $NEW_IMPORT
 /// ast-grep rules for rewriting vitest imports.
 ///
 /// This rewrites (the canonical mapping shared with the `oxlint-plugin.ts`
-/// `rewriteVitePlusImportSpecifier` autofix; both implementations MUST stay
+/// `rewritelinedImportSpecifier` autofix; both implementations MUST stay
 /// in sync and only produce targets that exist in the `lined` package
 /// `exports` map, otherwise Node fails with `ERR_PACKAGE_PATH_NOT_EXPORTED`):
 /// - `import { ... } from 'vitest'` → `import { ... } from 'lined/test'`
@@ -3270,7 +3270,7 @@ export default defineConfig({
     }
 
     #[test]
-    fn test_rewrite_import_content_already_vite_plus() {
+    fn test_rewrite_import_content_already_lined() {
         let vite_config = r#"import { defineConfig } from 'lined';
 
 export default defineConfig({
@@ -3283,7 +3283,7 @@ export default defineConfig({
     }
 
     #[test]
-    fn test_rewrite_import_content_vite_plus_duplicate_merge() {
+    fn test_rewrite_import_content_lined_duplicate_merge() {
         let vite_config = r#"import type { Plugin } from 'vite'
 import { defineConfig } from 'lined'
 
@@ -4342,7 +4342,7 @@ export default defineConfig({});"#
     }
 
     #[test]
-    fn test_rewrite_declare_module_already_vite_plus() {
+    fn test_rewrite_declare_module_already_lined() {
         let content = r#"declare module 'lined' {
   interface UserConfig {
     custom?: boolean;

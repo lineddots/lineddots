@@ -124,7 +124,7 @@ const OWNED_PROVIDER_ANCESTOR_NAMES = (REMOVE_PACKAGES as ReadonlyArray<string>)
 // `some-parent/**`, `some-parent/vite-*`, `some-app>@vitest/browser-playwright`)
 // constrains a different subtree and does NOT touch the root lined provider,
 // so it is preserved. A chain of only `**` (`**`, `**/**`) is global and matches.
-function parentChainReachesVitePlus(segments: Array<string>): boolean {
+function parentChainReacheslined(segments: Array<string>): boolean {
   const concrete = segments.filter((segment) => segment !== '**');
   let index = 0;
   if (concrete.length > 0 && ancestorSegmentMatches(concrete[0], LINED_NAME)) {
@@ -143,7 +143,7 @@ function parentChainReachesVitePlus(segments: Array<string>): boolean {
 // segments above the forced TARGET — or `null` when the key has no parent
 // selector (a bare/versioned global pin). Each segment's own `@version`/range is
 // stripped and scoped names (`@scope/name`) are kept whole; glob segments (`**`,
-// `vite-*`) are preserved verbatim for `parentChainReachesVitePlus`.
+// `vite-*`) are preserved verbatim for `parentChainReacheslined`.
 //
 // Mirrors `extractOverrideTargetName`'s grammar so target and parent stay
 // consistent (see that function for the full delimiter rationale):
@@ -211,7 +211,7 @@ export function extractOverrideParentSegments(key: string): Array<string> | null
 //      `@vitest/browser-preview>@vitest/browser` or nested npm
 //      `{ "@vitest/browser-preview": { "@vitest/browser": … } }` still force
 //      the provider's children under lined. See
-//      `parentChainReachesVitePlus`.
+//      `parentChainReacheslined`.
 // A selector carrying a SPECIFIC unrelated ancestor anywhere in its chain
 // (`some-app>@vitest/...`, `some-parent/@vitest/...`, `a>lined>@vitest/...`,
 // `some-parent/**/@vitest/...`, `some-parent/vite-*/@vitest/...`) or a mere
@@ -234,18 +234,18 @@ export function extractOverrideParentSegments(key: string): Array<string> | null
 // PR #1588 this is left as a known, visible (the pin stays in the manifest)
 // limitation rather than risk over-deleting genuinely unrelated transitive
 // selectors (the behavior the posted P2 review asked us to keep).
-function providerKeyReachesVitePlus(key: string, ancestorChain: Array<string>): boolean {
+function providerKeyReacheslined(key: string, ancestorChain: Array<string>): boolean {
   if (!isRemovePackageOverrideKey(key)) {
     return false;
   }
   const keyParents = extractOverrideParentSegments(key) ?? [];
-  return parentChainReachesVitePlus([...ancestorChain, ...keyParents]);
+  return parentChainReacheslined([...ancestorChain, ...keyParents]);
 }
 
 // Flat-selector entry point (no enclosing object nesting): used by the
 // pnpm-workspace YAML sweep, where each key carries its whole parent chain.
 export function shouldDropProviderOverrideKey(key: string): boolean {
-  return providerKeyReachesVitePlus(key, []);
+  return providerKeyReacheslined(key, []);
 }
 
 // The ancestor segments a key contributes when the recursion descends into its
@@ -266,7 +266,7 @@ function childChainContribution(key: string): Array<string> {
 // that parent's subtree and is PRESERVED.
 //
 // The decision is uniform across sinks: a provider pin is dropped iff its FULL
-// ancestor chain reaches the root lined edge (see `parentChainReachesVitePlus`).
+// ancestor chain reaches the root lined edge (see `parentChainReacheslined`).
 // For flat pnpm/yarn selectors the whole chain lives in the KEY STRING; for npm/bun
 // nested objects it is accumulated here from the enclosing object keys
 // (`ancestorChain`) — so `{ "a": { "lined": { provider } } }` is treated like
@@ -288,7 +288,7 @@ export function dropRemovePackageOverrideKeys(
   for (const key of Object.keys(overrides)) {
     const value = overrides[key];
     const child = isObjectValue(value) ? value : undefined;
-    if (providerKeyReachesVitePlus(key, ancestorChain)) {
+    if (providerKeyReacheslined(key, ancestorChain)) {
       if (child) {
         // Long-form provider override: drop the provider's own version pin (`.`)
         // but keep any unrelated child overrides scoped under it; still descend
@@ -520,7 +520,7 @@ export function projectUsesVitestDirectly(
     projectListsVitestEcosystemDep(pkg) ||
     (requiredVitestPeer ?? projectListsRequiredVitestPeer(projectPath, pkg)) ||
     // Browser packages declared only as peers still become direct installs:
-    // rewritePackageJson/reconcileVitePlusBootstrapPackage promote opt-in
+    // rewritePackageJson/reconcilelinedBootstrapPackage promote opt-in
     // providers into devDependencies and treat the bundled browser packages as
     // browser-mode intent. Account for that promotion before shared
     // catalog/override ownership is decided, otherwise the promoted provider's

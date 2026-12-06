@@ -15,7 +15,7 @@ export interface OptionMetadata {
 
 export interface TestCompletionMetadata {
   schemaVersion: 1;
-  vitePlusVersion: string;
+  linedVersion: string;
   vitestVersion: string;
   globalOptions: Array<OptionMetadata>;
   commands: Array<{
@@ -35,7 +35,7 @@ function primaryFlag(option: OptionMetadata): string {
 /** Keep CLI spelling: CAC normalizes `--no-color` to the name `color`. */
 export function extractCompletionMetadata(
   cli: Pick<CLI, 'globalCommand' | 'commands'>,
-  vitePlusVersion: string,
+  linedVersion: string,
   vitestVersion: string,
 ): TestCompletionMetadata {
   function option(value: CLI['globalCommand']['options'][number]): OptionMetadata {
@@ -89,7 +89,7 @@ export function extractCompletionMetadata(
 
   const metadata: TestCompletionMetadata = {
     schemaVersion: 1,
-    vitePlusVersion,
+    linedVersion,
     vitestVersion,
     globalOptions: cli.globalCommand.options.map(option),
     commands: cli.commands.map((command) => ({
@@ -189,7 +189,7 @@ export async function writeTestCompletionMetadata(
   expectedVitestVersion: string,
 ): Promise<TestCompletionMetadata> {
   const require = createRequire(join(packageDir, 'package.json'));
-  const vitePlusVersion = await readVersion(join(packageDir, 'package.json'));
+  const linedVersion = await readVersion(join(packageDir, 'package.json'));
   const vitestVersion = await readVersion(require.resolve('vitest/package.json'));
   if (vitestVersion !== expectedVitestVersion) {
     throw new Error(`Expected vitest@${expectedVitestVersion}, found ${vitestVersion}`);
@@ -199,7 +199,7 @@ export async function writeTestCompletionMetadata(
   if (!hasCreateCLI(runner)) {
     throw new Error('Vitest does not export createCLI');
   }
-  const metadata = extractCompletionMetadata(runner.createCLI(), vitePlusVersion, vitestVersion);
+  const metadata = extractCompletionMetadata(runner.createCLI(), linedVersion, vitestVersion);
   const directory = join(packageDir, 'dist/completion');
   await mkdir(directory, { recursive: true });
   await writeFile(join(directory, 'test.json'), `${JSON.stringify(metadata, null, 2)}\n`);

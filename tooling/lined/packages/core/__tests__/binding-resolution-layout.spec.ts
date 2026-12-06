@@ -116,8 +116,8 @@ function buildGlobalVirtualStoreLayout(options: {
   // export) sits in the project's node_modules like a real install, but core
   // resolves from its store realpath and cannot see it.
   const projectModules = path.join(root, 'project/node_modules');
-  const vitePlusDir = path.join(projectModules, 'lined');
-  writeJson(path.join(vitePlusDir, 'package.json'), {
+  const linedDir = path.join(projectModules, 'lined');
+  writeJson(path.join(linedDir, 'package.json'), {
     name: 'lined',
     version: CORE_VERSION,
     exports: {
@@ -125,7 +125,7 @@ function buildGlobalVirtualStoreLayout(options: {
       './package.json': './package.json',
     },
   });
-  write(path.join(vitePlusDir, 'binding/index.cjs'), `module.exports = { marker: 'native' };\n`);
+  write(path.join(linedDir, 'binding/index.cjs'), `module.exports = { marker: 'native' };\n`);
   const coreLink = path.join(projectModules, '@lined/core');
   fs.mkdirSync(path.dirname(coreLink), { recursive: true });
   fs.symlinkSync(storeCoreDir, coreLink, 'junction');

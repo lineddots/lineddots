@@ -6,7 +6,7 @@ Draft
 
 ## Background
 
-Lined is distributed as a standalone Rust binary via bash installation (`curl -fsSL https://vite.plus | bash`). Currently, users must re-run the full install script to update to a new version. This is friction-heavy and unfamiliar to users who expect a built-in update mechanism (like `rustup update`, `volta fetch`, or `brew upgrade`).
+Lined is distributed as a standalone Rust binary via bash installation (`curl -fsSL https://lined.win | bash`). Currently, users must re-run the full install script to update to a new version. This is friction-heavy and unfamiliar to users who expect a built-in update mechanism (like `rustup update`, `volta fetch`, or `brew upgrade`).
 
 A native `lined upgrade` command would allow users to update the CLI in-place with a single command, improving the upgrade experience significantly.
 
@@ -64,7 +64,7 @@ info: installing...
 
 ✔ Updated lined from 0.1.0 → 0.2.0
 
-  Release notes: https://github.com/voidzero-dev/vite-plus/releases/tag/v0.2.0
+  Release notes: https://github.com/lineddots/lined/releases/tag/v0.2.0
 ```
 
 ### Story 2: Already Up to Date

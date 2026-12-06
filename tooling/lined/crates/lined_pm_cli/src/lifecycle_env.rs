@@ -5,7 +5,7 @@
 //! tooling — npm-run-all, `ni`, package-manager detectors — identify which
 //! package manager owns the script run. `lined run` executes scripts itself, so
 //! without stamping those variables child runners fall back to npm even in
-//! pnpm projects (voidzero-dev/vite-plus#2317).
+//! pnpm projects (lineddots/lined#2317).
 //!
 //! The stamp is deliberately limited to those two package-manager detection
 //! channels: every additional emulated variable becomes a compatibility

@@ -5,7 +5,7 @@ require "digest"
 class Vp < Formula
   # Keep this helper in the formula: Homebrew also loads the copy saved in the keg.
   module Preview
-    REGISTRY = "https://registry-bridge.viteplus.dev"
+    REGISTRY = "https://registry-bridge.lined.win"
 
     def self.resolve(ref, platform)
       unless ref.match?(/\A(?:[1-9]\d*|[a-fA-F0-9]{40})\z/)
@@ -15,11 +15,11 @@ class Vp < Formula
       sha = ref.downcase
       unless sha.match?(/\A[a-f0-9]{40}\z/)
         headers = Utils::Curl.curl_headers(
-          "--max-time", "30", "#{REGISTRY}/voidzero-dev/vite-plus@#{ref}",
+          "--max-time", "30", "#{REGISTRY}/lineddots/lined@#{ref}",
           wanted_headers: ["x-commit-key"]
         )
         key = headers.fetch(:responses).last.fetch(:headers).fetch("x-commit-key", "")
-        sha = key[/\Avoidzero-dev:lined:([a-f0-9]{40})\z/, 1]
+        sha = key[/\Alineddots:lined:([a-f0-9]{40})\z/, 1]
         raise "No published Lined preview for PR #{ref}; apply the preview-build label first" unless sha
       end
 
@@ -72,7 +72,7 @@ class Vp < Formula
     end
   end
   desc "Unified toolchain for the web"
-  homepage "https://viteplus.dev/"
+  homepage "https://lined.win/"
   license "MIT"
 
   preview_ref = ENV["HOMEBREW_VP_PR_VERSION"].presence
@@ -80,22 +80,22 @@ class Vp < Formula
   # BEGIN RELEASE ASSETS
   on_macos do
     on_arm do
-      url "https://github.com/voidzero-dev/vite-plus/releases/download/v1.9.0/lined-aarch64-apple-darwin.tar.gz"
+      url "https://github.com/lineddots/lined/releases/download/v1.9.0/lined-aarch64-apple-darwin.tar.gz"
       sha256 "3892f5095548a21a26baf25c5828e013905a81b3c69c48e8961434a717ed8978"
     end
     on_intel do
-      url "https://github.com/voidzero-dev/vite-plus/releases/download/v1.9.0/lined-x86_64-apple-darwin.tar.gz"
+      url "https://github.com/lineddots/lined/releases/download/v1.9.0/lined-x86_64-apple-darwin.tar.gz"
       sha256 "8db21c641cf5c2e6418dd945274b8940acdb8461d6cd92395d687eb97aff19fd"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/voidzero-dev/vite-plus/releases/download/v1.9.0/lined-aarch64-unknown-linux-gnu.tar.gz"
+      url "https://github.com/lineddots/lined/releases/download/v1.9.0/lined-aarch64-unknown-linux-gnu.tar.gz"
       sha256 "3a310c1bef70d54da7b3f2ab281b3647ee1c0ffb0b455c121c6bf2e80cbf7f6e"
     end
     on_intel do
-      url "https://github.com/voidzero-dev/vite-plus/releases/download/v1.9.0/lined-x86_64-unknown-linux-gnu.tar.gz"
+      url "https://github.com/lineddots/lined/releases/download/v1.9.0/lined-x86_64-unknown-linux-gnu.tar.gz"
       sha256 "6de6fe854bd3b769d0326e7b2e24ae776aa8bc09f60479b1628a8832b1dcef9b"
     end
   end

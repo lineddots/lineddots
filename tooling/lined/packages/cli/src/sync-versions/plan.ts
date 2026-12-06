@@ -94,7 +94,7 @@ export type SyncVersionsManifestSnapshot = SyncVersionsRequestV1['manifests'][nu
 export interface SyncVersionsToolchain {
   lined: string;
   /** Encodes the bundled Vite version, so it differs from `lined`. */
-  vitePlusCore: string;
+  linedCore: string;
   vitest: string;
 }
 
@@ -148,7 +148,7 @@ function targetVersion(name: string, toolchain: SyncVersionsToolchain): string |
     return toolchain.lined;
   }
   if (name === '@lined/core') {
-    return toolchain.vitePlusCore;
+    return toolchain.linedCore;
   }
   if (name === 'vitest' || isAlignableVitestEcosystemPackage(name)) {
     return toolchain.vitest;

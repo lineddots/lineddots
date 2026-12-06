@@ -38,7 +38,7 @@ This is a fundamental limitation of batch file execution on Windows. The prompt:
 
 ### Confirmed Behavior
 
-As demonstrated in [issue #835](https://github.com/voidzero-dev/vite-plus/issues/835):
+As demonstrated in [issue #835](https://github.com/lineddots/lined/issues/835):
 
 1. Running `lined dev` (through `lined.cmd`) shows `Terminate batch job (Y/N)?` on Ctrl+C
 2. Running `<DATA>/current/bin/lined.exe dev` directly does **NOT** show the prompt
@@ -406,7 +406,7 @@ added and then removed a 317,952 B Rust shim.
 
 ## References
 
-- [Issue #835](https://github.com/voidzero-dev/vite-plus/issues/835): Original feature request with video reproduction
+- [Issue #835](https://github.com/lineddots/lined/issues/835): Original feature request with video reproduction
 - [uv-trampoline](https://github.com/astral-sh/uv/tree/main/crates/uv-trampoline):
   Reference implementation by astral-sh. It uses workspace exclusion,
   build-std, `panic="immediate-abort"`, cargo-xwin, `#![no_main]`, and raw

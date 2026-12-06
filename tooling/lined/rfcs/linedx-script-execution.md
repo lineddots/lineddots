@@ -1,6 +1,6 @@
 # RFC: Run TypeScript Scripts with `linedx`
 
-- Status: Implemented in [#2936](https://github.com/voidzero-dev/vite-plus/pull/2936); CI covers Linux, macOS, and Windows on Node.js 22, 24, and 26
+- Status: Implemented in [#2936](https://github.com/lineddots/lined/pull/2936); CI covers Linux, macOS, and Windows on Node.js 22, 24, and 26
 - Related: [`linedx` command](./linedx-command.md), [JavaScript runtime management](./js-runtime.md), [CLI bundling](../packages/cli/BUNDLING.md), [Core binding resolution](./core-binding-resolution.md)
 - Upstream: [oxc-node](https://github.com/oxc-project/oxc-node) at the revision in [the upstream pins](../packages/tools/.upstream-versions.json), vendored and compiled into the Lined native binding, as Rolldown is
 - Prior art: [tsx](https://github.com/privatenumber/tsx) 4.23.15
@@ -24,7 +24,7 @@ The loader's native half is compiled into the Lined binding; its JavaScript half
 
 ## Motivation
 
-Repositories use `tsx` to run `scripts/*.ts`. Lined manages the Node.js version and ships the rest of the toolchain, but running a TypeScript file meant adding `tsx` (esbuild, two processes), downloading it through `linedx tsx`, or settling for `lined node` and Node.js type stripping, which only erases syntax: no enums, decorators, JSX, tsconfig `paths`, or TypeScript in `node_modules`. VoidZero maintains oxc-node, an Oxc-based loader that this repository and Rolldown already use for their own scripts. Exposing it through `linedx` gives users a tsx equivalent with no extra dependency, on the project-pinned Node.js.
+Repositories use `tsx` to run `scripts/*.ts`. Lined manages the Node.js version and ships the rest of the toolchain, but running a TypeScript file meant adding `tsx` (esbuild, two processes), downloading it through `linedx tsx`, or settling for `lined node` and Node.js type stripping, which only erases syntax: no enums, decorators, JSX, tsconfig `paths`, or TypeScript in `node_modules`. lineddots maintains oxc-node, an Oxc-based loader that this repository and Rolldown already use for their own scripts. Exposing it through `linedx` gives users a tsx equivalent with no extra dependency, on the project-pinned Node.js.
 
 ## Goals
 
@@ -146,7 +146,7 @@ The in-thread hooks start about twice as fast as a hooks thread, and Node.js 25.
 
 The contract is the two flags plus the `LINED_SCRIPT_TSCONFIG` environment variable, and `node <dist/script-watch.js> <watcher args>` for `--watch`. The global `lined` may be newer or older than the project's `lined`, so it stays stable: new behavior goes into the loader entries, not into new argv. A contract change gets new entry file names, so a `lined` that does not know them falls back to the global loader, as it does for a project too old to ship them. `vpx_script.rs` points readers here for this.
 
-The loader is resolved from the project's `lined` first (`JsExecutor::resolve_local_vite_plus_package_dir`), when its `dist/` has both entries (all three for `--watch`), and from the global install second (`JsExecutor::get_scripts_dir()`), following the global CLI's JS-entry delegation. Teams and CI then run the loader and binding pinned in their lockfile. A project `lined` from before the watcher keeps running `linedx <script>` itself and takes the watcher and its loader from the global install.
+The loader is resolved from the project's `lined` first (`JsExecutor::resolve_local_lined_package_dir`), when its `dist/` has both entries (all three for `--watch`), and from the global install second (`JsExecutor::get_scripts_dir()`), following the global CLI's JS-entry delegation. Teams and CI then run the loader and binding pinned in their lockfile. A project `lined` from before the watcher keeps running `linedx <script>` itself and takes the watcher and its loader from the global install.
 
 ### Watch Mode
 
@@ -343,7 +343,7 @@ The project-local `linedx`, which `package.json` scripts run, starts its own Nod
 - Without tsx's cache, `linedx` takes 33–71% less time everywhere.
 - tsx's cache wins only on the 1.8 MB files through the global shim on 24.12 and 26.5, by 9–17 ms, because `linedx` transforms them on every run; a persistent transform cache would only help such files. Against the `tsx` CLI, the local bin is faster or level.
 - On `hello`, the loader alone beats plain `node` type stripping on every version (26–41 against 44–48 ms). With the shim, the global `linedx` is 3 ms slower on 22.18 and 10–11 ms faster on 24.12 and 26.5.
-- Compiling oxc-node into the binding adds about 150 KB (0.3%) to the release `libvite_plus_cli.dylib` on macOS arm64, against about 4.2 MB for a separate `@oxc-node/core` platform package; its load cost is within the noise above.
+- Compiling oxc-node into the binding adds about 150 KB (0.3%) to the release `liblined_cli.dylib` on macOS arm64, against about 4.2 MB for a separate `@oxc-node/core` platform package; its load cost is within the noise above.
 
 ## Security Considerations
 

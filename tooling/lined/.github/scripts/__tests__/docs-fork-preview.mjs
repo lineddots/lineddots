@@ -18,7 +18,7 @@ import {
 } from '../docs-fork-preview.mjs';
 
 const versionId = '11111111-1111-4111-8111-111111111111';
-const versionUrl = 'https://11111111-viteplus-dev.voidzero-docs.workers.dev';
+const versionUrl = 'https://11111111-lined-dev.lineddots-docs.workers.dev';
 
 function grantApproval(state, runId = 987) {
   const approval = {
@@ -34,7 +34,7 @@ function uploadOutput(overrides = {}) {
   return `${JSON.stringify({
     type: 'version-upload',
     version: 1,
-    worker_name: 'viteplus-dev',
+    worker_name: 'lined-dev',
     version_id: versionId,
     preview_url: versionUrl,
     preview_alias_url: previewUrl(2684),
@@ -47,7 +47,7 @@ function fixture() {
   const context = {
     eventName: 'workflow_run',
     runId: 987,
-    repo: { owner: 'voidzero-dev', repo: 'lined' },
+    repo: { owner: 'lineddots', repo: 'lined' },
     payload: {
       workflow_run: {
         id: 123,
@@ -67,7 +67,7 @@ function fixture() {
     number: 2684,
     state: 'open',
     labels: [{ name: 'docs-preview' }],
-    base: { ref: 'main', repo: { full_name: 'voidzero-dev/vite-plus' } },
+    base: { ref: 'main', repo: { full_name: 'lineddots/lined' } },
     head: { sha: 'a'.repeat(40), ref: 'docs-update', repo: structuredClone(source) },
   };
   const state = {
@@ -232,7 +232,7 @@ await test('reuses the PR origin across commits, builds, and reruns while pinnin
       '${{ github.event.pull_request.number }}',
       String(number),
     );
-    assert.equal(origin, `https://pr-${number}-viteplus-dev.voidzero-docs.workers.dev`);
+    assert.equal(origin, `https://pr-${number}-lined-dev.lineddots-docs.workers.dev`);
     assert.equal(origin, f.state.outputs['preview-url']);
     assert.equal(f.state.outputs['preview-alias'], `pr-${number}`);
     assert.equal(f.state.outputs['artifact-id'], 456);
@@ -246,7 +246,7 @@ await test('resolves Workers branch origins without an explicit docs origin', ()
   for (const branch of ['rfc/vitest-v5-upgrade', '--RFC//Vitest_V5-Upgrade--']) {
     assert.equal(
       resolveDocsSiteOrigin({ WORKERS_CI: '1', WORKERS_CI_BRANCH: branch }),
-      'https://rfc-vitest-v5-upgrade-viteplus-dev.voidzero-docs.workers.dev',
+      'https://rfc-vitest-v5-upgrade-lined-dev.lineddots-docs.workers.dev',
     );
   }
 });
@@ -254,11 +254,11 @@ await test('resolves Workers branch origins without an explicit docs origin', ()
 await test('preserves explicit origins and production defaults', () => {
   assert.equal(
     resolveDocsSiteOrigin({
-      DOCS_SITE_ORIGIN: 'https://viteplus-staging.void.app/',
+      DOCS_SITE_ORIGIN: 'https://lined-staging.void.app/',
       WORKERS_CI: '1',
       WORKERS_CI_BRANCH: 'rfc/vitest-v5-upgrade',
     }),
-    'https://viteplus-staging.void.app',
+    'https://lined-staging.void.app',
   );
   for (const env of [
     {},
@@ -279,7 +279,7 @@ await test('matches Wrangler long-branch aliases without collisions after trunca
     const origin = resolveDocsSiteOrigin({ WORKERS_CI: '1', WORKERS_CI_BRANCH: branch });
     assert.equal(
       origin,
-      `https://feature-${'a'.repeat(37)}-${hash}-viteplus-dev.voidzero-docs.workers.dev`,
+      `https://feature-${'a'.repeat(37)}-${hash}-lined-dev.lineddots-docs.workers.dev`,
     );
     assert.equal(new URL(origin).hostname.split('.')[0].length, 63);
   }
@@ -305,9 +305,9 @@ await test('uses each deploy origin for shell and PowerShell installer links', a
     { env: { DOCS_SITE_ORIGIN: previewUrl(2685) }, origin: previewUrl(2685) },
     {
       env: { WORKERS_CI: '1', WORKERS_CI_BRANCH: 'rfc/vitest-v5-upgrade' },
-      origin: 'https://rfc-vitest-v5-upgrade-viteplus-dev.voidzero-docs.workers.dev',
+      origin: 'https://rfc-vitest-v5-upgrade-lined-dev.lineddots-docs.workers.dev',
     },
-    { env: {}, origin: 'https://viteplus.dev' },
+    { env: {}, origin: 'https://lined.win' },
   ];
   for (const [index, { env, origin }] of cases.entries()) {
     const root = join(directory, String(index));
@@ -390,7 +390,7 @@ await test('validates build identities before making requests', async () => {
 await test('keeps PR aliases within DNS limits', () => {
   const alias = previewAlias(Number.MAX_SAFE_INTEGER);
   assert.match(alias, /^[a-z][a-z0-9-]*$/);
-  assert.ok(`${alias}-viteplus-dev`.length <= 63);
+  assert.ok(`${alias}-lined-dev`.length <= 63);
 });
 
 await test('serializes deployments per PR with the default queue and lets running uploads finish', async () => {
@@ -411,22 +411,22 @@ await test('authorizes a fork with an empty workflow_run PR list and pins its ar
   await authorizePreview(f);
   assert.deepEqual(f.state.requests, [
     {
-      owner: 'voidzero-dev',
+      owner: 'lineddots',
       repo: 'lined',
       state: 'open',
       base: 'main',
       head: 'contributor:docs-update',
     },
-    { owner: 'voidzero-dev', repo: 'lined', username: 'maintainer' },
-    { owner: 'voidzero-dev', repo: 'lined', run_id: 123 },
-    { owner: 'voidzero-dev', repo: 'lined', pull_number: 2684 },
-    { owner: 'voidzero-dev', repo: 'lined', username: 'maintainer' },
+    { owner: 'lineddots', repo: 'lined', username: 'maintainer' },
+    { owner: 'lineddots', repo: 'lined', run_id: 123 },
+    { owner: 'lineddots', repo: 'lined', pull_number: 2684 },
+    { owner: 'lineddots', repo: 'lined', username: 'maintainer' },
   ]);
   assert.deepEqual(f.state.outputs, {
     pr: 2684,
     'artifact-id': 456,
     'preview-alias': 'pr-2684',
-    'preview-url': 'https://pr-2684-viteplus-dev.voidzero-docs.workers.dev',
+    'preview-url': 'https://pr-2684-lined-dev.lineddots-docs.workers.dev',
   });
   await assert.rejects(requireDeploymentApproval(f), /needs maintainer approval/);
   assert.equal(await isCurrentPreview(f, 2684), false);
@@ -436,8 +436,8 @@ await test('checks approval for the current deployment run, not the build run', 
   const f = fixture();
   await requireDeploymentApproval(f);
   assert.deepEqual(f.state.requests, [
-    { owner: 'voidzero-dev', repo: 'lined', run_id: 987 },
-    { owner: 'voidzero-dev', repo: 'lined', username: 'reviewer' },
+    { owner: 'lineddots', repo: 'lined', run_id: 987 },
+    { owner: 'lineddots', repo: 'lined', username: 'reviewer' },
   ]);
 });
 
@@ -629,7 +629,7 @@ await test('does not authorize or comment on a label event', async () => {
 
 await test('leaves same-repository previews to the existing integration', async () => {
   const f = fixture();
-  f.context.payload.workflow_run.head_repository.full_name = 'voidzero-dev/vite-plus';
+  f.context.payload.workflow_run.head_repository.full_name = 'lineddots/lined';
   await authorizePreview(f);
   assert.deepEqual(f.state.requests, []);
   assert.deepEqual(f.state.outputs, {});
@@ -831,7 +831,7 @@ await test('updates one preview comment with the same PR URL across commits and 
       2684,
       uploadOutput({
         version_id: '22222222-2222-4222-8222-222222222222',
-        preview_url: 'https://22222222-viteplus-dev.voidzero-docs.workers.dev',
+        preview_url: 'https://22222222-lined-dev.lineddots-docs.workers.dev',
       }),
     );
   }
@@ -866,7 +866,7 @@ for (const [name, output] of [
   [
     'build attempt alias',
     uploadOutput({
-      preview_alias_url: 'https://build-123-1-viteplus-dev.voidzero-docs.workers.dev',
+      preview_alias_url: 'https://build-123-1-lined-dev.lineddots-docs.workers.dev',
     }),
   ],
   [
