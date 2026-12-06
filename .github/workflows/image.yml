@@ -1,9 +1,17 @@
 name: Image
 
-# Builds the production image in Actions instead of on Railway, and publishes it
-# to GitHub Container Registry. The toolchain stage compiles tooling/lined
-# (Rolldown + Oxc) from source, so the build is long and is cached in the
-# registry between runs — a code-only push reuses everything up to the app.
+# Builds two images in GitHub Actions instead of on Railway.
+#
+#   ghcr.io/lineddots/lined-toolchain   the `lined` CLI, compiled from
+#                                       tooling/lined (Rolldown + Oxc from
+#                                       source, ~20 minutes)
+#   ghcr.io/lineddots/lineddots         the app, built with that toolchain
+#
+# The toolchain is its own workflow (toolchain.yml) because it only changes when
+# tooling/lined does; this workflow starts the app build FROM the published
+# toolchain image, so a normal push takes minutes rather than half an hour. If
+# the toolchain image is missing (first run, or it was never published), this
+# workflow builds it first.
 #
 # Deploying: point the Railway service's source at
 # ghcr.io/lineddots/lineddots:latest (Railway's config-as-code cannot name an
@@ -27,18 +35,21 @@ concurrency:
   group: image-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  TOOLCHAIN_IMAGE: ghcr.io/lineddots/lined-toolchain
+
 jobs:
   image:
     runs-on: ubuntu-latest
-    # The toolchain stage compiles Rolldown and Oxc; a cold build is long.
-    timeout-minutes: 180
+    # Only the app build runs here; the toolchain is prebuilt unless missing.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      # The Rust target directory plus the image layers are large; the runner
-      # ships more preinstalled SDKs than this build needs.
+      # The image layers plus the build context are large; the runner ships more
+      # preinstalled SDKs than this build needs.
       - name: Free disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
@@ -50,6 +61,24 @@ jobs:
       # The docker-container driver is required for registry cache export.
       - name: Set up buildx
         run: docker buildx create --name lined --driver docker-container --use
+
+      # First run, or the toolchain workflow has not run yet: compile it once.
+      - name: Build the toolchain image if it is missing
+        run: |
+          set -euo pipefail
+          if docker manifest inspect "$TOOLCHAIN_IMAGE:latest" >/dev/null 2>&1; then
+            echo "$TOOLCHAIN_IMAGE:latest already exists."
+            exit 0
+          fi
+          docker buildx build \
+            --progress=plain \
+            --platform linux/amd64 \
+            --file toolchain.Dockerfile \
+            --tag "$TOOLCHAIN_IMAGE:latest" \
+            --cache-from "type=registry,ref=$TOOLCHAIN_IMAGE:buildcache" \
+            --cache-to "type=registry,ref=$TOOLCHAIN_IMAGE:buildcache,mode=max" \
+            --push \
+            .
 
       - name: Build and push
         id: build
@@ -65,16 +94,17 @@ jobs:
             --progress=plain \
             --platform linux/amd64 \
             --file Dockerfile \
+            --build-arg "TOOLCHAIN_IMAGE=$TOOLCHAIN_IMAGE:latest" \
             --tag "$IMAGE:latest" \
             --tag "$IMAGE:sha-${GITHUB_SHA::12}" \
             --cache-from "type=registry,ref=$IMAGE:buildcache" \
-            --cache-to "type=registry,ref=$IMAGE:buildcache,mode=max" \
+            --cache-to "type=registry,ref=$IMAGE:buildcache,mode=min" \
             --push \
             . 2>&1 | tee "$RUNNER_TEMP/build.log"
 
       # Actions logs need admin access, so a failing build is invisible outside
       # the browser. A check-run annotation, by contrast, is public: publish the
-      # last lines of the Docker output plus the real error lines as one compact
+      # error lines and the last lines of the Docker output as one compact
       # annotation (GitHub keeps the first ~4 KB of a message and only ten
       # error annotations per step, so the interesting lines go first).
       - name: Report a build failure

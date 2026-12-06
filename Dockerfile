@@ -10,48 +10,19 @@
 # no npm.
 #
 # `tooling/lined` is a source fork: Rolldown and Oxc are compiled from source,
-# so the toolchain stage is the long part of this build. It sits in its own
-# layer and is only rebuilt when `tooling/lined` changes — app edits reuse it.
+# which takes ~20 minutes. That is the job of toolchain.Dockerfile, which
+# publishes the installed toolchain as its own image; this Dockerfile starts
+# from that image, so a normal app build never compiles Rust.
 
-# --- stage 1: build the toolchain -------------------------------------------
-FROM node:24-bookworm AS toolchain
-ENV CI=1 \
-    LINED_HOME=/root/.lined \
-    DEBIAN_FRONTEND=noninteractive \
-    CARGO_TERM_COLOR=never
-# git + network: `sync-remote` clones Rolldown, Vite and oxc-node at the commits
-# pinned in packages/tools/.upstream-versions.json (those checkouts are
-# gitignored, so they are fetched here rather than copied).
-# build-essential + python3 + cmake: @napi-rs builds the native `lined` binding,
-# and Rolldown's mimalloc crates compile through CMake.
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      build-essential python3 cmake git curl ca-certificates xz-utils \
-    && rm -rf /var/lib/apt/lists/*
-# rust-toolchain.toml pins nightly-2026-08-02 with rust-src and two bare-metal
-# targets; rustup provisions exactly that on the first cargo invocation.
-RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
-ENV PATH=/root/.cargo/bin:/root/.lined/bin:$PATH
-# packageManager in tooling/lined/package.json.
-RUN npm install -g pnpm@12.11.2
-WORKDIR /toolchain
-COPY tooling/lined/ ./
-RUN node packages/tools/src/index.ts sync-remote
-RUN pnpm install --frozen-lockfile
-# The fork's own bootstrap: Rolldown's release binding, Vite (@lined/core), the
-# CLI packages, the `lined` binary + trampoline, and the install into
-# $LINED_HOME (so `lined` is on PATH).
-RUN pnpm bootstrap-cli
-# bootstrap-cli installs the CLI under $LINED_HOME; make sure `lined` resolves
-# no matter which bin directory that layout used, and prove it runs.
-RUN set -eux; \
-    bin="$(command -v lined || find /root/.lined -maxdepth 4 -type f -name lined -perm -u+x | head -n 1)"; \
-    ln -sf "$bin" /usr/local/bin/lined; \
-    lined --version
+# --- stage 1: the published toolchain ---------------------------------------
+# Built by toolchain.Dockerfile — on changes under tooling/lined/, and by the
+# image workflow if the tag is missing. Override TOOLCHAIN_IMAGE to pin a tag.
+ARG TOOLCHAIN_IMAGE=ghcr.io/lineddots/lined-toolchain:latest
+FROM ${TOOLCHAIN_IMAGE} AS toolchain
 
 # --- stage 2: build the app with the toolchain ------------------------------
-# Same image as the toolchain stage so `lined` and its checkouts stay usable
-# (an installed toolchain can reference its own files by absolute path).
 FROM toolchain AS build
+ENV CI=1
 WORKDIR /app
 # Dependencies first so this layer is cached across source-only changes.
 COPY package.json package-lock.json ./

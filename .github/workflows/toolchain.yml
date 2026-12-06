@@ -1,0 +1,108 @@
+name: Toolchain
+
+# Publishes ghcr.io/lineddots/lined-toolchain, the image the app build starts
+# FROM. It only changes when the toolchain sources (tooling/lined) or its
+# Dockerfile change, so it runs rarely — and when it does, the build clones the
+# pinned upstream sources and compiles Rolldown + Oxc + the CLI from scratch.
+#
+# The app image (image.yml) reuses this image, which is what keeps ordinary
+# pushes to minutes instead of ~20 minutes of Rust.
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'tooling/lined/**'
+      - 'toolchain.Dockerfile'
+      - '.github/workflows/toolchain.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: toolchain-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/lineddots/lined-toolchain
+
+jobs:
+  toolchain:
+    runs-on: ubuntu-latest
+    # Compiling Rolldown and Oxc from source is the long part.
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # The Rust target directory plus the image layers are large; the runner
+      # ships more preinstalled SDKs than this build needs.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Log in to GitHub Container Registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      # The docker-container driver is required for registry cache export.
+      - name: Set up buildx
+        run: docker buildx create --name lined --driver docker-container --use
+
+      # --progress=plain keeps the output line-oriented, so the tail of the log
+      # is worth publishing when the build fails.
+      - name: Build and push
+        id: build
+        # Kept on the job so the failure report below always runs.
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          docker buildx build \
+            --progress=plain \
+            --platform linux/amd64 \
+            --file toolchain.Dockerfile \
+            --tag "$IMAGE:latest" \
+            --tag "$IMAGE:sha-${GITHUB_SHA::12}" \
+            --cache-from "type=registry,ref=$IMAGE:buildcache" \
+            --cache-to "type=registry,ref=$IMAGE:buildcache,mode=max" \
+            --push \
+            . 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      # Actions logs need admin access, so a failing build is invisible outside
+      # the browser. A check-run annotation, by contrast, is public: publish the
+      # error lines and the last lines of the Docker output as one compact
+      # annotation (GitHub keeps the first ~4 KB of a message and only ten
+      # error annotations per step, so the interesting lines go first).
+      - name: Report a build failure
+        if: steps.build.outcome == 'failure'
+        env:
+          LOG: ${{ runner.temp }}/build.log
+        run: |
+          set -euo pipefail
+          annotate() {
+            local body="$1"
+            body="${body//'%'/%25}"
+            body="${body//$'\r'/}"
+            body="${body//$'\n'/%0A}"
+            echo "::error title=$2::${body}"
+          }
+          # The output of the failing RUN is what matters: anchor on the last
+          # "ERROR: process ..." line and publish the 100 lines before it, ten
+          # per annotation (GitHub keeps at most ten error annotations per step
+          # and cuts a single message off after a few KB).
+          end="$(grep -a -n 'ERROR: process' "$LOG" | tail -n 1 | cut -d: -f1 || true)"
+          [ -n "$end" ] || end="$(wc -l < "$LOG")"
+          start=$(( end > 100 ? end - 100 : 1 ))
+          sed -n "${start},${end}p" "$LOG" > "$RUNNER_TEMP/window.txt"
+          rm -f "$RUNNER_TEMP"/chunk.*
+          split -l 10 -a 2 "$RUNNER_TEMP/window.txt" "$RUNNER_TEMP/chunk."
+          n=0
+          for chunk in "$RUNNER_TEMP"/chunk.*; do
+            [ "$n" -lt 10 ] || break
+            n=$(( n + 1 ))
+            annotate "$(cut -c 1-300 "$chunk")" "toolchain error $n"
+          done
+          exit 1
