@@ -11,13 +11,8 @@ npm-debug.log*
 .DS_Store
 .vite
 
-# Toolchain source fork: the sources are needed by the toolchain stage, its
-# gitignored checkouts and build output are not (the image fetches and builds
-# them itself).
-.lined-src
+# Toolchain source fork: the sources AND the vendored upstream checkouts
+# (rolldown/, vite/, oxc-node/) are needed by the toolchain stage. Only its build
+# output stays out of the context.
 tooling/lined/node_modules
 tooling/lined/target
-tooling/lined/rolldown
-tooling/lined/rolldown-vite
-tooling/lined/vite
-tooling/lined/oxc-node
