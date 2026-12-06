@@ -495,7 +495,7 @@ jobs:
           # - `dist/` under every package manager: `lined check`, `lined test`, and
           #   `tsc` list `packages/utils/` and `apps/website/` before
           #   `lined pack` and `lined build` create `dist/` there. vite-task stopped
-          #   skipping `dist` entries in listings (lineddots/vite-task#919).
+          #   skipping `dist` entries in listings (voidzero-dev/vite-task#919).
           # - `packages/utils/node_modules/` under npm and yarn (#1638): they
           #   hoist workspace deps, so the folder only appears during run #1.
           #   pnpm and bun create it at install time.

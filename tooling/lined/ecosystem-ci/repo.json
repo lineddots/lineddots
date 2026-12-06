@@ -11,7 +11,7 @@
     "hash": "6d57f29b823275c6e3fb267c6834da5d39558fb6"
   },
   "vibe-dashboard": {
-    "repository": "https://github.com/lineddots/vibe-dashboard.git",
+    "repository": "https://github.com/voidzero-dev/vibe-dashboard.git",
     "branch": "main",
     "hash": "be10551d4b73b7bcb53491311b574fb214a38e1f",
     "forceFreshMigration": true,

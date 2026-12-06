@@ -12,16 +12,16 @@ Update the vite-task git dependency in `Cargo.toml` to the latest commit on the 
 
 ### 1. Get current and target commits
 
-- Read `Cargo.toml` and find the current `rev = "..."` for any vite-task git dependency; enumerate the full set with `grep 'lineddots/vite-task' Cargo.toml` instead of trusting a hardcoded list. They all share the same revision.
+- Read `Cargo.toml` and find the current `rev = "..."` for any vite-task git dependency; enumerate the full set with `grep 'voidzero-dev/vite-task' Cargo.toml` instead of trusting a hardcoded list. They all share the same revision.
 - Get the latest commit hash on vite-task's main branch:
   ```bash
-  git ls-remote https://github.com/lineddots/vite-task.git refs/heads/main
+  git ls-remote https://github.com/voidzero-dev/vite-task.git refs/heads/main
   ```
 
 ### 2. Update Cargo.toml
 
 - Replace **all** occurrences of the old commit hash with the new one in `Cargo.toml`. The set of crates sharing the vite-task revision changes over time; the grep from step 1 is the authoritative list, so update every entry it returns.
-- The commented `[patch."https://github.com/lineddots/vite-task.git"]` section near the bottom of `Cargo.toml` mirrors the same crates for local vite-task development; keep it in sync when crates are added or removed (a plain rev bump does not touch it).
+- The commented `[patch."https://github.com/voidzero-dev/vite-task.git"]` section near the bottom of `Cargo.toml` mirrors the same crates for local vite-task development; keep it in sync when crates are added or removed (a plain rev bump does not touch it).
 
 ### 3. Ensure upstream dependencies are cloned
 
@@ -62,7 +62,7 @@ vite-task changes often affect CLI output, which means snapshot tests need updat
 
 - Fetch the vite-task `CHANGELOG.md` diff between old and new commits to see what changed:
   ```
-  https://raw.githubusercontent.com/lineddots/vite-task/<new-hash>/CHANGELOG.md
+  https://raw.githubusercontent.com/voidzero-dev/vite-task/<new-hash>/CHANGELOG.md
   ```
 - Review each changelog entry and determine if it affects user-facing behavior: new CLI options, changed defaults, new config fields, removed features, etc.
 - The changelog contains links to the corresponding vite-task PRs. For complex changes, check the PR description and code diff (especially any docs changes in the PR) to understand the full scope of the change.
@@ -73,7 +73,7 @@ vite-task changes often affect CLI output, which means snapshot tests need updat
   - **Changed defaults or behavior**: Update any docs that describe the old behavior
   - **Removed/deprecated options**: Remove or mark as deprecated in the relevant docs
 - If no user-facing changes are found, skip this step.
-- Docs also link to files in the vite-task repo, such as the JSON Schemas for `lined run --json`, by permalinks that carry the full vite-task commit hash. Find them with `grep -rn 'github.com/lineddots/vite-task/blob/' docs/`, replace the old hash with the new full hash, and check that each linked path still exists at the new commit (for example `gh api "repos/lineddots/vite-task/contents/<path>?ref=<new-hash>" --silent`). If a file moved or its content changed in a way the docs describe, update the link target or the surrounding text too.
+- Docs also link to files in the vite-task repo, such as the JSON Schemas for `lined run --json`, by permalinks that carry the full vite-task commit hash. Find them with `grep -rn 'github.com/voidzero-dev/vite-task/blob/' docs/`, replace the old hash with the new full hash, and check that each linked path still exists at the new commit (for example `gh api "repos/voidzero-dev/vite-task/contents/<path>?ref=<new-hash>" --silent`). If a file moved or its content changed in a way the docs describe, update the link target or the surrounding text too.
 
 ### 8. Create the PR
 
@@ -81,7 +81,7 @@ vite-task changes often affect CLI output, which means snapshot tests need updat
 - PR title: `chore: bump vite-task to <short-hash>`
 - PR body: Link to vite-task CHANGELOG.md diff between old and new commits:
   ```
-  https://github.com/lineddots/vite-task/compare/<old-hash>...<new-hash>#diff-06572a96a58dc510037d5efa622f9bec8519bc1beab13c9f251e97e657a9d4ed
+  https://github.com/voidzero-dev/vite-task/compare/<old-hash>...<new-hash>#diff-06572a96a58dc510037d5efa622f9bec8519bc1beab13c9f251e97e657a9d4ed
   ```
 
 ### 9. Verify CI

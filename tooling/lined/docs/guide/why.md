@@ -18,7 +18,7 @@ Lined brings the tools needed for modern web development together into a single,
 - **[Vitest](https://vitest.dev/)** for testing
 - **[Oxlint](https://oxc.rs/docs/guide/usage/linter.html)** and **[Oxfmt](https://oxc.rs/docs/guide/usage/formatter.html)** for linting and formatting
 - **[tsdown](https://tsdown.dev/)** for library builds or standalone executables
-- **[Vite Task](https://github.com/lineddots/vite-task)** for task orchestration
+- **[Vite Task](https://github.com/voidzero-dev/vite-task)** for task orchestration
 
 In practice, this means developers interact with one consistent workflow: `lined dev`, `lined check`, `lined test`, and `lined build`.
 
