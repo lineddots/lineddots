@@ -74,7 +74,8 @@ jobs:
 
       # Actions logs need admin access, so a failing build is invisible outside
       # the browser. A check-run annotation, by contrast, is public: publish the
-      # tail of the Docker output there (newlines percent-encoded) so the error
+      # error lines and the last lines of the Docker output as one small
+      # annotation each (a long single message gets truncated), so the failure
       # can be read from the runs API without signing in.
       - name: Report a build failure
         if: steps.build.outcome == 'failure'
@@ -82,11 +83,18 @@ jobs:
           LOG: ${{ runner.temp }}/build.log
         run: |
           set -euo pipefail
-          tail_log="$(tail -n 120 "$LOG" | tail -c 8000)"
-          tail_log="${tail_log//'%'/%25}"
-          tail_log="${tail_log//$'\r'/%0D}"
-          tail_log="${tail_log//$'\n'/%0A}"
-          echo "::error title=Image build failed::${tail_log}"
+          annotate() {
+            local title="$1" line="$2"
+            line="${line//'%'/%25}"
+            line="${line//$'\r'/%0D}"
+            echo "::error title=${title}::${line:0:900}"
+          }
+          while IFS= read -r line; do
+            annotate 'build error' "$line"
+          done < <(grep -a -i -E 'error|fail|no space|killed|signal|cannot|denied' "$LOG" | tail -n 24)
+          while IFS= read -r line; do
+            annotate 'build tail' "$line"
+          done < <(tail -n 10 "$LOG")
           exit 1
 
       - name: Trigger the Railway deploy
