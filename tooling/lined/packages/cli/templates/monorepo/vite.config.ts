@@ -1,4 +1,4 @@
-import cloudflare from '@cloudflare/oxlint-config/lined';
+import cloudflare from '@cloudflare/oxlint-config/vite-plus';
 import { defineConfig } from 'lined';
 
 export default defineConfig({
