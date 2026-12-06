@@ -12,7 +12,8 @@
 # `tooling/lined` is a source fork: Rolldown and Oxc are compiled from source,
 # which takes ~20 minutes. That is the job of toolchain.Dockerfile, which
 # publishes the installed toolchain as its own image; this Dockerfile starts
-# from that image, so a normal app build never compiles Rust.
+# from that image, so a normal app build never compiles Rust. A push that only
+# touches the app reuses every layer here and finishes in a few minutes.
 
 # --- stage 1: the published toolchain ---------------------------------------
 # Built by toolchain.Dockerfile — on changes under tooling/lined/, and by the
