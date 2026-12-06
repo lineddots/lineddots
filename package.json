@@ -20,7 +20,7 @@
     "lan": "node scripts/lan-url.mjs",
     "netcode:load": "tsx scripts/netcode-load.ts",
     "bots:sim": "tsx scripts/bot-sim.ts",
-    "build": "lined build",
+    "build": "lined build --config lined.config.ts",
     "preview": "lined preview",
     "start": "NODE_ENV=production tsx server/index.ts",
     "serve": "npm run build && npm run start",
