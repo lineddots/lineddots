@@ -2,8 +2,8 @@ name: Toolchain
 
 # Publishes ghcr.io/lineddots/lined-toolchain, the image the app build starts
 # FROM. It only changes when the toolchain sources (tooling/lined) or its
-# Dockerfile change, so it runs rarely — and when it does, the build clones the
-# pinned upstream sources and compiles Rolldown + Oxc + the CLI from scratch.
+# Dockerfile change, so it runs rarely — and when it does, the build compiles
+# Rolldown + Oxc + the CLI from the vendored checkouts in this repository.
 #
 # The app image (image.yml) reuses this image, which is what keeps ordinary
 # pushes to minutes instead of ~20 minutes of Rust.
@@ -14,6 +14,7 @@ on:
     paths:
       - 'tooling/lined/**'
       - 'toolchain.Dockerfile'
+      - '.dockerignore'
       - '.github/workflows/toolchain.yml'
   workflow_dispatch:
 

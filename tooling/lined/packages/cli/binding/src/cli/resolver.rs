@@ -312,7 +312,7 @@ pub(super) fn cache_config_for(subcommand: &SynthesizableSubcommand) -> UserCach
             UserCacheConfig::disabled()
         }
         // Vite reports its inputs, outputs, and envs to the runner through
-        // `@lined/vite-task-client`, so build keeps automatic tracking.
+        // `@voidzero-dev/vite-task-client`, so build keeps automatic tracking.
         SynthesizableSubcommand::Fmt { .. }
         | SynthesizableSubcommand::Build { .. }
         | SynthesizableSubcommand::Doc { .. } => enabled(None, None),

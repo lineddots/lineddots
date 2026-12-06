@@ -1,5 +1,5 @@
 /* styles.css */
-@import '@lined/vitepress-theme/src/styles/index.css';
+@import '@voidzero-dev/vitepress-theme/src/styles/index.css';
 
 @source "./**/*.vue";
 

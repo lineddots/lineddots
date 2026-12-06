@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import OSSHeader from '@components/oss/Header.vue';
-import BaseTheme from '@lined/vitepress-theme/src/lined';
+import BaseTheme from '@voidzero-dev/vitepress-theme/src/lined';
 import { useData } from 'vitepress';
 import { nextTick, onUnmounted, watch } from 'vue';
 

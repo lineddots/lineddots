@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type {
   ignoreInput as ignoreInputImplementation,
   ignoreOutput as ignoreOutputImplementation,
-} from '@lined/vite-task-client';
+} from '@voidzero-dev/vite-task-client';
 import type { Plugin } from 'vite';
 import { normalizePath } from 'vite';
 import { assert, afterEach, describe, expect, it, vi } from 'vitest';
@@ -29,7 +29,7 @@ const taskClientMocks = vi.hoisted(() => ({
   ignoreInput: vi.fn<typeof ignoreInputImplementation>(),
   ignoreOutput: vi.fn<typeof ignoreOutputImplementation>(),
 }));
-vi.mock('@lined/vite-task-client', () => taskClientMocks);
+vi.mock('@voidzero-dev/vite-task-client', () => taskClientMocks);
 
 const RESOLVER_PLUGIN_NAME = 'lined:vitest-resolver';
 const COVERAGE_GUARD_PLUGIN_NAME = 'lined:coverage-version-guard';

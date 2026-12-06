@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 
-import type { VoidZeroThemeConfig } from '@lined/vitepress-theme';
-import { extendConfig } from '@lined/vitepress-theme/config';
+import type { VoidZeroThemeConfig } from '@voidzero-dev/vitepress-theme';
+import { extendConfig } from '@voidzero-dev/vitepress-theme/config';
 import type { HeadConfig } from 'vitepress';
 import { defineConfig } from 'vitepress';
 import { groupIconMdPlugin, groupIconVitePlugin } from 'vitepress-plugin-group-icons';
