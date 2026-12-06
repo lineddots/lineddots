@@ -60,7 +60,11 @@ ENV NODE_ENV=production \
     PORT=8787
 # gosu: the entrypoint fixes ownership of the data volume as root, then drops
 # to the unprivileged user for the server.
-RUN apt-get update && apt-get install -y --no-install-recommends gosu ca-certificates \
+# libatomic1 + libstdc++6: the Node.js the toolchain provisions is built on the
+# full node image and links libatomic; bookworm-slim does not ship it, so node
+# failed to start with "libatomic.so.1: cannot open shared object file".
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      gosu ca-certificates libatomic1 libstdc++6 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 1000 node \
     && useradd --uid 1000 --gid 1000 --create-home --shell /usr/sbin/nologin node
