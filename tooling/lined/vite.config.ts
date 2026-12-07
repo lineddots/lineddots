@@ -61,13 +61,6 @@ export default defineConfig({
         },
       },
       {
-        // The theme loads its styles through side-effect imports.
-        files: ['docs/.vitepress/theme/index.ts'],
-        rules: {
-          'import/no-unassigned-import': ['error', { allow: ['**/*.css', 'virtual:*.css'] }],
-        },
-      },
-      {
         // These registry fixtures run as CommonJS executables on older Node versions.
         files: ['crates/lined_cli_snapshots/tests/cli_snapshots/registry/packages/**/*.cjs'],
         rules: { 'typescript/no-require-imports': 'off' },
@@ -95,23 +88,7 @@ export default defineConfig({
         },
       },
       {
-        files: ['docs/.vitepress/theme/**/*.vue'],
-        globals: {
-          defineEmits: 'readonly',
-          defineProps: 'readonly',
-          withDefaults: 'readonly',
-          __DOCS_INSTALL_PS1_URL__: 'readonly',
-          __DOCS_INSTALL_SH_URL__: 'readonly',
-        },
-      },
-      {
-        files: [
-          '.github/**/*',
-          'bench/**/*.ts',
-          'ecosystem-ci/**/*',
-          'packages/*/build.ts',
-          'packages/tools/**/*.ts',
-        ],
+        files: ['bench/**/*.ts', 'packages/*/build.ts', 'packages/tools/**/*.ts'],
         rules: {
           'no-console': 'off',
         },
