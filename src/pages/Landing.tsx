@@ -129,7 +129,7 @@ export default function Landing() {
                 Discord
               </a>
             )}
-            {/* The codebase is open source (AGPL); keep it one click away. */}
+            {/* The codebase is source-available (Lined License 1.0); keep it one click away. */}
             <a href={GITHUB_URL} target="_blank" rel="noreferrer" className="px-2 py-1.5 transition hover:text-white/90">
               Source ↗
             </a>
@@ -269,7 +269,7 @@ export default function Landing() {
               Live arena <span className="text-white/65">{arena}</span>
             </span>
           )}
-          <span>Open source · AGPL</span>
+          <span>Source available · Lined 1.0</span>
         </footer>
       </div>
 

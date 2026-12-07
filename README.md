@@ -12,7 +12,7 @@ A browser-based, server-authoritative, FPS game.<br/>
 <br/>
 
 [![CI](https://github.com/lineddots/lineddots/actions/workflows/ci.yml/badge.svg)](https://github.com/lineddots/lineddots/actions/workflows/ci.yml)
-[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
+[![License: Lined 1.0](https://img.shields.io/badge/license-Lined_1.0-blue.svg)](LICENSE)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 [![TypeScript](https://img.shields.io/badge/TypeScript-end_to_end-3178c6.svg)](tsconfig.json)
 
@@ -371,8 +371,16 @@ validation) — privately. See [SECURITY.md](SECURITY.md).
 
 ## License
 
-The **source code** is licensed under the **GNU AGPL-3.0** — see [`LICENSE`](LICENSE).
-The AGPL is strong copyleft: if you run a modified version as a network service, you
-must offer your users the corresponding source under the same terms.
+The **source code** is licensed under **The Lined License 1.0** — see [`LICENSE`](LICENSE).
+Lined is **source-available**, not open source: you may read, run, modify and share the
+code for personal, non-commercial purposes. **Commercial use** and **public deployment**
+(running your own public server, even if it is free to players) need a separate written
+license.
 
-**Game assets** (3D models, audio) are licensed separately — see [`NOTICE`](NOTICE).
+**Game assets** (3D models, audio, fonts) are licensed separately — see [`NOTICE`](NOTICE).
+
+**Contributions** are accepted under the [Contributor License Agreement](CLA.md).
+
+**Third-party components** keep their own licenses: MIT for the renderer and the
+vendored toolchain forks, AGPL-3.0 for the vendored UltimateAntiCheat engine — which is
+why the native client build is distributed under AGPL-3.0.

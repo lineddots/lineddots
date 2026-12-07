@@ -5,7 +5,7 @@ License Agreement ("Agreement") clarifies the intellectual-property rights grant
 with Contributions from any person or entity. It protects you, the Project, and its
 users, and it lets the Project's maintainer (the "Maintainer", currently
 [@8tp](https://github.com/8tp), the Project's copyright holder) offer the Project
-under both the open-source AGPL-3.0 license and separate commercial licenses.
+under The Lined License 1.0 and separate commercial licenses.
 
 By submitting a Contribution to the Project (for example, via a pull request), you
 agree to the following terms for all past and future Contributions.
@@ -23,7 +23,7 @@ irrevocable copyright license to reproduce, prepare derivative works of, publicl
 display, publicly perform, sublicense, and distribute your Contribution and such
 derivative works.
 
-You agree that the Maintainer may license your Contribution under the AGPL-3.0, and
+You agree that the Maintainer may license your Contribution under The Lined License 1.0, and
 **may also relicense and sublicense your Contribution under other terms, including
 proprietary/commercial licenses**, as part of the Project. This dual-licensing
 right is the core purpose of this Agreement.

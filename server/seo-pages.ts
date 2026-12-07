@@ -170,7 +170,7 @@ export function render(p: Page): string {
 ${p.body}
 <a class="play" href="/play">Play free in your browser</a>
 </main>
-<footer>Lined — a free, open-source browser FPS. No download, no install. <a href="/">Home</a> · <a href="/play">Play</a></footer>
+<footer>Lined — a free, source-available browser FPS. No download, no install. <a href="/">Home</a> · <a href="/play">Play</a></footer>
 </body>
 </html>`;
 }
@@ -316,7 +316,7 @@ ${controlsTable}
 </div>
 <div class="channel">
 <h3>GitHub issues</h3>
-<p>Public tracker for reproducible bugs, feature requests and documentation fixes. The project is open source.</p>
+<p>Public tracker for reproducible bugs, feature requests and documentation fixes. The project is source-available.</p>
 <p class="where"><a href="${ISSUE_URL}" target="_blank" rel="noreferrer">Open an issue ↗</a></p>
 </div>
 <div class="channel">

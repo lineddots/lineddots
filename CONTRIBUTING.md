@@ -43,8 +43,8 @@ fork ships as source, so if `lined` is not available yet, use the
 
 ## Contributor License Agreement (CLA)
 
-Lined is open source under the AGPL-3.0, and the maintainer also offers
-commercial/dual licenses. So that contributions don't cloud those rights, all
+Lined is source-available under The Lined License 1.0, and the maintainer also
+offers commercial licenses. So that contributions don't cloud those rights, all
 contributors must agree to the [Contributor License Agreement](CLA.md). For now,
 confirm agreement with the CLA checkbox in the pull request template.
 
