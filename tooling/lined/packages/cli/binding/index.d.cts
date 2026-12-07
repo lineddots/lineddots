@@ -4405,7 +4405,7 @@ export interface RunResult {
  * Mirrors `lined_shared::header::should_print_header` so both CLIs apply
  * the same TTY + git-hook gating without duplicating the rules in JS.
  */
-export declare function shouldPrintlinedHeader(): boolean;
+export declare function shouldPrintLinedHeader(): boolean;
 
 export interface StagedArgs {
   allowEmpty?: boolean;

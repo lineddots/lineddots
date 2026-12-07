@@ -25,6 +25,13 @@ on:
       - 'design/**'
       - 'docs/**'
       - '**/*.md'
+  # A push that changes the toolchain also starts toolchain.yml, which needs ~20
+  # minutes. Building the app from that push would start FROM the *previous*
+  # toolchain image (and fail against it), so those pushes skip the build below;
+  # this trigger runs it once the new toolchain has been published.
+  workflow_run:
+    workflows: [Toolchain]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -43,10 +50,29 @@ jobs:
     runs-on: ubuntu-latest
     # Only the app build runs here; the toolchain is prebuilt unless missing.
     timeout-minutes: 120
+    # A failed toolchain published nothing new for the app to build against.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      # The toolchain image only changes when tooling/lined does. On those
+      # pushes toolchain.yml is still compiling, so leave the app build to the
+      # workflow_run trigger instead of racing the republished :latest tag.
+      - name: Detect a toolchain change
+        id: toolchain
+        if: github.event_name == 'push'
+        env:
+          COMMITS: ${{ toJSON(github.event.commits) }}
+        run: |
+          set -euo pipefail
+          if printf '%s' "$COMMITS" | grep -qE '"tooling/lined/|"toolchain\.Dockerfile"|"\.dockerignore"'; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "This push changes the toolchain; the app build runs from workflow_run."
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
 
       # No disk cleanup here: the app layers are small now that the Rust
       # toolchain is built in toolchain.yml, and deleting the runner's SDKs took
@@ -61,6 +87,7 @@ jobs:
 
       # First run, or the toolchain workflow has not run yet: compile it once.
       - name: Build the toolchain image if it is missing
+        if: steps.toolchain.outputs.changed != 'true'
         run: |
           set -euo pipefail
           if docker manifest inspect "$TOOLCHAIN_IMAGE:latest" >/dev/null 2>&1; then
@@ -79,6 +106,7 @@ jobs:
 
       - name: Build and push
         id: build
+        if: steps.toolchain.outputs.changed != 'true'
         # Kept on the job so the failure report below always runs.
         continue-on-error: true
         env:
@@ -136,6 +164,7 @@ jobs:
           exit 1
 
       - name: Trigger the Railway deploy
+        if: steps.toolchain.outputs.changed != 'true'
         env:
           WEBHOOK: ${{ secrets.RAILWAY_DEPLOY_WEBHOOK }}
         run: |

@@ -94,12 +94,29 @@ carries the bytes, and the codec, prediction, interpolation and lag
 compensation are all in this repo. React never enters the 3D loop — it only
 receives a HUD snapshot at ~20 Hz.
 
+### Toolchain
+
+Dev and build run on `lined`, this repo's own toolchain: a fork of Vite 8 with
+Rolldown, Oxc and the package manager rebranded for Lined and vendored in
+[`tooling/lined`](tooling/lined). Nothing is fetched from upstream — the
+Rolldown, Vite and Oxc checkouts are committed there and built from source.
+That compile is the slow part (~20 min of Rust) and only reruns when
+`tooling/lined` changes, so [`toolchain.Dockerfile`](toolchain.Dockerfile)
+publishes it as the `ghcr.io/lineddots/lined-toolchain` image
+([`.github/workflows/toolchain.yml`](.github/workflows/toolchain.yml)). The app
+[`Dockerfile`](Dockerfile) starts `FROM` that image and only runs
+`lined install` + `lined build`, which is why a normal deploy takes minutes.
+The project config is [`lined.config.ts`](lined.config.ts); `lined` also carries
+the runtime the server uses (`lined env which node`).
+
 ---
 
 ## Quick start
 
-**Prerequisites:** Node **24 LTS** (the build/toolchain needs it). With
-[`fnm`](https://github.com/Schniz/fnm) or `nvm`, e.g. `fnm use 20.19.0`.
+**Prerequisites:** Node **24 LTS** (or 26+; `engines` is `>=24 <25 || >=26`).
+With [`fnm`](https://github.com/Schniz/fnm) or `nvm`, e.g. `fnm use 24`. The
+toolchain provisions the exact Node the server runs on, so you don't have to
+match production.
 
 ```bash
 git clone https://github.com/lineddots/lineddots.git
@@ -110,11 +127,11 @@ npm run dev
 
 `npm run dev` runs two processes together (via `concurrently`):
 
-- **Vite** dev server on <http://localhost:5173> — the client, with HMR.
+- **Lined** dev server (`lined`) on <http://localhost:5173> — the client, with HMR.
 - **Game server** on `:8787` — the WebSocket game + APIs.
 
-Vite proxies `/api` and `/ws/lined` to the game server, so the browser always
-talks to a **single origin** — exactly like production. Open
+The dev server proxies `/api` and `/ws/lined` to the game server, so the browser
+always talks to a **single origin** — exactly like production. Open
 <http://localhost:5173> and hit **Enter the arena**.
 
 You can also run them separately: `npm run dev:web` and `npm run dev:server`.
@@ -122,7 +139,7 @@ You can also run them separately: `npm run dev:web` and `npm run dev:server`.
 ### Production
 
 ```bash
-npm run build      # vite build -> dist/
+npm run build      # lined build -> dist/
 npm start          # NODE_ENV=production tsx server/index.ts
 # or both at once:
 npm run serve
@@ -213,8 +230,8 @@ optional:
 
 ```
 lined/
-├─ index.html             # Vite entry (meta/OG/JSON-LD + crawlable noscript)
-├─ vite.config.ts         # React + Tailwind plugins; dev proxy for /api + /ws
+├─ index.html             # client entry (meta/OG/JSON-LD + crawlable noscript)
+├─ lined.config.ts        # React + Tailwind plugins; dev proxy for /api + /ws
 ├─ src/
 │  ├─ main.tsx            # React root + router (/ and /play)
 │  ├─ pages/Landing.tsx   # marketing / controls splash
@@ -292,7 +309,7 @@ override any sound; missing announcer lines fall back to speech synthesis.
 
 | Script             | What it does                                              |
 | ------------------ | -------------------------------------------------------- |
-| `npm run dev`      | Vite client + game server together (dev).                |
+| `npm run dev`      | Lined dev server + game server together (dev).           |
 | `npm run dev:web` / `dev:server` | Each on its own.                            |
 | `npm run build`    | Production client build to `dist/`.                      |
 | `npm start`        | Run the production server (expects `dist/`).             |

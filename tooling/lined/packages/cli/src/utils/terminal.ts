@@ -1,6 +1,6 @@
 import { styleText } from 'node:util';
 
-import { shouldPrintlinedHeader, linedHeader } from '../../binding/index.js';
+import { shouldPrintLinedHeader, linedHeader } from '../../binding/index.js';
 
 export function log(message: string) {
   /* oxlint-disable-next-line no-console */
@@ -9,11 +9,11 @@ export function log(message: string) {
 
 /**
  * Emit the Lined banner (header line + trailing blank line) to stdout.
- * Gating (non-TTY, git hooks) lives in `shouldPrintlinedHeader` on the
+ * Gating (non-TTY, git hooks) lives in `shouldPrintLinedHeader` on the
  * Rust side so both CLIs stay in sync.
  */
 export function printHeader() {
-  if (!shouldPrintlinedHeader()) {
+  if (!shouldPrintLinedHeader()) {
     return;
   }
   log(linedHeader());
