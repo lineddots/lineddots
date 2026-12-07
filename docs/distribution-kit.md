@@ -161,10 +161,9 @@ Two mitigations:
 ## Launch sequence (suggested)
 
 1. ✅ Technical SEO (done): OG cards absolute, canonical, JSON-LD, robots, sitemap, noscript.
-2. Add your X handle to `index.html` twitter:site/creator (one edit).
-3. Capture assets (cover, screenshots, 20s trailer from a replay).
-4. List on itch.io + .io directories (no code needed).
-5. Do the iframe-allowlist fix → submit to CrazyGames.
-6. Coordinate a concurrency burst, then: Reddit posts + your friend's YouTube
+2. Capture assets (cover, screenshots, 20s trailer from a replay).
+3. List on itch.io + .io directories (no code needed).
+4. Do the iframe-allowlist fix → submit to CrazyGames.
+5. Coordinate a concurrency burst, then: Reddit posts + your friend's YouTube
    footage + your X clips, ideally clustered in the same week.
-7. Product Hunt launch as a capstone once the above is humming.
+6. Product Hunt launch as a capstone once the above is humming.
