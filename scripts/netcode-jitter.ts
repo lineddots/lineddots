@@ -11,7 +11,7 @@
 //
 //   lined exec tsx scripts/netcode-jitter.ts                       # both modes, 60Hz
 //   lined exec tsx scripts/netcode-jitter.ts --hz 144 --jitter 12 --hitch-every 1200 --hitch-ms 60
-//   lined exec tsx scripts/netcode-jitter.ts --mode tick --url wss://lined.win/ws/lined --origin https://lined.win
+//   lined exec tsx scripts/netcode-jitter.ts --mode tick --url wss://lineddots.up.railway.app/ws/lined --origin https://lineddots.up.railway.app
 //
 // Modes: `legacy` = BIN_POS (server stamps by arrival), `tick` = BIN_POS_TICK
 // (server stamps by the sender's sim tick). Reported per mode:

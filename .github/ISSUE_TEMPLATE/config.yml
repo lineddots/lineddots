@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/lineddots/lineddots/security/advisories/new
     about: Report vulnerabilities and game-integrity exploits privately.
   - name: Play live
-    url: https://lined.win
+    url: https://lineddots.up.railway.app
     about: Try the current production build.

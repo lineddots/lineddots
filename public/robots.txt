@@ -1,4 +1,4 @@
-# Lined — https://lined.win
+# Lined — https://lineddots.up.railway.app
 User-agent: *
 Allow: /
 Disallow: /admin
@@ -11,4 +11,4 @@ Disallow: /gunlab
 Disallow: /fxlab
 Disallow: /customgunlab
 
-Sitemap: https://lined.win/sitemap.xml
+Sitemap: https://lineddots.up.railway.app/sitemap.xml

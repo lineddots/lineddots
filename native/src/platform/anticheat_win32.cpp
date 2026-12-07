@@ -104,7 +104,7 @@ void postReport(const char* event, const std::string& detail) {
       if (request) {
         // No Origin header on purpose: the API lets a non-browser client omit
         // it, and asserting one would tie the report to whichever hostname the
-        // client was built against (the site also answers on lined.win).
+        // client was built against (the backend hostname can change).
         const std::wstring headers = L"Content-Type: application/json\r\n";
 
         sent = WinHttpSendRequest(request, headers.c_str(), static_cast<DWORD>(-1),

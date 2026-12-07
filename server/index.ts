@@ -181,7 +181,7 @@ if (hasBuild) {
   // SPA fallback: every non-API GET serves index.html so client routes
   // (e.g. /play) deep-link and reload correctly.
   //
-  // Per-route canonical: the shell hardcodes `canonical: https://lined.win/`,
+  // Per-route canonical: the shell hardcodes `canonical: https://lineddots.up.railway.app/`,
   // but a page that self-canonicalizes to a DIFFERENT url gets folded into it
   // by Google ("Alternate page with proper canonical tag") — which conflicts
   // with the sitemap listing /play as indexable. For the small allowlist of
@@ -194,8 +194,8 @@ if (hasBuild) {
     shellByRoute.set(
       route,
       shellHtml
-        .replaceAll('href="https://lined.win/"', `href="https://lined.win${route}"`)
-        .replaceAll('content="https://lined.win/"', `content="https://lined.win${route}"`),
+        .replaceAll('href="https://lineddots.up.railway.app/"', `href="https://lineddots.up.railway.app${route}"`)
+        .replaceAll('content="https://lineddots.up.railway.app/"', `content="https://lineddots.up.railway.app${route}"`),
     );
   }
   // Client routes (src/main.tsx). The dev labs and admin stay reachable but

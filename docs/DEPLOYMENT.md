@@ -179,8 +179,8 @@ volume ownership is prepared and the game process runs as the unprivileged Node 
 
 For Cloudflare → Railway → game server, Railway is the one trusted immediate
 proxy. A production check on 2026-09-29 verified that Railway overwrites
-`X-Real-IP` to the visitor's address on both `lined.win` and the public
-Railway URL, even when the caller supplies another value. This is the shared
+`X-Real-IP` to the visitor's address on the Railway URL, even when the caller
+supplies another value. This is the shared
 identity source for HTTP, WebSockets and game rewards. Railway's XFF chain also
 contains another edge address, so selecting its rightmost value gives the wrong
 identity. `CF-Connecting-IP` is ignored because direct Railway callers can forge

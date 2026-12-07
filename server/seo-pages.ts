@@ -15,7 +15,7 @@ import {
   TDM_FRAG_LIMIT,
 } from '../src/game/constants';
 
-const ORIGIN = 'https://lined.win';
+const ORIGIN = 'https://lineddots.up.railway.app';
 
 // Default binds, as in src/controls.ts. Restated here because the runtime image
 // ships only src/game alongside server/ (see Dockerfile).

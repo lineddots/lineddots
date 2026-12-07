@@ -25,7 +25,7 @@ authoritative state, spoof scores/Elo, or otherwise gain an unfair advantage —
 please treat it like a vulnerability and report it **privately** through the channel above rather than demonstrating it on the live server or sharing it publicly.
 
 Responsible testing: do not run denial-of-service, brute-force, or load attacks
-against the production server (`lined.win`). Test against a local build instead.
+against the production server (`lineddots.up.railway.app`). Test against a local build instead.
 
 ## Scope
 
