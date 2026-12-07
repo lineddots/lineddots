@@ -982,6 +982,12 @@ async function copyBundledDocs() {
 async function syncReadmeFromRoot() {
   const rootReadmePath = join(projectDir, '..', '..', 'README.md');
   const packageReadmePath = join(projectDir, 'README.md');
+
+  if (!existsSync(rootReadmePath)) {
+    console.log('\nRoot README not found, keeping the package README');
+    return;
+  }
+
   const [rootReadme, packageReadme] = await Promise.all([
     readFile(rootReadmePath, 'utf8'),
     readFile(packageReadmePath, 'utf8'),
