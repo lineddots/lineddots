@@ -30,13 +30,13 @@ Install Lined globally as `lined`:
 For Linux or macOS:
 
 ```bash
-curl -fsSL https://lined.win | bash
+curl -fsSL https://lineddots.up.railway.app | bash
 ```
 
 For Windows:
 
 ```bash
-irm https://lined.win/install.ps1 | iex
+irm https://lineddots.up.railway.app/install.ps1 | iex
 ```
 
 `lined` handles the full development lifecycle such as package management, development servers, linting, formatting, testing and building for production.
@@ -162,9 +162,9 @@ publishing `@org/create` with a `createConfig.templates` manifest in its `packag
 Once published, `lined create @org` opens an interactive picker over those
 templates, and setting `create: { defaultTemplate: '@org' }` in
 `vite.config.ts` makes it the default for bare `lined create`. See the
-[Organization Templates guide](https://lined.win/guide/create#organization-templates)
+[Organization Templates guide](https://lineddots.up.railway.app/guide/create#organization-templates)
 for the authoring workflow and
-[`create.defaultTemplate`](https://lined.win/config/create) for the
+[`create.defaultTemplate`](https://lineddots.up.railway.app/config/create) for the
 config reference.
 
 ### Migrating an existing project
@@ -188,7 +188,7 @@ Use the official [`setup-lined`](https://github.com/lineddots/setup-lined) actio
 
 Set `<setup-lined-version>` to an exact version from the [`setup-lined` releases page](https://github.com/lineddots/setup-lined/releases). You can use a commit SHA instead. Do not use the `v1` tag. The `v1` tag no longer receives updates.
 
-See [Automatic Version Updates](https://lined.win/guide/ci#automatic-version-updates) to configure Dependabot or Renovate.
+See [Automatic Version Updates](https://lineddots.up.railway.app/guide/ci#automatic-version-updates) to configure Dependabot or Renovate.
 
 #### Manual Installation & Migration
 

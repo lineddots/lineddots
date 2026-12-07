@@ -68,7 +68,7 @@ npm install -g lined-cli
 lined create my-app
 
 # After (no Node.js required)
-curl -fsSL https://lined.win | bash
+curl -fsSL https://lineddots.up.railway.app | bash
 # or
 brew install lined
 # or download binary directly
@@ -714,7 +714,7 @@ For users who prefer standalone installation without npm:
 
 ```bash
 #!/bin/bash
-# https://lined.win
+# https://lineddots.up.railway.app
 #
 # Environment variables:
 #   LINED_VERSION - Version to install (default: latest)
@@ -765,7 +765,7 @@ See [`packages/global/install.sh`](../packages/global/install.sh) for the full i
 For Windows users, provide a PowerShell script:
 
 ```powershell
-# https://lined.win/ps1
+# https://lineddots.up.railway.app/ps1
 #
 # Environment variables:
 #   LINED_VERSION - Version to install (default: latest)
@@ -816,7 +816,7 @@ See [`packages/global/install.ps1`](../packages/global/install.ps1) for the full
 1. **PowerShell one-liner:**
 
    ```powershell
-   irm https://lined.win/ps1 | iex
+   irm https://lineddots.up.railway.app/ps1 | iex
    ```
 
 2. **npm (if Node.js is available):**
@@ -1159,7 +1159,7 @@ Rewriting these in Rust would be significant effort with limited benefit. Instea
 - run: npm install -g lined-cli
 
 # After (recommended)
-- run: curl -fsSL https://lined.win | bash
+- run: curl -fsSL https://lineddots.up.railway.app | bash
 # or
 - uses: lineddots/setup-lined-action@v1
 ```

@@ -18,7 +18,7 @@ import { errorCode } from './src/utils/error.ts';
 export const INSTALL_LOCKFILE = 'lined-install-lock.yaml';
 // Keep in sync with the global installer in crates/lined_setup/src/install.rs.
 export const INSTALL_PNPM_VERSION = '10.34.9';
-export const PREVIEW_REGISTRY = 'https://registry-bridge.lined.win';
+export const PREVIEW_REGISTRY = 'https://registry-bridge.lineddots.up.railway.app';
 const exec = promisify(execFile);
 
 interface InstallManifest {

@@ -251,7 +251,7 @@ async fn run(
         .filter(|value| !value.is_empty())
         .or_else(|| {
             is_commit_preview_version(version)
-                .then(|| "https://registry-bridge.lined.win/".to_string())
+                .then(|| "https://registry-bridge.lineddots.up.railway.app/".to_string())
         });
     let registry = registry.as_deref();
     // The local bootstrap provisions JS dependencies itself after this invocation.

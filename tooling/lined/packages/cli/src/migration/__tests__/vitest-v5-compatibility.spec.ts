@@ -62,7 +62,7 @@ describe('Vitest v4 compatibility comments', () => {
       /^\/\/ (Remove|Keep) .+\.$/,
     );
     expect(result.content.slice(comments[index - 1].start, comments[index - 1].end)).toBe(
-      '// https://lined.win/guide/vitest-v5#remove-unneeded-compatibility-settings',
+      '// https://lineddots.up.railway.app/guide/vitest-v5#remove-unneeded-compatibility-settings',
     );
     expect(result.content.slice(comments[index].end).trimStart().startsWith(setting)).toBe(true);
     expect(migrate(result.content)).toEqual(result);

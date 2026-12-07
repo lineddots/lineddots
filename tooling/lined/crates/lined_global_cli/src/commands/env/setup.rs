@@ -845,7 +845,7 @@ pub(crate) async fn cleanup_legacy_windows_shim(bin_dir: &vt_path::AbsolutePath,
 // Includes lined() shell function wrapper for `lined env use` (evals stdout)
 // Includes shell completion support
 const ENV_TEMPLATE_POSIX: &str = r#"#!/bin/sh
-# Lined environment setup (https://lined.win)
+# Lined environment setup (https://lineddots.up.railway.app)
 __ENV_EXPORTS____vp_bin="__VP_BIN__"
 __vp_fallback="__VP_FALLBACK_BIN__"
 # Split PATH on ':' once; repeated `${PATH#*pattern}` stripping is super-linear on long PATHs.
@@ -971,7 +971,7 @@ fi
 // the built-in with the same name, so a user `count` function would otherwise make `lined env use`
 // report success without setting LINED_NODE_VERSION (#3128). The `lined` completion that clap_complete
 // registers calls bare `commandline`, as fish's own completions do, so this file cannot protect it.
-const ENV_TEMPLATE_FISH: &str = r#"# Lined environment setup (https://lined.win)
+const ENV_TEMPLATE_FISH: &str = r#"# Lined environment setup (https://lineddots.up.railway.app)
 __ENV_EXPORTS__while set -l __vp_idx (builtin contains -i -- "__VP_BIN__" $PATH)
     set -e PATH[$__vp_idx]
 end
@@ -1040,7 +1040,7 @@ builtin complete -c linedr --keep-order --exclusive --arguments "(__vpr_complete
 // Every shadowable built-in carries the `%` sigil: Nushell resolves names at parse time, and
 // env.nu is parsed after the user's config, so a user `def update []` would otherwise replace
 // the built-in and stop Nushell at startup. `NuSyntax::Legacy` strips the sigils.
-const ENV_TEMPLATE_NU: &str = r#"# Lined environment setup (https://lined.win)
+const ENV_TEMPLATE_NU: &str = r#"# Lined environment setup (https://lineddots.up.railway.app)
 __ENV_EXPORTS__$env.PATH = ($env.PATH | where { $in != "__VP_BIN__" and $in != "__VP_FALLBACK_BIN__" } | %prepend "__VP_BIN__" | %append "__VP_FALLBACK_BIN__")
 
 # Shell function wrapper: intercepts `lined env use` to parse its stdout,
@@ -1124,7 +1124,7 @@ def "nu-complete linedr" [buffer: string, place: any] {
 export extern "linedr" [...args: string@"nu-complete linedr"]
 "#;
 
-const ENV_TEMPLATE_PS1: &str = r#"# Lined environment setup (https://lined.win)
+const ENV_TEMPLATE_PS1: &str = r#"# Lined environment setup (https://lineddots.up.railway.app)
 __ENV_EXPORTS__$__vp_bin = '__VP_BIN_WIN__'
 $__vp_fallback = '__VP_FALLBACK_BIN_WIN__'
 $env:PATH = @(
@@ -1177,7 +1177,7 @@ Register-ArgumentCompleter -Native -CommandName linedr -ScriptBlock $__vpr_comp
 // PowerShell consuming common parameters such as -Verbose or its -V alias.
 // Bare -- recovery is inspired by mise's __mise_restore_double_dash:
 // https://github.com/jdx/mise/blob/34ec0439c868379be87a28591f50d41f84fb8d02/src/shell/pwsh.rs#L45-L103
-const LINED_WRAPPER_PS1: &str = r#"# Lined PowerShell wrapper (https://lined.win)
+const LINED_WRAPPER_PS1: &str = r#"# Lined PowerShell wrapper (https://lineddots.up.railway.app)
 $__vp_bin = '__VP_BIN_WIN__'
 # PowerShell consumes the first bare -- when calling a script. Recover its
 # position from the caller's AST, without evaluating argument expressions again.

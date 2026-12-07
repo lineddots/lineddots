@@ -85,7 +85,7 @@ describe('detectMigrationWarnings', () => {
 
   describe('Turborepo', () => {
     const warning =
-      'Turborepo detected. Task orchestration and caching were not migrated. lined run does not read Turborepo configuration. See https://lined.win/guide/run and https://lined.win/guide/cache.';
+      'Turborepo detected. Task orchestration and caching were not migrated. lined run does not read Turborepo configuration. See https://lineddots.up.railway.app/guide/run and https://lineddots.up.railway.app/guide/cache.';
 
     describe.each(['.', 'packages/app'])('in %s', (packagePath) => {
       const packages = [{ name: 'app', path: 'packages/app' }];

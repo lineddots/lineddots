@@ -1072,7 +1072,7 @@ mod tests {
     #[test]
     fn test_remove_lined_lines_posix() {
         let matcher = default_source_matcher();
-        let content = "# existing config\nexport FOO=bar\n\n# Lined bin (https://lined.win)\n. \"$HOME/.lined/env\"\n";
+        let content = "# existing config\nexport FOO=bar\n\n# Lined bin (https://lineddots.up.railway.app)\n. \"$HOME/.lined/env\"\n";
         let result = remove_lined_lines(content, &matcher, "env");
         assert_eq!(&*result, "# existing config\nexport FOO=bar\n");
     }
@@ -1130,7 +1130,7 @@ mod tests {
     #[test]
     fn test_remove_lined_lines_ignores_marker_with_unmatched_path() {
         let matcher = default_source_matcher();
-        let content = "# existing\n\n# Lined bin (https://lined.win)\n. \"/opt/old-lined/env\"\n";
+        let content = "# existing\n\n# Lined bin (https://lineddots.up.railway.app)\n. \"/opt/old-lined/env\"\n";
         let result = remove_lined_lines(content, &matcher, "env");
         assert_eq!(&*result, content);
     }
@@ -1146,7 +1146,7 @@ mod tests {
     #[test]
     fn test_remove_lined_lines_fish() {
         let matcher = default_source_matcher();
-        let content = "# existing config\n\n# Lined bin (https://lined.win)\nsource \"$HOME/.lined/env.fish\"\n";
+        let content = "# existing config\n\n# Lined bin (https://lineddots.up.railway.app)\nsource \"$HOME/.lined/env.fish\"\n";
         let result = remove_lined_lines(content, &matcher, "env.fish");
         assert_eq!(&*result, "# existing config\n");
     }
@@ -1154,7 +1154,7 @@ mod tests {
     #[test]
     fn test_remove_lined_lines_nushell() {
         let matcher = default_source_matcher();
-        let content = "# existing config\n\n# Lined bin (https://lined.win)\nsource '~/.lined/env.nu'\n";
+        let content = "# existing config\n\n# Lined bin (https://lineddots.up.railway.app)\nsource '~/.lined/env.nu'\n";
         let result = remove_lined_lines(content, &matcher, "env.nu");
         assert_eq!(&*result, "# existing config\n");
     }
@@ -1170,7 +1170,7 @@ mod tests {
     #[test]
     fn test_remove_lined_lines_preserves_surrounding() {
         let matcher = default_source_matcher();
-        let content = "# before\nexport A=1\n\n# Lined bin (https://lined.win)\n. \"$HOME/.lined/env\"\n# after\nexport B=2\n";
+        let content = "# before\nexport A=1\n\n# Lined bin (https://lineddots.up.railway.app)\n. \"$HOME/.lined/env\"\n# after\nexport B=2\n";
         let result = remove_lined_lines(content, &matcher, "env");
         assert_eq!(&*result, "# before\nexport A=1\n# after\nexport B=2\n");
     }
@@ -1182,7 +1182,7 @@ mod tests {
         let home_dir = temp_path.join(".lined");
         let matcher = linedSourceMatcher::new(&home_dir, &temp_path);
         let profile_path = temp_path.join(".zshrc");
-        let original = "# my config\nexport FOO=bar\n\n# Lined bin (https://lined.win)\n. \"$HOME/.lined/env\"\n";
+        let original = "# my config\nexport FOO=bar\n\n# Lined bin (https://lineddots.up.railway.app)\n. \"$HOME/.lined/env\"\n";
         std::fs::write(&profile_path, original).unwrap();
 
         let profiles = vec![AffectedProfile {

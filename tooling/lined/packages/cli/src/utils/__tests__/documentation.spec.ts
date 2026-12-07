@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 it.each([
-  'https://lined.win',
+  'https://lineddots.up.railway.app',
   'https://rfc-vitest-v5-upgrade-lined-dev.lineddots-docs.workers.dev',
 ])('uses the native documentation origin %s', async (origin) => {
   vi.mocked(nativeDocumentationUrl).mockImplementation((path) => `${origin}${path}`);
@@ -42,7 +42,7 @@ it.each([
   expect(property.comment).toContain(
     '// https://vitest.dev/guide/migration/#clearmocks-is-enabled-by-default',
   );
-  const agent = 'Docs: https://lined.win/guide/. Upstream: https://vitest.dev/guide/migration/';
+  const agent = 'Docs: https://lineddots.up.railway.app/guide/. Upstream: https://vitest.dev/guide/migration/';
   const rewritten = rewriteDocumentationLinks(agent);
   expect(rewritten).toBe(`Docs: ${origin}/guide/. Upstream: https://vitest.dev/guide/migration/`);
   expect(rewriteDocumentationLinks(rewritten)).toBe(rewritten);

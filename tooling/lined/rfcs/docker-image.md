@@ -213,7 +213,7 @@ The image installs `lined` with the official install script, pinned to the relea
 version:
 
 ```dockerfile
-RUN curl -fsSL https://lined.win | LINED_VERSION="${LINED_VERSION}" bash
+RUN curl -fsSL https://lineddots.up.railway.app | LINED_VERSION="${LINED_VERSION}" bash
 ```
 
 The publish job runs after the npm release, so the pinned version is already on

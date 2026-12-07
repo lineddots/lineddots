@@ -6,5 +6,5 @@ export function documentationUrl(path: `/${string}`): string {
 
 /** Keep generated agent guidance on the same documentation version as the CLI. */
 export function rewriteDocumentationLinks(content: string): string {
-  return content.replaceAll('https://lined.win/guide/', documentationUrl('/guide/'));
+  return content.replaceAll('https://lineddots.up.railway.app/guide/', documentationUrl('/guide/'));
 }

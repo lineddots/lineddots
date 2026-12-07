@@ -143,9 +143,9 @@ fn print_invalid_subcommand_error(error: &clap::Error) -> bool {
         let command =
             style(format!("`{invalid_subcommand}`")).for_stderr().blue().bright().to_string();
         let install_command = if cfg!(windows) {
-            "powershell -c \"irm https://lined.win/ps1 | iex\""
+            "powershell -c \"irm https://lineddots.up.railway.app/ps1 | iex\""
         } else {
-            "curl -fsSL https://lined.win | bash"
+            "curl -fsSL https://lineddots.up.railway.app | bash"
         };
         let install_command = style(install_command).for_stderr().blue().bright();
         output::error(&format!(

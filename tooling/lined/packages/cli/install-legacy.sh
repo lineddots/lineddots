@@ -1,6 +1,6 @@
 #!/bin/bash
 # Lined CLI Installer
-# https://lined.win
+# https://lineddots.up.railway.app
 #
 # Invoked by install.sh with an acquired binary, resolved version, and optional preview ref.
 # Target resolution and platform downloads belong to the bootstrap.
@@ -29,7 +29,7 @@ LINED_VERSION="${LINED_VERSION:-latest}"
 LOCAL_TGZ="${LINED_LOCAL_TGZ:-}"
 # PR number or commit SHA to install as a test build (registry bridge mode)
 PR_VERSION="${LINED_PR_VERSION:-}"
-BRIDGE_REGISTRY="https://registry-bridge.lined.win/"
+BRIDGE_REGISTRY="https://registry-bridge.lineddots.up.railway.app/"
 
 # Colors for output
 RED='\033[0;31m'
@@ -537,7 +537,7 @@ append_source_to_file() {
 
   {
     printf '\n'
-    printf '%s\n' "# Lined bin (https://lined.win)"
+    printf '%s\n' "# Lined bin (https://lineddots.up.railway.app)"
     printf '%s\n' "$source_line"
   } >> "$shell_config"
   return 0
@@ -704,7 +704,7 @@ configure_bash_path() {
 
 configure_fish_path() {
   local fish_config="${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/lined.fish"
-  local fish_content="# Lined bin (https://lined.win)
+  local fish_content="# Lined bin (https://lineddots.up.railway.app)
 source \"$CONFIG_DIR_REF_FISH/env.fish\"
 "
 
@@ -739,7 +739,7 @@ configure_nushell_path() {
   fi
 
   local nushell_autoload="$nushell_dir/lined.nu"
-  local nushell_content="# Lined bin (https://lined.win)
+  local nushell_content="# Lined bin (https://lineddots.up.railway.app)
 source \"$CONFIG_DIR_REF_NU/env.nu\"
 "
 

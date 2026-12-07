@@ -1,8 +1,8 @@
 # Lined CLI Installer for Windows
-# https://lined.win/ps1
+# https://lineddots.up.railway.app/ps1
 #
 # Usage:
-#   irm https://lined.win/ps1 | iex
+#   irm https://lineddots.up.railway.app/ps1 | iex
 #
 # Environment variables:
 #   LINED_VERSION - Version to install (default: latest)
@@ -34,8 +34,8 @@ $PrVersion = $env:LINED_PR_VERSION
 # canonical 0.0.0-commit.<sha> tarball; the registry (BridgeRegistry) resolves
 # those commit versions (and proxies everything else to npmjs) so a full install
 # pulls a coherent, clearly-defined test build.
-$BridgeDownloadBase = "https://registry-bridge.lined.win/lineddots/lined"
-$BridgeRegistry = "https://registry-bridge.lined.win/"
+$BridgeDownloadBase = "https://registry-bridge.lineddots.up.railway.app/lineddots/lined"
+$BridgeRegistry = "https://registry-bridge.lineddots.up.railway.app/"
 $SupportedProvenancePredicateTypes = @(
     "https://slsa.dev/provenance/v1",
     "https://slsa.dev/provenance/v0.2"
@@ -44,7 +44,7 @@ $SupportedProvenancePredicateTypes = @(
 $script:InstallStopSignal = 'LINED_INSTALL_STOP'
 $script:PackageMetadata = $null
 # Legacy is published beside this bootstrap; preview builds rewrite this origin.
-$LegacyInstallerUrl = if ($env:LINED_LEGACY_INSTALLER_URL) { $env:LINED_LEGACY_INSTALLER_URL } else { 'https://lined.win/install-legacy.ps1' }
+$LegacyInstallerUrl = if ($env:LINED_LEGACY_INSTALLER_URL) { $env:LINED_LEGACY_INSTALLER_URL } else { 'https://lineddots.up.railway.app/install-legacy.ps1' }
 $InstallerDirectory = $PSScriptRoot
 
 function Write-Info {

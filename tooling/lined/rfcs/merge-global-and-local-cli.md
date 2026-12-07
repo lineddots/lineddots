@@ -91,7 +91,7 @@ This decouples the `lined` binary from lined's internal file layout.
 
 **Install flows:**
 
-- **Production** (`curl -fsSL https://lined.win | bash`):
+- **Production** (`curl -fsSL https://lineddots.up.railway.app | bash`):
   Downloads the CLI platform archive from `@lined/cli-{platform}`
   and extracts the binary and its bundled `lined-install-lock.yaml`. The script
   delegates to the binary's self-setup, which generates the wrapper `package.json`,

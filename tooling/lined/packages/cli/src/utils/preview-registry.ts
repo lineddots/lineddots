@@ -8,12 +8,12 @@ import { LINED_VERSION } from './constants.ts';
 import { readJsonFile } from './json.ts';
 import { editYamlFile } from './yaml.ts';
 
-const DEFAULT_BRIDGE_REGISTRY = 'https://registry-bridge.lined.win/';
+const DEFAULT_BRIDGE_REGISTRY = 'https://registry-bridge.lineddots.up.railway.app/';
 const REGISTRY_MARKER = '# lined preview build registry bridge (auto-added by lined)';
 // Host used to recognize a bridge registry that we (or the harness) wrote, so a
 // non-preview run can clean it up. Matches the default and any LINED_REGISTRY_BRIDGE
 // pointed at the same host.
-const BRIDGE_HOST = 'registry-bridge.lined.win';
+const BRIDGE_HOST = 'registry-bridge.lineddots.up.railway.app';
 
 /**
  * Registry bridge that serves PR preview builds as ordinary `0.0.0-commit.<sha>`

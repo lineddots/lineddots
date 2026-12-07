@@ -16,7 +16,7 @@ The `install.sh` script adds the following block to shell profiles:
 
 ```
 <blank line>
-# Lined bin (https://lined.win)
+# Lined bin (https://lineddots.up.railway.app)
 . "$HOME/.lined/env"
 ```
 
@@ -24,7 +24,7 @@ For fish shell:
 
 ```
 <blank line>
-# Lined bin (https://lined.win)
+# Lined bin (https://lineddots.up.railway.app)
 source "$HOME/.lined/env.fish"
 ```
 
@@ -167,7 +167,7 @@ Unless `--yes` is passed:
 For each affected file, remove:
 
 1. The sourcing line (`. "$HOME/.lined/env"` or `source ... env.fish`)
-2. The comment line above it (`# Lined bin (https://lined.win)`)
+2. The comment line above it (`# Lined bin (https://lineddots.up.railway.app)`)
 3. The blank line before the comment (added by the install script)
 
 Shell profile cleanup is non-fatal — if a file can't be written, a warning is printed and the process continues.

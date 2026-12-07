@@ -1,5 +1,5 @@
 # Lined CLI Installer for Windows
-# https://lined.win/ps1
+# https://lineddots.up.railway.app/ps1
 #
 # Invoked by install.ps1 with an acquired binary, resolved version, and optional preview ref.
 # Target resolution and platform downloads belong to the bootstrap.
@@ -32,7 +32,7 @@ $ViteVersion = if ($env:LINED_VERSION) { $env:LINED_VERSION } else { "latest" }
 $LocalTgz = $env:LINED_LOCAL_TGZ
 # PR number or commit SHA to install as a test build (registry bridge mode)
 $PrVersion = $env:LINED_PR_VERSION
-$BridgeRegistry = "https://registry-bridge.lined.win/"
+$BridgeRegistry = "https://registry-bridge.lineddots.up.railway.app/"
 
 function Write-Info {
     param([string]$Message)
@@ -82,7 +82,7 @@ lined.exe could not start (exit code 0xC0000135).
 This usually means Microsoft Visual C++ 2015-2022 Redistributable ($arch) is not installed.
 
 Install: $vcUrl
-Then re-run: irm https://lined.win/ps1 | iex
+Then re-run: irm https://lineddots.up.railway.app/ps1 | iex
 "@
 }
 
@@ -638,7 +638,7 @@ function Configure-Nushell {
 
     $autoloadFile = Join-Path $autoloadDir "lined.nu"
     $nuEnvRef= (Join-Path $ConfigDir "env.nu") -replace [regex]::Escape($env:USERPROFILE), '~'
-    $content = "# Lined bin (https://lined.win)`n" + ("source '"+ $nuEnvRef +"'") + "`n"
+    $content = "# Lined bin (https://lineddots.up.railway.app)`n" + ("source '"+ $nuEnvRef +"'") + "`n"
 
     try {
         New-Item -ItemType Directory -Force -Path $autoloadDir | Out-Null

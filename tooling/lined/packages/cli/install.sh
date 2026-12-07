@@ -1,9 +1,9 @@
 #!/bin/bash
 # Lined CLI Installer
-# https://lined.win
+# https://lineddots.up.railway.app
 #
 # Usage:
-#   curl -fsSL https://lined.win | bash
+#   curl -fsSL https://lineddots.up.railway.app | bash
 #
 # Environment variables:
 #   LINED_VERSION - Version to install (default: latest)
@@ -40,8 +40,8 @@ PR_VERSION="${LINED_PR_VERSION:-}"
 # canonical 0.0.0-commit.<sha> tarball; the registry (BRIDGE_REGISTRY) resolves
 # those commit versions (and proxies everything else to npmjs) so a full install
 # pulls a coherent, clearly-defined test build.
-BRIDGE_DOWNLOAD_BASE="https://registry-bridge.lined.win/lineddots/lined"
-BRIDGE_REGISTRY="https://registry-bridge.lined.win/"
+BRIDGE_DOWNLOAD_BASE="https://registry-bridge.lineddots.up.railway.app/lineddots/lined"
+BRIDGE_REGISTRY="https://registry-bridge.lineddots.up.railway.app/"
 
 RED='\033[0;31m'
 BLUE='\033[0;34m'
@@ -51,7 +51,7 @@ PACKAGE_METADATA=""
 PLATFORM_TARBALL_URL=""
 PLATFORM_INTEGRITY=""
 # Legacy is published beside this bootstrap; preview builds rewrite this origin.
-LEGACY_INSTALLER_URL="${LINED_LEGACY_INSTALLER_URL:-https://lined.win/install-legacy.sh}"
+LEGACY_INSTALLER_URL="${LINED_LEGACY_INSTALLER_URL:-https://lineddots.up.railway.app/install-legacy.sh}"
 INSTALLER_PATH="${BASH_SOURCE[0]:-}"
 
 info() {

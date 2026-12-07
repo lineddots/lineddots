@@ -55,7 +55,7 @@ pub(super) async fn configure() -> Result<(), Error> {
         };
         let source = if shell == "bash" || shell == "zsh" { "." } else { "source" };
         let line = format!("{source} \"{escaped}\"");
-        let content = format!("# Lined bin (https://lined.win)\n{line}\n");
+        let content = format!("# Lined bin (https://lineddots.up.railway.app)\n{line}\n");
         match profile.kind {
             ShellProfileKind::Snippet => {
                 let parent = path.parent().ok_or(Error::CliBinaryNotFound)?;

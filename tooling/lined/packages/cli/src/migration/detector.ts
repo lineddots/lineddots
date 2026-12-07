@@ -96,7 +96,7 @@ const MIGRATION_WARNING_DETECTIONS = [
     match: 'any',
     configFiles: ['turbo.json', 'turbo.jsonc'],
     warning:
-      'Turborepo detected. Task orchestration and caching were not migrated. lined run does not read Turborepo configuration. See https://lined.win/guide/run and https://lined.win/guide/cache.',
+      'Turborepo detected. Task orchestration and caching were not migrated. lined run does not read Turborepo configuration. See https://lineddots.up.railway.app/guide/run and https://lineddots.up.railway.app/guide/cache.',
   },
 ] as const;
 

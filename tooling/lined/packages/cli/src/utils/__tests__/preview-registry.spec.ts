@@ -8,7 +8,7 @@ import { PackageManager } from '../../types/index.ts';
 import { isPreviewlinedVersion, reconcilePreviewBridgeRegistry } from '../preview-registry.ts';
 
 const PREVIEW = '0.0.0-commit.81dee3abe99a61a28ebf112da4f76f2a32aec8b4';
-const BRIDGE = 'https://registry-bridge.lined.win/';
+const BRIDGE = 'https://registry-bridge.lineddots.up.railway.app/';
 
 describe('isPreviewlinedVersion', () => {
   it('flags 0.0.0-<prerelease> preview builds', () => {

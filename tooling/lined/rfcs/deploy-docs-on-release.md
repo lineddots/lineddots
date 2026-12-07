@@ -4,13 +4,13 @@
 
 ## Summary
 
-Stop deploying lined.win on every push to `main`. Deploy it from the release
+Stop deploying lineddots.up.railway.app on every push to `main`. Deploy it from the release
 workflow after the npm packages and the GitHub release are published, and keep
 `workflow_dispatch` for manual deploys. The site and the install scripts then
 always describe the latest released `lined`.
 
 Pushes to `main` keep an automatic deploy, but to a dedicated preview project
-at `https://main.lined.win` (a CNAME to `lined-main.void.app`), so
+at `https://main.lineddots.up.railway.app` (a CNAME to `lined-main.void.app`), so
 developers can read the latest docs on `main` before the next release.
 
 ## Current behavior
@@ -21,8 +21,8 @@ builds the VitePress site and deploys it to the `lined` void.app project.
 
 The docs build copies the install scripts into the site
 (`docs/package.json` `build` script copies them into `docs/public/`).
-`https://lined.win` redirects to `https://lined.win/install.sh`, and
-`https://lined.win/ps1` to `install.ps1`. The docs deploy is therefore also the
+`https://lineddots.up.railway.app` redirects to `https://lineddots.up.railway.app/install.sh`, and
+`https://lineddots.up.railway.app/ps1` to `install.ps1`. The docs deploy is therefore also the
 production channel for the installer.
 
 The release pipeline is separate. Merging a release PR bumps
@@ -189,7 +189,7 @@ jobs:
           void-token: ${{ secrets.VOID_TOKEN }}
 ```
 
-- `https://main.lined.win` always shows the docs at the head of `main`,
+- `https://main.lineddots.up.railway.app` always shows the docs at the head of `main`,
   including unreleased features. Developers get a stable link to share,
   without a release or a manual dispatch.
 - A dedicated project, not the shared `lined-staging` one: PR previews
@@ -201,7 +201,7 @@ jobs:
   builds.
 - Setup before the workflow lands: create the `lined-main` project on the
   void platform (the deploy uses the same `VOID_TOKEN` secret), add the DNS
-  CNAME `main.lined.win` -> `lined-main.void.app`, and attach the
+  CNAME `main.lineddots.up.railway.app` -> `lined-main.void.app`, and attach the
   custom domain to the project.
 
 `deploy-docs-preview.yml` keeps its trigger, its `lined-staging.void.app`
@@ -210,17 +210,17 @@ staging deploys remain the place to review docs changes before merge.
 
 ### Origin-aware install URLs in the docs
 
-The docs hardcode the production installer shortcuts (`https://lined.win`,
-`https://lined.win/ps1`) in markdown code blocks and in the homepage Vue
+The docs hardcode the production installer shortcuts (`https://lineddots.up.railway.app`,
+`https://lineddots.up.railway.app/ps1`) in markdown code blocks and in the homepage Vue
 components. A preview deploy must point them at its own install scripts
-instead (for example `https://main.lined.win/install.sh`), or readers of
+instead (for example `https://main.lineddots.up.railway.app/install.sh`), or readers of
 unreleased install docs run the production installer.
 
 The composite action passes its `site-origin` input to the docs build as
 `DOCS_SITE_ORIGIN`. When the variable is set:
 
 - A markdown-it rule in `.vitepress/config.mts` rewrites the install URLs in
-  fenced code, inline code, text, and link hrefs. Other `lined.win`
+  fenced code, inline code, text, and link hrefs. Other `lineddots.up.railway.app`
   subdomains (`setup.`, `registry-bridge.`) stay untouched.
 - The Vue components (homepage install command, AI copy prompt) read
   `__DOCS_*__` define constants computed from the same origin. The AI prompt
@@ -249,7 +249,7 @@ safe path.
 ### No chicken-and-egg on the installer
 
 The docs build in the release run installs `lined` through `setup-lined`, which
-fetches the install script currently deployed on lined.win. The run builds
+fetches the install script currently deployed on lineddots.up.railway.app. The run builds
 the site with the previous script, then the deploy replaces it. Fresh installs
 after the deploy get the new script together with the new binaries.
 
@@ -271,8 +271,8 @@ after the deploy get the new script together with the new binaries.
 
 | Event                                                | Before                      | After                                           |
 | ---------------------------------------------------- | --------------------------- | ----------------------------------------------- |
-| Docs change merges to `main`                         | Production deploy           | Preview deploy to `main.lined.win`           |
-| `install.sh` / `install.ps1` change merges to `main` | Production deploy           | Preview deploy to `main.lined.win`           |
+| Docs change merges to `main`                         | Production deploy           | Preview deploy to `main.lineddots.up.railway.app`           |
+| `install.sh` / `install.ps1` change merges to `main` | Production deploy           | Preview deploy to `main.lineddots.up.railway.app`           |
 | Stable release published                             | No docs deploy              | Production deploy from the release commit       |
 | Prerelease published                                 | No docs deploy              | No docs deploy (`main` preview already current) |
 | Manual dispatch                                      | Redundant with push deploys | The escape hatch for urgent production updates  |
@@ -283,13 +283,13 @@ after the deploy get the new script together with the new binaries.
   release unless someone dispatches a deploy. Today they go live within
   minutes of merge. They do reach `lined-main` within minutes.
 - The production site lags `main` by design. Contributors who expect merged
-  docs on lined.win must link to `main.lined.win` until the next
+  docs on lineddots.up.railway.app must link to `main.lineddots.up.railway.app` until the next
   release.
 - One more job in `release.yml`, and the release run gains the docs build time
   (a few minutes, in parallel with the Docker publish).
 - Two sites can index in search engines. The preview project should send
   `noindex` (or the theme should emit it when the site URL is not
-  lined.win) so `main.lined.win` does not compete with production.
+  lineddots.up.railway.app) so `main.lineddots.up.railway.app` does not compete with production.
 
 ## Alternatives considered
 

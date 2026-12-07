@@ -435,11 +435,11 @@ mod tests {
             )
             .subcommand(Command::new("inspect").visible_alias("show").about("Inspect the input"));
 
-        let doc = help_doc_from_command(command, Some("https://lined.win/example".into()));
+        let doc = help_doc_from_command(command, Some("https://lineddots.up.railway.app/example".into()));
 
         assert_eq!(doc.usage, "lined example [OPTIONS] [path] [COMMAND]");
         assert_eq!(doc.summary, ["Run an example command"]);
-        assert_eq!(doc.documentation_url.as_deref(), Some("https://lined.win/example"));
+        assert_eq!(doc.documentation_url.as_deref(), Some("https://lineddots.up.railway.app/example"));
         assert_eq!(doc.sections.len(), 4);
 
         let HelpSection::Rows { title, rows } = &doc.sections[0] else {

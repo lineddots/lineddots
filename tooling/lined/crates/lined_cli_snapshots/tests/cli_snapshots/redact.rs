@@ -570,8 +570,8 @@ pub fn redact_output(
 ) -> String {
     // Keep installation guidance snapshots portable while matching the full platform command.
     output = output.replace(
-        "powershell -c \"irm https://lined.win/ps1 | iex\"",
-        "curl -fsSL https://lined.win | bash",
+        "powershell -c \"irm https://lineddots.up.railway.app/ps1 | iex\"",
+        "curl -fsSL https://lineddots.up.railway.app | bash",
     );
     // Piped Windows commands retain CRLF, unlike the rendered PTY output.
     {

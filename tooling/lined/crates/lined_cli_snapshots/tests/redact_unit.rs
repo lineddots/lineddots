@@ -873,10 +873,10 @@ fn normalizes_native_separators_without_a_matching_path_redaction() {
 #[cfg(windows)]
 #[test]
 fn collapses_debug_escaped_separators_and_preserves_urls() {
-    let input = "at \"E:\\\\Temp\\\\ws\\\\src\" see https://lined.win/guide/\n".to_owned();
+    let input = "at \"E:\\\\Temp\\\\ws\\\\src\" see https://lineddots.up.railway.app/guide/\n".to_owned();
     assert_eq!(
         redact_output(input, &[("E:\\Temp\\ws", "<workspace>")], true),
-        "at \"<workspace>/src\" see https://lined.win/guide/\n"
+        "at \"<workspace>/src\" see https://lineddots.up.railway.app/guide/\n"
     );
 }
 

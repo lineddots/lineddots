@@ -61,7 +61,7 @@ resulting trees are committed again.
 | `create-vite-plus` | `create-lined` |
 | `vitePlus` config key, `VITE_PLUS` | `lined`, `LINED` |
 | `Vite+` product name | `Lined` |
-| `voidzero-dev/vite-plus`, `viteplus.dev`, `vite.plus` | `lineddots/lined`, `lined.win` |
+| `voidzero-dev/vite-plus`, `viteplus.dev`, `vite.plus` | `lineddots/lined`, `lineddots.up.railway.app` |
 | `voidzero-dev/setup-vp` | `lineddots/setup-lined` |
 
 ## What the rebrand leaves alone

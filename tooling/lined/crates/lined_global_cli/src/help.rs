@@ -750,9 +750,9 @@ Options:
             usage: "lined demo".into(),
             summary: vec![],
             sections: vec![],
-            documentation_url: Some("https://lined.win/guide/demo".into()),
+            documentation_url: Some("https://lineddots.up.railway.app/guide/demo".into()),
         });
 
-        assert!(strip_ansi(&output).contains("Documentation: https://lined.win/guide/demo"));
+        assert!(strip_ansi(&output).contains("Documentation: https://lineddots.up.railway.app/guide/demo"));
     }
 }

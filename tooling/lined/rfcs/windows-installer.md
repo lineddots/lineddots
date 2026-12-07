@@ -6,7 +6,7 @@ Implemented
 
 ## Summary
 
-Add a standalone `lined-setup.exe` Windows installer binary, distributed via GitHub Releases, that installs the lined CLI without requiring PowerShell. This complements the existing `irm https://lined.win/ps1 | iex` script-based installer. Modeled after `rustup-init.exe`.
+Add a standalone `lined-setup.exe` Windows installer binary, distributed via GitHub Releases, that installs the lined CLI without requiring PowerShell. This complements the existing `irm https://lineddots.up.railway.app/ps1 | iex` script-based installer. Modeled after `rustup-init.exe`.
 
 ## Motivation
 
@@ -15,7 +15,7 @@ Add a standalone `lined-setup.exe` Windows installer binary, distributed via Git
 The current Windows installation requires running a PowerShell command:
 
 ```powershell
-irm https://lined.win/ps1 | iex
+irm https://lineddots.up.railway.app/ps1 | iex
 ```
 
 This has several friction points:
@@ -450,7 +450,7 @@ The release workflow already creates GitHub Releases. Add build + upload steps f
 
 ### Phase 2: Direct Download URL (done)
 
-`https://lined.win/lined-setup` redirects (302) to `https://setup.lined.win` through `docs/public/_redirects`. Installation docs link to the user-facing `lined.win` URL.
+`https://lineddots.up.railway.app/lined-setup` redirects (302) to `https://setup.lineddots.up.railway.app` through `docs/public/_redirects`. Installation docs link to the user-facing `lineddots.up.railway.app` URL.
 
 ### Phase 3: Package Managers
 
@@ -606,7 +606,7 @@ Embed the PowerShell script in a self-extracting exe. Fragile, still requires Po
 ### Phase 4: Documentation & Distribution (done)
 
 - Updated installation docs on website (`docs/guide/index.md`)
-- Added `lined.win/lined-setup.exe` redirect via Netlify (`netlify.toml`)
+- Added `lineddots.up.railway.app/lined-setup.exe` redirect via Netlify (`netlify.toml`)
 - winget, chocolatey, scoop submission deferred to future work
 
 ## Testing Strategy
