@@ -220,7 +220,7 @@ if (hasBuild) {
   });
 } else if (!dev) {
   console.warn(
-    '[server] No dist/ build found. Run `npm run build` before `npm start`.',
+    '[server] No dist/ build found. Run `lined run build` before `lined run start`.',
   );
 }
 
@@ -343,6 +343,6 @@ server.listen(port, host, () => {
       `(token auth ${adminApiTokenEnabled ? 'ENABLED' : 'disabled — set ADMIN_API_TOKEN'})`,
   );
   if (!hasBuild && dev) {
-    console.log('>   dev mode: run `npm run dev:web` (Vite) for the client.');
+    console.log('>   dev mode: run `lined run dev:web` for the client.');
   }
 });

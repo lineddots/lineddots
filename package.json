@@ -22,7 +22,7 @@
     "build": "lined build --config lined.config.ts",
     "preview": "lined preview",
     "start": "NODE_ENV=production tsx server/index.ts",
-    "serve": "npm run build && npm run start",
+    "serve": "lined run build && lined run start",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit",
     "test:security": "node --import tsx --test tests/security.test.ts"

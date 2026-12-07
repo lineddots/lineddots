@@ -194,10 +194,10 @@ The cookie session expires after 30 days on the server, and session tokens are
 stored as SHA-256 hashes. Existing sessions older than that require a new login.
 Metrics bearer tokens authorize only reads under `/api/admin/metrics/`.
 
-Run `npm run test:security`, `npm run typecheck`, `npm run lint` and
+Run `lined run test:security`, `lined run typecheck`, `lined run lint` and
 `npm audit` before shipping. The client build is what the
 [Image workflow](../.github/workflows/image.yml) runs on every push to `master`
-(and again after each toolchain rebuild); a local `npm run build` needs the
+(and again after each toolchain rebuild); a local `lined run build` needs the
 toolchain, as described above. CodeQL analyzes JavaScript/TypeScript on pull
 requests and weekly. GitHub dependency alerts, security updates, secret scanning
 and push protection must remain enabled.

@@ -111,13 +111,13 @@ that app image on pushes to `master`, and again after each toolchain rebuild).
 The project config is [`lined.config.ts`](lined.config.ts); `lined` also carries
 the runtime the server uses (`lined env which node`).
 
-The `lined` command that `npm run dev` and `npm run build` invoke is installed
-from the vendored Vite fork in [`tooling/vite`](tooling/vite) — the tree that
-provides the `vite` specifier the React/Tailwind plugins import. That fork ships
-as source: `dist/` is build output, so on a clean checkout both commands need
-the fork built first. The [`Dockerfile`](Dockerfile) gets it from the toolchain
-image — for the app build it swaps in the toolchain's own Vite core — so the
-reproducible path on a clean checkout is that image:
+The `lined` binary that the `dev` and `build` tasks call is the vendored Vite
+fork in [`tooling/vite`](tooling/vite) — the tree that provides the `vite`
+specifier the React/Tailwind plugins import. That fork ships as source: `dist/`
+is build output, so on a clean checkout those tasks need the fork built first.
+The [`Dockerfile`](Dockerfile) gets it from the toolchain image — for the app
+build it swaps in the toolchain's own Vite core — so the reproducible path on a
+clean checkout is that image:
 
 ```bash
 # pulls ghcr.io/lineddots/lined-toolchain and builds the client + server image
@@ -137,20 +137,25 @@ above reuses it. `TOOLCHAIN_IMAGE=<tag>` overrides the base image.
 **Prerequisites:** Node **24 LTS** (or 26+; `engines` is `>=24 <25 || >=26`).
 With [`fnm`](https://github.com/Schniz/fnm) or `nvm`, e.g. `fnm use 24`. The
 toolchain provisions the exact Node the server runs on, so you don't have to
-match production.
+match production. You also need **`lined`** on your `PATH`: it is this repo's
+package manager, task runner and bundler (see [Toolchain](#toolchain)).
 
 ```bash
 git clone https://github.com/lineddots/lineddots.git
 cd lined
-npm install
-npm run dev
+lined install       # --frozen-lockfile in CI/Docker: exactly the committed lockfile
+lined run dev       # or `linedr dev`
 ```
 
-On a clean checkout `npm run dev` (and `npm run build`) need the toolchain build
-first — the vendored Vite fork ships as source. See [Toolchain](#toolchain) for
-the Docker path while `lined` is not available in `node_modules/.bin`.
+`lined install` reads the committed `package-lock.json`; `lined run <task>` runs
+the `package.json` scripts. `lined dev` / `lined build` are the direct
+client-server commands behind those tasks.
 
-`npm run dev` runs two processes together (via `concurrently`):
+On a clean checkout the `dev` task needs the toolchain build first — the
+vendored Vite fork ships as source. See [Toolchain](#toolchain) for the Docker
+path while `lined` is not installed yet.
+
+`lined run dev` runs two processes together (via `concurrently`):
 
 - **Lined** dev server (`lined`) on <http://localhost:5173> — the client, with HMR.
 - **Game server** on `:8787` — the WebSocket game + APIs.
@@ -159,15 +164,15 @@ The dev server proxies `/api` and `/ws/lined` to the game server, so the browser
 always talks to a **single origin** — exactly like production. Open
 <http://localhost:5173> and hit **Enter the arena**.
 
-You can also run them separately: `npm run dev:web` and `npm run dev:server`.
+You can also run them separately: `lined run dev:web` and `lined run dev:server`.
 
 ### Production
 
 ```bash
-npm run build      # lined build -> dist/
-npm start          # NODE_ENV=production tsx server/index.ts
+lined run build    # lined build --config lined.config.ts -> dist/
+lined run start    # NODE_ENV=production tsx server/index.ts
 # or both at once:
-npm run serve
+lined run serve
 ```
 
 In production the **single Node server** (default port `8787`) serves the built
@@ -330,18 +335,21 @@ override any sound; missing announcer lines fall back to speech synthesis.
 
 ---
 
-## npm scripts
+## Tasks
 
-| Script             | What it does                                              |
+`lined run <task>` runs a `package.json` script (`linedr <task>` is shorthand);
+`lined install` is the install step.
+
+| Task               | What it does                                              |
 | ------------------ | -------------------------------------------------------- |
-| `npm run dev`      | Lined dev server + game server together (dev).           |
-| `npm run dev:web` / `dev:server` | Each on its own.                            |
-| `npm run build`    | Production client build to `dist/`.                      |
-| `npm start`        | Run the production server (expects `dist/`).             |
-| `npm run serve`    | `build` then `start`.                                    |
-| `npm run typecheck`| Type-check client and server projects.                   |
-| `npm run lint`     | ESLint.                                                  |
-| `npm run netcode:load` | Netcode load harness against a local server.         |
+| `lined run dev`    | Lined dev server + game server together (dev).            |
+| `lined run dev:web` / `dev:server` | Each on its own.                          |
+| `lined run build`  | Production client build to `dist/`.                       |
+| `lined run start`  | Run the production server (expects `dist/`).              |
+| `lined run serve`  | `build` then `start`.                                     |
+| `lined run typecheck` | Type-check client and server projects.                 |
+| `lined run lint`   | ESLint.                                                   |
+| `lined run netcode:load` | Netcode load harness against a local server.        |
 
 ---
 

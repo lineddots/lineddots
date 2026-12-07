@@ -1,6 +1,6 @@
 # Critique harness — how to screenshot the live game
 
-Dev server: `npm run dev` (`lined` :5173, game server :8787). Solo vs Bots needs no server.
+Dev server: `lined run dev` (`lined` :5173, game server :8787). Solo vs Bots needs no server.
 
 ## Photo mode (dev only)
 Open `http://localhost:5173/play?photo=1`, click **Solo vs Bots** → **Start match**. In photo
@@ -33,7 +33,7 @@ Name files `design/shots/<track>-r<round>-<scene>.jpg`.
 Launches its own headless Chrome (own profile + port, real GPU via ANGLE/Metal), so several
 agents can capture at once without sharing the MCP browser. Needs only a `lined` dev server.
 ```
-npx lined --port 5181 --strictPort &     # any free port per worktree
+lined dev --port 5181 --strictPort &     # any free port per worktree
 node scripts/shot.mjs --base http://localhost:5181 --out design/shots/world-r1-reactor \
   --solo reactor --shots "spawn;wide:1.57,-0.1,20,4.7,12;up:0,0.3"
 node scripts/shot.mjs --base http://localhost:5181 --path /play --out design/shots/ui-r1-menu
@@ -45,7 +45,7 @@ frame, so aerial shots don't fall. yaw 0 looks toward −z (yaw = atan2(−dx, �
 The run also prints the `[world]` texture-generation and lightmap-bake timings.
 
 ## Map analysis: `scripts/map-check.ts`
-`npx tsx scripts/map-check.ts <mapId>|--all` prints errors (blocked/unsupported spawns, boxes
+`lined exec tsx scripts/map-check.ts <mapId>|--all` prints errors (blocked/unsupported spawns, boxes
 outside bounds, lights off any face), reachability by tier (walk / jump / double jump / boost),
 spawn-to-spawn sightlines and "openness" (share of random standing-eye pairs that see each
 other), and writes a top-down plan + two elevations to `design/shots/maps/<id>-plan.png`.

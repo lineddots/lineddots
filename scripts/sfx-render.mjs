@@ -2,11 +2,11 @@
 // Offline SFX render + loudness table — dev tooling, no deps.
 //
 // Launches its own headless Chrome (own profile + debugging port), opens the
-// vite dev server, imports src/game/sfx/preview.ts and renders every procedural
+// `lined` dev server, imports src/game/sfx/preview.ts and renders every procedural
 // sound through the real master chain in an OfflineAudioContext. Prints peak
 // dBFS / RMS dBFS / duration per sound and writes WAVs so you can listen.
 //
-//   npx vite --port 5184 --strictPort &
+//   lined dev --port 5184 --strictPort &
 //   node scripts/sfx-render.mjs --base http://localhost:5184 [--out design/sounds] [--only rail]
 //
 // Nothing may exceed -1 dBFS peak (the master limiter + safety clip).

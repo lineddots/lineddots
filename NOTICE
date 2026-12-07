@@ -51,7 +51,7 @@ Rendering engine (engine/)
   Type declarations are from DefinitelyTyped's @types/three (also MIT).
   The engine is renamed and rebranded (namespace, module paths, console
   prefixes); its MIT copyright header and licence file are retained verbatim,
-  which the MIT licence requires. Regenerate it with `npm run engine:build`.
+  which the MIT licence requires. Regenerate it with `lined run engine:build`.
 ────────────────────────────────────────────────────────────────────────────
 
 ────────────────────────────────────────────────────────────────────────────

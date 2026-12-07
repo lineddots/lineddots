@@ -1,6 +1,6 @@
 // Print the URL(s) other devices on this WiFi/LAN should open to reach the game.
 //
-// Used by `npm run lan` (standalone) and printed at the top of `npm run dev:lan`
+// Used by `lined run lan` (standalone) and printed at the top of `lined run dev:lan`
 // so you can hand the address to a phone / second laptop without hunting for
 // your IP. It picks the first non-internal IPv4 on an up interface — the address
 // your router handed this machine — and prints both the dev (`lined`, default

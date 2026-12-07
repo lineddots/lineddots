@@ -5,14 +5,16 @@ Browser railgun FPS. Three.js 0.184 (WebGL) client + React 19 / Tailwind 4 UI, N
 Roadmap: `docs/ROADMAP.md`.
 
 ## Commands
-- `npm run dev` — `lined` dev server + game server (`tsx watch server/index.ts`).
+- `lined run dev` — `lined` dev server + game server (`tsx watch server/index.ts`).
+  `lined run <task>` (or `linedr <task>`) runs the `package.json` scripts; `lined install`
+  installs (`--frozen-lockfile` in CI/Docker).
 - Dev and build run on `lined`, this repo's toolchain (a Vite+ fork, vendored in
-  `tooling/lined`). The binary `npm run dev` / `npm run build` invoke comes from the
-  Vite fork in `tooling/vite`, which ships as source: its `dist/` is build output and
-  is not committed, so on a clean checkout build it through the Dockerfile /
-  toolchain image (README “Toolchain”) instead of expecting `npm run build` to work.
-- `npm run typecheck && npm run lint` — must pass before any commit. `npm run build` for a
-  production bundle check.
+  `tooling/lined`). The binary the `dev` / `build` tasks call comes from the Vite fork in
+  `tooling/vite`, which ships as source: its `dist/` is build output and is not committed,
+  so on a clean checkout build it through the Dockerfile / toolchain image (README
+  “Toolchain”) instead of expecting `lined run build` to work.
+- `lined run typecheck && lined run lint` — must pass before any commit. `lined run build`
+  for a production bundle check.
 - No test suite. Verification is typecheck + lint + build + a visual check.
 - Commit and push every finished change straight to `master` (no PR branch) once the
   touched files pass typecheck + eslint and the build succeeds.
@@ -30,7 +32,7 @@ Roadmap: `docs/ROADMAP.md`.
   `effects.setQuality()` knob; expensive visuals must degrade on the low tier.
 - The 3D loop runs full-rate; the React HUD receives a `HudState` at ~20 Hz. Never drive
   60 fps motion from React state — use CSS animations keyed by id, or the 3D loop.
-- No new runtime npm dependencies without asking. Prefer `three/addons`.
+- No new runtime dependencies without asking. Prefer `three/addons`.
 - Dispose geometry/materials you create; share via `userData.shared` where cloned.
 
 ## Scope

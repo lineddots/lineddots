@@ -9,9 +9,9 @@
 // snapshot. The sender moves on a circle at constant speed, so any wobble in the
 // snapshot stream's velocity is pure netcode error.
 //
-//   npx tsx scripts/netcode-jitter.ts                       # both modes, 60Hz
-//   npx tsx scripts/netcode-jitter.ts --hz 144 --jitter 12 --hitch-every 1200 --hitch-ms 60
-//   npx tsx scripts/netcode-jitter.ts --mode tick --url wss://lined.win/ws/lined --origin https://lined.win
+//   lined exec tsx scripts/netcode-jitter.ts                       # both modes, 60Hz
+//   lined exec tsx scripts/netcode-jitter.ts --hz 144 --jitter 12 --hitch-every 1200 --hitch-ms 60
+//   lined exec tsx scripts/netcode-jitter.ts --mode tick --url wss://lined.win/ws/lined --origin https://lined.win
 //
 // Modes: `legacy` = BIN_POS (server stamps by arrival), `tick` = BIN_POS_TICK
 // (server stamps by the sender's sim tick). Reported per mode:

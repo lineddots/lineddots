@@ -3,9 +3,9 @@
 Use the headless load harness to compare snapshot delivery as room size changes:
 
 ```sh
-PORT=8799 DATA_DIR=/tmp/lined-netcode NETCODE_DIAG=1 npx tsx server/index.ts
-npm run netcode:load -- --players 2 --duration 12 --warmup 2
-npm run netcode:load -- --players 8 --duration 12 --warmup 2
+PORT=8799 DATA_DIR=/tmp/lined-netcode NETCODE_DIAG=1 lined exec tsx server/index.ts
+lined run netcode:load -- --players 2 --duration 12 --warmup 2
+lined run netcode:load -- --players 8 --duration 12 --warmup 2
 ```
 
 The harness creates one FFA room, sends realistic moving position uploads at
@@ -14,7 +14,7 @@ arrival/buffer metrics as the in-game net-debug overlay. It can model a
 constrained TCP viewer link and periodic head-of-line stalls:
 
 ```sh
-npm run netcode:load -- \
+lined run netcode:load -- \
   --players 8 \
   --duration 12 \
   --warmup 2 \

@@ -12,22 +12,23 @@ Thanks for your interest — bug reports, ideas, and pull requests are all welco
 
 ## Development setup
 
-Requires **Node 24 LTS** (or 26+ — see `engines` in `package.json`). See the
-[README](README.md#quick-start):
+Requires **Node 24 LTS** (or 26+ — see `engines` in `package.json`) and the
+`lined` toolchain on your `PATH` — it is this repo's package manager, task runner
+and bundler. See the [README](README.md#quick-start):
 
 ```bash
-npm install
-npm run dev
+lined install
+lined run dev
 ```
 
 The dev server and bundler are `lined`, this repo's own toolchain (a Vite+ fork;
 the Vite fork it installs as the `vite` specifier lives in `tooling/vite`). That
-fork ships as source, so if `lined` is not available in `node_modules/.bin` yet,
-use the [Toolchain](README.md#toolchain) section's Docker path.
+fork ships as source, so if `lined` is not available yet, use the
+[Toolchain](README.md#toolchain) section's Docker path.
 
 ## Before you open a PR
 
-- Run **`npm run lint`** and **`npm run typecheck`** — both must pass.
+- Run **`lined run lint`** and **`lined run typecheck`** — both must pass.
 - **Match the surrounding code.** This codebase favors small, well-commented,
   dependency-free solutions (e.g. SQLite via prepared statements, hand-rolled SVG
   charts, no ORM). Don't add a dependency without discussing it first.
