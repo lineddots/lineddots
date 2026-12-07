@@ -4,7 +4,7 @@
 // limiter, safety clip) in an OfflineAudioContext and reports peak dBFS, RMS
 // dBFS and audible duration, optionally as a 16-bit WAV. Driven from headless
 // Chrome by scripts/sfx-render.mjs (vite serves this module as-is):
-//   node scripts/sfx-render.mjs --base http://localhost:5184
+//   linedx scripts/sfx-render.mjs --base http://localhost:5184
 // Volumes mirror the game's call sites (e.g. play('fire', 0.55)); master = 1.
 import { seedSfxRandom } from './core';
 import { SfxEngine } from './engine';

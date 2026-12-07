@@ -12,17 +12,29 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # The job runs inside the published toolchain image, so every step below is
+    # a `lined` command: Lined installs the dependencies, type-checks, tests,
+    # audits, builds and lints. No system Node.js or npm is set up separately —
+    # `lined` provides the Node.js the tasks run on.
+    container:
+      image: ghcr.io/lineddots/lined-toolchain:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: '24'
-          cache: 'npm'
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run test:security
-      - run: npm audit --audit-level=low
-      - run: npm run build
-      - run: npm run lint
+      - run: lined install --frozen-lockfile
+      - run: lined run typecheck
+      - run: lined run test:security
+      - run: lined pm audit --level low
+      # `tooling/vite` ships as source, so `lined build` needs the toolchain's
+      # own core in its place — the same swap the Dockerfile makes.
+      - run: |
+          rm -rf tooling/vite
+          cp -r /toolchain/packages/core tooling/vite
+          rm -rf node_modules/vite
+          ln -s ../tooling/vite node_modules/vite
+      - run: lined run build
+      - run: lined run lint

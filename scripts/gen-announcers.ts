@@ -1,7 +1,7 @@
 // Generate an announcer voice pack with ElevenLabs text-to-speech.
 //
-// Usage (run with tsx):
-//   ELEVENLABS_API_KEY=sk_... lined exec tsx scripts/gen-announcers.ts <voiceId> <packId> [modelId]
+// Usage (run with `linedx`):
+//   ELEVENLABS_API_KEY=sk_... linedx scripts/gen-announcers.ts <voiceId> <packId> [modelId]
 //
 // The lines come from src/game/announcer-lines.ts (the single source of truth that
 // the client also reads to pick + preload variants). Each line variant N for a
@@ -24,7 +24,7 @@ if (!API_KEY) {
   process.exit(1);
 }
 if (!voiceId || !packId) {
-  console.error('Usage: lined exec tsx scripts/gen-announcers.ts <voiceId> <packId> [modelId]');
+  console.error('Usage: linedx scripts/gen-announcers.ts <voiceId> <packId> [modelId]');
   process.exit(1);
 }
 

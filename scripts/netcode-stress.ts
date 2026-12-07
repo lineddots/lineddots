@@ -12,8 +12,8 @@
 //
 // Run the server first, e.g.:
 //   DATABASE_PATH=/tmp/igload/db.sqlite DATA_DIR=/tmp/igload PORT=8799 \
-//     NETCODE_DIAG=1 MAX_WS_TOTAL=5000 MAX_WS_PER_IP=5000 tsx server/index.ts
-// then: tsx scripts/netcode-stress.ts --rooms 30 --per-room 8 --duration 15
+//     NETCODE_DIAG=1 MAX_WS_TOTAL=5000 MAX_WS_PER_IP=5000 linedx server/index.ts
+// then: linedx scripts/netcode-stress.ts --rooms 30 --per-room 8 --duration 15
 
 import { WebSocket } from 'ws';
 import { encodePosTick, decodeState, toView } from '../src/game/netcodec';

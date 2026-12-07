@@ -54,7 +54,7 @@ The whole project hinges on three things; everything else is in service of these
 - Use a binary protocol. Don't ship JSON. Either msgpack (`@msgpack/msgpack`) or hand-pack typed arrays. Hand-packed wins on size for the hot snapshot path.
 
 ### Server runtime: **Node.js + TypeScript, one process per match**
-- Reuses the existing toolchain (`tsx`, `ws`, drizzle, etc.). Shared code (movement, weapons, map loading) lives in a workspace package consumed by both client and game-server.
+- Reuses the existing toolchain (`linedx`, `ws`, drizzle, etc.). Shared code (movement, weapons, map loading) lives in a workspace package consumed by both client and game-server.
 - A long-running **orchestrator** process spawns one game-server child per active match, on a port from a pool. The lobby tells the client which `(host, port, matchId)` to connect to.
 - The new server box is overprovisioned for this: 256GB RAM is irrelevant (each match server is ~100–300MB), but the CPU core count matters — pin ~1 match per core, leave headroom for the OS and the Next.js front-end.
 

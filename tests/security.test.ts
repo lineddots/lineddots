@@ -8,6 +8,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage } from 'node:http';
 import { WebSocket } from 'ws';
 
+// The game server and the one-off database probes run through `linedx`, this
+// repo's script runner, so no test spawns `node` directly.
+const LINEDX = process.platform === 'win32' ? 'linedx.cmd' : 'linedx';
+
 const dataDir = mkdtempSync(join(tmpdir(), 'lined-security-'));
 process.env.DATA_DIR = dataDir;
 process.env.NODE_ENV = 'production';
@@ -47,7 +51,7 @@ before(async () => {
   const port = (probe.address() as { port: number }).port;
   await new Promise<void>((resolve) => probe.close(() => resolve()));
   url = `http://127.0.0.1:${port}`;
-  server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', MAX_WS_PER_IP: '5', ROBOT_POW_BITS: '8' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  server = spawn(LINEDX, ['server/index.ts'], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', MAX_WS_PER_IP: '5', ROBOT_POW_BITS: '8' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let logs = '';
   server.stdout?.on('data', (data) => { logs += data; });
   server.stderr?.on('data', (data) => { logs += data; });
@@ -179,7 +183,7 @@ test('legacy sessions migrate once and keep the existing browser token usable', 
   const token = randomBytes(32).toString('base64url');
   const env = { ...process.env, DATA_DIR: legacyDir, DATABASE_PATH: join(legacyDir, 'lined.sqlite') };
   try {
-    execFileSync(process.execPath, ['--input-type=module', '-e', `
+    execFileSync(LINEDX, ['--input-type=module', '-e', `
       import Database from 'better-sqlite3';
       const sqlite = new Database(process.env.DATABASE_PATH);
       sqlite.exec('CREATE TABLE lined_sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER NOT NULL)');
@@ -195,7 +199,7 @@ test('legacy sessions migrate once and keep the existing browser token usable', 
       assert.equal(sqlite.prepare('SELECT token FROM lined_sessions').get().token.length, 64);
       sqlite.close();
     `;
-    for (let i = 0; i < 2; i++) execFileSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', boot], { env });
+    for (let i = 0; i < 2; i++) execFileSync(LINEDX, ['--input-type=module', '-e', boot], { env });
   } finally {
     rmSync(legacyDir, { recursive: true, force: true });
   }
@@ -216,7 +220,7 @@ test('the first account on a fresh database is made admin; later accounts are no
       assert.equal(db.findUserById('first')?.isAdmin, true);
       sqlite.close();
     `;
-    execFileSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', boot], { env });
+    execFileSync(LINEDX, ['--input-type=module', '-e', boot], { env });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

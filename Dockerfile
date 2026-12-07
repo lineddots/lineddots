@@ -2,12 +2,11 @@
 #
 # Lined — the image Railway builds and runs.
 #
-# The build is driven by our own toolchain, `tooling/lined` (the Rust Lined fork
+# Everything here runs on our own toolchain, `tooling/lined` (the Rust Lined fork
 # that ships the `lined` command: Vite, Rolldown, Oxc, the package manager).
-# `lined` installs the dependencies, runs the production build, and provisions
-# the exact Node.js the server runs on. The runtime stage carries only that
-# Node.js, the production dependencies and the built client — no toolchain and
-# no npm.
+# `lined` installs the dependencies, runs the production build, provisions the
+# Node.js the server runs on, and the server itself starts through `lined run
+# start` (`linedx server/index.ts`) — nothing in this image invokes `node`.
 #
 # `tooling/lined` is a source fork: Rolldown and Oxc are compiled from source,
 # which takes ~20 minutes. That is the job of toolchain.Dockerfile, which
@@ -42,9 +41,6 @@ RUN rm -rf tooling/vite && cp -r /toolchain/packages/core tooling/vite \
 # Our Vite fork resolves `lined.config.ts`; Lined only looks for
 # `vite.config.*`, so name the config explicitly for either.
 RUN lined build --config lined.config.ts
-# The Node.js the toolchain resolved for this project (engines.node) — the
-# runtime stage runs the server on exactly that binary.
-RUN cp "$(lined env which node | head -n 1)" /tmp/node
 
 # --- still the build stage: production-only dependencies -------------------
 # Its own directory and install: `--prod` over the full install in /app would
@@ -54,24 +50,21 @@ COPY package.json package-lock.json ./
 RUN lined install --frozen-lockfile --prod
 
 # --- stage 3: runtime -------------------------------------------------------
-FROM debian:bookworm-slim AS runtime
+# Same toolchain image as the build, so `lined` is what starts the server and
+# what provides its Node.js. The unprivileged user gets its own copy of the
+# toolchain's global install (Lined writes state and caches there).
+FROM toolchain AS runtime
 WORKDIR /app
 ENV NODE_ENV=production \
-    PORT=8787
+    PORT=8787 \
+    LINED_HOME=/opt/lined
 # gosu: the entrypoint fixes ownership of the data volume as root, then drops
 # to the unprivileged user for the server.
-# libatomic1 + libstdc++6: the Node.js the toolchain provisions is built on the
-# full node image and links libatomic; bookworm-slim does not ship it, so node
-# failed to start with "libatomic.so.1: cannot open shared object file".
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      gosu ca-certificates libatomic1 libstdc++6 \
+RUN apt-get update && apt-get install -y --no-install-recommends gosu ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
-    && groupadd --gid 1000 node \
-    && useradd --uid 1000 --gid 1000 --create-home --shell /usr/sbin/nologin node
-# Node.js provisioned by the toolchain, not a node:* base image. Run it here so
-# a missing shared library fails the image build instead of the deploy.
-COPY --from=build /tmp/node /usr/local/bin/node
-RUN node --version
+    && cp -a /root/.lined /opt/lined \
+    && chown -R node:node /opt/lined
+ENV PATH=/opt/lined/bin:$PATH
 COPY --from=build /prod/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/package.json ./
@@ -81,6 +74,9 @@ COPY server ./server
 COPY src/game ./src/game
 COPY tsconfig*.json ./
 RUN chown -R node:node /app
+# Resolve the runtime and the CLI as the user the container serves as, so a
+# broken toolchain install fails the image build instead of the deploy.
+RUN gosu node lined --version
 COPY scripts/docker-entrypoint.sh /usr/local/bin/lined-entrypoint
 RUN chmod 755 /usr/local/bin/lined-entrypoint
 ENTRYPOINT ["lined-entrypoint"]
@@ -89,4 +85,4 @@ EXPOSE 8787
 # survives container churn. On Railway, attach a Railway Volume at /app/data
 # (the platform rejects a Dockerfile `VOLUME`); for plain Docker, bind-mount it:
 # `docker run -v "$PWD/data:/app/data" …`.
-CMD ["node", "--import", "tsx", "server/index.ts"]
+CMD ["lined", "run", "start"]

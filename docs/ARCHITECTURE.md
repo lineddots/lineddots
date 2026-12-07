@@ -19,7 +19,7 @@ see [`lined-plan.md`](lined-plan.md).
                     └───────────────┬───────────────────────────┬─────────────┘
                                     │ /api/stats (HTTP)          │ /ws/lined (WS)
                                     ▼                            ▼
-                    ┌──────────────────────────  Node server  ─────────────────────────┐
+                    ┌──────────────────────────  game server  ─────────────────────────┐
                     │  express: static dist/ + stats API        ws: authoritative game  │
                     │  server/index.ts → server/stats.ts        server/lined-game.ts │
                     │                    → server/db.ts (SQLite)                          │
@@ -27,9 +27,9 @@ see [`lined-plan.md`](lined-plan.md).
 ```
 
 - **Dev:** the `lined` dev server (the vendored Vite fork in `tooling/vite`)
-  serves the client on `:5173` and proxies `/api` + `/ws` to the Node server on
+  serves the client on `:5173` and proxies `/api` + `/ws` to the game server on
   `:8787`. One origin in the browser.
-- **Prod:** the Node server serves the built client *and* both endpoints from a
+- **Prod:** the game server serves the built client *and* both endpoints from a
   single port. Same origin.
 
 The browser only ever sees one origin, so the client derives its WebSocket URL

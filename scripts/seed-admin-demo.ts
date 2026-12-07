@@ -1,4 +1,4 @@
-#!/usr/bin/env -S lined exec tsx
+#!/usr/bin/env -S linedx
 // Demo data for the admin dashboard (dev tooling — never point it at a real DB).
 //
 // Fills a THROWAWAY database with ~90 days of a plausible arena: signups that
@@ -7,8 +7,8 @@
 // with slot-correct qualities, feedback, redeem codes, and a week of per-minute
 // concurrency samples. Deterministic (fixed PRNG seed).
 //
-//   PORT=8795 DATA_DIR=/tmp/ig-demo ADMIN_USERNAMES=opsdeck lined exec tsx server/index.ts   # creates the schema
-//   lined exec tsx scripts/seed-admin-demo.ts /tmp/ig-demo/lined.sqlite
+//   PORT=8795 DATA_DIR=/tmp/ig-demo ADMIN_USERNAMES=opsdeck linedx server/index.ts   # creates the schema
+//   linedx scripts/seed-admin-demo.ts /tmp/ig-demo/lined.sqlite
 //
 // Refuses any path under the repo's ./data directory.
 
@@ -20,7 +20,7 @@ import { CREDITS_PER_XP, levelForXp } from '../src/game/progression';
 
 const file = process.argv[2];
 if (!file) {
-  console.error('usage: lined exec tsx scripts/seed-admin-demo.ts <path/to/throwaway.sqlite>');
+  console.error('usage: linedx scripts/seed-admin-demo.ts <path/to/throwaway.sqlite>');
   process.exit(1);
 }
 const abs = path.resolve(file);

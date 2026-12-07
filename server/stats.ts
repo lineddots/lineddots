@@ -50,7 +50,7 @@ function cleanName(value: unknown): string {
 // present, else the request IP, so a single browser (or IP) can't spam match
 // submissions. We keep recent POST timestamps per identity, drop ones older
 // than the window before counting, and reject once the count hits the cap.
-// State is process-local (fine for a single Node process); pruning on each call
+// State is process-local (fine for a single server process); pruning on each call
 // keeps the map from growing without bound.
 const RATE_WINDOW_MS = 60_000; // rolling 60s window
 const RATE_MAX_POSTS = 30; // at most 30 POSTs per identity per window

@@ -1,12 +1,12 @@
-#!/usr/bin/env node
+#!/usr/bin/env linedx
 // Headless screenshot harness for visual critique — dev tooling, no deps.
 //
 // Launches its own headless Chrome (own profile + debugging port, so several
 // agents can capture in parallel without fighting over one browser), drives the
-// page over the DevTools Protocol with Node's built-in WebSocket, and writes
+// page over the DevTools Protocol with the runtime's built-in WebSocket, and writes
 // JPEGs. Solo vs Bots runs offline, so only a vite dev server is needed.
 //
-//   node scripts/shot.mjs --base http://localhost:5173 --out design/shots/r1 \
+//   linedx scripts/shot.mjs --base http://localhost:5173 --out design/shots/r1 \
 //     --solo reactor --shots "spawn;wide:1.57,-0.1,20,4.7,12;floor:0,-0.6"
 //
 // Flags

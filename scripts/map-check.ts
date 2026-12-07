@@ -1,6 +1,6 @@
 // Map analysis for the box-built arenas — dev tooling, no deps.
 //
-//   lined exec tsx scripts/map-check.ts [mapId…|--all] [--out design/shots/maps] [--no-png]
+//   linedx scripts/map-check.ts [mapId…|--all] [--out design/shots/maps] [--no-png]
 //
 // For each map prints a report and writes `<out>/<id>-plan.png`:
 //   • top-down plan: every box coloured by its TOP height (legend strip on the

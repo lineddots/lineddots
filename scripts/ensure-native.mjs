@@ -4,7 +4,7 @@
 // (NODE_MODULE_VERSION). If the active Node differs from the one the binary was
 // fetched/built for — common with version managers like fnm/nvm that auto-switch
 // per directory — `require('better-sqlite3')` throws at load time. At server
-// import that crashes the boot, and under `lined run dev` (tsx watch) the inner
+// import that crashes the boot, and under `lined run dev` (`linedx --watch`) the inner
 // server never binds :8787, so Vite surfaces it as endless
 // "ECONNREFUSED — ws proxy error" noise with no obvious cause.
 //
@@ -30,6 +30,6 @@ try {
   console.log(
     '[ensure-native] better-sqlite3 was built for a different Node — rebuilding for this one…',
   );
-  execSync('npm rebuild better-sqlite3', { stdio: 'inherit' });
+  execSync('lined rebuild better-sqlite3', { stdio: 'inherit' });
   console.log('[ensure-native] done.');
 }

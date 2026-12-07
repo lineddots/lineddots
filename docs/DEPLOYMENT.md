@@ -1,6 +1,6 @@
 # Deployment
 
-Lined ships as **one Node process** that serves the built client, the
+Lined ships as **one game-server process** that serves the built client, the
 stats API, and the `/ws/lined` game socket on a single port (default
 `8787`). There's nothing else to run — no separate API tier, no external
 services. Put a TLS terminator / reverse proxy in front and you're live.
@@ -17,20 +17,20 @@ The repo includes a multi-stage [`Dockerfile`](../Dockerfile):
 1. **toolchain** — `FROM ghcr.io/lineddots/lined-toolchain:latest`, the published
    `lined` CLI (see [Toolchain image](#toolchain-image) below).
 2. **build** — `lined install --frozen-lockfile` and
-   `lined build --config lined.config.ts` compile the client to `dist/`, and the
-   toolchain's own Node binary is copied out for the runtime.
-3. **runtime** — `debian:bookworm-slim` with that Node, production deps only
-   (`tsx` is a runtime dep — the server runs `node --import tsx
-   server/index.ts`), `dist/`, `server/`, and the THREE-free shared modules under
-   `src/game/`. No toolchain, no npm.
+   `lined build --config lined.config.ts` compile the client to `dist/`, and a
+   production-only `lined install --prod` produces the runtime dependency tree.
+3. **runtime** — the same toolchain image, production deps only, `dist/`,
+   `server/`, and the THREE-free shared modules under `src/game/`. The server
+   starts as `lined run start` (`linedx server/index.ts`), on the Node.js that
+   `lined` resolves; nothing calls `node` directly.
 
 ```bash
 docker build -t lined .
 docker run -p 8787:8787 -v "$PWD/data:/app/data" lined
 ```
 
-The image runs Node 24 LTS (provisioned by the toolchain's `engines` resolution,
-not a `node:*` base image) and drops to the `node` user before serving. Its
+The image runs on the Node.js 24 LTS that `lined` resolves (`engines`, not a
+pinned `node:*` tag) and drops to the `node` user before serving. Its
 entrypoint fixes data-volume ownership so existing volumes from the former root
 process remain usable.
 
@@ -159,7 +159,7 @@ file.
 
 | Variable        | Default                    | Purpose                                                                                          |
 | --------------- | -------------------------- | ------------------------------------------------------------------------------------------------ |
-| `PORT`          | `8787`                     | Port the Node server listens on (set this to the PaaS-injected port).                            |
+| `PORT`          | `8787`                     | Port the game server listens on (set this to the PaaS-injected port).                            |
 | `HOST`          | `0.0.0.0` (prod)           | Bind address.                                                                                     |
 | `DATA_DIR`      | `./data`                   | Directory for runtime data (the SQLite DB). Point this at your mounted volume if not `/app/data`.|
 | `DATABASE_PATH` | `./data/lined.sqlite`   | Explicit DB file path (overrides `DATA_DIR`).                                                     |
@@ -175,7 +175,7 @@ file.
 
 Railway overrides a Docker image's entrypoint when a start command is configured.
 The command in `railway.json` explicitly invokes `lined-entrypoint` so existing
-volume ownership is prepared and the game process runs as the unprivileged Node user.
+volume ownership is prepared and the game process runs as the unprivileged `node` user.
 
 For Cloudflare → Railway → game server, Railway is the one trusted immediate
 proxy. A production check on 2026-09-29 verified that Railway overwrites
@@ -195,7 +195,7 @@ stored as SHA-256 hashes. Existing sessions older than that require a new login.
 Metrics bearer tokens authorize only reads under `/api/admin/metrics/`.
 
 Run `lined run test:security`, `lined run typecheck`, `lined run lint` and
-`npm audit` before shipping. The client build is what the
+`lined pm audit` before shipping. The client build is what the
 [Image workflow](../.github/workflows/image.yml) runs on every push to `master`
 (and again after each toolchain rebuild); a local `lined run build` needs the
 toolchain, as described above. CodeQL analyzes JavaScript/TypeScript on pull

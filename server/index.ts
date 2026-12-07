@@ -1,6 +1,6 @@
 // Lined — standalone server.
 //
-// One Node process hosts everything on a single port:
+// One lined-run process hosts everything on a single port:
 //   • the built web client (dist/, in production)
 //   • the stats API           ->  /api/stats
 //   • the authoritative game   ->  /ws/lined  (WebSocket)

@@ -18,7 +18,7 @@ if (!fs.existsSync(`${THREE}/package.json`)) {
   console.error(
     'engine:build copies from an installed three, which is not a project dependency.\n' +
       'Install it for this run only:\n' +
-      '  npm i --no-save three@0.184.0 @types/three@0.184.1',
+      '  lined install three@0.184.0 @types/three@0.184.1 --no-save',
   );
   process.exit(1);
 }
@@ -208,7 +208,7 @@ upgrade.
 
 The script copies from an installed three, which is deliberately not a project
 dependency; install it just for the run:
-\`npm i --no-save three@0.184.0 @types/three@0.184.1\`.
+\`lined install three@0.184.0 @types/three@0.184.1 --no-save\`.
 
 \`\`\`ts
 import * as ENG from '@lined/engine';

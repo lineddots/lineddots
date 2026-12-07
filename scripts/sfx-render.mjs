@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env linedx
 // Offline SFX render + loudness table — dev tooling, no deps.
 //
 // Launches its own headless Chrome (own profile + debugging port), opens the
@@ -7,7 +7,7 @@
 // dBFS / RMS dBFS / duration per sound and writes WAVs so you can listen.
 //
 //   lined dev --port 5184 --strictPort &
-//   node scripts/sfx-render.mjs --base http://localhost:5184 [--out design/sounds] [--only rail]
+//   linedx scripts/sfx-render.mjs --base http://localhost:5184 [--out design/sounds] [--only rail]
 //
 // Nothing may exceed -1 dBFS peak (the master limiter + safety clip).
 

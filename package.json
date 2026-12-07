@@ -3,29 +3,29 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Lined: a browser-based, server-authoritative railgun FPS. Three.js client + Node WebSocket game server.",
+  "description": "Lined: a browser-based, server-authoritative railgun FPS. Three.js client + a lined-run WebSocket game server.",
   "engines": {
-    "node": ">=24.0.0 <25 || >=26.0.0"
+    "node": ">=24.11.0 <25 || >=26.0.0"
   },
   "scripts": {
-    "engine:build": "node scripts/build-engine.mjs",
-    "predev": "node scripts/ensure-native.mjs",
-    "dev": "concurrently -k -n web,server -c cyan,magenta \"lined\" \"tsx watch server/index.ts\"",
-    "predev:lan": "node scripts/ensure-native.mjs && node scripts/lan-url.mjs",
-    "dev:lan": "concurrently -k -n web,server -c cyan,magenta \"lined --host\" \"tsx watch server/index.ts\"",
-    "predev:server": "node scripts/ensure-native.mjs",
+    "engine:build": "linedx scripts/build-engine.mjs",
+    "predev": "linedx scripts/ensure-native.mjs",
+    "dev": "concurrently -k -n web,server -c cyan,magenta \"lined\" \"linedx --watch server/index.ts\"",
+    "predev:lan": "linedx scripts/ensure-native.mjs && linedx scripts/lan-url.mjs",
+    "dev:lan": "concurrently -k -n web,server -c cyan,magenta \"lined --host\" \"linedx --watch server/index.ts\"",
+    "predev:server": "linedx scripts/ensure-native.mjs",
     "dev:web": "lined",
-    "dev:server": "tsx watch server/index.ts",
-    "lan": "node scripts/lan-url.mjs",
-    "netcode:load": "tsx scripts/netcode-load.ts",
-    "bots:sim": "tsx scripts/bot-sim.ts",
+    "dev:server": "linedx --watch server/index.ts",
+    "lan": "linedx scripts/lan-url.mjs",
+    "netcode:load": "linedx scripts/netcode-load.ts",
+    "bots:sim": "linedx scripts/bot-sim.ts",
     "build": "lined build --config lined.config.ts",
     "preview": "lined preview",
-    "start": "NODE_ENV=production tsx server/index.ts",
+    "start": "NODE_ENV=production linedx server/index.ts",
     "serve": "lined run build && lined run start",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit",
-    "test:security": "node --import tsx --test tests/security.test.ts"
+    "test:security": "linedx --test tests/security.test.ts"
   },
   "dependencies": {
     "better-sqlite3": "12.11.1",
@@ -35,7 +35,6 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router-dom": "^7.18.4",
-    "tsx": "^4.20.5",
     "ws": "^8.23.0"
   },
   "devDependencies": {

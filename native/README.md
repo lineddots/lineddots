@@ -204,7 +204,7 @@ left click shoot · `Esc` back to the menu (`Esc` in the menu quits).
 ## Regenerating the map data
 
 ```bash
-lined exec tsx native/tools/export-arena.ts
+linedx native/tools/export-arena.ts
 ```
 
 It reads `MAPS` from `src/game/arena-map-data.ts` and writes

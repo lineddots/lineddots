@@ -12,9 +12,9 @@ Thanks for your interest — bug reports, ideas, and pull requests are all welco
 
 ## Development setup
 
-Requires **Node 24 LTS** (or 26+ — see `engines` in `package.json`) and the
-`lined` toolchain on your `PATH` — it is this repo's package manager, task runner
-and bundler. See the [README](README.md#quick-start):
+Requires the **`lined`** toolchain on your `PATH` — it is this repo's package
+manager, task runner and bundler, and it installs the Node.js from `engines` in
+`package.json`. See the [README](README.md#quick-start):
 
 ```bash
 lined install

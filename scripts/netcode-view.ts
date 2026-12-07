@@ -7,9 +7,9 @@
 // periodic TCP-style stalls), polled at a display rate like the render loop.
 // Reports how smoothly and how late the sender appears after interpolation.
 //
-//   lined exec tsx scripts/netcode-view.ts                   # adaptive (ping-aware) delay
-//   lined exec tsx scripts/netcode-view.ts --fixed           # legacy fixed 110–170ms schedule
-//   lined exec tsx scripts/netcode-view.ts --down-base 60 --down-jitter 20 --stall-every 3000 --stall-ms 90
+//   linedx scripts/netcode-view.ts                   # adaptive (ping-aware) delay
+//   linedx scripts/netcode-view.ts --fixed           # legacy fixed 110–170ms schedule
+//   linedx scripts/netcode-view.ts --down-base 60 --down-jitter 20 --stall-every 3000 --stall-ms 90
 //
 //   renderVelErrRms/P95 (m/s) — frame-to-frame speed error of the rendered remote
 //   extrapPct                — frames rendered past the newest snapshot

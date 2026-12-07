@@ -1866,7 +1866,7 @@ export function attachLinedWs(wss: WebSocketServer) {
   // a full room roster whenever something here changes (join, leave, resume, a
   // cosmetic equip) — not per tick. Safe because the WebSocket is TCP (reliable
   // + ordered): a send-on-change update can never be lost on a live connection,
-  // and Node's single-threaded loop guarantees this is flushed before any
+  // and the runtime's single-threaded loop guarantees this is flushed before any
   // snapshot that could reference a newly-joined player (members.add and
   // broadcastMeta run without an await between them). The client merges these
   // onto the dynamic snapshot, defaulting gracefully if a profile hasn't arrived.

@@ -4,7 +4,7 @@
 // until a result is ready — the same event-loop cost SQLite already paid, but
 // with a network round-trip instead of a local file read.
 //
-// Plain .mjs on purpose: Node workers do not inherit tsx's TypeScript loader.
+// Plain .mjs on purpose: worker threads do not inherit the linedx loader.
 
 import { parentPort, workerData } from 'node:worker_threads';
 import pg from 'pg';

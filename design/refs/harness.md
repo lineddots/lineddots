@@ -34,9 +34,9 @@ Launches its own headless Chrome (own profile + port, real GPU via ANGLE/Metal),
 agents can capture at once without sharing the MCP browser. Needs only a `lined` dev server.
 ```
 lined dev --port 5181 --strictPort &     # any free port per worktree
-node scripts/shot.mjs --base http://localhost:5181 --out design/shots/world-r1-reactor \
+linedx scripts/shot.mjs --base http://localhost:5181 --out design/shots/world-r1-reactor \
   --solo reactor --shots "spawn;wide:1.57,-0.1,20,4.7,12;up:0,0.3"
-node scripts/shot.mjs --base http://localhost:5181 --path /play --out design/shots/ui-r1-menu
+linedx scripts/shot.mjs --base http://localhost:5181 --path /play --out design/shots/ui-r1-menu
 ```
 `--shots` is `name[:yaw,pitch[,x,y,z]]` separated by `;`. `--no-hud` hides the React layer,
 `--mode duel|tdm`, `--eval "js"` runs before the first shot (e.g. `__ig.setPostFx({...})`).
@@ -45,7 +45,7 @@ frame, so aerial shots don't fall. yaw 0 looks toward −z (yaw = atan2(−dx, �
 The run also prints the `[world]` texture-generation and lightmap-bake timings.
 
 ## Map analysis: `scripts/map-check.ts`
-`lined exec tsx scripts/map-check.ts <mapId>|--all` prints errors (blocked/unsupported spawns, boxes
+`linedx scripts/map-check.ts <mapId>|--all` prints errors (blocked/unsupported spawns, boxes
 outside bounds, lights off any face), reachability by tier (walk / jump / double jump / boost),
 spawn-to-spawn sightlines and "openness" (share of random standing-eye pairs that see each
 other), and writes a top-down plan + two elevations to `design/shots/maps/<id>-plan.png`.

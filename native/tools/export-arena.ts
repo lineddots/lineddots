@@ -6,7 +6,7 @@
 // browser client and the game server both read them), so the native app must
 // not keep a second copy by hand. This writes native/src/gen/arena_data.cpp:
 //
-//   lined exec tsx native/tools/export-arena.ts
+//   linedx native/tools/export-arena.ts
 //
 // Run it whenever a map under src/game/maps/ or a look under
 // src/game/world/looks/ changes. The committed .cpp is what the Windows build

@@ -20,7 +20,7 @@ A browser-based, server-authoritative, FPS game.<br/>
 
 <img src="public/og-image.png" alt="Lined — a browser-based Quake-style railgun FPS" width="720" />
 
-<sub>Raw **Three.js** rendering · **64 Hz binary netcode** with lag compensation · one **Node** process (Express + `ws` + SQLite)</sub>
+<sub>Raw **Three.js** rendering · **64 Hz binary netcode** with lag compensation · one **lined**-run process (Express + `ws` + SQLite)</sub>
 
 </div>
 
@@ -85,7 +85,7 @@ Deep dives: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) ·
 | Rendering    | `@lined/engine` (Three.js 0.184, rebranded; imperative, one WebGL canvas; the HUD is DOM) |
 | Client app   | React 19 + React Router, bundled by `lined` (this repo's toolchain) |
 | Styling      | Tailwind CSS v4                                                     |
-| Game server  | Node.js 24+ + [`ws`](https://github.com/websockets/ws), run via `tsx` |
+| Game server  | [`ws`](https://github.com/websockets/ws) on the Node.js runtime `lined` provisions, run via `linedx` |
 | HTTP / API   | Express (static client + stats/auth/admin APIs)                     |
 | Store        | SQLite via `better-sqlite3` (WAL), **or PostgreSQL when `DATABASE_URL` is set** — the same SQL through a synchronous bridge and a dialect-compat layer. No ORM, no migration framework (schema is created idempotently in code). |
 | Language     | TypeScript end to end (the optional Windows client in `native/` is C++ / D3D11) |
@@ -135,11 +135,11 @@ above reuses it. `TOOLCHAIN_IMAGE=<tag>` overrides the base image.
 
 ## Quick start
 
-**Prerequisites:** Node **24 LTS** (or 26+; `engines` is `>=24 <25 || >=26`).
-With [`fnm`](https://github.com/Schniz/fnm) or `nvm`, e.g. `fnm use 24`. The
-toolchain provisions the exact Node the server runs on, so you don't have to
-match production. You also need **`lined`** on your `PATH`: it is this repo's
-package manager, task runner and bundler (see [Toolchain](#toolchain)).
+**Prerequisites:** **`lined`** on your `PATH` — it is this repo's package
+manager, task runner and bundler (see [Toolchain](#toolchain)), and it installs
+the Node.js the game runs on (`engines` is `>=24.11 <25 || >=26`, the range
+the linedx loader supports). You don't need Node.js, npm or tsx installed
+yourself.
 
 ```bash
 git clone https://github.com/lineddots/lineddots.git
@@ -171,12 +171,12 @@ You can also run them separately: `lined run dev:web` and `lined run dev:server`
 
 ```bash
 lined run build    # lined build --config lined.config.ts -> dist/
-lined run start    # NODE_ENV=production tsx server/index.ts
+lined run start    # NODE_ENV=production linedx server/index.ts
 # or both at once:
 lined run serve
 ```
 
-In production the **single Node server** (default port `8787`) serves the built
+In production the **single game server** (default port `8787`) serves the built
 client from `dist/`, the APIs under `/api`, and the game socket at
 `/ws/lined` — all on one port. Put any TLS terminator / reverse proxy /
 CDN in front of it; the WebSocket rides the same origin. See
@@ -250,7 +250,7 @@ optional:
 
 | Variable        | Default            | Purpose                                                        |
 | --------------- | ------------------ | -------------------------------------------------------------- |
-| `PORT`          | `8787`             | Port the Node server listens on.                               |
+| `PORT`          | `8787`             | Port the game server listens on.                               |
 | `HOST`          | `0.0.0.0` (prod)   | Bind address.                                                  |
 | `DATA_DIR`      | `./data`           | Directory for runtime data (the SQLite DB).                    |
 | `DATABASE_PATH` | `./data/lined.sqlite` | Explicit DB file path (overrides `DATA_DIR`).           |

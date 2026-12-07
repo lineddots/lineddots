@@ -46,7 +46,7 @@ into 3–4 play tiers — see `design/refs/ratz/`)
    where possible, not facing a wall < 3 m away. Spawn→spawn sightlines ≤ 25 %.
 7. **Symmetry.** Duel maps: rotational (`sym(…, 'rot')`) or mirror symmetric — fairness.
    FFA maps may be asymmetric but balanced.
-8. **Targets from `lined exec tsx scripts/map-check.ts <id>`:** openness 25–40 % (the old maps
+8. **Targets from `linedx scripts/map-check.ts <id>`:** openness 25–40 % (the old maps
    were 40–73 %), spawn→spawn ≤ 25 %, zero ERRORs, no unreachable surfaces, no stray-light
    WARNs, headroom ≥ 8 m.
 

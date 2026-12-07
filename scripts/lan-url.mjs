@@ -4,7 +4,7 @@
 // so you can hand the address to a phone / second laptop without hunting for
 // your IP. It picks the first non-internal IPv4 on an up interface — the address
 // your router handed this machine — and prints both the dev (`lined`, default
-// 5173) and single-port (Node, default 8787) URLs.
+// 5173) and single-port (the game server, default 8787) URLs.
 
 import os from 'node:os';
 

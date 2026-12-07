@@ -8,8 +8,8 @@ import tailwindcss from '@tailwindcss/vite';
 const ENGINE = fileURLToPath(new URL('./engine', import.meta.url));
 
 // In dev, the `lined` dev server hosts the client (port 5173) and proxies the API
-// and the game WebSocket to the standalone Node server (port 8787) so the
-// browser talks to a single origin — exactly like production, where the Node
+// and the game WebSocket to the standalone game server (port 8787) so the
+// browser talks to a single origin — exactly like production, where the game
 // server serves the built client AND the socket from one port.
 const SERVER_PORT = process.env.SERVER_PORT || process.env.PORT || '8787';
 

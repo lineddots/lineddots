@@ -161,7 +161,7 @@ challengeRouter.get('/challenge/weekly/replay', (req: Request, res) => {
   // run for long.
   res.setHeader('Cache-Control', 'public, max-age=60');
   // The blob is stored gzipped. Serve it as-is with Content-Encoding: gzip so the
-  // client inflates it (browsers + Node undici do this transparently) — ~3-5×
+  // client inflates it (browsers + undici on the server do this transparently) — ~3-5×
   // less bandwidth and no server-side gunzip. Fall back to gunzipping for a rare
   // client that can't take gzip.
   if (req.acceptsEncodings('gzip')) {

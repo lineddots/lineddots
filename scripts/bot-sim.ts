@@ -1,7 +1,7 @@
 // Headless bot QA — dev tooling, no deps. Runs the real bot brain
 // (src/game/bot-brain.ts) without a renderer.
 //
-//   lined exec tsx scripts/bot-sim.ts [nav|brawl|aim|all] [--maps a,b] [--secs 180] [--seed-runs 1]
+//   linedx scripts/bot-sim.ts [nav|brawl|aim|all] [--maps a,b] [--secs 180] [--seed-runs 1]
 //
 //   nav    per map: nav graph size, link kinds, core coverage, build time,
 //          spawns off the graph (ERROR).

@@ -1,6 +1,6 @@
 // Account auth: guest-by-default, optional username/password account (Krunker
 // model). Progression keys off the account id — guests save nothing. Passwords
-// are scrypt-hashed (Node built-in, no dependency) with a per-user salt and
+// are scrypt-hashed (runtime built-in, no dependency) with a per-user salt and
 // compared in constant time. The session is an opaque httpOnly cookie token.
 
 import { Router, type Request } from 'express';
