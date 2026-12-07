@@ -1,6 +1,6 @@
 # Critique harness — how to screenshot the live game
 
-Dev server: `npm run dev` (vite :5173, game server :8787). Solo vs Bots needs no server.
+Dev server: `npm run dev` (`lined` :5173, game server :8787). Solo vs Bots needs no server.
 
 ## Photo mode (dev only)
 Open `http://localhost:5173/play?photo=1`, click **Solo vs Bots** → **Start match**. In photo
@@ -31,9 +31,9 @@ Name files `design/shots/<track>-r<round>-<scene>.jpg`.
 
 ## Headless captures (parallel-safe): `scripts/shot.mjs`
 Launches its own headless Chrome (own profile + port, real GPU via ANGLE/Metal), so several
-agents can capture at once without sharing the MCP browser. Needs only a vite dev server.
+agents can capture at once without sharing the MCP browser. Needs only a `lined` dev server.
 ```
-npx vite --port 5181 --strictPort &      # any free port per worktree
+npx lined --port 5181 --strictPort &     # any free port per worktree
 node scripts/shot.mjs --base http://localhost:5181 --out design/shots/world-r1-reactor \
   --solo reactor --shots "spawn;wide:1.57,-0.1,20,4.7,12;up:0,0.3"
 node scripts/shot.mjs --base http://localhost:5181 --path /play --out design/shots/ui-r1-menu

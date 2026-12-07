@@ -12,19 +12,50 @@ For what the process actually does, see the [README](../README.md) and
 
 ## 1. Docker
 
-The repo includes a multi-stage [`Dockerfile`](../Dockerfile): a build stage
-compiles the client to `dist/`; a lean runtime stage installs production deps
-only (`tsx` is a runtime dep — the server runs `node --import tsx server/index.ts`) and copies
-in `dist/`, `server/`, and the THREE-free shared modules under `src/game/`.
+The repo includes a multi-stage [`Dockerfile`](../Dockerfile):
+
+1. **toolchain** — `FROM ghcr.io/lineddots/lined-toolchain:latest`, the published
+   `lined` CLI (see [Toolchain image](#toolchain-image) below).
+2. **build** — `lined install --frozen-lockfile` and
+   `lined build --config lined.config.ts` compile the client to `dist/`, and the
+   toolchain's own Node binary is copied out for the runtime.
+3. **runtime** — `debian:bookworm-slim` with that Node, production deps only
+   (`tsx` is a runtime dep — the server runs `node --import tsx
+   server/index.ts`), `dist/`, `server/`, and the THREE-free shared modules under
+   `src/game/`. No toolchain, no npm.
 
 ```bash
 docker build -t lined .
 docker run -p 8787:8787 -v "$PWD/data:/app/data" lined
 ```
 
-The image uses Node 24 LTS on Debian 13, removes npm/Yarn from the runtime, and
-drops to the `node` user before serving. Its entrypoint fixes data-volume
-ownership so existing volumes from the former root process remain usable.
+The image runs Node 24 LTS (provisioned by the toolchain's `engines` resolution,
+not a `node:*` base image) and drops to the `node` user before serving. Its
+entrypoint fixes data-volume ownership so existing volumes from the former root
+process remain usable.
+
+### Toolchain image
+
+Compiling the toolchain (`tooling/lined`: Rolldown, Oxc and the CLI from the
+vendored sources) takes ~20 minutes of Rust, so it is its own image and its own
+workflow:
+
+- [`toolchain.Dockerfile`](../toolchain.Dockerfile) builds it,
+  [`.github/workflows/toolchain.yml`](../.github/workflows/toolchain.yml)
+  publishes it as `ghcr.io/lineddots/lined-toolchain` when `tooling/lined`,
+  `toolchain.Dockerfile` or `.dockerignore` changes.
+- [`.github/workflows/image.yml`](../.github/workflows/image.yml) builds the app
+  image `FROM` that tag and pushes `ghcr.io/lineddots/lineddots`. A push that
+  changes the toolchain is skipped there and rebuilt after the toolchain run
+  finishes, so the app never builds against the previous CLI.
+
+`docker build .` pulls the published toolchain image. To build the toolchain
+yourself (offline, from this checkout):
+
+```bash
+docker build -f toolchain.Dockerfile -t ghcr.io/lineddots/lined-toolchain:latest .
+docker build --build-arg TOOLCHAIN_IMAGE=ghcr.io/lineddots/lined-toolchain:sha-<12 hex> -t lined .
+```
 
 The SQLite stats DB lives at `/app/data`, so **mount a persistent volume there**
 or you'll lose all stats/accounts when the container is replaced. Open
@@ -163,7 +194,10 @@ The cookie session expires after 30 days on the server, and session tokens are
 stored as SHA-256 hashes. Existing sessions older than that require a new login.
 Metrics bearer tokens authorize only reads under `/api/admin/metrics/`.
 
-Run `npm run test:security`, `npm run typecheck`, `npm run lint`,
-`npm run build`, and `npm audit` before shipping. CI runs these checks and CodeQL
-analyzes JavaScript/TypeScript on every push/PR and weekly. GitHub dependency
-alerts, security updates, secret scanning and push protection must remain enabled.
+Run `npm run test:security`, `npm run typecheck`, `npm run lint` and
+`npm audit` before shipping. The client build is what the
+[Image workflow](../.github/workflows/image.yml) runs on every push to `master`
+(and again after each toolchain rebuild); a local `npm run build` needs the
+toolchain, as described above. CodeQL analyzes JavaScript/TypeScript on pull
+requests and weekly. GitHub dependency alerts, security updates, secret scanning
+and push protection must remain enabled.

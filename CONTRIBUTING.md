@@ -12,12 +12,18 @@ Thanks for your interest — bug reports, ideas, and pull requests are all welco
 
 ## Development setup
 
-Requires **Node ≥ 20.19**. See the [README](README.md#quick-start):
+Requires **Node 24 LTS** (or 26+ — see `engines` in `package.json`). See the
+[README](README.md#quick-start):
 
 ```bash
 npm install
 npm run dev
 ```
+
+The dev server and bundler are `lined`, this repo's own toolchain (a Vite+ fork;
+the Vite fork it installs as the `vite` specifier lives in `tooling/vite`). That
+fork ships as source, so if `lined` is not available in `node_modules/.bin` yet,
+use the [Toolchain](README.md#toolchain) section's Docker path.
 
 ## Before you open a PR
 

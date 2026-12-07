@@ -82,7 +82,7 @@ Deep dives: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) ·
 | Layer        | Choice                                                              |
 | ------------ | ------------------------------------------------------------------ |
 | Rendering    | `@lined/engine` (Three.js 0.184, rebranded; imperative, one WebGL canvas; the HUD is DOM) |
-| Client app   | React 19 + React Router, bundled by `lined` (a fork of Vite 8)     |
+| Client app   | React 19 + React Router, bundled by `lined` (this repo's toolchain) |
 | Styling      | Tailwind CSS v4                                                     |
 | Game server  | Node.js 24+ + [`ws`](https://github.com/websockets/ws), run via `tsx` |
 | HTTP / API   | Express (static client + stats/auth/admin APIs)                     |
@@ -105,9 +105,30 @@ That compile is the slow part (~20 min of Rust) and only reruns when
 publishes it as the `ghcr.io/lineddots/lined-toolchain` image
 ([`.github/workflows/toolchain.yml`](.github/workflows/toolchain.yml)). The app
 [`Dockerfile`](Dockerfile) starts `FROM` that image and only runs
-`lined install` + `lined build`, which is why a normal deploy takes minutes.
+`lined install` + `lined build`, which is why a normal deploy takes minutes
+([`.github/workflows/image.yml`](.github/workflows/image.yml) builds and pushes
+that app image on pushes to `master`, and again after each toolchain rebuild).
 The project config is [`lined.config.ts`](lined.config.ts); `lined` also carries
 the runtime the server uses (`lined env which node`).
+
+The `lined` command that `npm run dev` and `npm run build` invoke is installed
+from the vendored Vite fork in [`tooling/vite`](tooling/vite) — the tree that
+provides the `vite` specifier the React/Tailwind plugins import. That fork ships
+as source: `dist/` is build output, so on a clean checkout both commands need
+the fork built first. The [`Dockerfile`](Dockerfile) gets it from the toolchain
+image — for the app build it swaps in the toolchain's own Vite core — so the
+reproducible path on a clean checkout is that image:
+
+```bash
+# pulls ghcr.io/lineddots/lined-toolchain and builds the client + server image
+docker build -t lined .
+docker run -p 8787:8787 -v "$PWD/data:/app/data" lined
+```
+
+If the registry pull is not available to you, compile the same toolchain once
+with `docker build -f toolchain.Dockerfile -t
+ghcr.io/lineddots/lined-toolchain:latest .` (~20 minutes) and the app build
+above reuses it. `TOOLCHAIN_IMAGE=<tag>` overrides the base image.
 
 ---
 
@@ -124,6 +145,10 @@ cd lined
 npm install
 npm run dev
 ```
+
+On a clean checkout `npm run dev` (and `npm run build`) need the toolchain build
+first — the vendored Vite fork ships as source. See [Toolchain](#toolchain) for
+the Docker path while `lined` is not available in `node_modules/.bin`.
 
 `npm run dev` runs two processes together (via `concurrently`):
 

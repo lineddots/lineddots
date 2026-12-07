@@ -5,7 +5,7 @@
 ## Testing
 
 - [ ] `npm run typecheck`
-- [ ] `npm run build`
+- [ ] `npm run build` (needs the toolchain — see the README's Toolchain section)
 - [ ] `npm run lint`
 - [ ] Gameplay/netcode changes were tested in a local match or playtest
 

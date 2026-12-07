@@ -26,8 +26,9 @@ see [`lined-plan.md`](lined-plan.md).
                     └────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Dev:** Vite serves the client on `:5173` and proxies `/api` + `/ws` to the
-  Node server on `:8787`. One origin in the browser.
+- **Dev:** the `lined` dev server (the vendored Vite fork in `tooling/vite`)
+  serves the client on `:5173` and proxies `/api` + `/ws` to the Node server on
+  `:8787`. One origin in the browser.
 - **Prod:** the Node server serves the built client *and* both endpoints from a
   single port. Same origin.
 

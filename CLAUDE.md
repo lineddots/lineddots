@@ -5,7 +5,12 @@ Browser railgun FPS. Three.js 0.184 (WebGL) client + React 19 / Tailwind 4 UI, N
 Roadmap: `docs/ROADMAP.md`.
 
 ## Commands
-- `npm run dev` — vite + server (`tsx watch server/index.ts`).
+- `npm run dev` — `lined` dev server + game server (`tsx watch server/index.ts`).
+- Dev and build run on `lined`, this repo's toolchain (a Vite+ fork, vendored in
+  `tooling/lined`). The binary `npm run dev` / `npm run build` invoke comes from the
+  Vite fork in `tooling/vite`, which ships as source: its `dist/` is build output and
+  is not committed, so on a clean checkout build it through the Dockerfile /
+  toolchain image (README “Toolchain”) instead of expecting `npm run build` to work.
 - `npm run typecheck && npm run lint` — must pass before any commit. `npm run build` for a
   production bundle check.
 - No test suite. Verification is typecheck + lint + build + a visual check.
