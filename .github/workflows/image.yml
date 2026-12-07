@@ -60,14 +60,23 @@ jobs:
       # The toolchain image only changes when tooling/lined does. On those
       # pushes toolchain.yml is still compiling, so leave the app build to the
       # workflow_run trigger instead of racing the republished :latest tag.
+      # The pushed-from commit is compared through the API rather than read from
+      # the payload: the payload's commit list is not reliable for every push.
       - name: Detect a toolchain change
         id: toolchain
         if: github.event_name == 'push'
         env:
-          COMMITS: ${{ toJSON(github.event.commits) }}
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          if printf '%s' "$COMMITS" | grep -qE '"tooling/lined/|"toolchain\.Dockerfile"|"\.dockerignore"'; then
+          # An all-zero SHA means a new branch: there is nothing to compare.
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --paginate --jq '.files[].filename' || true)"
+          if grep -qE '^(tooling/lined/|toolchain\.Dockerfile$|\.dockerignore$)' <<<"$files"; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
             echo "This push changes the toolchain; the app build runs from workflow_run."
           else
