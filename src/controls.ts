@@ -14,5 +14,7 @@ export const CONTROLS: ReadonlyArray<readonly [string, string]> = [
   ['Right click', 'Boost-jump off a nearby surface'],
   ['Wall + Space', 'Wall-jump for height + speed'],
   ['Tab', 'Scoreboard'],
+  ['V', 'Push-to-talk (voice chat, when enabled)'],
+  ['M', 'Mute microphone'],
   ['Esc', 'Release mouse / menu'],
 ];

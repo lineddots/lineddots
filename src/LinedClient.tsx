@@ -273,6 +273,7 @@ function applySettingsToGame(game: Game, s: Settings) {
   game.setTitle?.(s.title);
   game.setReducedEffects?.(s.reducedEffects);
   game.setHideChat?.(s.hideChat);
+  game.setVoiceEnabled?.(s.voiceEnabled);
   game.setFpsLimit?.(s.fpsLimit);
   game.setTouchControls?.(s.touchControls);
   game.setTouchSensitivity?.(s.touchSensitivity);
@@ -322,6 +323,7 @@ const INITIAL_HUD: HudState = {
   fragRecharge: 1,
   railCooldown: 0,
   railCooldownTotal: RAIL_COOLDOWN,
+  slotCooldowns: { primary: 0, secondary: 0, melee: 0, utility: 0 },
   ammo: 5,
   magSize: 5,
   reloading: false,
@@ -368,6 +370,7 @@ const INITIAL_HUD: HudState = {
   training: null,
   pom: null,
   chat: { open: false, lines: [] },
+  voice: { enabled: false, supported: true, talking: false, muted: false, error: null, peers: [] },
   netDebug: null,
   spectator: null,
 };
@@ -1840,6 +1843,7 @@ const HudLayout = memo(function HudLayout({
       <HudKillcam reduced={settings.reducedEffects} />
       {!dead && <HudSpeedAndStreak />}
       {!dead && <HudCooldowns />}
+      <HudVoice />
       {settings.showFps && <HudFps />}
       <HudNetStatus />
       <HudInvuln />
@@ -1907,6 +1911,7 @@ function HudVitals() {
       weapon: s.weapon,
       slot: s.slot,
       loadout: s.loadout,
+      slotCooldowns: s.slotCooldowns,
       fragCharges: s.fragCharges,
       ammo: s.ammo,
       magSize: s.magSize,
@@ -1924,6 +1929,7 @@ function HudVitals() {
       weapon={v.weapon}
       slot={v.slot}
       loadout={v.loadout}
+      slotCooldowns={v.slotCooldowns}
       fragCharges={v.fragCharges}
       ammo={v.ammo}
       magSize={v.magSize}
@@ -3051,7 +3057,20 @@ function HudAbilityPip() {
   );
 }
 
+// Short labels for the cooldown pip — the pip only has room for a few glyphs.
+const WEAPON_PIP_LABEL: Record<HudState['weapon'], string> = {
+  rail: 'Rail',
+  rifle: 'Pulse',
+  shotgun: 'Shot',
+  sniper: 'Snip',
+  rpg: 'RPG',
+  handgun: 'Pistol',
+  revolver: 'Revolv',
+  blade: 'Blade',
+};
+
 function HudRailPip() {
+  const weapon = useHudSlice((s) => s.weapon);
   const fireId = useHudSlice((s) => s.railFireId);
   const ready = useHudSlice((s) => s.railCooldown <= 0);
   const text = useHudSlice((s) => s.railCooldown.toFixed(1));
@@ -3059,7 +3078,7 @@ function HudRailPip() {
   const elapsedMs = useHudLatched(fireId, (s) => (s.railCooldownTotal - s.railCooldown) * 1000);
   return (
     <CooldownPip
-      label='Rail'
+      label={WEAPON_PIP_LABEL[weapon]}
       eventId={fireId}
       ready={ready}
       text={text}
@@ -3067,6 +3086,53 @@ function HudRailPip() {
       elapsedMs={elapsedMs}
       accent='#67e8f9'
     />
+  );
+}
+
+/* ───────────────────────── Voice chat (bottom-left) ───────────────────────── */
+
+// The voice mesh status: mic state plus who is in it. Hidden until voice chat is
+// on (Settings → Audio); the panel sits above the health readout and below chat.
+const VOICE_ERROR_TEXT: Record<NonNullable<HudState['voice']['error']>, string> = {
+  denied: 'Microphone blocked — allow it in the browser',
+  unavailable: 'Voice chat is not available in this browser',
+  failed: 'Could not open the microphone',
+};
+
+function HudVoice() {
+  const voice = useHudSlice((s) => s.voice);
+  if (!voice.enabled && !voice.error) return null;
+  const status = !voice.enabled
+    ? 'Voice off'
+    : voice.muted
+      ? 'Mic muted'
+      : voice.talking
+        ? 'Talking'
+        : 'Voice · hold to talk';
+  return (
+    <div className='pointer-events-none absolute bottom-24 left-6 z-20 flex w-[16rem] flex-col gap-[3px] font-mono text-[10px]'>
+      <div className='hud-panel flex items-center gap-2 px-2 py-1'>
+        <span
+          className={`h-1.5 w-1.5 rounded-full ${
+            voice.talking ? 'bg-emerald-300' : voice.enabled ? 'bg-white/35' : 'bg-rose-400'
+          }`}
+        />
+        <span className='uppercase tracking-[0.16em] text-white/70'>{status}</span>
+        {voice.enabled && <span className='ml-auto text-white/30'>mute key</span>}
+      </div>
+      {voice.error && (
+        <div className='hud-panel px-2 py-1 text-rose-300'>{VOICE_ERROR_TEXT[voice.error]}</div>
+      )}
+      {voice.peers.map((p) => (
+        <div key={p.id} className='hud-panel flex items-center gap-2 px-2 py-[2px] text-white/70'>
+          <span
+            className={`h-1 w-1 rounded-full ${p.speaking ? 'bg-emerald-300' : p.connected ? 'bg-white/30' : 'bg-white/15'}`}
+          />
+          <span className='min-w-0 flex-1 truncate'>{p.name}</span>
+          {!p.connected && <span className='text-white/25'>linking</span>}
+        </div>
+      ))}
+    </div>
   );
 }
 

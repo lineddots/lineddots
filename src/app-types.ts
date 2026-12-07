@@ -50,6 +50,7 @@ export type Settings = {
   announcerVolume: number;
   announcerEnabled: boolean;
   announcerPack: AnnouncerPackId; // which announcer voice pack (legacy = default procedural)
+  voiceEnabled: boolean; // in-match voice chat (the mic opens only while this is on)
   captions: boolean; // a11y: show announcer/medal/match callouts as on-screen text
   showFps: boolean;
   showPing: boolean; // show each player's ping in the Tab scoreboard (online)

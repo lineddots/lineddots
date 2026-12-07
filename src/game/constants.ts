@@ -665,7 +665,9 @@ export type KeybindAction =
   | 'taunt'
   | 'inspect'
   | 'use'
-  | 'restart';
+  | 'restart'
+  | 'voice'
+  | 'mute';
 
 export const KEYBIND_ACTIONS: ReadonlyArray<{ id: KeybindAction; label: string }> = [
   { id: 'forward', label: 'Move forward' },
@@ -682,6 +684,8 @@ export const KEYBIND_ACTIONS: ReadonlyArray<{ id: KeybindAction; label: string }
   { id: 'inspect', label: 'Inspect weapon' },
   { id: 'use', label: 'Plant / defuse (bomb mode)' },
   { id: 'restart', label: 'Reload (restarts a training run)' },
+  { id: 'voice', label: 'Voice chat (hold to talk)' },
+  { id: 'mute', label: 'Mute microphone' },
 ];
 
 // Saved binds merged over the defaults. An action missing from the save (one
@@ -719,4 +723,6 @@ export const DEFAULT_KEYBINDS: Record<KeybindAction, string> = {
   inspect: 'KeyF',
   use: 'KeyE',
   restart: 'KeyR',
+  voice: 'KeyV',
+  mute: 'KeyM',
 };

@@ -288,6 +288,15 @@ export type NetDebugStats = {
   peers: number;
 };
 
+export type VoiceHud = {
+  enabled: boolean; // voice chat is on (mic open, push-to-talk armed)
+  supported: boolean; // the browser exposes WebRTC + getUserMedia
+  talking: boolean; // transmitting right now (PTT held, not muted)
+  muted: boolean;
+  error: 'denied' | 'unavailable' | 'failed' | null;
+  peers: { id: string; name: string; speaking: boolean; connected: boolean }[];
+};
+
 export type HudState = {
   frags: number;
   health: number;
@@ -299,6 +308,9 @@ export type HudState = {
   fragRecharge: number; // 0..1 toward the next frag
   railCooldown: number;
   railCooldownTotal: number; // seconds a shot locks the rail for (shorter in Flick)
+  // Seconds of cooldown left per loadout slot. Every weapon cools down on its
+  // own clock, so switching slots never inherits another weapon's wait.
+  slotCooldowns: Record<LoadoutSlot, number>;
   // The active gun's magazine, and the reload in progress (0 / false for melee).
   ammo: number;
   magSize: number;
@@ -358,6 +370,8 @@ export type HudState = {
   pom: PomState | null;
   // In-game chat: the composer's open state + the recent message log.
   chat: { open: boolean; lines: ChatLine[] };
+  // In-match voice chat: mic state + the players currently in the voice mesh.
+  voice: VoiceHud;
   // Net-debug overlay stats when toggled on (F3); null when hidden.
   netDebug: NetDebugStats | null;
   // Spectator HUD: who you're watching + the roster you can cycle through, and

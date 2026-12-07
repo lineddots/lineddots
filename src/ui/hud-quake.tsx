@@ -118,6 +118,7 @@ export const Vitals = memo(function Vitals({
   weapon,
   slot,
   loadout,
+  slotCooldowns,
   fragCharges,
   ammo,
   magSize,
@@ -129,6 +130,7 @@ export const Vitals = memo(function Vitals({
   weapon: WeaponId;
   slot: LoadoutSlot;
   loadout: GunLoadout;
+  slotCooldowns: Record<LoadoutSlot, number>;
   fragCharges: number;
   ammo: number;
   magSize: number;
@@ -193,12 +195,22 @@ export const Vitals = memo(function Vitals({
           {slots.map((s) => {
             const active = s.id === slot;
             const empty = s.id === 'utility' && fragCharges <= 0;
+            const cooling = slotCooldowns[s.id] > 0.05;
             return (
               <span
                 key={s.id}
-                className={active ? 'text-cyan-200' : empty ? 'text-white/20' : 'text-white/35'}
+                className={
+                  active
+                    ? 'text-cyan-200'
+                    : cooling
+                      ? 'text-amber-200/70'
+                      : empty
+                        ? 'text-white/20'
+                        : 'text-white/35'
+                }
               >
                 {s.key} {s.label}
+                {cooling && <span className='ml-1 tabular-nums text-white/35'>{slotCooldowns[s.id].toFixed(1)}</span>}
               </span>
             );
           })}

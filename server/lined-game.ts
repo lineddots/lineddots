@@ -277,6 +277,11 @@ const MAX_VERTICAL_SPEED = 80;
 const AFK_TIMEOUT_MS = 120_000;
 const MSG_RATE_WINDOW_MS = 1_000;
 const MSG_RATE_LIMIT = 150; // inbound messages/sec before a socket is closed (flood guard)
+// Voice handshake relay: a burst of SDP + ICE per peer is normal, so this has
+// its own generous per-second cap and a payload-size ceiling. Audio itself never
+// reaches the server (the peers exchange it directly over WebRTC).
+const VOICE_SIGNAL_RATE_LIMIT = 80;
+const VOICE_SIGNAL_MAX_CHARS = 16_000;
 // Global lobby chat guards. Stricter than the socket flood guard above: chat is
 // the one place a client picks the content, so it's rate-limited per sender,
 // length-capped, sanitized, and run through the username profanity filter.
@@ -357,7 +362,7 @@ type ClientRecord = {
   resumeToken: string; // opaque token a reconnecting client presents to reclaim this slot
   disconnectedAt: number; // ms timestamp the socket dropped (0 = connected); resume grace
   lastRecoverMs: number; // last void-recovery time (debounces stale OOB positions)
-  lastShotMs: number; // server-side fire-rate gate
+  lastShotMs: Map<string, number>; // fire-rate gate, PER WEAPON (each gun/blade cools down on its own clock)
   fireGraceMs: number; // when the gate last forgave a flushed (arrival-compressed) shot
   fireDrops: number; // consecutive early shots dropped since the last accepted one
   lastThrowMs: number; // frag throw gate (one frag per recharge)
@@ -417,6 +422,9 @@ type ClientRecord = {
   lastTauntMs: number; // taunt rate-limit
   lastCloakMs: number; // cloak rate-limit (Phantom)
   lastTrapMs: number; // Trip Mine plant rate-limit (Trapper)
+  voiceOn: boolean; // in the room's voice mesh (mic is client-side only)
+  voiceSignalStart: number; // handshake relay rate window start
+  voiceSignalCount: number; // handshake messages in the current window
   lastLoadoutMs: number; // loadout re-resolve throttle (see queueLoadout)
   pendingLoadout: (() => { looks: Loadout; strangeUids: string[] }) | null;
   loadoutTimer: ReturnType<typeof setTimeout> | null;
@@ -512,6 +520,8 @@ type ClientMessage =
   | { type: 'crosshair'; code?: string }
   | { type: 'card'; card?: unknown }
   | { type: 'chat'; text?: string }
+  | { type: 'voice'; on?: boolean }
+  | { type: 'voice-signal'; to?: string; data?: unknown }
   | { type: 'pos'; x: number; y: number; z: number; yaw: number; pitch?: number; tick?: number; flags?: number }
   | { type: 'ping'; ts: number; rtt?: number }
   | {
@@ -1289,6 +1299,7 @@ export function attachLinedWs(wss: WebSocketServer) {
   const resetMatchStats = (c: ClientRecord, now: number) => {
     // A new match starts with loaded magazines.
     c.mags.clear();
+    c.lastShotMs.clear(); // per-weapon cooldown clocks start fresh on respawn
     c.reloadUntilMs = 0;
     c.mShots = 0;
     c.mHits = 0;
@@ -1659,6 +1670,9 @@ export function attachLinedWs(wss: WebSocketServer) {
         durationMs: MAP_VOTE_DURATION_SEC * 1000,
       });
     }
+    // The reclaimed slot has a new client id; drop the old voice peer explicitly
+    // (a game socket resume keeps the pcs, but their signalling id is gone).
+    broadcastRoom(room, { type: 'voice-peer', clientId: old.id, name: old.name, on: false });
     broadcastRoom(room, { type: 'peer-joined', clientId: record.id, name: record.name }, record.id);
     broadcastRoomList();
     broadcastMeta(room); // reclaimed slot: refresh the room profile for everyone
@@ -1692,6 +1706,9 @@ export function attachLinedWs(wss: WebSocketServer) {
     }
     record.roomId = null;
     record.team = null;
+    // Voice membership is per-room; re-announcing on the next join is required
+    // for the new room's peers to learn about us.
+    record.voiceOn = false;
     if (!room) return;
     room.members.delete(record.id);
     clearRoomTraps(room, record.id); // a leaver's mines would kill with nobody to credit
@@ -2300,6 +2317,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       victim.invulnUntilMs = now + KILL_RESPAWN_INVULN_MS;
       victim.hp = PLAYER_MAX_HP; // back to full at the respawn (hidden meanwhile)
       victim.mags.clear(); // respawn with loaded magazines
+      victim.lastShotMs.clear(); // every weapon cools down from a clean slate
       victim.reloadUntilMs = 0;
 
       // LMS: the dead stay dead until the next match (the round ends when one
@@ -2367,8 +2385,11 @@ export function attachLinedWs(wss: WebSocketServer) {
     // flush, not the cheat — take it and restart the grace window. Only a shot
     // that is early again while the grace is spent joins a streak, and only a
     // streak (FIRE_DROP_FLAG_AFTER) is reported.
+    // Each weapon has its own cooldown clock: a primary shot never blocks the
+    // secondary or the blade, so the gate is keyed per weapon (matching the
+    // client's per-slot cooldowns).
     const cooldownMs = stats.cooldown * 1000;
-    const sinceShotMs = now - shooter.lastShotMs;
+    const sinceShotMs = now - (shooter.lastShotMs.get(weapon) ?? 0);
     if (sinceShotMs < cooldownMs - FIRE_RATE_TOLERANCE_MS) {
       if (now - shooter.fireGraceMs >= FIRE_GRACE_MS) {
         shooter.fireGraceMs = now;
@@ -2405,7 +2426,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       flagCheat(shooter, 'shot-origin', `shot ${weapon} from ${eyeOff.toFixed(1)}m off the server eye (cap ${SHOT_ORIGIN_MAX_DIST}m)`);
       return;
     }
-    shooter.lastShotMs = now;
+    shooter.lastShotMs.set(weapon, now);
     if (weapon !== 'blade') shooter.mShots += 1; // accepted shot (progression accuracy; swings don't count)
     shooter.lastActiveMs = now; // firing counts as activity (AFK timer)
     // Firing ends your own spawn invuln — you can't shoot from behind protection.
@@ -2967,6 +2988,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     c.mStreak = 0;
     c.hp = PLAYER_MAX_HP;
     c.mags.clear();
+    c.lastShotMs.clear(); // per-weapon cooldown clocks start fresh on respawn
     c.reloadUntilMs = 0;
     c.history.length = 0;
     c.invulnUntilMs = now + SPAWN_INVULN_MS;
@@ -3016,7 +3038,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       resumeToken: genToken(),
       disconnectedAt: 0,
       lastRecoverMs: 0,
-      lastShotMs: 0,
+      lastShotMs: new Map(),
       fireGraceMs: 0,
       fireDrops: 0,
       lastThrowMs: 0,
@@ -3045,6 +3067,9 @@ export function attachLinedWs(wss: WebSocketServer) {
       lastTauntMs: 0,
       lastCloakMs: 0,
       lastTrapMs: 0,
+      voiceOn: false,
+      voiceSignalStart: 0,
+      voiceSignalCount: 0,
       lastLoadoutMs: 0,
       pendingLoadout: null,
       loadoutTimer: null,
@@ -3127,7 +3152,11 @@ export function attachLinedWs(wss: WebSocketServer) {
           return;
         }
       }
-      if (!['pos', 'ping', 'shoot', 'throw'].includes(msg.type) && !controlHits.allow(record.id, ts)) return;
+      if (
+        !['pos', 'ping', 'shoot', 'throw', 'voice', 'voice-signal'].includes(msg.type) &&
+        !controlHits.allow(record.id, ts)
+      )
+        return;
       record.lastSeen = ts;
       switch (msg.type) {
         case 'hello':
@@ -3206,6 +3235,73 @@ export function attachLinedWs(wss: WebSocketServer) {
               if (c && c.socket.readyState === c.socket.OPEN) sendPayload(c.socket, payload);
             }
           }
+          break;
+        }
+
+        case 'voice': {
+          // Voice chat is room-only (spectators and browsers have no mesh). The
+          // client owns the mic; the server tracks membership so peers can find
+          // each other, and relays their handshake below. Audio never arrives.
+          if (!record.roomId) break;
+          const room = rooms.get(record.roomId);
+          if (!room) break;
+          const on = msg.on === true;
+          if (!on) {
+            if (record.voiceOn) {
+              record.voiceOn = false;
+              broadcastRoom(room, { type: 'voice-peer', clientId: record.id, name: record.name, on: false });
+            }
+            break;
+          }
+          // The joiner always gets the live roster — also on resume, when the
+          // server record may already say voiceOn (a reconnect must re-learn it).
+          const voicePeers: { clientId: string; name: string }[] = [];
+          for (const id of room.members) {
+            if (id === record.id) continue;
+            const c = clients.get(id);
+            if (c && c.voiceOn && c.disconnectedAt === 0 && c.roomId === room.id) {
+              voicePeers.push({ clientId: id, name: c.name });
+            }
+          }
+          const wasOn = record.voiceOn;
+          record.voiceOn = true;
+          sendRaw(record.socket, { type: 'voice-roster', peers: voicePeers });
+          if (!wasOn) {
+            broadcastRoom(
+              room,
+              { type: 'voice-peer', clientId: record.id, name: record.name, on: true },
+              record.id,
+            );
+          }
+          break;
+        }
+
+        case 'voice-signal': {
+          // Relay one WebRTC handshake (offer/answer/ICE) to a peer in the same
+          // room that has voice on. Shape + size checked, flood-capped.
+          if (!record.roomId) break;
+          if (!record.voiceOn) break; // only players in the voice mesh may signal
+          const to = typeof msg.to === 'string' ? msg.to : '';
+          if (!to || to === record.id) break;
+          const target = clients.get(to);
+          if (!target || !target.voiceOn || target.roomId !== record.roomId) break;
+          const data = msg.data;
+          if (!data || typeof data !== 'object') break;
+          const kind = (data as { kind?: unknown }).kind;
+          if (kind !== 'offer' && kind !== 'answer' && kind !== 'ice') break;
+          if (ts - record.voiceSignalStart >= 1_000) {
+            record.voiceSignalStart = ts;
+            record.voiceSignalCount = 0;
+          }
+          if (++record.voiceSignalCount > VOICE_SIGNAL_RATE_LIMIT) break;
+          let size = 0;
+          try {
+            size = JSON.stringify(data).length;
+          } catch {
+            break;
+          }
+          if (size > VOICE_SIGNAL_MAX_CHARS) break;
+          sendRaw(target.socket, { type: 'voice-signal', from: record.id, data });
           break;
         }
 

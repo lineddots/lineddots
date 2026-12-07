@@ -223,6 +223,7 @@ import type {
   ChatLine,
   HitMarker,
   HudState,
+  VoiceHud,
   KillConfirm,
   KillFlash,
   KillcamState,
@@ -236,6 +237,7 @@ import type {
   ToastEntry,
 } from './types';
 import { Railgun, type RailTarget } from './weapon';
+import { VoiceChat } from './voice';
 
 export type HudListener = (state: HudState) => void;
 
@@ -451,6 +453,10 @@ export class Game {
   // Magazines (rounds left per gun) + the running reload. A gun never fills two
   // slots, so one map is enough; the server mirrors it for online ammo.
   private mags = new Map<GunId, number>();
+  // Per-weapon cooldown clocks (seconds left, total). Each slot keeps its own:
+  // firing the primary never puts the secondary or the blade on cooldown.
+  private weaponCooldowns = new Map<WeaponId, number>();
+  private weaponCooldownTotals = new Map<WeaponId, number>();
   private reloadUntil = 0; // performance.now() ms; 0 = not reloading
   private reloadStartedAt = 0;
   private reloadGun: GunId | null = null;
@@ -662,6 +668,13 @@ export class Game {
   private chatLines: ChatLine[] = [];
   private nextChatLineId = 1;
   private hideChat = false;
+  // In-match voice chat (WebRTC mesh; see voice.ts). The persisted setting opens
+  // the mic only while a live online match is joined.
+  private voiceEnabled = false;
+  private readonly voice = new VoiceChat({
+    onSignal: (to, data) => this.net?.sendVoiceSignal(to, data),
+    onChange: () => this.emitHud(),
+  });
   private endWon = false; // win/loss latched for the end-of-match cinematic
   private verdictSpoken = false; // guards the one-shot VICTORY/DEFEAT callout
   private nextEventId = 1;
@@ -722,6 +735,7 @@ export class Game {
   private tauntCode = 'KeyG';
   private inspectCode = 'KeyF';
   private restartCode = 'KeyR';
+  private voiceMuteCode = 'KeyM';
   private readonly tauntKeyHandler = (e: KeyboardEvent) => {
     if (e.repeat) return;
     if (e.code === this.tauntCode) this.tryTaunt();
@@ -730,7 +744,7 @@ export class Game {
       // One key, two jobs: restart a training run, reload in a match.
       if (this.trainingRange) this.tryTrainingRestart();
       else this.tryReload();
-    }
+    } else if (e.code === this.voiceMuteCode) this.toggleVoiceMute();
   };
   // Weapon inspect (first-person gun look-over): the HUD card listens.
   private inspectShown = false;
@@ -903,6 +917,7 @@ export class Game {
     this.tauntCode = binds.taunt || '';
     this.inspectCode = binds.inspect || '';
     this.restartCode = binds.restart || '';
+    this.voiceMuteCode = binds.mute || '';
   }
 
   // ── Touch controls ────────────────────────────────────────────────────────
@@ -1016,6 +1031,7 @@ export class Game {
     this.effects.setQuality(lowSpec ? 0.5 : 1);
     this.viewmodelRail?.setLowSpec(this.lowSpec);
     this.audio.setLowSpec(this.lowSpec); // shorter reverb, cheaper panning, fewer voices
+    this.voice.setLowSpec(this.lowSpec); // equal-power peer panning on weak hardware
     this.postFx.setWorldQuality(this.lowSpec); // sky drops its procedural detail on the low tier
     setCharacterFxQuality({ lowSpec: this.lowSpec }); // fewer gib chunks
     setMapBuildQuality(this.lowSpec); // lighter dressing from the next map build
@@ -1282,7 +1298,7 @@ export class Game {
     this.killcam = null;
     this.localHp = PLAYER_MAX_HP;
     this.localRespawnInvuln = 1;
-    this.weapon.cooldown = 0;
+    this.resetWeaponCooldowns();
     this.weaponWasReady = true;
     this.resetMags(); // a fresh spawn comes with loaded magazines
 
@@ -2881,6 +2897,7 @@ export class Game {
     for (const rp of this.remotePlayers.values()) rp.dispose(this.scene);
     this.remotePlayers.clear();
     if (this.net) this.net.dispose();
+    this.voice.dispose();
     this.audio.dispose();
     // The PMREM IBL render target lives on scene.environment and isn't a scene
     // child, so disposeScene() misses it — free it explicitly so each match
@@ -3042,11 +3059,16 @@ export class Game {
           onTrap: (t) => this.handleNetTrap(t),
           onTrapBoom: (b) => this.handleNetTrapBoom(b),
           onTrapGone: (id) => this.dropNetTrap(id),
+          onVoiceRoster: (peers) => this.voice.setRoster(peers),
+          onVoicePeer: (p) => this.voice.peerState(p.clientId, p.name, p.on),
+          onVoiceSignal: (from, data) => void this.voice.signal(from, data),
         },
       });
       if (this.localUidsKey) this.net.setLocalLoadout(this.localTokens);
       this.net.connect();
     } else if (!this.wantMultiplayer && this.net) {
+      // Leaving online play also closes the mic + the voice mesh.
+      this.voice.disable();
       this.net.dispose();
       this.net = null;
       this.clearTraps(); // server-owned mines are gone with the connection
@@ -3086,6 +3108,8 @@ export class Game {
     this.recolorRemotes();
     if (info.state !== 'voting') this.vote = null;
     this.netJoined = true;
+    // The room is live: open the voice mesh if the player has it enabled.
+    this.syncVoice();
     // "Now playing: <map>" so a server map adoption on join isn't silent (#26g).
     this.banner = {
       id: this.nextEventId++,
@@ -3110,6 +3134,9 @@ export class Game {
     this.recolorRemotes();
     if (info.state !== 'voting') this.vote = null;
     this.netJoined = true;
+    // Observers have no voice mesh (they are not in the room's player list).
+    this.net?.sendVoice(false);
+    this.voice.disable();
     this.banner = {
       id: this.nextEventId++,
       tier: 'special',
@@ -3417,6 +3444,10 @@ export class Game {
     }
     this.tickHudTimers(dt);
     this.tickFps(dt);
+    // Voice: push-to-talk only while actually playing (never while typing, in a
+    // menu overlay, or spectating); sample remote streams for the talking dot.
+    this.voice.setTransmitting(this.locked && !this.chatOpen && !this.spectator && this.input.voiceHeld);
+    this.voice.update(performance.now());
     this.frameDt = dt;
     if (this.replay) {
       // Play-of-the-Match clip is playing: drive the replay and age its
@@ -3883,7 +3914,7 @@ export class Game {
       this.effects.spawnHitFlash(this.scene, new ENG.Vector3(c.x, c.y, c.z), 0x9be8ff);
     }
 
-    this.weapon.step(dt, this.scene);
+    this.stepWeaponCooldowns(dt);
     this.effects.step(dt, this.scene);
     if (this.trainingRange) {
       const tp = this.trainingRange.update(dt, { pos: this.player.pos, onGround: this.player.onGround });
@@ -3937,8 +3968,9 @@ export class Game {
 
     // Cooldown-to-ready transition → reload-ready ping. Fires once per shot —
     // not for Flick's fast rail, where every ~0.3 s it would just be noise.
-    const ready = this.weapon.cooldown === 0;
-    if (ready && !this.weaponWasReady && !dead && this.weapon.cooldownTotal >= RAIL_COOLDOWN) {
+    const readyWeapon = this.effectiveWeapon();
+    const ready = this.cooldownLeft(readyWeapon) === 0;
+    if (ready && !this.weaponWasReady && !dead && this.cooldownTotalFor(readyWeapon) >= RAIL_COOLDOWN) {
       this.audio.play('reload-ready', 0.6);
     }
     this.weaponWasReady = ready;
@@ -3949,8 +3981,9 @@ export class Game {
       this.useAbility();
     }
     // A cancelled taunt (jump) hands aim and fire back at once, while the camera glides home.
-    // The Pulse Rifle is automatic: hold fire and the weapon's cooldown paces it.
-    const autoFire = !!WEAPONS[this.effectiveWeapon()].auto && input.fireHeld && this.weapon.cooldown <= 0;
+    // The Pulse Rifle is automatic: hold fire and the weapon's own cooldown paces it.
+    const autoWeapon = this.effectiveWeapon();
+    const autoFire = !!WEAPONS[autoWeapon].auto && input.fireHeld && this.cooldownLeft(autoWeapon) <= 0;
     if ((input.firePressed || autoFire) && !dead && !this.inCountdown && (this.trainingRange?.canFire() ?? true) && !(this.taunt && !this.taunt.cancelled)) this.handleFire();
 
     // Position broadcast at the sim-tick rate, with idle dedup. Sending fresher
@@ -4126,7 +4159,114 @@ export class Game {
   setActiveSlot(slot: LoadoutSlot) {
     if (slot === this.activeSlot) return;
     this.activeSlot = slot;
+    // Point the shared Railgun clock at the newly held weapon, so its own
+    // recharge (not the previous slot's) is what the viewmodel + HUD show.
+    const weapon = this.effectiveWeapon();
+    this.weapon.cooldown = this.cooldownLeft(weapon);
+    this.weapon.cooldownTotal = this.cooldownTotalFor(weapon);
+    // Don't let a swap into an already-charged gun fire the "reload ready" cue.
+    this.weaponWasReady = this.weapon.cooldown === 0;
     this.emitHud();
+  }
+
+  // ── Per-weapon cooldowns ────────────────────────────────────────────────
+  // Every weapon (primary, secondary, blade) cools down on its own clock. The
+  // Railgun instance only mirrors the ACTIVE weapon's remaining time because it
+  // owns the shared recharge/coil state the viewmodel and HUD read.
+
+  private cooldownLeft(weapon: WeaponId): number {
+    return this.weaponCooldowns.get(weapon) ?? 0;
+  }
+
+  private cooldownTotalFor(weapon: WeaponId): number {
+    return this.weaponCooldownTotals.get(weapon) ?? WEAPONS[weapon].cooldown;
+  }
+
+  private setWeaponCooldown(weapon: WeaponId, left: number, total: number) {
+    this.weaponCooldowns.set(weapon, Math.max(0, left));
+    this.weaponCooldownTotals.set(weapon, Math.max(0.01, total));
+    this.weapon.cooldown = this.cooldownLeft(weapon);
+    this.weapon.cooldownTotal = this.cooldownTotalFor(weapon);
+  }
+
+  private resetWeaponCooldowns() {
+    this.weaponCooldowns.clear();
+    this.weaponCooldownTotals.clear();
+    this.weapon.cooldown = 0;
+    this.weapon.cooldownTotal = this.cooldownTotalFor(this.effectiveWeapon());
+  }
+
+  private stepWeaponCooldowns(dt: number) {
+    const active = this.effectiveWeapon();
+    for (const [weapon, left] of this.weaponCooldowns) {
+      if (weapon === active || left <= 0) continue;
+      this.weaponCooldowns.set(weapon, Math.max(0, left - dt));
+    }
+    // Let Railgun.step own the active clock (it also publishes the coil charge).
+    this.weapon.cooldown = this.cooldownLeft(active);
+    this.weapon.cooldownTotal = this.cooldownTotalFor(active);
+    this.weapon.step(dt, this.scene);
+    this.weaponCooldowns.set(active, this.weapon.cooldown);
+  }
+
+  // ── Voice chat ──────────────────────────────────────────────────────────
+  // Open or close the mic/mesh to match the setting + room state. Safe to call
+  // repeatedly (settings change, join, reconnect, leave).
+  setVoiceEnabled(on: boolean) {
+    if (this.voiceEnabled === on) return;
+    this.voiceEnabled = on;
+    this.syncVoice();
+    this.emitHud();
+  }
+
+  toggleVoiceMute() {
+    if (!this.voice.isEnabled()) return;
+    this.voice.toggleMute();
+    this.emitHud();
+  }
+
+  private syncVoice() {
+    const id = this.net?.clientId ?? '';
+    const live = this.voiceEnabled && !!this.net && !this.spectator && this.net.status === 'open' && !!id;
+    if (!live) {
+      if (!this.voiceEnabled || !this.net || this.spectator || this.net.status !== 'open') {
+        this.net?.sendVoice(false);
+        this.voice.disable();
+      }
+      return;
+    }
+    if (this.voice.isEnabled()) {
+      // Reconnect: adopts the (possibly new) local id without dropping the mic.
+      void this.voice.enable(id);
+      this.net?.sendVoice(true);
+      return;
+    }
+    void this.voice.enable(id).then(() => {
+      if (!this.voiceEnabled || !this.net) {
+        this.voice.disable();
+        return;
+      }
+      // A denied/blocked mic must not announce us as a voice peer.
+      this.net.sendVoice(this.voice.isEnabled());
+      this.emitHud();
+    });
+  }
+
+  private buildVoiceHud(): VoiceHud {
+    const snap = this.voice.snapshot();
+    return {
+      enabled: snap.enabled,
+      supported: snap.supported,
+      talking: snap.talking,
+      muted: snap.muted,
+      error: snap.error,
+      peers: snap.peers.map((p) => ({
+        id: p.id,
+        name: this.net?.nameOf(p.id) || 'Player',
+        speaking: p.speaking,
+        connected: p.connected,
+      })),
+    };
   }
 
   // ── Ammo & reload ──────────────────────────────────────────────────────
@@ -4388,7 +4528,7 @@ export class Game {
   // message, so a blast point never comes from the client's opinion of them.
   private fireRocket() {
     if (!this.locked || this.spectator || this.killcam || this.matchOver || this.replay) return;
-    if (this.weapon.cooldown > 0) return;
+    if (this.cooldownLeft('rpg') > 0) return;
     if (!this.spendRound('rpg')) return;
     const stats = WEAPONS.rpg;
     this.tmpEuler.set(this.player.pitch, this.player.yaw, 0, 'YXZ');
@@ -4426,6 +4566,7 @@ export class Game {
 
     this.weapon.cooldown = stats.cooldown;
     this.weapon.cooldownTotal = stats.cooldown;
+    this.setWeaponCooldown('rpg', this.weapon.cooldown, this.weapon.cooldownTotal);
     this.localRespawnInvuln = 0; // firing ends your spawn grace, like any shot
     this.playerShotsFired += 1;
     this.fireWasAirborne = !this.player.onGround;
@@ -4522,6 +4663,11 @@ export class Game {
       return;
     }
     const fireWeapon = this.effectiveWeapon();
+    // Point the shared Railgun clock at THIS weapon before firing. Each slot
+    // keeps its own cooldown, so the sidearm is never gated by the primary's
+    // recharge (or the blade by either gun's).
+    this.weapon.cooldown = this.cooldownLeft(fireWeapon);
+    this.weapon.cooldownTotal = this.cooldownTotalFor(fireWeapon);
     // The RPG launches a rocket instead of drawing a hitscan ray.
     if (fireWeapon === 'rpg') {
       this.fireRocket();
@@ -4601,6 +4747,8 @@ export class Game {
     );
     // Cooldown blocked the shot → no SFX, no side effects.
     if (!result) return;
+    // Railgun.fire() stamped the shared clock; store it on THIS weapon's clock.
+    this.setWeaponCooldown(fireWeapon, this.weapon.cooldown, this.weapon.cooldownTotal);
 
     // Firing ends your spawn grace (offline vs bots; the server does the same for
     // online play) — no shooting from behind protection.
@@ -5035,7 +5183,7 @@ export class Game {
     this.player.pos = { x: spot.x, y: spot.y, z: spot.z };
     this.player.vel = { x: 0, y: 0, z: 0 };
     this.player.onGround = false;
-    this.weapon.cooldown = 0;
+    this.resetWeaponCooldowns();
     this.weaponWasReady = true;
     this.resetMags(); // a fresh spawn comes with loaded magazines
     this.audio.death(0.6); // (also cuts the recharge hum)
@@ -5570,7 +5718,7 @@ export class Game {
         z: ev.respawnPos.z,
       };
       this.player.vel = { x: 0, y: 0, z: 0 };
-      this.weapon.cooldown = 0;
+      this.resetWeaponCooldowns();
       this.weaponWasReady = true;
       this.audio.death(0.6); // (also cuts the recharge hum)
       this.addShake(SHAKE_DEATH);
@@ -5938,8 +6086,14 @@ export class Game {
         this.fragCharges > 0
           ? 1
           : Math.max(0, Math.min(1, 1 - (this.fragRechargeAt - performance.now()) / (FRAG_RECHARGE_S * 1000))),
-      railCooldown: this.weapon.cooldown,
-      railCooldownTotal: this.weapon.cooldownTotal,
+      railCooldown: this.cooldownLeft(heldWeapon),
+      railCooldownTotal: this.cooldownTotalFor(heldWeapon),
+      slotCooldowns: {
+        primary: this.cooldownLeft(this.localLoadout.primary),
+        secondary: this.cooldownLeft(this.localLoadout.secondary),
+        melee: this.cooldownLeft('blade'),
+        utility: 0,
+      },
       ammo: activeGun ? this.roundsOf(activeGun) : 0,
       magSize: activeGun ? WEAPONS[activeGun].mag : 0,
       reloading: hudReloading,
@@ -6002,6 +6156,7 @@ export class Game {
       training: this.trainingRange ? this.trainingRange.hud() : null,
       pom: this.pom ? { ...this.pom } : null,
       chat: { open: this.chatOpen, lines: this.chatLines.map((l) => ({ ...l })) },
+      voice: this.buildVoiceHud(),
       netDebug: this.netDebugOn && this.net ? this.net.getDebugStats() : null,
       spectator: spectatorHud,
     });
@@ -6263,6 +6418,21 @@ export class Game {
       this.tmpForward.x, this.tmpForward.y, this.tmpForward.z,
       0, 1, 0,
     );
+    // Voice chat shares the camera as its listener; each speaker's panner sits
+    // at their body (mouth height) so voices pan and fall off with distance.
+    this.voice.setListener(
+      this.camera.position.x, this.camera.position.y, this.camera.position.z,
+      this.tmpForward.x, this.tmpForward.y, this.tmpForward.z,
+      0, 1, 0,
+    );
+    for (const [id, rp] of this.remotePlayers) {
+      this.voice.setPeerPosition(
+        id,
+        rp.group.position.x,
+        rp.group.position.y + 1.5,
+        rp.group.position.z,
+      );
+    }
     // Post chain (or direct render when every pass is off / low-spec). The
     // vignette follows reduced-effects each frame; the sun's shadow box is
     // re-centred under the (now finalized) camera inside render().

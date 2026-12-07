@@ -67,7 +67,7 @@ const TAB_KEYS: Record<SettingsTab, ReadonlyArray<keyof Settings>> = {
     'shadows', 'antialias', 'vignette', 'hideViewmodel', 'viewmodelMotion', 'viewmodelOffset', 'worldColor',
     'worldBrightness',
   ],
-  audio: ['volume', 'sfxVolume', 'uiSounds', 'announcerEnabled', 'announcerVolume', 'announcerPack', 'captions'],
+  audio: ['volume', 'sfxVolume', 'uiSounds', 'announcerEnabled', 'announcerVolume', 'announcerPack', 'captions', 'voiceEnabled'],
   accessibility: ['reducedEffects', 'hideChat', 'enemyBright', 'enemyColor', 'enemyOutline', 'enemyOutlineColor', 'enemyOutlineWidth'],
   profile: [],
 };
@@ -496,6 +496,25 @@ export function SettingsModal({
             value={settings.captions}
             def={D.captions}
             onChange={(v) => set({ captions: v })}
+          />,
+        ),
+      ],
+    },
+
+    {
+      id: 'voice',
+      tab: 'audio',
+      title: 'Voice chat',
+      rows: [
+        row(
+          'voiceenable',
+          'voice chat microphone push to talk',
+          <ToggleRow
+            label='Voice chat'
+            hint='In-match proximity voice. Hold the Voice key (default V) to talk; enemies hear you too. The microphone opens only while this is on.'
+            value={settings.voiceEnabled}
+            def={D.voiceEnabled}
+            onChange={(v) => set({ voiceEnabled: v })}
           />,
         ),
       ],

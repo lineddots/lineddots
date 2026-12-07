@@ -72,6 +72,7 @@ export const DEFAULT_SETTINGS: Settings = {
   announcerVolume: 1,
   announcerEnabled: true,
   announcerPack: DEFAULT_ANNOUNCER_PACK,
+  voiceEnabled: false,
   captions: false,
   showFps: false,
   showPing: true,

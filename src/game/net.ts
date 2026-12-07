@@ -237,6 +237,11 @@ type VoteResultMessage = { type: 'vote-result'; mapId: string; resumeAt: number;
 type RespawnMessage = { type: 'respawn'; x: number; y: number; z: number; reason?: string };
 // In-game (room) chat broadcast — same shape as the lobby ChatMessage.
 type ChatBroadcastMessage = { type: 'chat' } & ChatMessage;
+// Voice chat membership + handshake. The server relays these opaque SDP/ICE
+// payloads between players in the room and never sees audio.
+type VoiceRosterMessage = { type: 'voice-roster'; peers: { clientId: string; name: string }[] };
+type VoicePeerMessage = { type: 'voice-peer'; clientId: string; name: string; on: boolean };
+type VoiceSignalMessage = { type: 'voice-signal'; from: string; data: unknown };
 // A rail beam fired by another player (origin → end), so we can render + sound it.
 type BeamMessage = {
   type: 'beam';
@@ -304,6 +309,9 @@ type ServerMessage =
   | DamageMessage
   | HitMessage
   | ChatBroadcastMessage
+  | VoiceRosterMessage
+  | VoicePeerMessage
+  | VoiceSignalMessage
   | { type: 'join-failed'; reason: string }
   | { type: 'spectate-failed'; reason: string }
   | { type: 'spectate-ended' }
@@ -354,6 +362,11 @@ export type NetEvents = {
   onVoteUpdate?: (counts: Record<string, number>) => void;
   onVoteResult?: (r: { mapId: string; resumeAtClient: number; spawn?: Vec3 }) => void;
   onChat?: (m: ChatMessage) => void; // in-game (room) chat broadcast
+  // Voice chat: the live roster after enabling, a player joining/leaving the
+  // mesh, and one WebRTC handshake payload from a peer.
+  onVoiceRoster?: (peers: { clientId: string; name: string }[]) => void;
+  onVoicePeer?: (p: { clientId: string; name: string; on: boolean }) => void;
+  onVoiceSignal?: (from: string, data: unknown) => void;
   // CTF: an enemy flag was captured (HUD callout + score update).
   onCtfCapture?: (c: { team: number; by: string; byName: string; scores: [number, number]; toWin: number }) => void;
   onTaunt?: (id: string, look: Look | undefined) => void; // another player's (or our own echoed) taunt
@@ -722,6 +735,18 @@ export class NetClient {
   // (sender included), so we render our own line from the echo.
   sendChat(text: string) {
     this.send({ type: 'chat', text });
+  }
+
+  // Voice chat: announce/withdraw from the room's voice mesh (the server replies
+  // with the live roster), and relay one WebRTC handshake message to a peer.
+  sendVoice(on: boolean) {
+    if (this.spectate) return;
+    this.send({ type: 'voice', on });
+  }
+
+  sendVoiceSignal(to: string, data: unknown) {
+    if (this.spectate) return;
+    this.send({ type: 'voice-signal', to, data });
   }
 
   // Server-authoritative, lag-compensated shot. We send the ray + the wall
@@ -1402,6 +1427,8 @@ export class NetClient {
       this.metaById.delete(msg.clientId);
       this.lastStatsById.delete(msg.clientId);
       this.scoreById.delete(msg.clientId);
+      // Their voice peer is gone with them; tear the connection down.
+      this.events.onVoicePeer?.({ clientId: msg.clientId, name: '', on: false });
       this.emit();
       return;
     }
@@ -1416,6 +1443,18 @@ export class NetClient {
         guest: msg.guest,
         spectator: msg.spectator,
       });
+      return;
+    }
+    if (msg.type === 'voice-roster') {
+      if (Array.isArray(msg.peers)) this.events.onVoiceRoster?.(msg.peers);
+      return;
+    }
+    if (msg.type === 'voice-peer') {
+      this.events.onVoicePeer?.({ clientId: msg.clientId, name: msg.name, on: msg.on });
+      return;
+    }
+    if (msg.type === 'voice-signal') {
+      this.events.onVoiceSignal?.(msg.from, msg.data);
       return;
     }
     if (msg.type === 'beam') {
@@ -1474,6 +1513,11 @@ export class NetClient {
       if (id !== this.clientId) n++;
     }
     return n;
+  }
+
+  // Server-assigned display name for a remote ('' when unknown).
+  nameOf(id: string): string {
+    return this.metaById.get(id)?.name ?? '';
   }
 
   // Scoreboard rows for every OTHER player in the room, from the meta roster (so

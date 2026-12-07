@@ -40,6 +40,7 @@ A browser-based, server-authoritative, FPS game.<br/>
   - Anti-cheat: fire-rate gate, shot-origin sanity, horizontal **and vertical** speed clamps, message-rate flood guard, and a statistical **aimbot heuristic** (rolling hit/headshot-rate throttle).
   - **Reconnect / session resume** — a mid-match drop holds your slot + score for a grace window.
 - **Rooms & lobby.** Quick-match per mode, public custom lobbies, and private invite-code matches. End-of-match **map voting** + a **3D podium** of the top 3 (wearing their hats, playing their emotes). Watch any live public match; the post-match scoreboard carries K/D, accuracy, best streak and ping.
+- **Proximity voice chat.** Turn it on in Settings → Audio for a peer-to-peer voice mesh in online matches: hold `V` to talk, `M` mics yourself, and every voice is panned to the speaker's body in the arena (near players are loud, far ones fade out). Audio goes straight between players over WebRTC (a public STUN server handles NAT traversal; there is no TURN relay, so a strict NAT can still fail to connect) — the game server only relays the handshake, never the audio. Off by default; enemies hear you too.
 - **Friends & parties.** Add friends by name, see who's online (menu / lobby / in match), join or watch their lobby, and invite them into yours from a waiting private room. Invites expire in 10 minutes.
 - **Profiles & recovery.** Server-rendered public profile pages (`/u/name`) with career stats, ranked standing, cosmetics and recent matches, plus an account-less **recovery code** that restores your progress on a new browser without an email.
 - **Weekly challenge + replays.** A fixed weekly speedrun gauntlet with full-run **replay recording** — anyone can rewatch the leaderboard's runs in a first-person replay viewer.
@@ -216,6 +217,8 @@ native\build\Release\Lined.exe
 | `Space`            | Jump (double-jump in the air)       |
 | `Shift`            | Dash (directional, on a cooldown)   |
 | Jump into a wall   | Wall-jump                           |
+| `V` (hold)         | Push-to-talk (voice chat, when on)  |
+| `M`                | Mute microphone                     |
 | `Esc`              | Release mouse / open the menu       |
 
 All keybinds, mouse sensitivity (cm/360), FOV, crosshair, and volumes are

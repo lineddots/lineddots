@@ -74,6 +74,8 @@ export class InputManager {
   // chat input instead. The chat key edge is latched separately.
   private chatting = false;
   private chatQueued = false;
+  // Push-to-talk for voice chat (held, like use/zoom — not an edge).
+  private voiceDown = false;
   // Touch controls: a virtual stick + on-screen buttons instead of pointer lock.
   // `locked` still means "playing" (the sim and look gates read it); it is just
   // set by enterTouchPlay() rather than a real pointer lock, so every gameplay
@@ -256,6 +258,11 @@ export class InputManager {
     return this.state.use;
   }
 
+  // Voice push-to-talk, held (read directly by Game each frame).
+  get voiceHeld(): boolean {
+    return this.voiceDown;
+  }
+
   // Drain the accumulated look delta. Called once per RENDERED frame (not the
   // fixed sim step) so camera rotation is as smooth as the display refresh —
   // critical for flick aim on 144Hz+ monitors. See Game.applyLook().
@@ -385,6 +392,7 @@ export class InputManager {
       case 'crouch': this.state.crouch = down; break;
       case 'zoom': this.state.zoom = down; break;
       case 'use': this.state.use = down; break;
+      case 'voice': this.voiceDown = down; break;
       case 'scoreboard': this.state.scoreboard = down; break;
     }
   }
@@ -470,6 +478,7 @@ export class InputManager {
     this.state.ability = false;
     this.state.fire = false;
     this.state.zoom = false;
+    this.voiceDown = false;
     this.accumYaw = 0;
     this.accumPitch = 0;
   }
