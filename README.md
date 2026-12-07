@@ -376,7 +376,3 @@ The AGPL is strong copyleft: if you run a modified version as a network service,
 must offer your users the corresponding source under the same terms.
 
 **Game assets** (3D models, audio) are licensed separately — see [`NOTICE`](NOTICE).
-
-**Commercial / dual licensing:** to use this code in a closed-source or commercial
-product without the AGPL's obligations, a separate commercial license is available —
-contact [@8tp](https://github.com/8tp).
