@@ -2,7 +2,12 @@
    mint = clean, cyan = the site's usual action colour). */
 
 .vd-root {
-  min-height: 100vh;
+  /* The app shell locks the document scroll for the game canvas, so a content
+     page owns its own scroller (same pattern as /download). Without this the
+     10-dossier exam simply ran off the bottom of the screen. */
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: clamp(20px, 4vw, 48px);
   color: #d9e2ec;
   background:
