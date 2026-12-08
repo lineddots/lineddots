@@ -16,3 +16,11 @@ export function gameServerUrl(): string {
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   return url.href;
 }
+
+// The community chat's live socket (server/chat.ts): messages, typing and who is
+// online. Same backend origin rule as the game socket.
+export function chatServerUrl(): string {
+  const url = new URL('/ws/chat', backendOrigin || window.location.origin);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  return url.href;
+}

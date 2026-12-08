@@ -37,9 +37,11 @@ import { syncAdminsFromEnv } from './db';
 import { attachLinedWs } from './lined-game';
 import { allowedOrigin, clientIp, protectApi } from './security';
 import { attackGate, attackRouter, startAttackAutoDetector } from './attack-mode';
+import { attachChatWs, chatRouter } from './chat';
 import { CDN, setCdnCache } from './cdn';
 
 const LINED_WS_PATH = '/ws/lined';
+const CHAT_WS_PATH = '/ws/chat';
 
 // Process-level safety net: a single uncaught throw (a `ws` internal error, a
 // timer callback, an unexpected exception) must NOT take the whole server — and
@@ -148,6 +150,7 @@ app.use('/api', feedbackRouter);
 app.use('/api', telemetryRouter);
 app.use('/api', guardReportRouter);
 app.use('/api', economyRouter);
+app.use('/api', chatRouter);
 app.use('/api/admin', adminRouter);
 
 // Promote configured ADMIN_USERNAMES only after their accounts exist.
@@ -281,6 +284,16 @@ setFriendPresenceSource(linedApi.accountPresence);
 setLiveCountsSource(liveCounts);
 linedWss.on('error', (err) => console.error('[ws] server error', err));
 
+// Community chat's live socket (server/chat.ts). Its own server + caps: a chat
+// tab is not a game client and must not eat the game's connection budget.
+const chatWss = new WebSocketServer({
+  noServer: true,
+  maxPayload: 2 * 1024,
+  perMessageDeflate: false,
+});
+attachChatWs(chatWss);
+chatWss.on('error', (err) => console.error('[chat ws] server error', err));
+
 // Connection caps so a flood can't exhaust slots/memory on a public alpha.
 // Env-overridable so load/stress tests can raise them from a single host (and so
 // ops can retune without a code change); the defaults are the production values.
@@ -288,10 +301,14 @@ const MAX_WS_TOTAL = parseInt(process.env.MAX_WS_TOTAL || '600', 10);
 const MAX_WS_PER_IP = parseInt(process.env.MAX_WS_PER_IP || '12', 10);
 let wsTotal = 0;
 const wsPerIp = new Map<string, number>();
+const MAX_CHAT_WS_TOTAL = parseInt(process.env.MAX_CHAT_WS_TOTAL || '400', 10);
+const MAX_CHAT_WS_PER_IP = parseInt(process.env.MAX_CHAT_WS_PER_IP || '4', 10);
+let chatWsTotal = 0;
+const chatWsPerIp = new Map<string, number>();
 server.on('upgrade', (req, socket, head) => {
   const { url } = req;
   const pathname = url ? url.split('?')[0] : '';
-  if (pathname !== LINED_WS_PATH) {
+  if (pathname !== LINED_WS_PATH && pathname !== CHAT_WS_PATH) {
     socket.destroy();
     return;
   }
@@ -300,6 +317,29 @@ server.on('upgrade', (req, socket, head) => {
     return;
   }
   const ip = clientIp(req);
+  if (pathname === CHAT_WS_PATH) {
+    if (chatWsTotal >= MAX_CHAT_WS_TOTAL || (chatWsPerIp.get(ip) ?? 0) >= MAX_CHAT_WS_PER_IP) {
+      socket.destroy();
+      return;
+    }
+    chatWss.handleUpgrade(req, socket, head, (ws: WebSocket) => {
+      chatWsTotal++;
+      chatWsPerIp.set(ip, (chatWsPerIp.get(ip) ?? 0) + 1);
+      (ws as WebSocket & { isAlive?: boolean }).isAlive = true;
+      ws.on('pong', () => {
+        (ws as WebSocket & { isAlive?: boolean }).isAlive = true;
+      });
+      ws.on('error', (err) => console.error('[chat ws] socket error', err));
+      ws.on('close', () => {
+        chatWsTotal = Math.max(0, chatWsTotal - 1);
+        const n = (chatWsPerIp.get(ip) ?? 1) - 1;
+        if (n <= 0) chatWsPerIp.delete(ip);
+        else chatWsPerIp.set(ip, n);
+      });
+      chatWss.emit('connection', ws, req);
+    });
+    return;
+  }
   if (wsTotal >= MAX_WS_TOTAL || (wsPerIp.get(ip) ?? 0) >= MAX_WS_PER_IP) {
     socket.destroy(); // over capacity — drop before allocating a game slot
     return;
@@ -333,17 +373,19 @@ server.on('upgrade', (req, socket, head) => {
 // Heartbeat: terminate sockets that stop answering pings (half-open TCP, yanked
 // network) so dead peers don't hold game slots until the app-level stale sweep.
 const wsHeartbeat = setInterval(() => {
-  for (const ws of linedWss.clients) {
-    const w = ws as WebSocket & { isAlive?: boolean };
-    if (w.isAlive === false) {
-      ws.terminate();
-      continue;
-    }
-    w.isAlive = false;
-    try {
-      ws.ping();
-    } catch {
-      /* socket already closing */
+  for (const wss of [linedWss, chatWss]) {
+    for (const ws of wss.clients) {
+      const w = ws as WebSocket & { isAlive?: boolean };
+      if (w.isAlive === false) {
+        w.terminate();
+        continue;
+      }
+      w.isAlive = false;
+      try {
+        w.ping();
+      } catch {
+        /* socket already closing */
+      }
     }
   }
 }, 15_000);

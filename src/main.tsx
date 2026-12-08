@@ -16,6 +16,9 @@ const GunLab = lazy(() => import('./game/gun/GunLab'));
 const FxLab = lazy(() => import('./game/fx/FxLab'));
 const CustomGunLab = lazy(() => import('./game/gun/custom/CustomGunLab'));
 const AdminDashboard = lazy(() => import('./AdminDashboard'));
+// Community chat (/chat). No Three.js, but still its own chunk: the landing page
+// never pays for it, and the page itself mounts only when visited.
+const Chat = lazy(() => import('./pages/Chat'));
 const MapEditor = lazy(() => import('./MapEditor'));
 // Public rewatch page for a shared replay link. Lazy like the game client it
 // pulls in (the viewer imports the whole Three.js scene).
@@ -54,7 +57,18 @@ createRoot(document.getElementById('root')!).render(
   <BrowserRouter>
     <Routes>
       <Route path="/" element={<Landing />} />
-      <Route path="/download" element={<Download />} />
+            <Route
+        path="/download"
+        element={<Download />}
+      />
+      <Route
+        path="/chat"
+        element={
+          <Suspense fallback={<Loading />}>
+            <Chat />
+          </Suspense>
+        }
+      />
       <Route
         path="/play"
         element={
