@@ -55,6 +55,7 @@ import {
 } from './admin-metrics';
 import { kickAccount } from './lined-game';
 import { anticheatSnapshot } from './anticheat';
+import { enforcementSnapshot } from './anticheat-enforce';
 import { analysePlayer } from './player-analysis';
 import { attackModeState, setAttackMode } from './attack-mode';
 import { cdnPolicySummary } from './cdn';
@@ -550,9 +551,16 @@ adminRouter.get('/audit', (req, res) => {
 // Live anti-cheat feed: what the game server's guards dropped (fire rate, shot
 // origin, move speed, frag recharge, message + chat rate), newest first, plus
 // per-player tallies. In-memory and reset on restart — see server/anticheat.ts.
+// `enforcement` carries the automatic kick/ban policy and the actions it took —
+// see server/anticheat-enforce.ts.
 adminRouter.get('/metrics/anticheat', (req, res) => {
   const rawLimit = typeof req.query.limit === 'string' ? parseInt(req.query.limit, 10) : NaN;
-  res.json({ anticheat: anticheatSnapshot(Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : undefined) });
+  res.json({
+    anticheat: {
+      ...anticheatSnapshot(Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : undefined),
+      enforcement: enforcementSnapshot(),
+    },
+  });
 });
 
 // Player analysis: one account's cheat-suspicion profile (aim, K/D, headshot

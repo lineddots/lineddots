@@ -740,11 +740,13 @@ function GameView({
             ? 'That lobby is full.'
             : ev.reason === 'afk'
               ? 'You were removed from the match for inactivity.'
-              : ev.reason === 'banned'
-                ? 'This account has been banned.'
-                : ev.reason === 'duplicate'
-                  ? "You're already in this match in another tab."
-                  : 'That lobby no longer exists.',
+              : ev.reason === 'anticheat'
+                ? 'The anti-cheat removed you from that match. Repeated invalid input is not allowed.'
+                : ev.reason === 'banned'
+                  ? 'This account has been banned.'
+                  : ev.reason === 'duplicate'
+                    ? "You're already in this match in another tab."
+                    : 'That lobby no longer exists.',
         );
       } else if (ev.type === 'ranked-result') {
         setRankedResult(ev.result);
@@ -1260,9 +1262,11 @@ function SpectatorView({
         setError(
           ev.reason === 'banned'
             ? 'This account has been banned.'
-            : ev.reason === 'full'
-              ? 'That match is no longer available.'
-              : 'That match no longer exists.',
+            : ev.reason === 'anticheat'
+              ? 'The anti-cheat removed you from that match. Repeated invalid input is not allowed.'
+              : ev.reason === 'full'
+                ? 'That match is no longer available.'
+                : 'That match no longer exists.',
         );
       }
     });

@@ -1,7 +1,9 @@
 // Anti-cheat tab: the server's guard detections (server/anticheat.ts via
-// GET /api/admin/anticheat). Read-only — the guards already dropped the input;
-// this is the record of what tripped, who, and in which game. Polls while open
-// because the feed is live.
+// GET /api/admin/metrics/anticheat). Read-only — the guards already dropped the
+// input; this is the record of what tripped, who, and in which game. The same
+// response carries the automatic enforcement policy (server/anticheat-enforce.ts)
+// and the kicks/bans it applied, so staff can see the consequences next to the
+// evidence. Polls while open because the feed is live.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getJSON } from './api';
 import { ago, fmt } from './format';
@@ -47,6 +49,25 @@ type PlayerTally = {
   mode: string | null;
 };
 
+type EnforcementEvent = {
+  ts: number;
+  accountId: string;
+  name: string;
+  action: 'kick' | 'ban';
+  score: number;
+  reason: string;
+};
+
+type Enforcement = {
+  enabled: boolean;
+  windowMs: number;
+  banPoints: number;
+  kickTrips: number;
+  kickWindowMs: number;
+  points: Record<DetectionKind, number>;
+  recent: EnforcementEvent[];
+};
+
 type Anticheat = {
   now: number;
   total: number;
@@ -59,6 +80,7 @@ type Anticheat = {
   retainedForMs: number;
   persisted: boolean;
   keepMs: number;
+  enforcement: Enforcement;
 };
 
 const SIGNAL_CLS: Record<DetectionKind, string> = {
@@ -135,6 +157,67 @@ export function AnticheatTab({ onOpen }: { onOpen?: (player: string) => void }) 
         />
         <StatTile label='Last detection' value={last ? ago(last.ts, snap.now) : '—'} sub={last ? `${last.name} · ${KIND_LABEL[last.kind]}` : 'quiet'} />
       </div>
+
+      <Plate
+        title='Automatic enforcement'
+        sub={enforcementPolicy(snap.enforcement)}
+        flush
+        right={
+          <span className='adm-chip' aria-pressed={snap.enforcement.enabled} data-field='enforce-status'>
+            {snap.enforcement.enabled ? 'On' : 'Off (ANTICHEAT_ENFORCE)'}
+          </span>
+        }
+      >
+        {snap.enforcement.recent.length === 0 ? (
+          <Empty title='No automatic action yet'>
+            A kick drops the account from its match; a ban revokes its sessions and closes its sockets, and lands in
+            Bans with the anti-cheat reason.
+          </Empty>
+        ) : (
+          <div className='adm-scroll max-h-[280px]'>
+            <table className='adm-table'>
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Account</th>
+                  <th>Action</th>
+                  <th className='num'>Score</th>
+                  <th>Reason</th>
+                </tr>
+              </thead>
+              <tbody>
+                {snap.enforcement.recent.map((e, i) => (
+                  <tr key={`${e.ts}-${e.accountId}-${i}`}>
+                    <td className='whitespace-nowrap' title={new Date(e.ts).toLocaleString()}>
+                      {ago(e.ts, snap.now)}
+                    </td>
+                    <td className='strong'>
+                      {onOpen ? (
+                        <button
+                          type='button'
+                          className='text-left underline decoration-[var(--adm-line)] decoration-dotted underline-offset-2 hover:text-[var(--adm-ink)]'
+                          onClick={() => onOpen(e.name)}
+                        >
+                          {e.name}
+                        </button>
+                      ) : (
+                        e.name
+                      )}
+                    </td>
+                    <td>
+                      <span className={`adm-chip ${e.action === 'ban' ? 'text-[var(--adm-bad,#e5645c)]' : 'text-[var(--adm-warn,#d9a441)]'}`}>
+                        {e.action === 'ban' ? 'Banned' : 'Kicked'}
+                      </span>
+                    </td>
+                    <td className='num text-[var(--adm-ink)]'>{fmt(e.score)}</td>
+                    <td className='text-[var(--adm-ink-2)]'>{e.reason}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Plate>
 
       <Plate
         title='Recent detections'
@@ -261,6 +344,15 @@ export function AnticheatTab({ onOpen }: { onOpen?: (player: string) => void }) 
       )}
     </div>
   );
+}
+
+// One sentence for the policy, so nobody has to read the constants to know what
+// the server will do on its own.
+function enforcementPolicy(e: Enforcement) {
+  const minutes = Math.round(e.kickWindowMs / 60_000);
+  const hours = Math.round(e.windowMs / 3_600_000);
+  const p = e.points;
+  return `${e.kickTrips} guard trips in ${minutes} min drop the account from its live match; ${e.banPoints} points in ${hours}h ban it (move speed ${p['move-speed']}, shot origin ${p['shot-origin']}, fire rate ${p['fire-rate']}, frag rate ${p['frag-rate']}, flood ${p['msg-flood']}, chat ${p['chat-rate']}). Guests only get the guard's own drop.`;
 }
 
 // A stale refresh shouldn't blank the table that's already on screen.

@@ -318,7 +318,7 @@ type ServerMessage =
   | { type: 'peer-joined'; clientId: string; name: string }
   | { type: 'peer-left'; clientId: string }
   | { type: 'pong'; ts: number; serverTime: number }
-  | { type: 'error'; message: string }
+  | { type: 'error'; message: string; code?: string }
   | { type: 'banned'; reason?: string };
 
 export type NetStatus = 'idle' | 'connecting' | 'open' | 'closed' | 'error';
@@ -1373,10 +1373,13 @@ export class NetClient {
       return;
     }
     if (msg.type === 'error') {
-      // The server kicked us (AFK) and is closing the socket. Don't auto-
-      // reconnect — that silently rejoined as a fresh player, undoing the kick
-      // (and in a Duel re-entered the room after the forfeit).
-      if (/inactivity/i.test(msg.message ?? '')) {
+      // The server kicked us (AFK or anti-cheat) and is closing the socket.
+      // Don't auto-reconnect — that silently rejoined as a fresh player, undoing
+      // the kick (and in a Duel re-entered the room after the forfeit).
+      if (msg.code === 'anticheat') {
+        this.noReconnect = true;
+        this.events.onJoinFailed?.('anticheat');
+      } else if (/inactivity/i.test(msg.message ?? '')) {
         this.noReconnect = true;
         this.events.onJoinFailed?.('afk');
       }

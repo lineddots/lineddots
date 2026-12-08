@@ -473,6 +473,47 @@ export function detectionsForPlayer(accountId: string, limitRaw = 25): PlayerDet
   };
 }
 
+export type DetectionWindow = {
+  total: number;
+  counts: Partial<Record<DetectionKind, number>>;
+  firstTs: number | null;
+  lastTs: number | null;
+};
+
+// Every trip for one account since `sinceTs` — the evidence automatic
+// enforcement (./anticheat-enforce.ts) scores. The table is authoritative (it
+// spans restarts), the write buffer is included so a burst is visible before the
+// next flush, and the live ring is the fallback when the store is unavailable.
+export function detectionsSince(accountId: string, sinceTs: number): DetectionWindow {
+  if (!accountId) return { total: 0, counts: {}, firstTs: null, lastTs: null };
+  hydrate();
+  const counts: Partial<Record<DetectionKind, number>> = {};
+  let total = 0;
+  let firstTs: number | null = null;
+  let lastTs: number | null = null;
+  const take = (kind: DetectionKind, ts: number): void => {
+    counts[kind] = (counts[kind] ?? 0) + 1;
+    total += 1;
+    firstTs = firstTs === null ? ts : Math.min(firstTs, ts);
+    lastTs = lastTs === null ? ts : Math.max(lastTs, ts);
+  };
+  if (!storeError) {
+    try {
+      const rows = sqlite
+        .prepare(`SELECT kind, ts FROM lined_anticheat WHERE account_id = ? AND ts >= ?`)
+        .all(accountId, sinceTs) as { kind: string; ts: number }[];
+      for (const r of rows) take(r.kind as DetectionKind, r.ts);
+      for (const q of pending) if (q.account_id === accountId && q.ts >= sinceTs) take(q.kind as DetectionKind, q.ts);
+      return { total, counts, firstTs, lastTs };
+    } catch (err) {
+      storeError = err instanceof Error ? err.message : String(err);
+    }
+  }
+  for (const d of ring) if (d.accountId === accountId && d.ts >= sinceTs) take(d.kind, d.ts);
+  for (const q of pending) if (q.account_id === accountId && q.ts >= sinceTs) take(q.kind as DetectionKind, q.ts);
+  return { total, counts, firstTs, lastTs };
+}
+
 export function anticheatSnapshot(limitRaw = CAPACITY): AnticheatSnapshot {
   hydrate();
   const now = Date.now();

@@ -243,6 +243,23 @@ based rather than occlusion based:
 These make modified clients *bounded*, not impossible — stats are explicitly
 unranked and best-effort.
 
+Every trip is also recorded (`server/anticheat.ts`) and scored
+(`server/anticheat-enforce.ts`), so the account behind a modified client gets a
+consequence without a moderator watching:
+
+- **Kick** — 4 guard trips inside 2 minutes is a burst no jittery connection
+  produces, so the account is dropped from its live match (the slot is taken
+  away, not held for the resume grace, and the client is told why).
+- **Ban** — the trip weights add up to 150 points inside 24 hours (move speed
+  30, shot origin 25, fire rate 9, frag rate 7, flood/chat 3/2) and the account
+  is banned through the same `setBanned` path staff use: sessions revoked, live
+  sockets closed, reason stored on the account and written to the audit log
+  (`anticheat.kick` / `anticheat.ban`). Staff accounts are never auto-banned.
+
+Guests have no account to act on, so they only get the guards' own drops. The
+policy is visible in admin → Anti-cheat, and `ANTICHEAT_ENFORCE=off` is the kill
+switch when a tuning change needs reviewing before the 24h window rolls over.
+
 ---
 
 ## 7. Rooms, lobby & map voting (`server/lined-game.ts`)

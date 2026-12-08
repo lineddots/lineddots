@@ -19,6 +19,7 @@
 import type { WebSocketServer, WebSocket, RawData } from 'ws';
 import { recordDetection } from './anticheat';
 import type { DetectionKind } from './anticheat';
+import { enforceAccount } from './anticheat-enforce';
 import {
   MATCH_FRAG_LIMIT,
   MAX_HORIZONTAL_SPEED,
@@ -806,9 +807,15 @@ export function attachLinedWs(wss: WebSocketServer) {
   };
   const rooms = new Map<RoomId, Room>();
 
+  // A guard-detected kick has to drop the slot, not just the socket: the 20s
+  // resume grace would otherwise hand a cheating client its match straight back.
+  // Assigned below, once leaveRoom exists (flagCheat is defined first).
+  let dropForCheat: ((record: ClientRecord, reason: string) => void) | null = null;
+
   // Report a tripped guard to the anti-cheat feed (admin console → Anti-cheat).
   // Every guard site still drops the offending input exactly as before; this
-  // only records who tripped which signal, and in which room/map, for review.
+  // records who tripped which signal, and in which room/map, for review, then
+  // asks the enforcement policy whether the account has earned a kick or a ban.
   const flagCheat = (record: ClientRecord, kind: DetectionKind, detail: string): void => {
     const room = record.roomId ? rooms.get(record.roomId) : undefined;
     recordDetection({
@@ -821,6 +828,14 @@ export function attachLinedWs(wss: WebSocketServer) {
       mode: room?.mode ?? null,
       detail,
     });
+    const verdict = enforceAccount(record.playerId, record.name);
+    if (verdict.action === 'ban') {
+      // setBanned already revoked the account's sessions; drop every live socket
+      // it still holds (the client shows its banned overlay and stops).
+      kickAccount(record.playerId, verdict.clientReason);
+      return;
+    }
+    if (verdict.action === 'kick') dropForCheat?.(record, verdict.clientReason);
   };
   const listers = new Set<ClientId>();
   kickAccountSockets = (playerId, reason) => {
@@ -1808,6 +1823,25 @@ export function attachLinedWs(wss: WebSocketServer) {
     listers.delete(rec.id);
     clients.delete(rec.id);
     schedulePresence();
+  };
+
+  // Carry out an anti-cheat kick: tell the client why, take the slot away (a
+  // mid-match slot would otherwise wait in the resume grace for the same client
+  // to come straight back into it), then close the socket. The client's reconnect
+  // lands in the lobby, never back in the match that was kicked.
+  dropForCheat = (record: ClientRecord, reason: string) => {
+    try {
+      sendRaw(record.socket, { type: 'error', code: 'anticheat', message: reason });
+    } catch {
+      // The socket may already be closing; leaveRoom + close() are idempotent.
+    }
+    record.resumeToken = '';
+    leaveRoom(record);
+    try {
+      record.socket.close(4004, 'anticheat');
+    } catch {
+      // ignore
+    }
   };
 
   // ── Lobby listing ─────────────────────────────────────────────────────
