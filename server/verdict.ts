@@ -40,6 +40,7 @@ import {
   type DetectionKind,
 } from './anticheat';
 import { RateLimiter } from './security';
+import { ARENA_NET } from '../src/game/arena-data';
 import { summarizeReplay } from '../src/game/replay-codec';
 import { buildExamReplay } from './exam-replay';
 
@@ -569,13 +570,40 @@ export function queueVerdictCase(input: VerdictCaseInput): void {
 export type ExamAnswer = { caseId: string; verdict: 'cheat' | 'clean'; methods?: string[] };
 export type ExamResult = { passed: boolean; score: number; total: number; retakeAt: number };
 
+// Build a dossier's clip if it does not have one yet. Exams drawn before the
+// clip builder shipped (or restored from an unfinished attempt) would otherwise
+// sit on a dead "No clip was built for this case" card forever: an unfinished
+// exam is resumed rather than redrawn, so nothing ever rebuilt them.
+function ensureExamClip(row: CaseRow): void {
+  if (replayExistsStmt.get(row.id)) return;
+  // Older exam dossiers may name maps that no longer exist; the arena data is
+  // what the viewer can actually render, so use it and keep the label honest.
+  const mapId = row.map_id && row.map_id in ARENA_NET ? row.map_id : 'causeway';
+  if (mapId !== row.map_id) {
+    sqlite.prepare(`UPDATE lined_verdict_cases SET map_id = ? WHERE id = ?`).run(mapId, row.id);
+    row.map_id = mapId;
+  }
+  storeCaseReplay(
+    row.id,
+    buildExamReplay({
+      mapId,
+      target: row.target_name || 'Player',
+      cheat: row.truth === 'cheat',
+      methods: json<string[]>(row.methods, []),
+    }),
+    mapId,
+  );
+}
+
 function examCasesFor(row: VerifierRow): VerdictCase[] {
   const ids = json<string[]>(row.exam_cases, []);
   if (ids.length === 0) return [];
   const cases: VerdictCase[] = [];
   for (const id of ids) {
     const r = caseStmt.get(id) as CaseRow | undefined;
-    if (r) cases.push(toCase(r));
+    if (!r) continue;
+    ensureExamClip(r);
+    cases.push(toCase(r));
   }
   return cases;
 }
