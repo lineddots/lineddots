@@ -28,6 +28,7 @@
 // or listed on the market.
 
 import { randomBytes } from 'node:crypto';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import { Router } from 'express';
 import { sqlite } from './sqlite';
 import { accountId } from './auth';
@@ -39,6 +40,7 @@ import {
   type DetectionKind,
 } from './anticheat';
 import { RateLimiter } from './security';
+import { summarizeReplay } from '../src/game/replay-codec';
 
 // ── Policy ───────────────────────────────────────────────────────────────────
 export const EXAM_SIZE = 10;
@@ -109,6 +111,19 @@ CREATE TABLE IF NOT EXISTS lined_verdict_votes (
 );
 CREATE INDEX IF NOT EXISTS idx_verdict_votes_account ON lined_verdict_votes(account_id, created_at);
 
+-- Server-recorded match footage for a case (room-replay.ts exports it). Stored
+-- gzipped and served only to verified reviewers, never publicly linkable: the
+-- accused's gameplay is evidence, not content.
+CREATE TABLE IF NOT EXISTS lined_verdict_replays (
+  case_id     TEXT PRIMARY KEY,
+  map_id      TEXT NOT NULL DEFAULT '',
+  duration_ms INTEGER NOT NULL DEFAULT 0,
+  raw_bytes   INTEGER NOT NULL DEFAULT 0,
+  data        BLOB NOT NULL,             -- gzipped replay-codec binary
+  created_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_verdict_replays_created ON lined_verdict_replays(created_at);
+
 CREATE TABLE IF NOT EXISTS lined_verdict_verifiers (
   account_id TEXT PRIMARY KEY,
   status     TEXT NOT NULL DEFAULT 'none', -- none | failed | active
@@ -143,6 +158,7 @@ export type VerdictCase = {
   openedAt: number;
   closesAt: number;
   dossier: VerdictDossier;
+  hasReplay: boolean; // server-recorded match footage is attached to this case
   mine?: boolean; // the reviewer judged this one already
 };
 export type VerdictVerifier = {
@@ -302,6 +318,8 @@ function examCase(cheat: boolean): { dossier: VerdictDossier; truth: 'cheat' | '
 // ── Verifier row ─────────────────────────────────────────────────────────────
 const verifierStmt = sqlite.prepare(`SELECT * FROM lined_verdict_verifiers WHERE account_id = ?`);
 const caseStmt = sqlite.prepare(`SELECT * FROM lined_verdict_cases WHERE id = ?`);
+const replayExistsStmt = sqlite.prepare(`SELECT 1 FROM lined_verdict_replays WHERE case_id = ? LIMIT 1`);
+const replayStmt = sqlite.prepare(`SELECT map_id, duration_ms, data FROM lined_verdict_replays WHERE case_id = ?`);
 
 function verifierRow(accountIdIn: string): VerifierRow {
   const existing = verifierStmt.get(accountIdIn) as VerifierRow | undefined;
@@ -363,6 +381,7 @@ function toCase(row: CaseRow, mine = false): VerdictCase {
     openedAt: row.created_at,
     closesAt: row.closes_at,
     dossier: json<VerdictDossier>(row.dossier, { evidence: [], score: [], durationMs: 0, note: '' }),
+    hasReplay: !!replayExistsStmt.get(row.id),
     mine,
   };
 }
@@ -414,7 +433,28 @@ export type VerdictCaseInput = {
   mapId?: string;
   mode?: string;
   peers?: { accountId: string; name: string }[];
+  // The room's server-side recording, exported per account (the bytes ride that
+  // account's eyes). Called at most once per case, and never by a client.
+  replayFor?: (accountId: string) => Uint8Array | null;
 };
+
+// Store a case's footage. Best-effort: a case with no replay is still a case.
+function storeCaseReplay(caseId: string, bytes: Uint8Array | null | undefined, mapId: string): void {
+  if (!bytes || bytes.length === 0) return;
+  try {
+    const summary = summarizeReplay(bytes);
+    if (!summary) return;
+    const gz = gzipSync(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+    sqlite
+      .prepare(
+        `INSERT OR REPLACE INTO lined_verdict_replays (case_id, map_id, duration_ms, raw_bytes, data, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(caseId, mapId, summary.durationMs, bytes.length, gz, Date.now());
+  } catch (err) {
+    console.warn('[verdict] could not store the replay:', err instanceof Error ? err.message : String(err));
+  }
+}
 
 // Called by the game server when enforcement acts on an account (kick or ban).
 // Two cases come out of one match: the offender's (truth 'cheat', with the
@@ -450,7 +490,7 @@ export function queueVerdictCase(input: VerdictCaseInput): void {
       }));
     const methods = (Object.keys(window.counts) as DetectionKind[]).filter((k) => (window.counts[k] ?? 0) > 0);
 
-    insertCase({
+    const liveCaseId = insertCase({
       kind: 'live',
       targetId: target,
       targetName: input.name,
@@ -469,6 +509,7 @@ export function queueVerdictCase(input: VerdictCaseInput): void {
       now,
       ttlMs: CASE_TTL_MS,
     });
+    storeCaseReplay(liveCaseId, input.replayFor?.(target), input.mapId ?? '');
 
     // One control per offender case, from the same match. The peer must have
     // tripped nothing in the window, which is the anti-cheat's answer of record
@@ -478,7 +519,7 @@ export function queueVerdictCase(input: VerdictCaseInput): void {
       (p) => p.accountId && p.accountId !== target && detectionsSince(p.accountId, now - EVIDENCE_WINDOW_MS).total === 0,
     );
     if (peer) {
-      insertCase({
+      const controlCaseId = insertCase({
         kind: 'control',
         targetId: peer.accountId,
         targetName: peer.name,
@@ -497,6 +538,7 @@ export function queueVerdictCase(input: VerdictCaseInput): void {
         now,
         ttlMs: CASE_TTL_MS,
       });
+      storeCaseReplay(controlCaseId, input.replayFor?.(peer.accountId), input.mapId ?? '');
     }
   } catch (err) {
     // The review queue must never break a live match.
@@ -733,6 +775,7 @@ export function closeDueCases(now = Date.now(), limit = 25): number {
   }
   try {
     sqlite.prepare(`DELETE FROM lined_verdict_cases WHERE state = 'closed' AND created_at < ?`).run(now - MAX_CLOSED_KEEP_MS);
+    sqlite.prepare(`DELETE FROM lined_verdict_replays WHERE created_at < ?`).run(now - MAX_CLOSED_KEEP_MS);
     sqlite.prepare(`DELETE FROM lined_verdict_verifiers WHERE updated_at < ?`).run(now - VERIFY_RETENTION_MS);
   } catch (err) {
     console.warn('[verdict] prune failed:', err instanceof Error ? err.message : String(err));
@@ -762,9 +805,55 @@ export const verdictRouter = Router();
 
 const examStarts = new RateLimiter(5, 10 * 60_000);
 const votes = new RateLimiter(40, 60_000);
+const replayFetches = new RateLimiter(30, 60_000);
 
 verdictRouter.get('/verdict', (req, res) => {
   res.json(verdictState(accountId(req)));
+});
+
+// The case's match footage. Reviewer-only, never the accused's own case, and
+// never public: this is evidence, not a shareable replay.
+verdictRouter.get('/verdict/cases/:id/replay', (req, res) => {
+  const id = accountId(req);
+  const eligibility = verdictEligibility(id);
+  if (!eligibility.eligible) {
+    res.status(eligibility.reason === 'banned' ? 403 : 401).json({ error: eligibility.reason || 'sign_in' });
+    return;
+  }
+  if (verifierRow(id).status !== 'active') {
+    res.status(403).json({ error: 'not_verified' });
+    return;
+  }
+  if (!replayFetches.allow(id)) {
+    res.status(429).json({ error: 'rate_limited' });
+    return;
+  }
+  const c = caseStmt.get(String(req.params.id ?? '')) as CaseRow | undefined;
+  if (!c || c.kind === 'exam') {
+    res.status(404).json({ error: 'unknown_case' });
+    return;
+  }
+  if (c.target_id && c.target_id === id) {
+    res.status(403).json({ error: 'own_case' });
+    return;
+  }
+  const rec = replayStmt.get(c.id) as { map_id: string; duration_ms: number; data: Buffer } | undefined;
+  if (!rec || !Buffer.isBuffer(rec.data) || rec.data.length < 10) {
+    res.status(404).json({ error: 'no_replay' });
+    return;
+  }
+  res.setHeader('Content-Type', 'application/octet-stream');
+  // Private: a case replay is evidence for the reviewer, not a cacheable asset.
+  res.setHeader('Cache-Control', 'private, max-age=60');
+  res.setHeader('Vary', 'Accept-Encoding');
+  res.setHeader('X-Replay-Map', rec.map_id);
+  res.setHeader('X-Robots-Tag', 'noindex');
+  if (req.acceptsEncodings('gzip')) {
+    res.setHeader('Content-Encoding', 'gzip');
+    res.send(rec.data);
+  } else {
+    res.send(gunzipSync(rec.data));
+  }
 });
 
 verdictRouter.post('/verdict/exam/start', (req, res) => {

@@ -21,6 +21,8 @@ import { recordDetection } from './anticheat';
 import type { DetectionKind } from './anticheat';
 import { enforceAccount } from './anticheat-enforce';
 import { queueVerdictCase } from './verdict';
+import { RoomReplay, type ReplayActorInput } from './room-replay';
+import type { ReplayPose } from '../src/game/replay-codec';
 import {
   MATCH_FRAG_LIMIT,
   MAX_HORIZONTAL_SPEED,
@@ -478,6 +480,10 @@ type Room = {
   // CTF flag state (null outside CTF). Two flags, one per team; a carried flag
   // tracks the carrier's live position, a dropped one stays where it fell.
   ctf: CtfState | null;
+  // Server-side capture of the last few minutes, so an anti-cheat case can show
+  // the reviewer what actually happened (see room-replay.ts). Created lazily on
+  // the snapshot tick; dropped with the room and reset on a map change.
+  replay?: RoomReplay;
 };
 
 type CtfFlag = {
@@ -841,6 +847,18 @@ export function attachLinedWs(wss: WebSocketServer) {
           peers.push({ accountId: peer.playerId, name: peer.name });
         }
       }
+      // Footage for the case: the room's own recording, exported once per case
+      // riding that account's eyes. Built before the kick/ban drops them.
+      const replayFor = (accountIdIn: string): Uint8Array | null => {
+        if (!room) return null;
+        for (const memberId of room.members) {
+          const member = clients.get(memberId);
+          if (member && member.playerId === accountIdIn) {
+            return room.replay?.exportFor(member.id, room.mapId) ?? null;
+          }
+        }
+        return null;
+      };
       queueVerdictCase({
         accountId: record.playerId,
         name: record.name,
@@ -848,6 +866,7 @@ export function attachLinedWs(wss: WebSocketServer) {
         mapId: room?.mapId ?? '',
         mode: room?.mode ?? '',
         peers,
+        replayFor,
       });
     }
     if (verdict.action === 'ban') {
@@ -2185,6 +2204,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     winner = tied[Math.floor(Math.random() * tied.length)] ?? winner;
 
     room.mapId = winner;
+    room.replay?.reset(); // old geometry + old match: not what the next case is about
     clearRoomTraps(room); // mines belong to the old geometry
     room.state = 'active';
     room.vote = null;
@@ -2302,6 +2322,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     for (const { victim, headshot } of killed) {
       shooter.frags += 1;
       victim.deaths += 1;
+      room.replay?.kill(now, shooter.id, shooter.name, victim.id, victim.name, headshot);
       // Progression counters (a throttled aimbot shot above never gets here).
       // A frag counts unless the victim is YOU — the same account, or a guest on
       // your network (your own guest tab). A different account on your network
@@ -2691,6 +2712,15 @@ export function attachLinedWs(wss: WebSocketServer) {
       // aim-throttle returns below so a missed or throttled shot still shows.
       if (weapon !== 'blade') {
         const beamLen = bestId ? bestT : wallCap;
+        // The room's capture keeps one beam per shot (the centre pellet on a
+        // spread) so an origin case shows the trace the server accepted.
+        if (pellet === pellets[0]) {
+          room.replay?.shot(now, shooter.id, origin, {
+            x: msg.ox + pellet.x * beamLen,
+            y: msg.oy + pellet.y * beamLen,
+            z: msg.oz + pellet.z * beamLen,
+          });
+        }
         broadcastRoom(
           room,
           {
@@ -3923,6 +3953,13 @@ export function attachLinedWs(wss: WebSocketServer) {
     }
     for (const room of rooms.values()) {
       if (room.members.size === 0) continue;
+      // Rolling match capture for anti-cheat review. Sampled here because this
+      // tick already holds the authoritative, resampled pose each client is
+      // about to be shown — so the replay is what the players saw, not what any
+      // one client claims.
+      const replay = room.replay ?? (room.replay = new RoomReplay());
+      const replayActors: ReplayActorInput[] = [];
+      const replayPoses: Record<string, ReplayPose> = Object.create(null);
       // Record each member's pose into the lag-comp history AT SNAPSHOT TIME (not
       // at pos-receive time). Clients interpolate remotes by snapshot timestamp,
       // so stamping history on the same timeline makes a rewind reconstruct the
@@ -3961,9 +3998,26 @@ export function attachLinedWs(wss: WebSocketServer) {
         c.renderPos.y = quantizeStateCoord(c.renderPos.y);
         c.renderPos.z = quantizeStateCoord(c.renderPos.z);
         c.history.push({ t: now, x: c.renderPos.x, y: c.renderPos.y, z: c.renderPos.z });
+        replayActors.push({
+          id: c.id,
+          name: c.name,
+          hat: c.hat,
+          unusual: c.unusual,
+          nameColor: c.nameColor,
+          team: c.team,
+        });
+        replayPoses[c.id] = {
+          x: c.renderPos.x,
+          y: c.renderPos.y,
+          z: c.renderPos.z,
+          yaw: c.renderPos.yaw,
+          pitch: c.pitch,
+          visible: c.respawnAt <= now,
+        };
         const cutoff = now - HISTORY_MS;
         while (c.history.length > 2 && c.history[0].t < cutoff) c.history.shift();
       }
+      replay.sample(now, replayActors, replayPoses);
       // Encode the snapshot ONCE as a binary frame and fan it out (vs JSON per
       // tick). ~3× smaller and no JSON.parse on the client's hot path.
       const snap = roomSnapshot(room, now);

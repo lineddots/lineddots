@@ -275,6 +275,14 @@ that evidence, and it is a trust role rather than a page anyone can open.
   peer in the same match who tripped nothing (truth `clean`). The control is
   what makes the queue gradeable: voting "cheat" on everything scores badly.
   Cases accept votes for 24 h and are graded when they close.
+- **Footage** — every room keeps a rolling five-minute capture of the poses it
+  broadcasts, plus frags and beams (`server/room-replay.ts`, sampled on the same
+  snapshot tick that feeds lag compensation). When a case opens, the server
+  encodes that window in the client's replay-codec format riding the reviewed
+  account's eyes, stores it gzipped (`lined_verdict_replays`) and serves it only
+  to verified reviewers at `GET /api/verdict/cases/:id/replay`. Because the
+  server records it, a modified client cannot hide the moment; the review page
+  plays it with the existing `ReplayViewer` and jumps to each signal's timestamp.
 - **Verdicts** — cheating, with one or more methods (the detector's own signal
   names: speed, shot-through-cover, rapid fire, frag spam, flood), or clean.
 - **XP** — paid only when the case closed with the player confirmed cheating and

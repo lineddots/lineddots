@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../backend';
 import { LoginModal, useAuth } from '../auth';
+import { VerdictReplay } from './VerdictReplay';
 import './verdict.css';
 
 type Evidence = { kind: string; label: string; detail: string; at: number };
@@ -27,6 +28,7 @@ type ReviewCase = {
   openedAt: number;
   closesAt: number;
   dossier: Dossier;
+  hasReplay: boolean;
 };
 type Verifier = {
   status: 'none' | 'failed' | 'active';
@@ -81,7 +83,7 @@ async function post(path: string, body: unknown): Promise<{ ok: boolean; data: R
 
 // ── Case dossier ────────────────────────────────────────────────────────────
 
-function Dossier({ item }: { item: ReviewCase }) {
+function Dossier({ item, onWatch }: { item: ReviewCase; onWatch?: () => void }) {
   const d = item.dossier;
   return (
     <>
@@ -102,6 +104,19 @@ function Dossier({ item }: { item: ReviewCase }) {
         )}
         {d.evidence.length > 0 && d.note && <p className='vd-note'>{d.note}</p>}
       </section>
+
+      {onWatch && (
+        <section className='vd-block'>
+          <h3>Match footage</h3>
+          {item.hasReplay ? (
+            <button type='button' className='vd-watch' onClick={onWatch}>
+              ▶ Watch the match
+            </button>
+          ) : (
+            <p className='vd-empty'>No footage was captured for this case.</p>
+          )}
+        </section>
+      )}
 
       {d.score.length > 0 && (
         <section className='vd-block'>
@@ -157,7 +172,17 @@ function CaseHead({ item }: { item: ReviewCase }) {
 
 // The verdict form for the case on screen. It owns its state so switching cases
 // remounts it with a clean slate (no effect has to reset it).
-function LiveCase({ item, pending, onRecorded }: { item: ReviewCase; pending: number; onRecorded: () => void }) {
+function LiveCase({
+  item,
+  pending,
+  onRecorded,
+  onWatch,
+}: {
+  item: ReviewCase;
+  pending: number;
+  onRecorded: () => void;
+  onWatch: () => void;
+}) {
   const [verdict, setVerdict] = useState<Call | null>(null);
   const [methods, setMethods] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -195,7 +220,7 @@ function LiveCase({ item, pending, onRecorded }: { item: ReviewCase; pending: nu
   return (
     <article className='vd-case'>
       <CaseHead item={item} />
-      <Dossier item={item} />
+      <Dossier item={item} onWatch={onWatch} />
 
       <section className='vd-block'>
         <h3>Your verdict</h3>
@@ -370,6 +395,7 @@ export default function Verdict() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
+  const [watching, setWatching] = useState<ReviewCase | null>(null);
 
   // Exam-only form state.
   const [answers, setAnswers] = useState<Record<string, Call>>({});
@@ -649,7 +675,13 @@ export default function Verdict() {
       <Stats v={state.verifier} />
 
       {current ? (
-        <LiveCase key={current.id} item={current} pending={state.pending} onRecorded={load} />
+        <LiveCase
+          key={current.id}
+          item={current}
+          pending={state.pending}
+          onRecorded={load}
+          onWatch={() => setWatching(current)}
+        />
       ) : (
         <div className='vd-panel'>
           <h2>Queue is clear</h2>
@@ -661,6 +693,15 @@ export default function Verdict() {
             Refresh
           </button>
         </div>
+      )}
+
+      {watching && (
+        <VerdictReplay
+          caseId={watching.id}
+          target={watching.target}
+          evidence={watching.dossier.evidence}
+          onClose={() => setWatching(null)}
+        />
       )}
 
       <footer className='vd-foot'>
