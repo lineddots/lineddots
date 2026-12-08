@@ -24,11 +24,13 @@ export function VerdictReplay({
   caseId,
   target,
   evidence,
+  practice = false,
   onClose,
 }: {
   caseId: string;
   target: string;
   evidence: Evidence[];
+  practice?: boolean;
   onClose: () => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -128,9 +130,10 @@ export function VerdictReplay({
 
       <header className='vdr-head'>
         <div>
-          <span className='vdr-tag'>Evidence replay</span>
+          <span className='vdr-tag'>{practice ? 'Practice clip' : 'Evidence replay'}</span>
           <strong>{target}'s eyes</strong>
           <span className='vdr-meta'>
+            {practice ? 'constructed · ' : ''}
             {info ? `${info.mapId} · ${info.kills} kill${info.kills === 1 ? '' : 's'}` : ''}
           </span>
         </div>

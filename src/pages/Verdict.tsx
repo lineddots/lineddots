@@ -65,6 +65,7 @@ function when(ts: number): string {
 }
 
 function span(ms: number): string {
+  if (ms > 0 && ms < 60_000) return `${Math.max(1, Math.round(ms / 1000))}s`;
   const m = Math.max(0, Math.round(ms / 60_000));
   if (m < 60) return `${m}m`;
   const h = Math.floor(m / 60);
@@ -107,13 +108,17 @@ function Dossier({ item, onWatch }: { item: ReviewCase; onWatch?: () => void }) 
 
       {onWatch && (
         <section className='vd-block'>
-          <h3>Match footage</h3>
+          <h3>{item.kind === 'exam' ? 'Practice clip' : 'Match footage'}</h3>
           {item.hasReplay ? (
             <button type='button' className='vd-watch' onClick={onWatch}>
-              ▶ Watch the match
+              {item.kind === 'exam' ? '▶ Watch the practice clip' : '▶ Watch the match'}
             </button>
           ) : (
-            <p className='vd-empty'>No footage was captured for this case.</p>
+            <p className='vd-empty'>
+              {item.kind === 'exam'
+                ? 'No clip was built for this case.'
+                : 'No footage was captured for this case.'}
+            </p>
           )}
         </section>
       )}
@@ -291,6 +296,7 @@ function ExamCaseCard({
   methods,
   onVerdict,
   onMethod,
+  onWatch,
   locked,
 }: {
   item: ReviewCase;
@@ -299,6 +305,7 @@ function ExamCaseCard({
   methods: string[];
   onVerdict: (v: Call) => void;
   onMethod: (id: string) => void;
+  onWatch: () => void;
   locked: boolean;
 }) {
   return (
@@ -306,7 +313,7 @@ function ExamCaseCard({
       <div className='vd-exam-index'>Case {index + 1}</div>
       <article className='vd-case'>
         <CaseHead item={item} />
-        <Dossier item={item} />
+        <Dossier item={item} onWatch={onWatch} />
         <section className='vd-block'>
           <h3>Your verdict</h3>
           <div className='vd-verdict-row'>
@@ -595,8 +602,9 @@ export default function Verdict() {
               <h2>Entrance exam</h2>
               <p>
                 {exam.length} dossiers. The anti-cheat already knows the answer to every one: half are
-                confirmed cheats, half are clean players who tripped nothing. You need{' '}
-                {state.constants.examPass} right to get in.
+                confirmed cheats, half are clean players who tripped nothing. Each carries a short
+                practice clip built from that case's signals. You need {state.constants.examPass} right
+                to get in.
               </p>
               <div className='vd-progress'>
                 <span>
@@ -616,6 +624,7 @@ export default function Verdict() {
                 verdict={answers[c.id] ?? null}
                 methods={examMethods[c.id] ?? []}
                 locked={busy}
+                onWatch={() => setWatching(c)}
                 onVerdict={(v) => setAnswers((prev) => ({ ...prev, [c.id]: v }))}
                 onMethod={(id) =>
                   setExamMethods((prev) => {
@@ -630,6 +639,15 @@ export default function Verdict() {
             ))}
 
             {error && <p className='vd-error'>{error}</p>}
+            {watching && (
+              <VerdictReplay
+                caseId={watching.id}
+                target={watching.target}
+                evidence={watching.dossier.evidence}
+                practice
+                onClose={() => setWatching(null)}
+              />
+            )}
             <div className='vd-submit-row'>
               <button type='button' className='vd-primary' disabled={!examReady || busy} onClick={submitExam}>
                 {busy ? 'Grading…' : 'Submit exam'}
@@ -700,6 +718,7 @@ export default function Verdict() {
           caseId={watching.id}
           target={watching.target}
           evidence={watching.dossier.evidence}
+          practice={watching.kind === 'exam'}
           onClose={() => setWatching(null)}
         />
       )}

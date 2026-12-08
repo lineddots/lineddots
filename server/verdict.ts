@@ -41,6 +41,7 @@ import {
 } from './anticheat';
 import { RateLimiter } from './security';
 import { summarizeReplay } from '../src/game/replay-codec';
+import { buildExamReplay } from './exam-replay';
 
 // ── Policy ───────────────────────────────────────────────────────────────────
 export const EXAM_SIZE = 10;
@@ -256,7 +257,7 @@ const CHEAT_TEMPLATES: readonly { kind: DetectionKind; detail: string }[] = [
   { kind: 'msg-flood', detail: '240 messages in 10000ms (cap 60) — socket closed' },
 ];
 
-const MAPS = ['spire', 'dustline', 'neon', 'foundry', 'orbit'];
+const MAPS = ['causeway', 'reactor', 'lounge', 'foundry', 'containeryard'];
 const MODES = ['ffa', 'tdm', 'ctf', 'gungame', 'duel'];
 const NAMES = ['Vex', 'Sable', 'Kilo', 'Rook', 'Pyre', 'Nyx', 'Tarn', 'Onyx', 'Kestrel', 'Mote'];
 
@@ -307,7 +308,8 @@ function examCase(cheat: boolean): { dossier: VerdictDossier; truth: 'cheat' | '
     dossier: {
       evidence,
       score: scoreboard(target, cheat),
-      durationMs: (6 + Math.floor(Math.random() * 6)) * 60_000,
+      // The practice clip is 20s; the dossier reports what a reviewer can watch.
+      durationMs: 20_000,
       note: cheat ? '' : 'Guard summary: no signal tripped for this player.',
     },
     truth: cheat ? 'cheat' : 'clean',
@@ -576,22 +578,29 @@ export function startExam(accountIdIn: string): { ok: true; cases: VerdictCase[]
   for (const cheat of truths) {
     const c = examCase(cheat);
     const target = c.dossier.score[0]?.name ?? 'Player';
-    ids.push(
-      insertCase({
-        kind: 'exam',
-        targetId: '',
-        targetName: target,
-        roomName: `Exam ${ids.length + 1}`,
-        mapId: pick(MAPS),
-        mode: pick(MODES),
-        dossier: c.dossier,
-        truth: c.truth,
-        methods: c.methods,
-        source: 'exam',
-        now,
-        ttlMs: EXAM_TTL_MS,
-      }),
+    const mapId = pick(MAPS);
+    const caseId = insertCase({
+      kind: 'exam',
+      targetId: '',
+      targetName: target,
+      roomName: `Exam ${ids.length + 1}`,
+      mapId,
+      mode: pick(MODES),
+      dossier: c.dossier,
+      truth: c.truth,
+      methods: c.methods,
+      source: 'exam',
+      now,
+      ttlMs: EXAM_TTL_MS,
+    });
+    // A short constructed clip so the exam teaches the same read the live queue
+    // asks for: watch the movement/beams, then call it.
+    storeCaseReplay(
+      caseId,
+      buildExamReplay({ mapId, target, cheat: c.truth === 'cheat', methods: c.methods }),
+      mapId,
     );
+    ids.push(caseId);
   }
   sqlite
     .prepare(`UPDATE lined_verdict_verifiers SET exam_cases = ?, exam_at = ?, exam_score = -1, updated_at = ? WHERE account_id = ?`)
@@ -639,8 +648,12 @@ export function submitExam(accountIdIn: string, answers: ExamAnswer[]): ExamResu
       now,
       accountIdIn,
     );
-  // Exam dossiers are practice: drop them so they never appear in the queue.
-  for (const id of ids) sqlite.prepare(`DELETE FROM lined_verdict_cases WHERE id = ?`).run(id);
+  // Exam dossiers are practice: drop them (and their clips) so they never
+  // appear in the queue.
+  for (const id of ids) {
+    sqlite.prepare(`DELETE FROM lined_verdict_cases WHERE id = ?`).run(id);
+    sqlite.prepare(`DELETE FROM lined_verdict_replays WHERE case_id = ?`).run(id);
+  }
   logEvent({
     event: passed ? 'verdict.exam.pass' : 'verdict.exam.fail',
     actorId: accountIdIn,

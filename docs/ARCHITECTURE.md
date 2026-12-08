@@ -283,6 +283,11 @@ that evidence, and it is a trust role rather than a page anyone can open.
   to verified reviewers at `GET /api/verdict/cases/:id/replay`. Because the
   server records it, a modified client cannot hide the moment; the review page
   plays it with the existing `ReplayViewer` and jumps to each signal's timestamp.
+  Entrance-exam dossiers are generated, so they get a **constructed** practice
+  clip instead (`server/exam-replay.ts`): synthetic actors walking the case
+  map's real spawns, with the case's claimed signal scripted in (teleports,
+  off-body origins, rapid fire, frag spam) or a clean run for a clean case. Real
+  player footage never goes to unvetted exam takers.
 - **Verdicts** — cheating, with one or more methods (the detector's own signal
   names: speed, shot-through-cover, rapid fire, frag spam, flood), or clean.
 - **XP** — paid only when the case closed with the player confirmed cheating and
