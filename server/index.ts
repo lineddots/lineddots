@@ -220,7 +220,18 @@ if (hasBuild) {
   // Client routes (src/main.tsx). The dev labs and admin stay reachable but
   // out of the index; anything else is a real 404 rather than a soft-404 shell.
   const INDEXED_ROUTES = new Set(['/', '/play', '/download']);
-  const NOINDEX_ROUTES = new Set(['/admin', '/editor', '/podiumlab', '/lockerlab', '/rewardslab', '/gunlab', '/fxlab', '/customgunlab']);
+  const NOINDEX_ROUTES = new Set([
+    '/admin',
+    '/editor',
+    '/podiumlab',
+    '/lockerlab',
+    '/rewardslab',
+    '/gunlab',
+    '/fxlab',
+    '/customgunlab',
+    // Community chat: signed-in only and private, so it never goes in the index.
+    '/chat',
+  ]);
   // Shared replay links (/r/<id>) are per-link, unlisted pages: the client route
   // renders the rewatch, so the shell must answer for them too.
   const SHARE_ROUTE_RE = /^\/r\/[A-Za-z0-9_-]{8,32}$/;
