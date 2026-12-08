@@ -89,6 +89,29 @@ export type MatchRow = {
   durationMs?: number | null;
   partial?: boolean;
   mode: string | null;
+  matchId?: string | null; // recorded after match ids shipped — older rows have none
+  team?: number | null;
+};
+export type MatchPlayerRow = {
+  playerId: string;
+  playerName: string;
+  team: number | null;
+  kills: number;
+  deaths: number;
+  won: boolean;
+  headshots: number;
+  accuracy: number;
+  xp: number;
+  credits: number | null;
+  durationMs: number | null;
+  partial: boolean;
+};
+export type MatchDetail = {
+  matchId: string;
+  ts: number;
+  mode: string | null;
+  matchMs: number | null;
+  players: MatchPlayerRow[];
 };
 export type PlayerRow = {
   id: string;

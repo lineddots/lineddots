@@ -2,7 +2,7 @@
 // Feedback moderation.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LevelBadge } from '../ui/item-tile';
-import { getJSON, postJSON, useLoad, type MatchRow, type PlayerRow } from './api';
+import { getJSON, postJSON, useLoad, type MatchDetail, type MatchRow, type PlayerRow } from './api';
 import { Select } from './combobox';
 import { ago, fmt, fmtDur, shortDate } from './format';
 import { MODE_LABEL } from './palette';
@@ -16,6 +16,8 @@ export function MatchesTab() {
   const [error, setError] = useState('');
   const [mode, setMode] = useState('all');
   const [result, setResult] = useState<'all' | 'win' | 'loss'>('all');
+  // matchId of the match being opened (its full scoreboard), null → the list.
+  const [openMatch, setOpenMatch] = useState<string | null>(null);
   const load = useCallback(async (before?: MatchRow) => {
     setLoading(true);
     const r = await getJSON<{ matches: MatchRow[] }>(`/api/admin/metrics/matches-by-time?limit=100${before ? `&before=${before.ts}:${before.id}` : ''}`);
@@ -32,6 +34,7 @@ export function MatchesTab() {
   const modes = useMemo(() => [...new Set(matches.map(keyOf))], [matches]);
   // Newest first by match time (server keyset on (ts, id)).
   const shown = matches.filter((m) => (mode === 'all' || keyOf(m) === mode) && (result === 'all' || (result === 'win') === m.won));
+  if (openMatch) return <MatchDetailView matchId={openMatch} onBack={() => setOpenMatch(null)} />;
   return (
     <Plate
       title='Recent matches'
@@ -84,6 +87,9 @@ export function MatchesTab() {
                 <th className='num'>Length</th>
                 <th className='num'>XP</th>
                 <th className='num'>Credits</th>
+                <th className='num'>
+                  <span className='sr-only'>Match</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -108,6 +114,22 @@ export function MatchesTab() {
                   <td className='num'>{m.durationMs != null ? fmtDur(m.durationMs) : <span className='text-[var(--adm-ink-3)]'>—</span>}</td>
                   <td className='num'>+{fmt(m.xp)}</td>
                   <td className='num'>{m.credits != null ? <Cr n={fmt(m.credits)} /> : <span className='text-[var(--adm-ink-3)]'>—</span>}</td>
+                  <td className='num'>
+                    {m.matchId ? (
+                      <button
+                        type='button'
+                        className='adm-btn sm'
+                        onClick={() => setOpenMatch(m.matchId ?? null)}
+                        aria-label={`Open the match with ${m.playerName}`}
+                      >
+                        Open
+                      </button>
+                    ) : (
+                      <span className='text-[var(--adm-ink-3)]' title='Recorded before matches were grouped'>
+                        —
+                      </span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -119,6 +141,87 @@ export function MatchesTab() {
           <button type='button' className='adm-btn' onClick={() => void load(matches[matches.length - 1])} disabled={loading}>
             {loading ? 'Loading…' : 'Load 100 more'}
           </button>
+        </div>
+      )}
+    </Plate>
+  );
+}
+
+// One match's full scoreboard — every player who was settled into it.
+function MatchDetailView({ matchId, onBack }: { matchId: string; onBack: () => void }) {
+  const match = useLoad(`/api/admin/metrics/match?id=${encodeURIComponent(matchId)}`, (r) => (r as { match: MatchDetail }).match);
+  const players = match.state === 'ok' ? match.data.players : [];
+  const teamMode = players.some((p) => p.team != null);
+  const sub =
+    match.state === 'ok'
+      ? [
+          (match.data.mode && MODE_LABEL[match.data.mode]) || match.data.mode || 'Unknown mode',
+          `${fmt(players.length)} ${players.length === 1 ? 'player' : 'players'}`,
+          match.data.matchMs != null ? fmtDur(match.data.matchMs) : null,
+          ago(match.data.ts),
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : 'Full scoreboard';
+  return (
+    <Plate
+      title='Match'
+      sub={sub}
+      flush
+      right={
+        <button type='button' className='adm-btn sm' onClick={onBack}>
+          ← All matches
+        </button>
+      }
+    >
+      {match.state === 'loading' ? (
+        <div className='px-4 pb-4'>
+          <Loading rows={5} />
+        </div>
+      ) : match.state === 'error' ? (
+        <ErrorState message={match.message} onRetry={match.retry} />
+      ) : players.length === 0 ? (
+        <Empty title='This match has no recorded players.' />
+      ) : (
+        <div className='adm-scroll max-h-[calc(100vh-260px)]'>
+          <table className='adm-table'>
+            <thead>
+              <tr>
+                <th>Player</th>
+                {teamMode && <th>Team</th>}
+                <th>Result</th>
+                <th className='num'>Kills</th>
+                <th className='num'>Deaths</th>
+                <th className='num'>HS</th>
+                <th className='num'>Acc</th>
+                <th className='num'>Time</th>
+                <th className='num'>XP</th>
+                <th className='num'>Credits</th>
+              </tr>
+            </thead>
+            <tbody>
+              {players.map((p, i) => (
+                <tr key={`${p.playerId || p.playerName}:${i}`}>
+                  <td className='strong'>
+                    {p.playerName}
+                    {!p.playerId && <span className='ml-1.5 text-[11px] text-[var(--adm-ink-3)]'>guest</span>}
+                  </td>
+                  {teamMode && <td>{p.team != null ? `Team ${p.team + 1}` : <span className='text-[var(--adm-ink-3)]'>—</span>}</td>}
+                  <td>
+                    {p.won ? <span className='font-semibold text-[var(--adm-good)]'>Win</span> : <span className='text-[var(--adm-ink-3)]'>Loss</span>}
+                    {p.partial && <span className='ml-1.5 text-[11px] text-[var(--adm-ink-3)]'>left early</span>}
+                  </td>
+                  <td className='num text-[var(--adm-ink)]'>{p.kills}</td>
+                  <td className='num'>{p.deaths}</td>
+                  <td className='num'>{p.headshots}</td>
+                  <td className='num'>{p.accuracy}%</td>
+                  <td className='num'>{p.durationMs != null ? fmtDur(p.durationMs) : <span className='text-[var(--adm-ink-3)]'>—</span>}</td>
+                  <td className='num'>+{fmt(p.xp)}</td>
+                  <td className='num'>{p.credits != null ? <Cr n={fmt(p.credits)} /> : <span className='text-[var(--adm-ink-3)]'>—</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </Plate>

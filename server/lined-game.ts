@@ -1372,6 +1372,11 @@ export function attachLinedWs(wss: WebSocketServer) {
         durationMs: Math.max(0, now - c.mStartedAt), // this player's time in the match
         ...(partial ? {} : { matchMs: Math.max(0, now - room.matchStartAt) }), // the match itself, start → end
         mode,
+        // Which match this row belongs to. Every player settled from the same
+        // room + live start shares it, so the console can open one match and
+        // show its whole scoreboard instead of lone per-player rows.
+        matchId: `${room.id}@${room.matchStartAt}`,
+        team: c.team,
         src: 'ws',
         partial,
       },

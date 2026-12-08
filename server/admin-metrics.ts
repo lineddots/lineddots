@@ -581,6 +581,8 @@ export type RecentMatch = {
   durationMs: number | null; // online matches only
   partial: boolean; // left mid-match
   mode: string | null;
+  matchId: string | null; // room@matchStart — groups the rows of one match
+  team: number | null; // TDM/CTF team index; null in free-for-alls
 };
 export function recentMatchesByTime(limitRaw: number, before?: { ts: number; id: number }): RecentMatch[] {
   const limit = clampInt(limitRaw, 1, 200);
@@ -614,8 +616,74 @@ export function recentMatchesByTime(limitRaw: number, before?: { ts: number; id:
       durationMs: typeof d.matchMs === 'number' ? d.matchMs : typeof d.durationMs === 'number' ? d.durationMs : null,
       partial: d.partial === true,
       mode: typeof d.mode === 'string' ? d.mode : null,
+      matchId: typeof d.matchId === 'string' ? d.matchId : null,
+      team: typeof d.team === 'number' ? d.team : null,
     };
   });
+}
+
+// ── One match, every player ─────────────────────────────────────────────────
+// The Matches tab's drill-down: every row recorded for the same matchId (the
+// room + live start stamped at settle time). Rows from before matchId was
+// recorded don't carry one, so those matches can't be opened.
+export type MatchPlayerRow = {
+  playerId: string;
+  playerName: string;
+  team: number | null;
+  kills: number;
+  deaths: number;
+  won: boolean;
+  headshots: number;
+  accuracy: number;
+  xp: number;
+  credits: number | null;
+  durationMs: number | null;
+  partial: boolean;
+};
+export type MatchDetail = {
+  matchId: string;
+  ts: number; // earliest settle time among the rows
+  mode: string | null;
+  matchMs: number | null; // the match itself, start → end (null if only leavers)
+  players: MatchPlayerRow[];
+};
+export function getMatchById(matchId: string): MatchDetail | null {
+  const rows = st(
+    `SELECT ts, actor_id, actor_name, detail FROM lined_audit
+       WHERE event = 'match' AND json_extract(detail, '$.matchId') = ?
+       ORDER BY ts ASC, id ASC LIMIT 64`,
+  ).all(matchId) as { ts: number; actor_id: string; actor_name: string; detail: string }[];
+  if (rows.length === 0) return null;
+  const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+  let mode: string | null = null;
+  let matchMs: number | null = null;
+  const players: MatchPlayerRow[] = rows.map((r) => {
+    let d: Record<string, unknown> = {};
+    try {
+      d = JSON.parse(r.detail) as Record<string, unknown>;
+    } catch {
+      /* malformed detail → zeros */
+    }
+    if (mode === null && typeof d.mode === 'string') mode = d.mode;
+    if (matchMs === null && typeof d.matchMs === 'number') matchMs = d.matchMs;
+    return {
+      playerId: r.actor_id,
+      playerName: r.actor_name || 'Guest',
+      team: typeof d.team === 'number' ? d.team : null,
+      kills: n(d.kills),
+      deaths: n(d.deaths),
+      won: d.won === true,
+      headshots: n(d.headshots),
+      accuracy: n(d.accuracy),
+      xp: n(d.xp),
+      credits: typeof d.credits === 'number' ? d.credits : null,
+      durationMs: typeof d.durationMs === 'number' ? d.durationMs : null,
+      partial: d.partial === true,
+    };
+  });
+  // Scoreboard order: most frags first, then fewest deaths, then XP.
+  players.sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || b.xp - a.xp);
+  return { matchId, ts: rows[0].ts, mode, matchMs, players };
 }
 
 // ── Player-journey funnel ───────────────────────────────────────────────────

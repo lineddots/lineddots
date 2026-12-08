@@ -46,6 +46,7 @@ import {
   getEconomyMetrics,
   getEngagementMetrics,
   getFunnel,
+  getMatchById,
   getWeeklyCohorts,
   playerCard,
   recentMatchesByTime,
@@ -607,6 +608,22 @@ adminRouter.get('/metrics/matches-by-time', (req, res) => {
   const [ts, id] = (typeof req.query.before === 'string' ? req.query.before : '').split(':').map(Number);
   const before = Number.isFinite(ts) && Number.isFinite(id) && ts > 0 ? { ts, id } : undefined;
   res.json({ matches: recentMatchesByTime(intParam(req.query.limit, 100), before) });
+});
+
+// One match's full scoreboard (?id=<matchId>). The Matches tab opens this when
+// staff pick a row; the rows of a match are grouped by the id stamped on them.
+adminRouter.get('/metrics/match', (req, res) => {
+  const id = typeof req.query.id === 'string' ? req.query.id.slice(0, 200) : '';
+  if (!id) {
+    res.status(400).json({ error: 'match_required' });
+    return;
+  }
+  const match = getMatchById(id);
+  if (!match) {
+    res.status(404).json({ error: 'not_found' });
+    return;
+  }
+  res.json({ match });
 });
 
 // Economy health: faucets vs sinks per day, case opens by case, market + trades,
