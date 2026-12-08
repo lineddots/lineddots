@@ -3340,9 +3340,13 @@ function ClickToPlay({
   // rebind (#26f). Move = the 4 movement keys; the rest follow their bindings.
   const moveKeys = [kb.forward, kb.left, kb.back, kb.right].map(keyLabel).join('');
   const ability = CHARACTERS[settings.character]?.short.toLowerCase() ?? 'ability';
+  // Fire and ability are on the mouse always; a bound key is shown as a second
+  // option so the hint stays correct after a rebind.
+  const abilityHint = kb.ability ? `${keyLabel(kb.ability)} / RMB ${ability}` : `RMB ${ability}`;
+  const fireHint = kb.fire ? `${keyLabel(kb.fire)} / LMB fire` : 'LMB fire';
   const controls = touch
     ? 'Left stick moves · drag anywhere to aim · hold FIRE'
-    : `${moveKeys} move · ${keyLabel(kb.jump)} jump · ${keyLabel(kb.dash)} dash · RMB ${ability} · LMB fire · ${keyLabel(kb.restart) || 'R'} reload · ${keyLabel(kb.scoreboard)} scores · Esc menu`;
+    : `${moveKeys} move · ${keyLabel(kb.jump)} jump · ${keyLabel(kb.dash)} dash · ${abilityHint} · ${fireHint} · ${keyLabel(kb.restart) || 'R'} reload · ${keyLabel(kb.scoreboard)} scores · Esc menu`;
   // The pause menu: a dimmed sheet over the live arena with the deck's big
   // display type. Clicking anywhere (the canvas underneath) re-locks the
   // pointer; the buttons are the explicit paths. Menu toasts (e.g. from the

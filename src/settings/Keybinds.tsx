@@ -83,6 +83,7 @@ export function KeybindGrid({ keybinds, onChange }: { keybinds: Binds; onChange:
         <span className='st-keys-fixed'>
           <kbd className='st-key is-static'>LMB</kbd> Fire
           <kbd className='st-key is-static'>RMB</kbd> Ability
+          <span>Always on. A key above adds a second input.</span>
         </span>
       </p>
     </div>

@@ -664,8 +664,9 @@ export function cm360(sensitivity: number, dpi: number): number {
   return (360 / (sensitivity * M_YAW_DEG * dpi)) * 2.54;
 }
 
-// Rebindable keyboard actions (fire/boost stay on the mouse). Values are
-// KeyboardEvent.code strings.
+// Rebindable keyboard actions. Fire and ability also stay on LMB/RMB; a key
+// bound here works as a second input for them. Values are KeyboardEvent.code
+// strings ('' = unbound).
 export type KeybindAction =
   | 'forward'
   | 'back'
@@ -675,6 +676,8 @@ export type KeybindAction =
   | 'dash'
   | 'crouch'
   | 'zoom'
+  | 'fire'
+  | 'ability'
   | 'scoreboard'
   | 'chat'
   | 'taunt'
@@ -693,6 +696,8 @@ export const KEYBIND_ACTIONS: ReadonlyArray<{ id: KeybindAction; label: string }
   { id: 'dash', label: 'Dash' },
   { id: 'crouch', label: 'Slide (hold)' },
   { id: 'zoom', label: 'Zoom (hold)' },
+  { id: 'fire', label: 'Fire (also LMB)' },
+  { id: 'ability', label: 'Ability (also RMB)' },
   { id: 'scoreboard', label: 'Scoreboard' },
   { id: 'chat', label: 'Chat' },
   { id: 'taunt', label: 'Taunt (equipped emote)' },
@@ -732,6 +737,8 @@ export const DEFAULT_KEYBINDS: Record<KeybindAction, string> = {
   dash: 'ShiftLeft',
   crouch: 'ControlLeft',
   zoom: 'KeyC',
+  fire: '', // LMB always fires; this key is optional
+  ability: '', // RMB always fires the ability; this key is optional
   scoreboard: 'Tab',
   chat: 'KeyY',
   taunt: 'KeyG',

@@ -253,7 +253,7 @@ export function SettingsModal({
       rows: [
         row(
           'keys',
-          'keybind bind key rebind move forward back strafe left right jump dash zoom scoreboard chat taunt inspect weapon',
+          'keybind bind key rebind move forward back strafe left right jump dash zoom fire shoot ability scoreboard chat taunt inspect weapon',
           <KeybindGrid keybinds={settings.keybinds} onChange={(b) => set({ keybinds: b })} />,
         ),
       ],

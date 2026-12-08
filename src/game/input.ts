@@ -90,6 +90,12 @@ export class InputManager {
   rawInputActive = false;
   private rawInputSupported: boolean | undefined = undefined;
   private justLocked = false;
+  // Fire and ability come from the mouse and, optionally, a bound key. Track
+  // each source apart so releasing one never cancels the other.
+  private mouseFire = false;
+  private mouseAbility = false;
+  private keyFire = false;
+  private keyAbility = false;
   // KeyboardEvent.code → action, rebuilt by setBindings().
   private codeToAction = new Map<string, KeybindAction>(
     (Object.entries(DEFAULT_KEYBINDS) as [KeybindAction, string][]).map(([a, code]) => [code, a]),
@@ -393,6 +399,8 @@ export class InputManager {
       case 'zoom': this.state.zoom = down; break;
       case 'use': this.state.use = down; break;
       case 'voice': this.voiceDown = down; break;
+      case 'fire': this.keyFire = down; this.syncFire(); break;
+      case 'ability': this.keyAbility = down; this.syncAbility(); break;
       case 'scoreboard': this.state.scoreboard = down; break;
     }
   }
@@ -421,23 +429,39 @@ export class InputManager {
 
   private onMousedown = (e: MouseEvent) => {
     if (!this.locked || this.chatting) return;
-    if (e.button === 0) this.state.fire = true;
-    else if (e.button === 2) {
+    if (e.button === 0) {
+      this.mouseFire = true;
+      this.syncFire();
+    } else if (e.button === 2) {
       // RMB is the character's ability: the boost jump for Vanguard, the
       // timed window for the others. Both fields come off the same button.
-      this.state.boost = true;
-      this.state.ability = true;
+      this.mouseAbility = true;
+      this.syncAbility();
     }
   };
 
   private onMouseup = (e: MouseEvent) => {
     if (this.chatting) return;
-    if (e.button === 0) this.state.fire = false;
-    else if (e.button === 2) {
-      this.state.boost = false;
-      this.state.ability = false;
+    if (e.button === 0) {
+      this.mouseFire = false;
+      this.syncFire();
+    } else if (e.button === 2) {
+      this.mouseAbility = false;
+      this.syncAbility();
     }
   };
+
+  private syncFire() {
+    this.state.fire = this.mouseFire || this.keyFire;
+  }
+
+  // Ability and boost ride the same input: the boost jump for Vanguard, the
+  // timed window for the rest.
+  private syncAbility() {
+    const on = this.mouseAbility || this.keyAbility;
+    this.state.ability = on;
+    this.state.boost = on;
+  }
 
   // Suppress the browser context menu so RMB is a clean game input.
   private onContextMenu = (e: MouseEvent) => {
@@ -479,6 +503,10 @@ export class InputManager {
     this.state.fire = false;
     this.state.zoom = false;
     this.voiceDown = false;
+    this.mouseFire = false;
+    this.mouseAbility = false;
+    this.keyFire = false;
+    this.keyAbility = false;
     this.accumYaw = 0;
     this.accumPitch = 0;
   }
