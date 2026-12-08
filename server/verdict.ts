@@ -391,6 +391,10 @@ export function verdictEligibility(accountIdIn: string): { eligible: boolean; re
 
 // ── Case rows → wire ─────────────────────────────────────────────────────────
 function toCase(row: CaseRow, mine = false): VerdictCase {
+  // An exam dossier's clip is built, not recorded, so make sure it exists before
+  // the wire says whether the card has one. This closes the one path that could
+  // report "no clip" for a dossier whose clip was dropped or never built.
+  if (row.kind === 'exam') ensureExamClip(row);
   return {
     id: row.id,
     kind: row.kind === 'exam' ? 'exam' : row.kind === 'control' ? 'control' : 'live',
@@ -583,16 +587,15 @@ function ensureExamClip(row: CaseRow): void {
     sqlite.prepare(`UPDATE lined_verdict_cases SET map_id = ? WHERE id = ?`).run(mapId, row.id);
     row.map_id = mapId;
   }
-  storeCaseReplay(
-    row.id,
-    buildExamReplay({
-      mapId,
-      target: row.target_name || 'Player',
-      cheat: row.truth === 'cheat',
-      methods: json<string[]>(row.methods, []),
-    }),
+  const bytes = buildExamReplay({
     mapId,
-  );
+    target: row.target_name || 'Player',
+    cheat: row.truth === 'cheat',
+    methods: json<string[]>(row.methods, []),
+  });
+  // A dossier with no clip is a dead card, so leave a trace of why it failed.
+  if (!bytes) console.warn('[verdict] exam clip could not be built:', row.id, mapId);
+  storeCaseReplay(row.id, bytes, mapId);
 }
 
 function examCasesFor(row: VerifierRow): VerdictCase[] {
@@ -984,6 +987,8 @@ verdictRouter.get('/verdict/cases/:id/replay', (req, res) => {
       return;
     }
   }
+  // Exam clips are cheap to rebuild: never 404 a dossier we can still serve.
+  if (c.kind === 'exam') ensureExamClip(c);
   const rec = replayStmt.get(c.id) as { map_id: string; duration_ms: number; data: Buffer } | undefined;
   if (!rec || !Buffer.isBuffer(rec.data) || rec.data.length < 10) {
     res.status(404).json({ error: 'no_replay' });
