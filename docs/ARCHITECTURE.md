@@ -260,6 +260,31 @@ Guests have no account to act on, so they only get the guards' own drops. The
 policy is visible in admin → Anti-cheat, and `ANTICHEAT_ENFORCE=off` is the kill
 switch when a tuning change needs reviewing before the 24h window rolls over.
 
+### Player verdicts (`server/verdict.ts`, `/verdict`)
+
+The detector makes the call automatically; Verdict is the player-side review of
+that evidence, and it is a trust role rather than a page anyone can open.
+
+- **Eligibility** — signed in, currently unbanned, and never banned (`banned_at`
+  is 0 too). Guessing reviewers are kept out by an entrance exam, not by a form.
+- **Entrance exam** — 10 dossiers the anti-cheat already knows the answer to
+  (half confirmed cheats, half clean players, shuffled per draw). 8/10 passes;
+  a fail locks the exam for 24 h. Passing seeds the reviewer's accuracy.
+- **Cases** — an enforcement action (kick or ban) opens the offender's case with
+  truth `cheat` and the detections that earned it, plus a control case from a
+  peer in the same match who tripped nothing (truth `clean`). The control is
+  what makes the queue gradeable: voting "cheat" on everything scores badly.
+  Cases accept votes for 24 h and are graded when they close.
+- **Verdicts** — cheating, with one or more methods (the detector's own signal
+  names: speed, shot-through-cover, rapid fire, frag spam, flood), or clean.
+- **XP** — paid only when the case closed with the player confirmed cheating and
+  the reviewer called it: 60 XP plus 15 per correctly identified method (45 cap),
+  granted through the normal level/road ledger (`grantBonusXp`). A clean case
+  contributes accuracy but no XP.
+- **Rewards** — the Juror (10 cases, 70% accuracy) and Arbiter (50, 85%) titles.
+  They are entitlements computed live from the reviewer record, never item
+  instances, so they cannot be transferred, traded or listed on the market.
+
 ---
 
 ## 7. Rooms, lobby & map voting (`server/lined-game.ts`)

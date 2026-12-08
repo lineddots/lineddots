@@ -19,6 +19,9 @@ const AdminDashboard = lazy(() => import('./AdminDashboard'));
 // Community chat (/chat). No Three.js, but still its own chunk: the landing page
 // never pays for it, and the page itself mounts only when visited.
 const Chat = lazy(() => import('./pages/Chat'));
+// Anti-cheat review queue (/verdict). Own chunk; the exam + queue only matter
+// to the accounts that are eligible for them.
+const Verdict = lazy(() => import('./pages/Verdict'));
 const MapEditor = lazy(() => import('./MapEditor'));
 // Public rewatch page for a shared replay link. Lazy like the game client it
 // pulls in (the viewer imports the whole Three.js scene).
@@ -66,6 +69,14 @@ createRoot(document.getElementById('root')!).render(
         element={
           <Suspense fallback={<Loading />}>
             <Chat />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/verdict"
+        element={
+          <Suspense fallback={<Loading />}>
+            <Verdict />
           </Suspense>
         }
       />

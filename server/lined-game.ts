@@ -20,6 +20,7 @@ import type { WebSocketServer, WebSocket, RawData } from 'ws';
 import { recordDetection } from './anticheat';
 import type { DetectionKind } from './anticheat';
 import { enforceAccount } from './anticheat-enforce';
+import { queueVerdictCase } from './verdict';
 import {
   MATCH_FRAG_LIMIT,
   MAX_HORIZONTAL_SPEED,
@@ -829,6 +830,26 @@ export function attachLinedWs(wss: WebSocketServer) {
       detail,
     });
     const verdict = enforceAccount(record.playerId, record.name);
+    if (verdict.action !== 'none' && record.playerId) {
+      // A confirmed action opens a review case: the offender's dossier (truth
+      // 'cheat') plus a control from a peer in the same match who tripped
+      // nothing (truth 'clean'), so reviewers' accuracy is gradeable.
+      const peers: { accountId: string; name: string }[] = [];
+      for (const memberId of room?.members ?? []) {
+        const peer = clients.get(memberId);
+        if (peer && peer.playerId && peer.playerId !== record.playerId) {
+          peers.push({ accountId: peer.playerId, name: peer.name });
+        }
+      }
+      queueVerdictCase({
+        accountId: record.playerId,
+        name: record.name,
+        roomName: room?.name ?? '',
+        mapId: room?.mapId ?? '',
+        mode: room?.mode ?? '',
+        peers,
+      });
+    }
     if (verdict.action === 'ban') {
       // setBanned already revoked the account's sessions; drop every live socket
       // it still holds (the client shows its banned overlay and stops).

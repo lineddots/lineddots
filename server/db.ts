@@ -857,6 +857,40 @@ export function recordMatch(delta: MatchDelta): MatchRecordResult {
   return recordMatchTx(delta);
 }
 
+// A one-off XP grant that is not a match: the verdict system pays reviewers for
+// calling a confirmed cheater correctly. It runs through the same ledger as a
+// match, so the level, the Career Road and any bound road items it reaches stay
+// consistent. Career match stats are untouched — no game was played.
+export function grantBonusXp(
+  playerId: string,
+  xpRaw: number,
+  now = Date.now(),
+): { xp: number; levelBefore: number; levelAfter: number; roadRewards: RoadStep[]; newItems: ItemInstanceWire[] } {
+  const amount = Math.max(0, Math.min(5000, Math.floor(Number.isFinite(xpRaw) ? xpRaw : 0)));
+  if (!playerId || amount === 0) {
+    const level = levelForXp(
+      ((progSelectStmt.get(playerId) as ProgRow | undefined)?.total_xp ?? 0) as number,
+    );
+    return { xp: 0, levelBefore: level, levelAfter: level, roadRewards: [], newItems: [] };
+  }
+  ensureRowStmt.run(playerId, now, now);
+  return sqlite.transaction(() => {
+    const prog = progSelectStmt.get(playerId) as ProgRow | undefined;
+    const before = prog?.total_xp ?? 0;
+    const l = loadLedger(playerId, prog);
+    l.totalXp += amount;
+    const steps = grantRoad(l);
+    saveLedger(l);
+    return {
+      xp: amount,
+      levelBefore: levelForXp(before),
+      levelAfter: levelForXp(l.totalXp),
+      roadRewards: steps,
+      newItems: l.newItems,
+    };
+  })();
+}
+
 const recordMatchTx = sqlite.transaction((delta: MatchDelta): MatchRecordResult => {
   ensureOnboarded(delta.playerId);
   const entsBefore = entitlementsFor(delta.playerId);

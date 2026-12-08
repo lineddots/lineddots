@@ -357,6 +357,13 @@ export function revokeStaffItems(playerId: string): number {
   })();
 }
 
+// Mirrors VERDICT_TITLES in server/verdict.ts (the source of truth for the
+// thresholds; duplicated here to avoid an import cycle).
+const VERDICT_TITLE_RULES: readonly { id: string; judged: number; accuracy: number }[] = [
+  { id: 'title.verdict', judged: 10, accuracy: 70 },
+  { id: 'title.arbiter', judged: 50, accuracy: 85 },
+];
+
 // ── Entitlements: cards / titles / announcers / staff name colour ────────────
 type StatsForEnt = {
   total_xp: number;
@@ -432,6 +439,20 @@ export function entitlementsFor(playerId: string): Set<string> {
   }
   const u = q(`SELECT created_at FROM lined_users WHERE id = ?`).get(playerId) as { created_at: number } | undefined;
   if (u && u.created_at <= founderCutoff()) out.add('title.founder');
+  // Verdict-system titles are earned live from the reviewer's record (server/
+  // verdict.ts). Read directly rather than importing that module: it imports
+  // this one's data layer, and the numbers are one point lookup.
+  try {
+    const v = q(`SELECT judged, correct FROM lined_verdict_verifiers WHERE account_id = ?`).get(playerId) as
+      | { judged: number; correct: number }
+      | undefined;
+    if (v && v.judged > 0) {
+      const acc = Math.round((v.correct / v.judged) * 100);
+      for (const t of VERDICT_TITLE_RULES) if (v.judged >= t.judged && acc >= t.accuracy) out.add(t.id);
+    }
+  } catch {
+    // The verdict table may not exist yet (fresh DB / older data dir).
+  }
   return out;
 }
 

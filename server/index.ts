@@ -38,6 +38,7 @@ import { attachLinedWs } from './lined-game';
 import { allowedOrigin, clientIp, protectApi } from './security';
 import { attackGate, attackRouter, startAttackAutoDetector } from './attack-mode';
 import { attachChatWs, chatRouter } from './chat';
+import { startVerdictSweeper, verdictRouter } from './verdict';
 import { CDN, setCdnCache } from './cdn';
 
 const LINED_WS_PATH = '/ws/lined';
@@ -151,6 +152,7 @@ app.use('/api', telemetryRouter);
 app.use('/api', guardReportRouter);
 app.use('/api', economyRouter);
 app.use('/api', chatRouter);
+app.use('/api', verdictRouter);
 app.use('/api/admin', adminRouter);
 
 // Promote configured ADMIN_USERNAMES only after their accounts exist.
@@ -231,6 +233,8 @@ if (hasBuild) {
     '/customgunlab',
     // Community chat: signed-in only and private, so it never goes in the index.
     '/chat',
+    // Verdict review queue: a trust role behind an exam, never indexed.
+    '/verdict',
   ]);
   // Shared replay links (/r/<id>) are per-link, unlisted pages: the client route
   // renders the rewatch, so the shell must answer for them too.
@@ -402,6 +406,7 @@ const wsHeartbeat = setInterval(() => {
 }, 15_000);
 wsHeartbeat.unref();
 startTradeSweep(); // expire stale trade offers (48 h)
+startVerdictSweeper(); // close due anti-cheat review cases and grade the votes
 
 server.listen(port, host, () => {
   console.log(`> Lined server ready on http://${host}:${port}`);

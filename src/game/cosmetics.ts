@@ -37,7 +37,10 @@ export type CosmeticSource =
   | { type: 'achievement'; stat: AchievementStat; min: number; minGames?: number }
   | { type: 'case' } // case-exclusive: only ever drops from the hat case (the "jackpot")
   | { type: 'admin' } // staff-exclusive: auto-granted to admins, never earnable/buyable
-  | { type: 'season' }; // free seasonal-track reward: minted bound when its tier is reached
+  | { type: 'season' } // free seasonal-track reward: minted bound when its tier is reached
+  // Verdict-system only: earned by reviewing anti-cheat cases. An entitlement,
+  // never an item — nothing to transfer, trade or list on the market.
+  | { type: 'verdict'; judged: number; accuracy: number };
 
 // ── Kill-effect slot ("Finisher") ─────────────────────────────────────────────
 // How your victims die: the KILLER's equipped finisher picks both the death
@@ -596,6 +599,10 @@ export const TITLES: readonly TitleCosmetic[] = [
   // time (top-10 → "#N", otherwise your tier) and updates as your rating moves.
   { id: 'title.ranked',       name: 'Ranked Standing', blurb: 'Show your live ladder rank — #1–#10 at the top, else your tier.', rarity: 'rare', source: { type: 'default' },                       text: '', dynamic: 'ranked' },
   { id: 'title.sovereign',    name: 'Sovereign',    blurb: 'Staff only.',                                   rarity: 'epic',   source: { type: 'admin' },                                                text: 'Sovereign' },
+  // Exclusive to verdict reviewers: unobtainable otherwise, and an entitlement
+  // (not an item) so there is nothing to transfer, trade or sell.
+  { id: 'title.verdict',      name: 'Juror',        blurb: 'Judge 10 anti-cheat cases in Verdict with 70%+ accuracy.', rarity: 'rare', source: { type: 'verdict', judged: 10, accuracy: 70 }, text: 'Juror' },
+  { id: 'title.arbiter',      name: 'Arbiter',      blurb: 'Judge 50 anti-cheat cases in Verdict with 85%+ accuracy.', rarity: 'legendary', source: { type: 'verdict', judged: 50, accuracy: 85 }, text: 'Arbiter' },
 ];
 
 export function titleById(id: string): TitleCosmetic {
@@ -759,5 +766,7 @@ export function sourceLabel(source: CosmeticSource): string {
       return 'Admin';
     case 'season':
       return 'Season track';
+    case 'verdict':
+      return `${source.judged} verdicts at ${source.accuracy}%+ accuracy`;
   }
 }

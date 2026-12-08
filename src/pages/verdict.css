@@ -1,0 +1,533 @@
+/* /verdict — anti-cheat review queue. Deck dark, one accent (amber = review,
+   mint = clean, cyan = the site's usual action colour). */
+
+.vd-root {
+  min-height: 100vh;
+  padding: clamp(20px, 4vw, 48px);
+  color: #d9e2ec;
+  background:
+    radial-gradient(1200px 600px at 15% -10%, rgba(92, 225, 255, 0.08), transparent 60%),
+    radial-gradient(900px 500px at 95% 0%, rgba(255, 176, 32, 0.06), transparent 55%),
+    #070a10;
+  font-family: Geist, system-ui, sans-serif;
+}
+
+.vd-root h1,
+.vd-root h2,
+.vd-root h3 {
+  margin: 0;
+  font-family: 'Chakra Petch', 'Geist', sans-serif;
+  color: #fff;
+  line-height: 1.15;
+}
+
+.vd-root h1 {
+  font-size: clamp(1.9rem, 4vw, 2.5rem);
+  letter-spacing: 0.02em;
+}
+
+.vd-root h2 {
+  font-size: 1.15rem;
+}
+
+.vd-root h3 {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  color: rgba(255, 255, 255, 0.45);
+  margin-bottom: 10px;
+}
+
+.vd-root a {
+  color: #5ce1ff;
+}
+
+.vd-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 1080px;
+  margin: 0 auto clamp(18px, 3vw, 30px);
+}
+
+.vd-head p {
+  margin: 8px 0 0;
+  max-width: 62ch;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 0.95rem;
+}
+
+.vd-back {
+  text-decoration: none;
+  font-size: 0.85rem;
+  color: rgba(255, 255, 255, 0.55) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 8px 14px;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+
+.vd-back:hover {
+  color: #fff !important;
+  border-color: rgba(92, 225, 255, 0.5);
+}
+
+/* ── Gate / panels ─────────────────────────────────────────────────────── */
+
+.vd-gate {
+  max-width: 560px;
+  margin: 12vh auto 0;
+  padding: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 2px solid #ffb020;
+  background: rgba(255, 255, 255, 0.02);
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+}
+
+.vd-gate p {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.68);
+  line-height: 1.6;
+}
+
+.vd-panel {
+  max-width: 1080px;
+  margin: 0 auto 18px;
+  padding: 22px 24px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.022);
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.vd-panel p {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.68);
+  line-height: 1.6;
+  max-width: 70ch;
+}
+
+.vd-rules {
+  margin: 4px 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 0.92rem;
+}
+
+/* ── Buttons ───────────────────────────────────────────────────────────── */
+
+.vd-root button {
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  color: #eaf2fb;
+  padding: 9px 16px;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease,
+    transform 120ms ease;
+}
+
+.vd-root button:hover:not(:disabled) {
+  border-color: rgba(92, 225, 255, 0.55);
+  background: rgba(92, 225, 255, 0.08);
+}
+
+.vd-root button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.vd-primary {
+  background: #00d595 !important;
+  border-color: #00d595 !important;
+  color: #04110c !important;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.86rem;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+
+.vd-primary:hover:not(:disabled) {
+  background: #16e6a6 !important;
+}
+
+/* ── Stats ─────────────────────────────────────────────────────────────── */
+
+.vd-stats {
+  max-width: 1080px;
+  margin: 0 auto 20px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 1px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.vd-stats > div {
+  padding: 14px 16px;
+  background: #0a0e16;
+  display: grid;
+  gap: 4px;
+}
+
+.vd-stats span {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: rgba(255, 255, 255, 0.42);
+}
+
+.vd-stats strong {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 1.3rem;
+  color: #fff;
+}
+
+.vd-titles {
+  font-size: 0.9rem !important;
+  color: #ffd166 !important;
+  text-transform: capitalize;
+}
+
+/* ── Case ──────────────────────────────────────────────────────────────── */
+
+.vd-case {
+  max-width: 1080px;
+  margin: 0 auto 18px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 140px),
+    #0a0e16;
+}
+
+.vd-case-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 22px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.vd-case-head h2 {
+  font-size: 1.35rem;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.vd-case-tag {
+  font: 600 0.62rem/1 Geist, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: #ffb020;
+  border: 1px solid rgba(255, 176, 32, 0.4);
+  padding: 5px 8px;
+}
+
+.vd-case-meta {
+  margin: 6px 0 0;
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.45);
+  text-transform: lowercase;
+}
+
+.vd-case-clock {
+  text-align: right;
+  display: grid;
+  gap: 3px;
+}
+
+.vd-case-clock span {
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.vd-case-clock strong {
+  font-family: 'Chakra Petch', sans-serif;
+  color: #ffb020;
+  font-size: 1.05rem;
+}
+
+.vd-block {
+  padding: 18px 22px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.vd-block:last-child {
+  border-bottom: 0;
+}
+
+.vd-empty {
+  margin: 0;
+  font-size: 0.9rem;
+  color: rgba(255, 255, 255, 0.5);
+  font-style: italic;
+}
+
+.vd-evidence {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.vd-evidence li {
+  display: grid;
+  grid-template-columns: minmax(110px, 150px) 1fr auto;
+  gap: 12px;
+  align-items: baseline;
+  padding: 10px 12px;
+  border-left: 3px solid #ffb020;
+  background: rgba(255, 176, 32, 0.06);
+  font-size: 0.88rem;
+}
+
+.vd-signal {
+  font-weight: 700;
+  color: #ffd166;
+  text-transform: uppercase;
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+}
+
+.vd-detail {
+  color: rgba(255, 255, 255, 0.82);
+  font-family: ui-monospace, monospace;
+  font-size: 0.82rem;
+}
+
+.vd-at {
+  color: rgba(255, 255, 255, 0.38);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.vd-note {
+  margin: 10px 0 0;
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.vd-score {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.vd-score th,
+.vd-score td {
+  text-align: left;
+  padding: 7px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.vd-score th {
+  font-size: 0.64rem;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.4);
+  font-weight: 500;
+}
+
+.vd-score tr[data-target='true'] td {
+  color: #ffd166;
+  font-weight: 700;
+}
+
+.vd-verdict-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.vd-verdict {
+  min-width: 150px;
+  font-family: 'Chakra Petch', sans-serif !important;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 0.85rem !important;
+  padding: 12px 20px !important;
+}
+
+.vd-verdict[data-tone='cheat'][data-active='true'] {
+  border-color: #ff5d5d !important;
+  background: rgba(255, 93, 93, 0.16) !important;
+  color: #ffd1d1 !important;
+}
+
+.vd-verdict[data-tone='clean'][data-active='true'] {
+  border-color: #00d595 !important;
+  background: rgba(0, 213, 149, 0.14) !important;
+  color: #b9ffe9 !important;
+}
+
+.vd-methods {
+  margin-top: 14px;
+}
+
+.vd-methods-head {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.vd-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vd-chip {
+  font-size: 0.78rem !important;
+  padding: 7px 12px !important;
+}
+
+.vd-chip[data-active='true'] {
+  border-color: #ffb020 !important;
+  background: rgba(255, 176, 32, 0.16) !important;
+  color: #ffe1a6 !important;
+}
+
+/* ── Exam ──────────────────────────────────────────────────────────────── */
+
+.vd-exam {
+  display: grid;
+  gap: 4px;
+}
+
+.vd-exam-head {
+  margin-bottom: 10px;
+}
+
+.vd-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.vd-bar {
+  flex: 1;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.vd-bar i {
+  display: block;
+  height: 100%;
+  background: #00d595;
+  transition: width 200ms ease;
+}
+
+.vd-exam-index {
+  max-width: 1080px;
+  margin: 18px auto 8px;
+  font: 600 0.66rem 'Chakra Petch', sans-serif;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.vd-submit-row {
+  max-width: 1080px;
+  margin: 18px auto 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.vd-hint {
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.vd-error {
+  max-width: 1080px;
+  margin: 12px auto 0;
+  color: #ff9a9a;
+  font-size: 0.86rem;
+}
+
+.vd-notice {
+  max-width: 1080px;
+  margin: 0 auto 14px;
+  padding: 10px 14px;
+  border-left: 3px solid #00d595;
+  background: rgba(0, 213, 149, 0.07);
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 0.86rem;
+}
+
+.vd-locked {
+  color: #ffd166 !important;
+}
+
+.vd-result[data-passed='true'] {
+  border-top: 2px solid #00d595;
+}
+
+.vd-result[data-passed='false'] {
+  border-top: 2px solid #ff5d5d;
+}
+
+/* Inline messages inside a case card (the page-level ones sit in the column). */
+.vd-notice-inline,
+.vd-error-inline {
+  margin: 0;
+  border-radius: 0;
+  padding: 12px 22px 0;
+  background: none;
+  border-left: 0;
+}
+
+.vd-notice-inline {
+  color: #7ff0c8;
+}
+
+.vd-submit-inline {
+  margin: 0;
+  padding: 16px 22px 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.vd-foot {
+  max-width: 1080px;
+  margin: 34px auto 0;
+  padding-top: 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.4);
+  line-height: 1.7;
+}
+
+.vd-foot p {
+  margin: 0;
+  max-width: 80ch;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vd-root button,
+  .vd-bar i {
+    transition: none;
+  }
+}

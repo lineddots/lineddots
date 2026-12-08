@@ -261,6 +261,9 @@ export default function Landing() {
             <Link to="/chat" className="transition hover:text-white/80">
               Community
             </Link>
+            <Link to="/verdict" className="transition hover:text-white/80">
+              Verdict
+            </Link>
             <a href="/what-is-lined" className="transition hover:text-white/80">What is Lined?</a>
             <a href="/how-to-play" className="transition hover:text-white/80">How to play</a>
             <a href="/maps" className="transition hover:text-white/80">Maps</a>
