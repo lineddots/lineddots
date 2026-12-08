@@ -36,7 +36,7 @@ import { adminApiTokenEnabled, adminRouter, setLiveCountsSource } from './admin'
 import { syncAdminsFromEnv } from './db';
 import { attachLinedWs } from './lined-game';
 import { allowedOrigin, clientIp, protectApi } from './security';
-import { attackGate, attackRouter } from './attack-mode';
+import { attackGate, attackRouter, startAttackAutoDetector } from './attack-mode';
 import { CDN, setCdnCache } from './cdn';
 
 const LINED_WS_PATH = '/ws/lined';
@@ -106,6 +106,9 @@ app.use('/api', protectApi);
 app.use(express.json({ limit: '16kb', inflate: false }));
 // Under-attack challenge endpoints + the browser-side solver (server/attack-mode.ts).
 app.use(attackRouter);
+// The switch can also work itself from page-request rate. Manual toggles always
+// win, and ATTACK_AUTO=0 disables the detector without disabling the mode.
+startAttackAutoDetector();
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, build: hasBuild });

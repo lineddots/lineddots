@@ -14,6 +14,13 @@ type AttackState = {
   reason: string;
   remainingMs: number;
   powBits: number;
+  auto: boolean;
+  autoEnabled: boolean;
+  autoTotalRpm: number;
+  autoPerIpRpm: number;
+  autoCalmSeconds: number;
+  pageRpm: number;
+  busiestIpRpm: number;
 };
 
 type CacheRow = { name: string; label: string; browser: string; edge: string };
@@ -100,7 +107,9 @@ export function EdgeTab() {
         right={
           <span className='flex items-center gap-2 text-[12px] uppercase tracking-[0.08em]'>
             <span className='adm-pulse' data-off={on ? undefined : ''} aria-hidden />
-            <span style={{ color: on ? 'var(--adm-warn)' : 'var(--adm-ink-3)' }}>{on ? 'On' : 'Off'}</span>
+            <span style={{ color: on ? 'var(--adm-warn)' : 'var(--adm-ink-3)' }}>
+              {on ? (state?.auto ? 'On · auto' : 'On') : 'Off'}
+            </span>
           </span>
         }
       >
@@ -124,6 +133,18 @@ export function EdgeTab() {
                 <span className='text-[14px] text-[var(--adm-ink)]'>{state.powBits} zero bits · 30 min pass</span>
               </div>
             </div>
+            <p className='text-[13px] text-[var(--adm-ink-2)]'>
+              Detection:{' '}
+              {state.autoEnabled ? (
+                <>
+                  <span className='text-[var(--adm-ink)]'>automatic</span> — {state.pageRpm} page requests/min now, busiest
+                  address {state.busiestIpRpm}/min; arms at {state.autoTotalRpm}/min overall or {state.autoPerIpRpm}/min from
+                  one address, and lifts itself after {Math.round(state.autoCalmSeconds / 60)} min of calm.
+                </>
+              ) : (
+                <span className='text-[var(--adm-ink)]'>off — automatic detection is disabled by ATTACK_AUTO=0.</span>
+              )}
+            </p>
             {state.reason && (
               <p className='text-[13px] text-[var(--adm-ink-2)]'>
                 Reason: <span className='text-[var(--adm-ink)]'>{state.reason}</span>
@@ -136,7 +157,8 @@ export function EdgeTab() {
                   {busy ? 'Turning off…' : 'Turn off now'}
                 </button>
                 <span className='text-[12px] text-[var(--adm-ink-3)]'>
-                  Visitors who already passed keep their 30-minute pass; everyone else is served normally at once.
+                  Visitors who already passed keep their 30-minute pass; everyone else is served normally at once. Turning
+                  it off by hand also stands the automatic detector down for ten minutes.
                 </span>
               </div>
             ) : confirming ? (

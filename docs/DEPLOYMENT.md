@@ -224,6 +224,21 @@ a reason that lands in the audit log (`admin.attack_mode_on` /
 `admin.attack_mode_off`). To boot straight into it, set `ATTACK_MODE=1` and
 redeploy. Difficulty is `ATTACK_POW_BITS` (default 15, about 32k hashes).
 
+It also arms itself. The server counts page requests (never `/api/*` or the
+socket) in two 30-second buckets and turns the gate on when the last minute held
+more than `ATTACK_AUTO_TOTAL_RPM` page requests overall (default 1200, about 20
+per second) or more than `ATTACK_AUTO_PER_IP_RPM` from one address (default 90 —
+far above a human, well below a useful flood). An automatic window runs for
+`ATTACK_AUTO_MINUTES` (default 15) and lifts itself after `ATTACK_AUTO_CALM_SECONDS`
+(default 60) back under those numbers, so it needs no operator awake.
+
+A human always wins: turning it on or off from the console overrides the
+detector, and a manual **off** stands it down for ten minutes — the way to say
+"this surge is legitimate" without the gate re-arming a tick later. `ATTACK_AUTO=0`
+disables detection entirely and leaves the manual switch and `ATTACK_MODE` as
+the only ways in. The Edge tab shows the live measurement, the thresholds and
+whether the current window is `Automatic`.
+
 What it does and does not cover:
 
 - Players already in a match keep playing: `/ws/lined` is never gated, and a

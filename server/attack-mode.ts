@@ -13,6 +13,10 @@
 // keeps its own rate limits; a challenge would break the native client), and
 // static assets (they are what the CDN caches — see server/cdn.ts).
 //
+// The switch also works itself: the detector at the bottom counts page requests
+// and arms the gate when their rate says "flood", then lifts it once the rate
+// says "normal" (a manual toggle always wins).
+//
 // Honest about the limits: a real browser that runs the script passes, and a
 // botnet that runs it pays a fraction of a second of CPU per IP. Against a
 // distributed flood the edge is still the tool; this mode raises the cost of
@@ -53,6 +57,7 @@ type AttackState = {
   since: number; // when the current window began (0 if it never ran)
   until: number; // auto-off timestamp, 0 = until turned off
   reason: string;
+  auto: boolean; // this window was opened by the detector, not a human
 };
 
 const state: AttackState = {
@@ -60,6 +65,7 @@ const state: AttackState = {
   since: envEnabled ? Date.now() : 0,
   until: 0,
   reason: envEnabled ? 'ATTACK_MODE env' : '',
+  auto: false,
 };
 
 type Challenge = { ip: string; seed: string; expiresAt: number };
@@ -88,6 +94,13 @@ export type AttackModeSnapshot = {
   reason: string;
   remainingMs: number;
   powBits: number;
+  auto: boolean; // the current window was opened by the detector
+  autoEnabled: boolean; // the detector is running at all (ATTACK_AUTO)
+  autoTotalRpm: number; // page requests/min across all addresses that arm it
+  autoPerIpRpm: number; // page requests/min from one address that arm it
+  autoCalmSeconds: number; // calm needed before it lifts itself
+  pageRpm: number; // measured at the last detector tick
+  busiestIpRpm: number;
 };
 
 export function attackModeState(now = Date.now()): AttackModeSnapshot {
@@ -99,6 +112,13 @@ export function attackModeState(now = Date.now()): AttackModeSnapshot {
     reason: state.reason,
     remainingMs: enabled && state.until ? Math.max(0, state.until - now) : 0,
     powBits: POW_BITS,
+    auto: enabled && state.auto,
+    autoEnabled: AUTO_ON,
+    autoTotalRpm: AUTO_TOTAL_RPM,
+    autoPerIpRpm: AUTO_PER_IP_RPM,
+    autoCalmSeconds: AUTO_CALM_SECONDS,
+    pageRpm: lastSample.totalRpm,
+    busiestIpRpm: lastSample.busiestIpRpm,
   };
 }
 
@@ -108,10 +128,19 @@ export function setAttackMode(opts: {
   enabled: boolean;
   minutes?: number;
   reason?: string;
+  auto?: boolean;
   now?: number;
 }): AttackModeSnapshot {
   const now = opts.now ?? Date.now();
   const minutes = Math.max(0, Math.min(1440, Math.floor(opts.minutes ?? 0)));
+  state.auto = opts.auto === true;
+  if (!state.auto) {
+    // A human switch always wins: an admin turning it off means "this traffic
+    // is legitimate", so the detector stands down for a while instead of
+    // flipping the gate straight back on.
+    suppressUntil = opts.enabled ? 0 : now + AUTO_SUPPRESS_MS;
+    calmTicks = 0;
+  }
   if (opts.enabled) {
     state.enabled = true;
     state.since = now;
@@ -124,13 +153,149 @@ export function setAttackMode(opts: {
     state.reason = (opts.reason ?? '').trim().slice(0, 200);
   }
   console.log(
-    `[attack] mode ${state.enabled ? 'ON' : 'OFF'}` +
+    `[attack] mode ${state.enabled ? 'ON' : 'OFF'}${state.auto ? ' (automatic)' : ''}` +
       (state.enabled
         ? ` until ${state.until ? new Date(state.until).toISOString() : 'manually turned off'}` +
           (state.reason ? ` — ${state.reason}` : '')
         : ''),
   );
   return attackModeState(now);
+}
+
+// ── Automatic detection ─────────────────────────────────────────────────────
+// The same switch, worked by the server. The signal is the one the origin
+// already owns: how fast page requests arrive. Two 30-second buckets give an
+// approximate per-minute rate in O(1) per request and one short pass per tick,
+// so the detector costs nothing on the request path and keeps no history.
+//
+// It arms itself when, within about a minute, the origin serves
+// ATTACK_AUTO_TOTAL_RPM page requests in total or ATTACK_AUTO_PER_IP_RPM from a
+// single address — far above a human browsing the site, well below a useful
+// flood. It lifts itself only after ATTACK_AUTO_CALM_SECONDS back under those
+// numbers, and only for a window it opened: a manual switch in either direction
+// wins, and a manual "off" is respected for ten minutes so an admin can declare
+// a legitimate surge without the detector arguing.
+//
+// Deliberately blind to the API and the socket: those keep their own per-IP
+// limits, and gating pages is not what fixes a flood there.
+
+function envInt(name: string, fallback: number, min: number, max: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.floor(n))) : fallback;
+}
+
+const AUTO_ON = !/^(0|false|off|no)$/i.test((process.env.ATTACK_AUTO ?? '1').trim());
+const AUTO_TOTAL_RPM = envInt('ATTACK_AUTO_TOTAL_RPM', 1200, 3, 1_000_000);
+const AUTO_PER_IP_RPM = envInt('ATTACK_AUTO_PER_IP_RPM', 90, 3, 100_000);
+const AUTO_MINUTES = envInt('ATTACK_AUTO_MINUTES', 15, 1, 1440);
+const AUTO_CALM_SECONDS = envInt('ATTACK_AUTO_CALM_SECONDS', 60, 10, 3600);
+const AUTO_SUPPRESS_MS = 10 * 60_000;
+const BUCKET_MS = 30_000;
+const TICK_MS = 10_000;
+const RELEASE_TICKS = Math.max(1, Math.ceil((AUTO_CALM_SECONDS * 1000) / TICK_MS));
+const MAX_TRACKED_IPS = 50_000;
+
+type Counter = { start: number; cur: number; prev: number };
+
+const totalHits: Counter = { start: 0, cur: 0, prev: 0 };
+const ipHits = new Map<string, Counter>();
+const lastSample = { totalRpm: 0, busiestIpRpm: 0 };
+let calmTicks = 0;
+let suppressUntil = 0;
+let detector: NodeJS.Timeout | null = null;
+
+// Roll a two-bucket counter to `bucket`, keeping the previous bucket's count so
+// `cur + prev` always spans between 30 and 60 seconds.
+function rotate(c: Counter, bucket: number): void {
+  if (bucket === c.start) return;
+  const steps = Math.floor((bucket - c.start) / BUCKET_MS);
+  if (steps >= 1) {
+    c.prev = steps === 1 ? c.cur : 0;
+    c.cur = 0;
+    c.start = bucket;
+  }
+}
+
+// Called by the gate for every request it would gate, before the pass check, so
+// a flood that is currently being challenged still registers as traffic.
+export function notePageRequest(ip: string, now = Date.now()): void {
+  if (!AUTO_ON) return;
+  const bucket = Math.floor(now / BUCKET_MS) * BUCKET_MS;
+  rotate(totalHits, bucket);
+  totalHits.cur++;
+  let c = ipHits.get(ip);
+  if (!c) {
+    if (ipHits.size >= MAX_TRACKED_IPS) return; // total still counts; only per-IP detail is dropped
+    c = { start: bucket, cur: 0, prev: 0 };
+    ipHits.set(ip, c);
+  }
+  rotate(c, bucket);
+  c.cur++;
+}
+
+function sample(now: number): { totalRpm: number; busiestIpRpm: number } {
+  const bucket = Math.floor(now / BUCKET_MS) * BUCKET_MS;
+  rotate(totalHits, bucket);
+  let busiest = 0;
+  for (const [ip, c] of ipHits) {
+    // Silent for over a minute: nothing left to compare, so drop the entry.
+    if (bucket - c.start >= 3 * BUCKET_MS) {
+      ipHits.delete(ip);
+      continue;
+    }
+    const rpm = c.cur + c.prev;
+    if (rpm > busiest) busiest = rpm;
+  }
+  lastSample.totalRpm = totalHits.cur + totalHits.prev;
+  lastSample.busiestIpRpm = busiest;
+  return { totalRpm: lastSample.totalRpm, busiestIpRpm: busiest };
+}
+
+// One detector step. Exported through startAttackAutoDetector only; kept out of
+// the request path so a flood cannot make the check run more often than it ticks.
+function tickAttackAuto(now = Date.now()): void {
+  const { totalRpm, busiestIpRpm } = sample(now);
+  const over = totalRpm >= AUTO_TOTAL_RPM || busiestIpRpm >= AUTO_PER_IP_RPM;
+
+  if (!state.enabled) {
+    calmTicks = 0;
+    if (!over || now < suppressUntil) return;
+    setAttackMode({
+      enabled: true,
+      minutes: AUTO_MINUTES,
+      reason: `automatic: ${totalRpm} page requests/min, busiest address ${busiestIpRpm}/min`,
+      auto: true,
+      now,
+    });
+    return;
+  }
+  if (!state.auto) return; // a human switch owns this window
+  if (over) {
+    calmTicks = 0;
+    return;
+  }
+  calmTicks++;
+  if (calmTicks < RELEASE_TICKS) return;
+  calmTicks = 0;
+  setAttackMode({ enabled: false, reason: 'automatic: page traffic back to normal', auto: true, now });
+}
+
+// Start the detector once at boot. Returns a stop function (shutdown, tests).
+export function startAttackAutoDetector(): () => void {
+  if (!AUTO_ON || detector) return () => {};
+  console.log(
+    `[attack] automatic mode armed: ${AUTO_TOTAL_RPM} page requests/min overall or ` +
+      `${AUTO_PER_IP_RPM}/min from one address turns it on for ${AUTO_MINUTES} min; ` +
+      `${AUTO_CALM_SECONDS}s of calm turns it off`,
+  );
+  detector = setInterval(() => tickAttackAuto(), TICK_MS);
+  detector.unref();
+  return () => {
+    if (detector) clearInterval(detector);
+    detector = null;
+  };
 }
 
 // ── Pass cookie ─────────────────────────────────────────────────────────────
@@ -371,11 +536,14 @@ const STATIC_PATH_RE =
   /^\/(?:assets|fonts|models|sounds|audio|textures|images)\/|\.(?:js|mjs|css|png|jpe?g|webp|avif|svg|gif|ico|woff2?|ttf|glb|gltf|bin|hdr|ktx2|ogg|mp3|wav|map|txt|xml|webmanifest)$/i;
 
 export const attackGate: RequestHandler = (req, res, next) => {
-  if (!attackModeOn()) return next();
   if (req.method !== 'GET' && req.method !== 'HEAD') return next();
   const path = req.path;
   if (path.startsWith('/api') || path === ATTACK_SCRIPT_PATH) return next();
   if (STATIC_PATH_RE.test(path)) return next();
+  // Counted even while the mode is on: a flood that is being challenged is
+  // still a flood, and the detector needs to see it to decide when to lift.
+  notePageRequest(clientIp(req));
+  if (!attackModeOn()) return next();
   if (validPass(req, Date.now())) {
     // Never let a shared cache store a page served to a passed visitor.
     res.setHeader('CDN-Cache-Control', 'private, no-store');
