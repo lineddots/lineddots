@@ -319,6 +319,7 @@ const INITIAL_HUD: HudState = {
   weapon: 'rail',
   slot: 'primary',
   loadout: { primary: 'rail', secondary: 'handgun' },
+  zoom: 0,
   fragCharges: 1,
   fragRecharge: 1,
   railCooldown: 0,
@@ -1820,9 +1821,11 @@ const HudLayout = memo(function HudLayout({
   return (
     <>
       {!dead && <HudBoostRing />}
+      {/* The scope sits under the flashes so their edge cues still read when
+          scoped; every other HUD layer paints above it as before. */}
+      {!dead && <HudSights cfg={settings.crosshair} />}
       <HudKillFlash />
       <HudDamageVignette />
-      {!dead && <Crosshair cfg={settings.crosshair} />}
       {!dead && <HudReloadBar />}
       {!dead && <HudHitMarker />}
       <HudKillfeed />
@@ -2386,6 +2389,41 @@ const Crosshair = memo(function Crosshair({ cfg }: { cfg: CrosshairConfig }) {
     </div>
   );
 });
+
+// The sniper's scope: a circular lens that blacks out everything outside it and
+// draws the scope's reticle. `zoom` (0..1) opens the iris with the FOV, so it
+// eases in rather than snapping. Cosmetic only — the shot reads player.pitch/yaw.
+const SniperScope = memo(function SniperScope({ zoom, color }: { zoom: number; color: string }) {
+  // Fully black before the zoom lands, so only the lens shows the arena.
+  const mask = Math.min(1, zoom / 0.55);
+  return (
+    <div className='hud-scope' style={{ opacity: mask }} aria-hidden>
+      <div className='hud-scope-lens' style={{ color }}>
+        <span className='hud-scope-h' />
+        <span className='hud-scope-v' />
+        <span className='hud-scope-dot' />
+      </div>
+    </div>
+  );
+});
+
+// The scoped ADS layer: with the sniper in hand the zoom shows the scope instead
+// of the plain crosshair, and the crosshair dims out as the lens opens. One
+// subscription here, so a zoom push re-renders these two nodes and nothing else.
+function HudSights({ cfg }: { cfg: CrosshairConfig }) {
+  const zoom = useHudSlice((s) => s.zoom);
+  const crosshair = 1 - Math.min(1, zoom * 2);
+  return (
+    <>
+      {crosshair > 0.01 && (
+        <div className='absolute inset-0' style={{ opacity: crosshair }}>
+          <Crosshair cfg={cfg} />
+        </div>
+      )}
+      {zoom > 0.01 && <SniperScope zoom={zoom} color={cfg.color} />}
+    </>
+  );
+}
 
 // Reload bar under the crosshair. The fill is a CSS scaleX over the rail
 // cooldown keyed on the shot (railFireId); `elapsedMs` (pinned when the shot

@@ -304,6 +304,9 @@ export type HudState = {
   weapon: WeaponId; // the active slot's hitscan (blade included)
   slot: LoadoutSlot; // which of the four loadout slots is out
   loadout: GunLoadout; // the two gun slots (for the 1-4 readout)
+  // 0..1 how far into the ADS zoom the camera is, and only while the sniper is
+  // the gun in hand. The HUD draws the scope overlay from it; cosmetic only.
+  zoom: number;
   fragCharges: number; // frags left this life (0 or 1)
   fragRecharge: number; // 0..1 toward the next frag
   railCooldown: number;

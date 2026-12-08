@@ -778,6 +778,9 @@ export class Game {
   private zoomFov = DEFAULT_ZOOM_FOV;
   private zoomSensMul = 1; // ADS sensitivity multiplier (blends in while zoomed)
   private wantZoom = false;
+  // 0..1 ADS blend read by the HUD's sniper scope (see emitHud). Kept off the
+  // killcam / replay / spectator cameras, which change the FOV on their own.
+  private zoomT = 0;
   // Graphics quality
   private resolutionScale = 1;
   private lowSpec = false;
@@ -6082,6 +6085,12 @@ export class Game {
       weapon: this.effectiveWeapon(),
       slot: this.activeSlot,
       loadout: this.localLoadout,
+      // The scope belongs to the sniper in hand — not to the blade, the frag or
+      // a holstered sniper (effectiveWeapon reports the primary for utility).
+      zoom:
+        heldWeapon === 'sniper' && (this.activeSlot === 'primary' || this.activeSlot === 'secondary')
+          ? this.zoomT
+          : 0,
       fragCharges: this.fragCharges,
       fragRecharge:
         this.fragCharges > 0
@@ -6319,6 +6328,9 @@ export class Game {
       this.baseFov > this.zoomFov
         ? Math.max(0, Math.min(1, (this.baseFov - this.camera.fov) / (this.baseFov - this.zoomFov)))
         : 0;
+    // The HUD's scope overlay reads this: an eased out-and-back as the FOV
+    // lerps, so the iris opens and closes with the zoom instead of snapping.
+    this.zoomT = this.killcam || this.replay || this.spectator ? 0 : zoomT;
     this.input.lookScale = fovRatio * (1 + (this.zoomSensMul - 1) * zoomT);
     // Decay weapon feedback — exp easing keyed to real dt so the punch feels the
     // same at 60fps and uncapped (the marketed FPS-uncap would otherwise change

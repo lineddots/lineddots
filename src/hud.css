@@ -1446,3 +1446,72 @@
     animation: none;
   }
 }
+
+/* ── Sniper scope ───────────────────────────────────────────────────────────
+   The sniper's ADS: a circular lens that blacks out everything outside it, with
+   the scope's reticle. Cosmetic only — the shot direction is player.pitch/yaw
+   and never reads this. Opacity follows HudState.zoom, so the iris opens with
+   the FOV instead of popping. */
+.hud-scope {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity 70ms linear;
+}
+/* The black surround: a 200vmax spread reaches the corner of any viewport from
+   the lens edge, and the 1px rim keeps the circle's edge crisp. */
+.hud-scope::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(88vmin, 860px);
+  height: min(88vmin, 860px);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.85), 0 0 0 200vmax #000;
+}
+.hud-scope-lens {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(88vmin, 860px);
+  height: min(88vmin, 860px);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    inset 0 0 44px 10px rgba(0, 0, 0, 0.55);
+}
+.hud-scope-h,
+.hud-scope-v {
+  position: absolute;
+  background: currentColor;
+  opacity: 0.85;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
+}
+.hud-scope-h {
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+}
+.hud-scope-v {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+}
+.hud-scope-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 3px;
+  height: 3px;
+  margin: -1.5px 0 0 -1.5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.hud-reduced .hud-scope {
+  transition: none;
+}
