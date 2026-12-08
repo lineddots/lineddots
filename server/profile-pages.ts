@@ -7,6 +7,7 @@
 // to /u/<name> gets this page instead of the shell.
 
 import type { Express, Response } from 'express';
+import { CDN, setCdnCache } from './cdn';
 import { getPublicProfile, type PublicProfile } from './db';
 import { render, type Page } from './seo-pages';
 import { itemDef } from '../src/game/items/catalog';
@@ -223,7 +224,7 @@ export function mountProfilePages(app: Express): void {
     const hit = cache.get(key);
     const now = Date.now();
     if (hit && now - hit.at < CACHE_TTL_MS) {
-      res.setHeader('Cache-Control', 'public, max-age=60');
+      setCdnCache(res, CDN.page);
       res.type('html').send(hit.html);
       return;
     }
@@ -235,7 +236,7 @@ export function mountProfilePages(app: Express): void {
     const html = render(profilePage(profile));
     if (cache.size > 500) cache.clear(); // bounded: profiles are cheap to rebuild
     cache.set(key, { at: now, html });
-    res.setHeader('Cache-Control', 'public, max-age=60');
+    setCdnCache(res, CDN.page);
     res.type('html').send(html);
   });
 }
@@ -248,5 +249,6 @@ function sendNotFound(res: Response): void {
     heading: 'Player not found',
     body: '<p class="lede">No account with that name. Names are 3–20 letters, numbers or underscores.</p>',
   }).replace('<meta name="color-scheme" content="dark">', '<meta name="color-scheme" content="dark">\n<meta name="robots" content="noindex">');
-  res.status(404).setHeader('Cache-Control', 'no-store').type('html').send(html);
+  setCdnCache(res, CDN.private);
+  res.status(404).type('html').send(html);
 }

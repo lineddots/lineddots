@@ -36,6 +36,8 @@ import { adminApiTokenEnabled, adminRouter, setLiveCountsSource } from './admin'
 import { syncAdminsFromEnv } from './db';
 import { attachLinedWs } from './lined-game';
 import { allowedOrigin, clientIp, protectApi } from './security';
+import { attackGate, attackRouter } from './attack-mode';
+import { CDN, setCdnCache } from './cdn';
 
 const LINED_WS_PATH = '/ws/lined';
 
@@ -102,6 +104,8 @@ app.use((_req, res, next) => {
 app.use(cookieParser());
 app.use('/api', protectApi);
 app.use(express.json({ limit: '16kb', inflate: false }));
+// Under-attack challenge endpoints + the browser-side solver (server/attack-mode.ts).
+app.use(attackRouter);
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, build: hasBuild });
@@ -121,7 +125,12 @@ let liveCounts: () => {
   loopLagMs: 0,
   loopLagMaxMs: 0,
 });
-app.get('/api/live', (_req, res) => res.json(liveCounts()));
+app.get('/api/live', (_req, res) => {
+  // Public aggregate counts, polled by every open lobby — the one API read worth
+  // a short shared cache at the edge.
+  setCdnCache(res, CDN.live);
+  res.json(liveCounts());
+});
 // Latest desktop installer for the landing page's download buttons.
 app.use('/api', releaseRouter);
 app.use('/api', authRouter);
@@ -146,6 +155,10 @@ app.use('/api/admin', adminRouter);
   if (admins.length) console.log(`[admin] ADMIN_USERNAMES=[${admins.join(', ')}] — ${n} synced`);
 }
 
+// Under-attack mode gates every page route registered after this point — the
+// content/support/profile pages and the SPA shell — before they render.
+app.use(attackGate);
+
 // Server-rendered content pages for search (server/seo-pages.ts) and public
 // player profiles (server/profile-pages.ts).
 mountSeoPages(app);
@@ -160,10 +173,10 @@ if (hasBuild) {
       index: false,
       setHeaders: (res, filePath) => {
         if (filePath.endsWith('.html')) {
-          res.setHeader('Cache-Control', 'no-cache');
+          setCdnCache(res, CDN.shell);
         } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
           // Vite fingerprints these (content-hashed filenames) → safe forever.
-          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          setCdnCache(res, CDN.asset);
         } else {
           // Stable-named public files: models/*.glb, sounds/**/*.{ogg,mp3},
           // og-image.png, fonts. Previously sent with NO Cache-Control, so every
@@ -173,7 +186,7 @@ if (hasBuild) {
           // is what starved the WS traffic and spiked everyone's ping. Cache them:
           // a day fresh + a week serving stale while revalidating. Names don't
           // change, so NOT immutable — bust by renaming or a ?v= query if needed.
-          res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+          setCdnCache(res, CDN.file);
         }
       },
     }),
@@ -208,7 +221,7 @@ if (hasBuild) {
   // app.get also answers HEAD (Express sends the headers without the body).
   app.get(/.*/, (req, res, next) => {
     if (req.path.startsWith('/api')) return next();
-    res.setHeader('Cache-Control', 'no-cache');
+    setCdnCache(res, CDN.shell);
     const route = req.path.length > 1 ? req.path.replace(/\/+$/, '') : req.path;
     const isShare = SHARE_ROUTE_RE.test(route);
     if (!INDEXED_ROUTES.has(route) && !NOINDEX_ROUTES.has(route) && !isShare) {

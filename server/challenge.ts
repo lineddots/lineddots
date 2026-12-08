@@ -20,6 +20,7 @@ import { accountId } from './auth';
 import { WEEKLY_CHALLENGE_FRAG_LIMIT, WEEKLY_CHALLENGE_MAP } from '../src/game/constants';
 import { summarizeReplay } from '../src/game/replay-codec';
 import { RateLimiter } from './security';
+import { CDN, setCdnCache } from './cdn';
 
 export const challengeRouter = Router();
 
@@ -158,8 +159,8 @@ challengeRouter.get('/challenge/weekly/replay', (req: Request, res) => {
   res.setHeader('Vary', 'Accept-Encoding');
   // The blob only changes when the player sets a new board-defining run; a short
   // cache cuts bandwidth on repeated/concurrent watches without serving a beaten
-  // run for long.
-  res.setHeader('Cache-Control', 'public, max-age=60');
+  // run for long. The edge copy may live a few minutes (CDN.weeklyReplay).
+  setCdnCache(res, CDN.weeklyReplay);
   // The blob is stored gzipped. Serve it as-is with Content-Encoding: gzip so the
   // client inflates it (browsers + undici on the server do this transparently) — ~3-5×
   // less bandwidth and no server-side gunzip. Fall back to gunzipping for a rare

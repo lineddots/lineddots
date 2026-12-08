@@ -56,6 +56,8 @@ import {
 import { kickAccount } from './lined-game';
 import { anticheatSnapshot } from './anticheat';
 import { analysePlayer } from './player-analysis';
+import { attackModeState, setAttackMode } from './attack-mode';
+import { cdnPolicySummary } from './cdn';
 
 export const adminRouter = Router();
 
@@ -720,4 +722,42 @@ adminRouter.get('/metrics/report', (req, res) => {
     funnel: getFunnel(days),
     weekly: { ...getWeeklyChallengeStats(), map: WEEKLY_CHALLENGE_MAP, fragLimit: WEEKLY_CHALLENGE_FRAG_LIMIT },
   });
+});
+
+// ── Edge: under-attack mode + CDN cache policy ──────────────────────────────
+// The traffic switch from the console (Operate → Edge) and the cache policy the
+// origin publishes (server/cdn.ts). Reads are session-only: unlike /metrics/*
+// this is not part of the read-only metrics token's surface. Toggling is
+// session-only and audit-logged — a leaked read token can never challenge every
+// player.
+
+adminRouter.get('/edge/attack-mode', (_req, res) => {
+  res.json({ attackMode: attackModeState() });
+});
+
+adminRouter.get('/edge/cache', (_req, res) => {
+  res.json({ cache: cdnPolicySummary() });
+});
+
+adminRouter.post('/edge/attack-mode', (req, res) => {
+  if (denyToken(req, res)) return;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const enabled = body.enabled === true;
+  // 0 = until turned off; capped at a day so a forgotten switch can't strand
+  // visitors behind a challenge for a week.
+  const minutes =
+    typeof body.minutes === 'number' && Number.isFinite(body.minutes)
+      ? Math.max(0, Math.min(1440, Math.floor(body.minutes)))
+      : 0;
+  const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 200) : '';
+  const attackMode = setAttackMode({ enabled, minutes, reason });
+  const admin = (req as AdminRequest).admin;
+  logEvent({
+    event: enabled ? 'admin.attack_mode_on' : 'admin.attack_mode_off',
+    actorId: admin.id,
+    actorName: admin.username,
+    detail: { minutes, reason, until: attackMode.until },
+    ip: clientIp(req),
+  });
+  res.json({ ok: true, attackMode });
 });

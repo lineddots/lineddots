@@ -13,8 +13,9 @@
 // username/password.
 
 import { Router, type Request } from 'express';
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { clientIp, RateLimiter } from './security';
+import { powSatisfied } from './pow';
 
 const CHALLENGE_TTL = 2 * 60_000;
 const TICKET_TTL = 3 * 60_000;
@@ -60,20 +61,6 @@ function sweep(now: number): void {
 
 const sign = (id: string, ip: string, exp: number): string =>
   createHmac('sha256', SECRET).update(`${id}|${ip}|${exp}`).digest('hex');
-
-function zeroBits(digest: Buffer): number {
-  let bits = 0;
-  for (let i = 0; i < digest.length; i++) {
-    const b = digest[i];
-    if (b === 0) {
-      bits += 8;
-      continue;
-    }
-    bits += Math.clz32(b) - 24;
-    break;
-  }
-  return bits;
-}
 
 const TICKET_ID_RE = /^[a-f0-9]{16,64}$/;
 const NONCE_RE = /^\d{1,10}$/;
@@ -129,8 +116,7 @@ robotRouter.post('/auth/robot/verify', (req, res) => {
     res.status(400).json({ error: 'robot_failed' });
     return;
   }
-  const digest = createHash('sha256').update(`${challenge.seed}:${nonce}`).digest();
-  if (zeroBits(digest) < POW_BITS) {
+  if (!powSatisfied(challenge.seed, nonce, POW_BITS)) {
     res.status(400).json({ error: 'robot_failed' });
     return;
   }

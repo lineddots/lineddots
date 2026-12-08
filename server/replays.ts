@@ -14,6 +14,7 @@ import { findUserById, getSharedReplay, storeSharedReplay } from './db';
 import { accountId } from './auth';
 import { summarizeReplay } from '../src/game/replay-codec';
 import { RateLimiter } from './security';
+import { CDN, setCdnCache } from './cdn';
 
 export const replaysRouter = Router();
 
@@ -91,8 +92,9 @@ replaysRouter.get('/replays/:id', (req: Request, res) => {
   }
   res.setHeader('Content-Type', 'application/octet-stream');
   res.setHeader('Vary', 'Accept-Encoding');
-  // One id, one immutable payload: safe to cache for good.
-  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  // One id, one immutable payload: safe to cache for good, in the browser and at
+  // the edge.
+  setCdnCache(res, CDN.replay);
   res.setHeader('X-Replay-Map', rec.mapId);
   res.setHeader('X-Replay-Duration', String(rec.durationMs));
   if (req.acceptsEncodings('gzip')) {

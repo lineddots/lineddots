@@ -6,6 +6,7 @@
 // /play. Listed in public/sitemap.xml.
 
 import type { Express, Response } from 'express';
+import { CDN, setCdnCache } from './cdn';
 import { findAccountByName, getLeaderboard, type LeaderboardEntry } from './db';
 import {
   DUEL_FRAG_LIMIT,
@@ -484,7 +485,9 @@ function leaderboardPage(): string {
 export const SEO_PAGE_PATHS = [...STATIC_PAGES.map((p) => p.path), '/leaderboard'];
 
 function send(res: Response, html: string, maxAge: number) {
-  res.setHeader('Cache-Control', `public, max-age=${maxAge}`);
+  // Browser-cached only: a page held in the edge cache would be served before
+  // the origin, bypassing under-attack mode and keeping an old deploy alive.
+  setCdnCache(res, maxAge >= 3600 ? CDN.pageLong : CDN.page);
   res.type('html').send(html);
 }
 

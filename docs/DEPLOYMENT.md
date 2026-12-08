@@ -171,6 +171,80 @@ file.
 > `DATA_DIR` / `DATABASE_PATH` must resolve to your persistent volume. With the
 > Docker image's default `/app/data` volume, the defaults already do.
 
+## Edge caching and under-attack mode
+
+The origin publishes its own cache policy; a CDN in front only has to respect it.
+
+### What the origin sends
+
+Every response carries two cache headers: `Cache-Control` for the browser and
+`CDN-Cache-Control` for the edge (Cloudflare prefers the latter). The policy
+lives in one place, [`server/cdn.ts`](../server/cdn.ts), and the admin console
+shows it live (**Operate → Edge → CDN cache policy**).
+
+| Response | Browser | CDN edge |
+| --- | --- | --- |
+| `/assets/*` (Vite, content-hashed) | 1 year, immutable | 1 year, immutable |
+| Stable public files (`models/`, `sounds/`, fonts, og-image) | 1 day + stale-while-revalidate 1 week | 1 week + stale-while-revalidate |
+| Shared replay bytes (`/r/<id>`) | 1 year, immutable | 1 year, immutable |
+| Weekly-challenge replay | 60 s | 5 min |
+| `/api/live` (public aggregate counts) | 5 s | 15 s |
+| Profiles, leaderboard, content pages | 60 s / 1 h | **not cached** |
+| App shell (`/`, `/play`, `/download`, …) | revalidate every load | **not cached** |
+| Everything else under `/api` | `no-store` | `no-store` |
+
+Pages are deliberately edge-private. A page held at the edge is served without
+the origin seeing the request, which would bypass under-attack mode and keep a
+pre-deploy shell alive. Assets are the bandwidth — `soldier.glb` alone is 2.1 MB
+and shares the origin's egress with the game socket — so they are what the CDN
+should hold.
+
+### Cloudflare settings
+
+- **Cache rules:** cache `/assets/*` plus the extensions Cloudflare caches by
+default (`js`, `css`, `png`, `woff2`, `glb`, `ogg`, …). Do **not** add a "Cache
+Everything" rule for HTML: it would override the origin's `private` edge policy
+and freeze the shell.
+- **Bypass cache** for `/api/*` and `/ws/*` (the socket) — or bypass `/api/*`
+except `/api/live`, which opts itself in with a short `CDN-Cache-Control`.
+- **No purge is needed after a deploy:** asset names change and pages are never
+edge-cached. Purge only if a caching rule ignores the origin's headers.
+
+### Under-attack mode
+
+The origin's version of Cloudflare's "I'm Under Attack": while it is on, every
+page request is answered `503` with a small "checking your browser" page that
+solves a proof-of-work before the site is served
+([`server/attack-mode.ts`](../server/attack-mode.ts)). A signed, IP-bound pass
+then lasts 30 minutes, so a visitor verifies once. Challenges are single-use and
+both endpoints are rate-limited per IP.
+
+Turn it on from **/admin → Operate → Edge**, with an optional auto-off window and
+a reason that lands in the audit log (`admin.attack_mode_on` /
+`admin.attack_mode_off`). To boot straight into it, set `ATTACK_MODE=1` and
+redeploy. Difficulty is `ATTACK_POW_BITS` (default 15, about 32k hashes).
+
+What it does and does not cover:
+
+- Players already in a match keep playing: `/ws/lined` is never gated, and a
+  reconnect only needs the pass once.
+- `/api/*` keeps its own per-IP limits; a challenge there would break the
+  desktop client. `/api/health` (the Railway healthcheck) always answers.
+- Static assets and CDN-cached files stay available, so the challenge page loads
+  instantly under load.
+- It raises the cost of scraping pages and keeps the origin's event loop free for
+game traffic. For a large volumetric flood, Cloudflare's own IUM (Security →
+  Settings) and L3/4 protection remain the first line.
+
+Check it from a shell:
+
+```bash
+curl -sI https://lineddots.up.railway.app/assets/ | grep -i 'cache-control\|cdn-cache-control'
+curl -sI https://lineddots.up.railway.app/ | grep -i 'cache-control\|cdn-cache-control'
+# while under attack, a page request is 503 with the challenge body:
+curl -si https://lineddots.up.railway.app/play | head -20
+```
+
 ## Proxy identity and security checks
 
 Railway overrides a Docker image's entrypoint when a start command is configured.

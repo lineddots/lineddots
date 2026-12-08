@@ -1,6 +1,7 @@
 import { isIP } from 'node:net';
 import type { IncomingMessage } from 'node:http';
 import type { RequestHandler } from 'express';
+import { CDN, setCdnCache } from './cdn';
 
 const production = process.env.NODE_ENV === 'production';
 const hops = Number(process.env.TRUST_PROXY_HOPS ?? (process.env.RAILWAY_PROJECT_ID ? '1' : '0'));
@@ -70,7 +71,8 @@ export class RateLimiter {
 
 const apiHits = new RateLimiter(120, 10_000);
 export const protectApi: RequestHandler = (req, res, next) => {
-  res.setHeader('Cache-Control', 'no-store');
+  // API responses are per-session or mutate state: no browser or edge cache.
+  setCdnCache(res, CDN.private);
   if (req.path === '/health') return next();
   if (!apiHits.allow(clientIp(req))) {
     res.setHeader('Retry-After', '10');
