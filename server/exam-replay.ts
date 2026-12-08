@@ -58,11 +58,20 @@ function eyeOf(pose: ReplayPose): { x: number; y: number; z: number } {
   return { x: pose.x, y: pose.y + EYE_HEIGHT, z: pose.z };
 }
 
-// Build the exported replay, or null when the map has no spawn data.
+// Used only when an arena ships no spawn points: a small ring at the origin, so
+// a dossier still gets a clip instead of a dead "no clip" card.
+const FALLBACK_SPAWNS = [
+  { x: 0, y: 0, z: 0 },
+  { x: 6, y: 0, z: 0 },
+  { x: -6, y: 0, z: 0 },
+  { x: 0, y: 0, z: 6 },
+];
+
+// Build the exported replay, or null only when encoding fails.
 export function buildExamReplay(input: ExamReplayInput): Uint8Array | null {
   const arena = arenaNet(input.mapId);
-  const spawns = arena.spawns ?? [];
-  if (spawns.length === 0) return null;
+  const arenaSpawns = arena.spawns ?? [];
+  const spawns = arenaSpawns.length > 0 ? arenaSpawns : FALLBACK_SPAWNS;
 
   const names = [input.target, ...PEER_NAMES.filter((n) => n !== input.target).slice(0, ACTOR_COUNT - 1)];
   const actors: Actor[] = names.map((name, i) => {
