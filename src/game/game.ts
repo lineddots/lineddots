@@ -5720,6 +5720,7 @@ export class Game {
       this.player.vel = { x: 0, y: 0, z: 0 };
       this.resetWeaponCooldowns();
       this.weaponWasReady = true;
+      this.resetMags(); // dead → every magazine comes back full (the server clears its own)
       this.audio.death(0.6); // (also cuts the recharge hum)
       this.addShake(SHAKE_DEATH);
       if (!this.reducedEffects) this.damageFlash = 1;
