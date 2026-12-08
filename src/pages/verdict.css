@@ -801,3 +801,108 @@
   color: #bff4ff;
   background: rgba(92, 225, 255, 0.12);
 }
+
+/* ── Practice clips ────────────────────────────────────────────────────── */
+
+.vd-practice {
+  gap: 14px;
+}
+
+.vd-practice-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+}
+
+.vd-practice-head p {
+  margin: 6px 0 0;
+  max-width: 64ch;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.vd-practice-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+
+.vd-practice-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.vd-practice-who {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.vd-practice-who strong {
+  font-family: 'Chakra Petch', 'Geist', sans-serif;
+  font-size: 0.92rem;
+  color: #fff;
+}
+
+.vd-practice-who span {
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.vd-practice-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vd-practice-reveal {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.6);
+  padding: 6px 12px;
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.vd-practice-reveal:hover {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.vd-practice-answer {
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.vd-practice-answer[data-truth='cheat'] {
+  color: #ffb020;
+}
+
+.vd-practice-answer[data-truth='clean'] {
+  color: #5fe0b0;
+}
+
+.vd-watch-sm {
+  padding: 6px 12px;
+  font-size: 0.68rem;
+}

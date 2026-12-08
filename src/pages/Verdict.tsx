@@ -40,12 +40,14 @@ type Verifier = {
   retakeAt: number;
   titles: string[];
 };
+type PracticeCase = ReviewCase & { truth: 'cheat' | 'clean'; methods: string[] };
 type State = {
   eligible: boolean;
   reason: '' | 'sign_in' | 'banned';
   verifier: Verifier;
   exam: ReviewCase[] | null;
   cases: ReviewCase[];
+  practice: PracticeCase[];
   pending: number;
   constants: { examSize: number; examPass: number; retakeMs: number };
 };
@@ -363,6 +365,37 @@ function ExamCaseCard({
   );
 }
 
+// One practice dossier: watch the clip, then reveal the anti-cheat's answer.
+function PracticeRow({ item, onWatch }: { item: PracticeCase; onWatch: () => void }) {
+  const [revealed, setRevealed] = useState(false);
+  const signal = item.dossier.evidence[0]?.label;
+  return (
+    <li className='vd-practice-row'>
+      <div className='vd-practice-who'>
+        <strong>{item.target}</strong>
+        <span>
+          {[item.map, item.mode, signal ?? 'no signal'].filter(Boolean).join(' · ')}
+        </span>
+      </div>
+      <div className='vd-practice-actions'>
+        {revealed ? (
+          <span className='vd-practice-answer' data-truth={item.truth}>
+            {item.truth === 'cheat' ? 'Cheating' : 'Clean'}
+            {item.methods.length > 0 && ` · ${item.methods.map((m) => m.replace(/-/g, ' ')).join(', ')}`}
+          </span>
+        ) : (
+          <button type='button' className='vd-practice-reveal' onClick={() => setRevealed(true)}>
+            Reveal
+          </button>
+        )}
+        <button type='button' className='vd-watch vd-watch-sm' onClick={onWatch}>
+          ▶ Watch
+        </button>
+      </div>
+    </li>
+  );
+}
+
 function Stats({ v }: { v: Verifier }) {
   return (
     <div className='vd-stats'>
@@ -403,6 +436,7 @@ export default function Verdict() {
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
   const [watching, setWatching] = useState<ReviewCase | null>(null);
+  const [practiceBusy, setPracticeBusy] = useState(false);
 
   // Exam-only form state.
   const [answers, setAnswers] = useState<Record<string, Call>>({});
@@ -477,6 +511,18 @@ export default function Verdict() {
     }
     const r = data.result as { passed: boolean; score: number; total: number };
     setResult(r);
+    setState(data.state as State);
+  };
+
+  const loadPractice = async () => {
+    setPracticeBusy(true);
+    setError('');
+    const { ok, data } = await post('/api/verdict/practice/start', {});
+    setPracticeBusy(false);
+    if (!ok) {
+      setError('Could not build the practice set. Try again in a moment.');
+      return;
+    }
     setState(data.state as State);
   };
 
@@ -722,6 +768,30 @@ export default function Verdict() {
           onClose={() => setWatching(null)}
         />
       )}
+
+      <section className='vd-panel vd-practice'>
+        <div className='vd-practice-head'>
+          <div>
+            <h2>Practice clips</h2>
+            <p>
+              Constructed clips in the exam's arenas: watch the read, then reveal the answer. Practice
+              never touches your accuracy, XP or titles.
+            </p>
+          </div>
+          <button type='button' className='vd-primary' disabled={practiceBusy} onClick={loadPractice}>
+            {practiceBusy ? 'Building…' : state.practice.length > 0 ? 'New practice set' : 'Load practice clips'}
+          </button>
+        </div>
+        {state.practice.length > 0 && (
+          <ul className='vd-practice-list'>
+            {state.practice.map((c) => (
+              <PracticeRow key={c.id} item={c} onWatch={() => setWatching(c)} />
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {error && <p className='vd-error'>{error}</p>}
 
       <footer className='vd-foot'>
         <p>

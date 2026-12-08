@@ -287,7 +287,10 @@ that evidence, and it is a trust role rather than a page anyone can open.
   clip instead (`server/exam-replay.ts`): synthetic actors walking the case
   map's real spawns, with the case's claimed signal scripted in (teleports,
   off-body origins, rapid fire, frag spam) or a clean run for a clean case. Real
-  player footage never goes to unvetted exam takers.
+  player footage never goes to unvetted exam takers. The same builder backs the
+  **practice clips** an active reviewer can regenerate from `/verdict` (five
+  dossiers, answers revealed, never graded, replaced on each request), so the
+  watch-and-call skill stays available after the exam is over.
 - **Verdicts** — cheating, with one or more methods (the detector's own signal
   names: speed, shot-through-cover, rapid fire, frag spam, flood), or clean.
 - **XP** — paid only when the case closed with the player confirmed cheating and

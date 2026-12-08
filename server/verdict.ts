@@ -125,6 +125,15 @@ CREATE TABLE IF NOT EXISTS lined_verdict_replays (
 );
 CREATE INDEX IF NOT EXISTS idx_verdict_replays_created ON lined_verdict_replays(created_at);
 
+-- Constructed practice clips an active reviewer asked for. Kept apart from the
+-- verifier row so practice can never move accuracy or XP, and the case ids here
+-- are the only extra ids that may read an 'exam' replay.
+CREATE TABLE IF NOT EXISTS lined_verdict_practice (
+  account_id TEXT PRIMARY KEY,
+  case_ids   TEXT NOT NULL DEFAULT '[]',
+  created_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS lined_verdict_verifiers (
   account_id TEXT PRIMARY KEY,
   status     TEXT NOT NULL DEFAULT 'none', -- none | failed | active
@@ -172,12 +181,19 @@ export type VerdictVerifier = {
   retakeAt: number;
   titles: string[];
 };
+// A practice case is an exam-style dossier whose answer is revealed to the
+// reviewer: there is nothing to grade, the point is to rewatch the read.
+export type VerdictPracticeCase = VerdictCase & {
+  truth: 'cheat' | 'clean';
+  methods: string[];
+};
 export type VerdictState = {
   eligible: boolean;
   reason: '' | 'sign_in' | 'banned';
   verifier: VerdictVerifier;
   exam: VerdictCase[] | null; // the open exam's dossiers, if one is running
   cases: VerdictCase[];
+  practice: VerdictPracticeCase[]; // constructed clips the reviewer asked for
   pending: number;
   constants: { examSize: number; examPass: number; retakeMs: number };
 };
@@ -322,6 +338,7 @@ const verifierStmt = sqlite.prepare(`SELECT * FROM lined_verdict_verifiers WHERE
 const caseStmt = sqlite.prepare(`SELECT * FROM lined_verdict_cases WHERE id = ?`);
 const replayExistsStmt = sqlite.prepare(`SELECT 1 FROM lined_verdict_replays WHERE case_id = ? LIMIT 1`);
 const replayStmt = sqlite.prepare(`SELECT map_id, duration_ms, data FROM lined_verdict_replays WHERE case_id = ?`);
+const practiceStmt = sqlite.prepare(`SELECT case_ids FROM lined_verdict_practice WHERE account_id = ?`);
 
 function verifierRow(accountIdIn: string): VerifierRow {
   const existing = verifierStmt.get(accountIdIn) as VerifierRow | undefined;
@@ -664,6 +681,79 @@ export function submitExam(accountIdIn: string, answers: ExamAnswer[]): ExamResu
 }
 
 // ── Queue + voting ───────────────────────────────────────────────────────────
+// The case ids a reviewer's current practice set holds.
+function practiceIds(accountIdIn: string): string[] {
+  const row = practiceStmt.get(accountIdIn) as { case_ids: string } | undefined;
+  return json<string[]>(row?.case_ids, []);
+}
+
+export function practiceCases(accountIdIn: string): VerdictPracticeCase[] {
+  const now = Date.now();
+  const out: VerdictPracticeCase[] = [];
+  for (const id of practiceIds(accountIdIn)) {
+    const row = caseStmt.get(id) as CaseRow | undefined;
+    if (!row || row.state !== 'open' || row.closes_at <= now) continue;
+    out.push({
+      ...toCase(row),
+      truth: row.truth === 'clean' ? 'clean' : 'cheat',
+      methods: json<string[]>(row.methods, []),
+    });
+  }
+  return out;
+}
+
+// Build a fresh practice set: exam-style dossiers whose answers are revealed,
+// each with a constructed clip. Never enters the queue, never graded.
+export function startPractice(
+  accountIdIn: string,
+): { ok: true; practice: VerdictPracticeCase[] } | { ok: false; error: string } {
+  const eligibility = verdictEligibility(accountIdIn);
+  if (!eligibility.eligible) return { ok: false, error: eligibility.reason || 'not_eligible' };
+  if (verifierRow(accountIdIn).status !== 'active') return { ok: false, error: 'not_verified' };
+  const now = Date.now();
+  try {
+    // Replace the previous set (and its clips) so a reviewer can't farm storage.
+    for (const old of practiceIds(accountIdIn)) {
+      sqlite.prepare(`DELETE FROM lined_verdict_cases WHERE id = ?`).run(old);
+      sqlite.prepare(`DELETE FROM lined_verdict_replays WHERE case_id = ?`).run(old);
+    }
+    const ids: string[] = [];
+    const truths = shuffled([true, true, true, false, false]);
+    for (const cheat of truths) {
+      const c = examCase(cheat);
+      const target = c.dossier.score[0]?.name ?? 'Player';
+      const mapId = pick(MAPS);
+      const caseId = insertCase({
+        kind: 'exam',
+        targetId: '',
+        targetName: target,
+        roomName: `Practice ${ids.length + 1}`,
+        mapId,
+        mode: pick(MODES),
+        dossier: c.dossier,
+        truth: c.truth,
+        methods: c.methods,
+        source: 'practice',
+        now,
+        ttlMs: CASE_TTL_MS,
+      });
+      storeCaseReplay(
+        caseId,
+        buildExamReplay({ mapId, target, cheat: c.truth === 'cheat', methods: c.methods }),
+        mapId,
+      );
+      ids.push(caseId);
+    }
+    sqlite
+      .prepare(`INSERT OR REPLACE INTO lined_verdict_practice (account_id, case_ids, created_at) VALUES (?, ?, ?)`)
+      .run(accountIdIn, JSON.stringify(ids), now);
+    return { ok: true, practice: practiceCases(accountIdIn) };
+  } catch (err) {
+    console.warn('[verdict] could not build practice clips:', err instanceof Error ? err.message : String(err));
+    return { ok: false, error: 'practice_failed' };
+  }
+}
+
 export function verdictQueue(accountIdIn: string, limit = 8): VerdictCase[] {
   const rows = sqlite
     .prepare(
@@ -696,6 +786,7 @@ export function verdictState(accountIdIn: string): VerdictState {
     verifier: empty,
     exam: null,
     cases: [],
+    practice: [],
     pending: 0,
     constants: { examSize: EXAM_SIZE, examPass: EXAM_PASS, retakeMs: EXAM_RETAKE_MS },
   };
@@ -707,6 +798,7 @@ export function verdictState(accountIdIn: string): VerdictState {
     verifier: publicVerifier(row),
     exam: exam && exam.length > 0 ? exam : null,
     cases: row.status === 'active' ? verdictQueue(accountIdIn) : [],
+    practice: row.status === 'active' ? practiceCases(accountIdIn) : [],
     pending: row.status === 'active' ? verdictQueue(accountIdIn, 20).length : 0,
   };
 }
@@ -789,6 +881,7 @@ export function closeDueCases(now = Date.now(), limit = 25): number {
   try {
     sqlite.prepare(`DELETE FROM lined_verdict_cases WHERE state = 'closed' AND created_at < ?`).run(now - MAX_CLOSED_KEEP_MS);
     sqlite.prepare(`DELETE FROM lined_verdict_replays WHERE created_at < ?`).run(now - MAX_CLOSED_KEEP_MS);
+    sqlite.prepare(`DELETE FROM lined_verdict_practice WHERE created_at < ?`).run(now - MAX_CLOSED_KEEP_MS);
     sqlite.prepare(`DELETE FROM lined_verdict_verifiers WHERE updated_at < ?`).run(now - VERIFY_RETENTION_MS);
   } catch (err) {
     console.warn('[verdict] prune failed:', err instanceof Error ? err.message : String(err));
@@ -819,6 +912,7 @@ export const verdictRouter = Router();
 const examStarts = new RateLimiter(5, 10 * 60_000);
 const votes = new RateLimiter(40, 60_000);
 const replayFetches = new RateLimiter(30, 60_000);
+const practiceStarts = new RateLimiter(6, 10 * 60_000);
 
 verdictRouter.get('/verdict', (req, res) => {
   res.json(verdictState(accountId(req)));
@@ -833,22 +927,34 @@ verdictRouter.get('/verdict/cases/:id/replay', (req, res) => {
     res.status(eligibility.reason === 'banned' ? 403 : 401).json({ error: eligibility.reason || 'sign_in' });
     return;
   }
-  if (verifierRow(id).status !== 'active') {
-    res.status(403).json({ error: 'not_verified' });
-    return;
-  }
   if (!replayFetches.allow(id)) {
     res.status(429).json({ error: 'rate_limited' });
     return;
   }
+  const row = verifierRow(id);
   const c = caseStmt.get(String(req.params.id ?? '')) as CaseRow | undefined;
-  if (!c || c.kind === 'exam') {
+  if (!c) {
     res.status(404).json({ error: 'unknown_case' });
     return;
   }
-  if (c.target_id && c.target_id === id) {
-    res.status(403).json({ error: 'own_case' });
-    return;
+  // Exam and practice dossiers belong to one account: an exam taker has not
+  // passed yet (status 'none'), so the active-reviewer gate must not apply to
+  // them — membership of their own dossier list is what grants access.
+  if (c.kind === 'exam') {
+    const mine = json<string[]>(row.exam_cases, []).includes(c.id) || practiceIds(id).includes(c.id);
+    if (!mine) {
+      res.status(404).json({ error: 'unknown_case' });
+      return;
+    }
+  } else {
+    if (row.status !== 'active') {
+      res.status(403).json({ error: 'not_verified' });
+      return;
+    }
+    if (c.target_id && c.target_id === id) {
+      res.status(403).json({ error: 'own_case' });
+      return;
+    }
   }
   const rec = replayStmt.get(c.id) as { map_id: string; duration_ms: number; data: Buffer } | undefined;
   if (!rec || !Buffer.isBuffer(rec.data) || rec.data.length < 10) {
@@ -867,6 +973,25 @@ verdictRouter.get('/verdict/cases/:id/replay', (req, res) => {
   } else {
     res.send(gunzipSync(rec.data));
   }
+});
+
+// Constructed clips for a verified reviewer. Never graded, never in the queue.
+verdictRouter.post('/verdict/practice/start', (req, res) => {
+  const id = accountId(req);
+  if (!id) {
+    res.status(401).json({ error: 'sign_in' });
+    return;
+  }
+  if (!practiceStarts.allow(id)) {
+    res.status(429).json({ error: 'rate_limited' });
+    return;
+  }
+  const out = startPractice(id);
+  if (!out.ok) {
+    res.status(out.error === 'not_verified' ? 403 : 401).json({ error: out.error });
+    return;
+  }
+  res.json({ practice: out.practice, state: verdictState(id) });
 });
 
 verdictRouter.post('/verdict/exam/start', (req, res) => {
