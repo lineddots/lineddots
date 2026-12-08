@@ -15,8 +15,10 @@ name: Image
 #
 # Deploying: point the Railway service's source at
 # ghcr.io/lineddots/lineddots:latest (Railway's config-as-code cannot name an
-# image), and set RAILWAY_DEPLOY_WEBHOOK to the service's deploy hook so a new
-# image is rolled out on push.
+# image). Railway has no deploy webhook, so the last step calls its GraphQL API
+# to trigger a deployment of that service, authenticated by a Railway account
+# token in RAILWAY_API_TOKEN. The project, environment and service IDs are not
+# secrets, so they live here.
 
 on:
   push:
@@ -172,14 +174,38 @@ jobs:
           done
           exit 1
 
+      # Railway has no per-service deploy hook, so this is the documented way to
+      # roll out a prebuilt image: environmentTriggersDeploy starts a deployment
+      # of the service, which re-pulls the mutable :latest tag it is configured
+      # with and therefore picks up the digest pushed above.
       - name: Trigger the Railway deploy
         if: steps.toolchain.outputs.changed != 'true'
         env:
-          WEBHOOK: ${{ secrets.RAILWAY_DEPLOY_WEBHOOK }}
+          RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
+          PROJECT_ID: 9a4f20d4-908d-4b3c-b71c-58c359780372
+          ENVIRONMENT_ID: 292e50d1-fcb2-4d03-a800-ff496c6a9337
+          SERVICE_ID: 24ca281c-7687-4991-a13d-46a8f9e8cbf8
         run: |
-          if [ -z "$WEBHOOK" ]; then
-            echo "RAILWAY_DEPLOY_WEBHOOK is not set; the image is pushed but Railway was not asked to redeploy."
+          set -euo pipefail
+          if [ -z "$RAILWAY_API_TOKEN" ]; then
+            echo "RAILWAY_API_TOKEN is not set; the image is pushed but Railway was not asked to redeploy."
             exit 0
           fi
-          curl -fsS -X POST "$WEBHOOK" -o /dev/null
+          # The body is built by jq so the IDs cannot break the JSON.
+          payload="$(jq -nc \
+            --arg p "$PROJECT_ID" \
+            --arg e "$ENVIRONMENT_ID" \
+            --arg s "$SERVICE_ID" \
+            '{query: "mutation($input: EnvironmentTriggersDeployInput!) { environmentTriggersDeploy(input: $input) }", variables: {input: {projectId: $p, environmentId: $e, serviceId: $s}}}')"
+          # Railway answers GraphQL errors with HTTP 200, so the body is checked
+          # as well as the status code.
+          response="$(curl -fsS https://backboard.railway.com/graphql/v2 \
+            -H "Authorization: Bearer $RAILWAY_API_TOKEN" \
+            -H 'Content-Type: application/json' \
+            --data "$payload")"
+          echo "$response"
+          if jq -e '.errors' >/dev/null 2>&1 <<<"$response"; then
+            echo "Railway rejected the deploy request."
+            exit 1
+          fi
           echo "Railway deploy triggered."
