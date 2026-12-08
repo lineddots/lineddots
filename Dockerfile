@@ -60,9 +60,24 @@ ENV NODE_ENV=production \
     LINED_HOME=/opt/lined
 # gosu: the entrypoint fixes ownership of the data volume as root, then drops
 # to the unprivileged user for the server.
+#
+# `lined` installs `bin/lined` (and the tool shims beside it) as symlinks to the
+# absolute path of the active binary — `/root/.lined/<version>/bin/lined`. A
+# plain copy to /opt/lined would leave them pointing into /root, which the
+# unprivileged user cannot traverse, so the server would start with
+# `exec: "lined": executable file not found in $PATH`. Copy first, then repoint
+# every link that still names the old root at its new location; `current` is
+# already relative, so it survives the copy untouched.
 RUN apt-get update && apt-get install -y --no-install-recommends gosu ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && cp -a /root/.lined /opt/lined \
+    && find /opt/lined -type l | while IFS= read -r link; do \
+         target="$(readlink "$link")"; \
+         case "$target" in \
+           /root/.lined/*) ln -sfn "/opt/lined/${target#/root/.lined/}" "$link" ;; \
+         esac; \
+       done \
+    && ln -sfn /opt/lined/bin/lined /usr/local/bin/lined \
     && chown -R node:node /opt/lined
 ENV PATH=/opt/lined/bin:$PATH
 COPY --from=build /prod/node_modules ./node_modules
