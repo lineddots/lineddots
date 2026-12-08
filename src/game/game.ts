@@ -22,6 +22,8 @@ import {
   MAX_ZOOM_FOV,
   VIEWMODEL_BASE,
   VIEWMODEL_SCALE,
+  SCOPE_HIDE_AT,
+  SCOPE_POSE,
   EYE_HEIGHT,
   HIT_MARKER_KILL_DURATION_SEC,
   MAX_FOV,
@@ -781,6 +783,9 @@ export class Game {
   // 0..1 ADS blend read by the HUD's sniper scope (see emitHud). Kept off the
   // killcam / replay / spectator cameras, which change the FOV on their own.
   private zoomT = 0;
+  // The same blend for the sniper alone — zero unless the sniper is the gun in
+  // hand — which drives the HUD scope and the rifle's ride onto the eye.
+  private scopeT = 0;
   // Graphics quality
   private resolutionScale = 1;
   private lowSpec = false;
@@ -6087,10 +6092,7 @@ export class Game {
       loadout: this.localLoadout,
       // The scope belongs to the sniper in hand — not to the blade, the frag or
       // a holstered sniper (effectiveWeapon reports the primary for utility).
-      zoom:
-        heldWeapon === 'sniper' && (this.activeSlot === 'primary' || this.activeSlot === 'secondary')
-          ? this.zoomT
-          : 0,
+      zoom: this.scopeT,
       fragCharges: this.fragCharges,
       fragRecharge:
         this.fragCharges > 0
@@ -6331,6 +6333,14 @@ export class Game {
     // The HUD's scope overlay reads this: an eased out-and-back as the FOV
     // lerps, so the iris opens and closes with the zoom instead of snapping.
     this.zoomT = this.killcam || this.replay || this.spectator ? 0 : zoomT;
+    // Scope blend: the sniper in hand (either gun slot, Gun Game tiers
+    // included), and never the blade / the frag slot.
+    this.scopeT =
+      this.zoomT > 0 &&
+      (this.activeSlot === 'primary' || this.activeSlot === 'secondary') &&
+      this.effectiveWeapon() === 'sniper'
+        ? this.zoomT
+        : 0;
     this.input.lookScale = fovRatio * (1 + (this.zoomSensMul - 1) * zoomT);
     // Decay weapon feedback — exp easing keyed to real dt so the punch feels the
     // same at 60fps and uncapped (the marketed FPS-uncap would otherwise change
@@ -6367,9 +6377,11 @@ export class Game {
       const rp = this.replay;
       // Slots 3-4 show the blade / frag prop instead of the gun.
       const gunSlot = this.activeSlot === 'primary' || this.activeSlot === 'secondary';
+      // Scoped: past SCOPE_HIDE_AT the ocular covers the lens, so the model goes
+      // away and the HUD's scope is the whole view (it is solid, not see-through).
       this.viewmodel.visible =
         !this.hideViewmodel && !this.vmWarming && (this.locked || specPov || !!rp) && (!this.killcam || !!rp) && !this.taunt &&
-        (gunSlot || specPov || !!rp);
+        (gunSlot || specPov || !!rp) && this.scopeT < SCOPE_HIDE_AT;
       if (rp && this.viewmodelRail) {
         // Replay: the star's killstreak drives the gun's sheen as it climbs…
         const n = rp.starStreak;
@@ -6396,12 +6408,27 @@ export class Game {
         reducedEffects: this.reducedEffects,
       });
       if (this.viewmodel.visible) {
-        this.viewmodel.position.set(
-          VIEWMODEL_BASE.x + this.viewmodelOffset.x + pose.x,
-          VIEWMODEL_BASE.y + this.viewmodelOffset.y + pose.y,
-          VIEWMODEL_BASE.z + this.viewmodelOffset.z + pose.z,
-        );
-        this.viewmodel.rotation.set(pose.rx, pose.ry, pose.rz);
+        let px = VIEWMODEL_BASE.x + this.viewmodelOffset.x + pose.x;
+        let py = VIEWMODEL_BASE.y + this.viewmodelOffset.y + pose.y;
+        let pz = VIEWMODEL_BASE.z + this.viewmodelOffset.z + pose.z;
+        let rx = pose.rx;
+        let ry = pose.ry;
+        let rz = pose.rz;
+        if (this.scopeT > 0) {
+          // Scoped sniper: ease the whole gun onto the eye at an absolute pose
+          // (the user's viewmodel offset is left out, so the optic always lands
+          // on the camera) and square it up so the scope points down the view.
+          // `scopeT` is the eased FOV blend, so this is frame-rate independent.
+          const st = this.scopeT;
+          px += (SCOPE_POSE.x - px) * st;
+          py += (SCOPE_POSE.y - py) * st;
+          pz += (SCOPE_POSE.z - pz) * st;
+          rx *= 1 - st;
+          ry *= 1 - st;
+          rz *= 1 - st;
+        }
+        this.viewmodel.position.set(px, py, pz);
+        this.viewmodel.rotation.set(rx, ry, rz);
       }
       // Muzzle bloom: pops on fire, then expands as it dims. Hidden at rest so
       // it costs nothing between shots.

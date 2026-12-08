@@ -577,6 +577,21 @@ export const DEFAULT_VIEWMODEL_OFFSET = { x: 0, y: 0, z: 0 } as const;
 export const MIN_VIEWMODEL_OFFSET = -0.5;
 export const MAX_VIEWMODEL_OFFSET = 0.5;
 
+// Scoped sniper pose. The rifle rides up to the eye so its optic is actually in
+// front of the camera: the model-space eyepiece of the sniper's scope
+// (gun/weapon-models.ts `sniper`: y 0.158, z 0.167) lands on the camera's
+// centreline at SCOPE_EYE_Z, which is how SCOPE_POSE is derived. The viewmodel
+// hides past SCOPE_HIDE_AT, where the ocular covers the lens and the HUD's
+// scope takes the view (a solid optic can't be looked through).
+const SCOPE_EYEPIECE = { y: 0.158, z: 0.167 } as const;
+const SCOPE_EYE_Z = -0.035;
+export const SCOPE_POSE = {
+  x: 0,
+  y: -SCOPE_EYEPIECE.y * VIEWMODEL_SCALE,
+  z: SCOPE_EYE_Z - SCOPE_EYEPIECE.z * VIEWMODEL_SCALE,
+} as const;
+export const SCOPE_HIDE_AT = 0.9;
+
 // Viewmodel motion (bob / look sway / landing dip / dash lean / two-stage fire
 // kick / zoom tuck / idle breathing) — driven by viewmodel-motion.ts and layered
 // on top of VIEWMODEL_BASE + the user offset. Positions are camera-local units
