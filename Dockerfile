@@ -88,6 +88,9 @@ COPY --from=build /app/package.json ./
 COPY server ./server
 COPY src/game ./src/game
 COPY tsconfig*.json ./
+# The supervisor owns the public port and swaps app releases without replacing
+# the container (see scripts/supervisor.mjs).
+COPY scripts/supervisor.mjs ./scripts/supervisor.mjs
 RUN chown -R node:node /app
 # Resolve the runtime and the CLI as the user the container serves as, so a
 # broken toolchain install fails the image build instead of the deploy.
@@ -100,4 +103,7 @@ EXPOSE 8787
 # survives container churn. On Railway, attach a Railway Volume at /app/data
 # (the platform rejects a Dockerfile `VOLUME`); for plain Docker, bind-mount it:
 # `docker run -v "$PWD/data:/app/data" …`.
-CMD ["lined", "run", "start"]
+# The supervisor starts the baked app itself and polls for app releases, so a
+# normal deploy never replaces this container and live matches finish on the
+# process that hosts them. Set SELF_UPDATE=0 to only proxy.
+CMD ["linedx", "scripts/supervisor.mjs"]

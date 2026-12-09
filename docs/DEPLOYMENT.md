@@ -20,9 +20,11 @@ The repo includes a multi-stage [`Dockerfile`](../Dockerfile):
    `lined build --config lined.config.ts` compile the client to `dist/`, and a
    production-only `lined install --prod` produces the runtime dependency tree.
 3. **runtime** — the same toolchain image, production deps only, `dist/`,
-   `server/`, and the THREE-free shared modules under `src/game/`. The server
-   starts as `lined run start` (`linedx server/index.ts`), on the Node.js that
-   `lined` resolves; nothing calls `node` directly.
+   `server/`, and the THREE-free shared modules under `src/game/`. The container
+   entry is `scripts/supervisor.mjs`, which starts the app itself as
+   `linedx server/index.ts` and can swap in a newer build without a restart (see
+   [Self-updating container](#self-updating-container-app-changes-do-not-replace-it)).
+   Everything runs on the Node.js that `lined` resolves; nothing calls `node`.
 
 ```bash
 docker build -t lined .
@@ -141,6 +143,42 @@ health-checks `/api/health`.
 - Healthcheck is `/api/health` (already set in `railway.json`).
 - Cost: a small always-on container is a few dollars/month on usage pricing.
 
+### Self-updating container (app changes do not replace it)
+
+The container starts `scripts/supervisor.mjs` instead of the app. The supervisor
+owns the public port and runs the app in slots behind it:
+
+```
+public :PORT ──► supervisor ──► active slot (baked image, then app releases)
+                       └──────► retiring slot until its last socket closes
+```
+
+- HTTP and every new WebSocket go to the active slot. An open socket stays on
+the process that accepted it, so a match keeps running after an update.
+- A replaced slot is stopped when it has no WebSockets left (a match needs live
+  sockets). `DRAIN_MAX_MS` is the hard cap for a socket that never closes.
+- The supervisor polls the GitHub release `app-latest`, downloads
+  `lined-app-<commit>.tar.gz`, unpacks it in `/tmp`, starts it, waits for
+  `/api/health`, then switches. A missing asset (CI still building) is retried on
+the next poll.
+
+`.github/workflows/image.yml` publishes that asset on every `master` push and
+only asks Railway to replace the container when a file that lives *only* in the
+container changes: `Dockerfile`, `toolchain.Dockerfile`, `.dockerignore`,
+`scripts/docker-entrypoint.sh`, `scripts/supervisor.mjs`. Every other push is
+picked up by the running container within one poll (five minutes by default).
+Docker builds in `docker run` (no Railway) get the same behavior, and
+`SELF_UPDATE=0` keeps the supervisor as a plain proxy.
+
+**Known limits**
+
+- Room state is in one process. After a switch, a *new* page load cannot join a
+  room that is still running on the retiring slot; its players finish normally.
+- `/api/live` and the lobby list show the active slot's own counts, so they
+  briefly miss the matches still running on a retiring slot.
+- Anything outside a deploy (host restart, crash, OOM) still replaces the
+  container. Live matches end then, as before.
+
 ### Other PaaS (fly.io, Render, …)
 
 Same single-service shape: build the `Dockerfile`, bind the injected `PORT`,
@@ -167,6 +205,11 @@ file.
 | `TRUST_PROXY_HOPS` | `1` on Railway, `0` elsewhere | Trusted ingress count; XFF proxies count from the right. The backend must be reachable only through those proxies. |
 | `TRUST_PROXY_HEADER` | `x-real-ip` on Railway, `x-forwarded-for` elsewhere | Railway overwrites the visitor IP in `X-Real-IP`; other proxies use the configured XFF chain. |
 | `ADMIN_USERNAMES` | _(unset)_                | Extra admin usernames (comma/space-separated, case-insensitive). Existing accounts promoted on boot; configured names cannot register. The first account on a fresh DB is already admin. |
+| `SELF_UPDATE`   | `1`                        | `0` turns off release polling; the supervisor then only proxies.                                  |
+| `UPDATE_REPO`   | `lineddots/lineddots`      | GitHub repo the `app-latest` release comes from.                                                  |
+| `UPDATE_TAG`    | `app-latest`               | Release tag holding `lined-app-<commit>.tar.gz`.                                                  |
+| `POLL_MS`       | `300000`                   | How often the supervisor checks for a new release.                                                |
+| `DRAIN_MAX_MS`  | `1800000`                  | Hard cap before a replaced slot is stopped, even with a socket still open.                        |
 
 > `DATA_DIR` / `DATABASE_PATH` must resolve to your persistent volume. With the
 > Docker image's default `/app/data` volume, the defaults already do.

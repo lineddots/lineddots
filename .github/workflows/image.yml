@@ -37,7 +37,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  # contents: write publishes the self-update release the running container polls.
+  contents: write
   packages: write
 
 concurrency:
@@ -83,6 +84,33 @@ jobs:
             echo "This push changes the toolchain; the app build runs from workflow_run."
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Only these files live in the container and nowhere else: a change to one
+      # of them needs a new container, so it still deploys through Railway. Every
+      # other push reaches the running container through the app release below.
+      - name: Detect a container change
+        id: container
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          # A non-push trigger (toolchain run, manual) always deploys: there is no
+          # before/after pair to compare, and the image itself is what changed.
+          if [ "${{ github.event_name }}" != "push" ] \
+            || [ -z "$BEFORE" ] \
+            || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --paginate --jq '.files[].filename' || true)"
+          if grep -qE '^(Dockerfile|toolchain\.Dockerfile|\.dockerignore|scripts/docker-entrypoint\.sh|scripts/supervisor\.mjs)$' <<<"$files"; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "This push changes the container itself; Railway redeploys it."
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "App-only change: the running container self-updates from the release."
           fi
 
       # No disk cleanup here: the app layers are small now that the Rust
@@ -174,12 +202,45 @@ jobs:
           done
           exit 1
 
+      # The app the running container swaps in: the client build from the image
+      # plus the server sources it needs, in one small tarball. The commit is in
+      # the asset name so the supervisor can tell which build it is running.
+      - name: Publish the self-update release
+        if: steps.toolchain.outputs.changed != 'true' && steps.build.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          short="${GITHUB_SHA::12}"
+          asset="lined-app-${short}.tar.gz"
+          image="ghcr.io/${{ github.repository }}:sha-${short}"
+          # dist comes from the image that was just pushed, so the release serves
+          # exactly the same client build. The server side is the checkout.
+          docker create --name appimg "$image" >/dev/null
+          rm -rf dist
+          docker cp appimg:/app/dist ./dist
+          docker rm appimg >/dev/null
+          tar -czf "$asset" dist server src/game package.json tsconfig.json tsconfig.server.json
+          gh release view app-latest >/dev/null 2>&1 \
+            || gh release create app-latest \
+                 --title 'App releases' \
+                 --notes 'Self-update feed for the running container. Assets are replaced on every build; the newest asset name is the commit the container runs.'
+          # Keep one release, not a growing pile: drop the previous app assets.
+          gh release view app-latest --json assets --jq '.assets[].name' \
+            | grep -E '^lined-app-[0-9a-f]+\.tar\.gz$' \
+            | while read -r old; do gh release delete-asset app-latest "$old" -y >/dev/null; done || true
+          gh release upload app-latest "$asset" --clobber
+          echo "published $asset"
+
       # Railway has no per-service deploy hook, so this is the documented way to
       # roll out a prebuilt image: environmentTriggersDeploy starts a deployment
       # of the service, which re-pulls the mutable :latest tag it is configured
       # with and therefore picks up the digest pushed above.
+      #
+      # Skipped for app-only pushes: the running container updates itself from the
+      # release above, and replacing it would cut the matches it is hosting.
       - name: Trigger the Railway deploy
-        if: steps.toolchain.outputs.changed != 'true'
+        if: steps.build.outcome == 'success' && steps.container.outputs.changed == 'true'
         env:
           RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
           PROJECT_ID: 9a4f20d4-908d-4b3c-b71c-58c359780372
