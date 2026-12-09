@@ -1,11 +1,13 @@
 // Anti-cheat tab: the server's guard detections (server/anticheat.ts via
-// GET /api/admin/metrics/anticheat). Read-only — the guards already dropped the
-// input; this is the record of what tripped, who, and in which game. The same
+// GET /api/admin/metrics/anticheat). Mostly read-only — the guards already dropped
+// the input; this is the record of what tripped, who, and in which game. The one
+// control is the kill switch for automatic kicks/bans (POST
+// /api/admin/anticheat/enforcement). The same
 // response carries the automatic enforcement policy (server/anticheat-enforce.ts)
 // and the kicks/bans it applied, so staff can see the consequences next to the
 // evidence. Polls while open because the feed is live.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { getJSON } from './api';
+import { getJSON, postJSON } from './api';
 import { ago, fmt } from './format';
 import { MODE_LABEL } from './palette';
 import { Empty, ErrorState, Loading, Plate, StatTile } from './ui';
@@ -60,6 +62,7 @@ type EnforcementEvent = {
 
 type Enforcement = {
   enabled: boolean;
+  default?: boolean; // the deployment default (ANTICHEAT_ENFORCE)
   windowMs: number;
   banPoints: number;
   kickTrips: number;
@@ -96,6 +99,7 @@ export function AnticheatTab({ onOpen }: { onOpen?: (player: string) => void }) 
   const [snap, setSnap] = useState<Anticheat | null>(null);
   const [error, setError] = useState('');
   const [kind, setKind] = useState<'all' | DetectionKind>('all');
+  const [switching, setSwitching] = useState(false);
   // The feed is live, so poll while the tab is open. The current tick lives in
   // a ref so the header's Refresh button shares one code path and one interval.
   const tickRef = useRef<() => void>(() => {});
@@ -124,6 +128,23 @@ export function AnticheatTab({ onOpen }: { onOpen?: (player: string) => void }) 
     const ranked = KINDS.map((k) => ({ kind: k, n: snap.kindTotals[k] ?? 0 })).sort((a, b) => b.n - a.n);
     return ranked[0] && ranked[0].n > 0 ? ranked[0] : null;
   }, [snap]);
+
+  // The kill switch: automatic kicks/bans off (or back on) without a redeploy.
+  // The guards keep dropping bad input either way; this only silences what they
+  // would do to the account. A failed call keeps the old state on screen.
+  const toggleEnforcement = async (next: boolean) => {
+    if (switching) return;
+    setSwitching(true);
+    const r = await postJSON<{ ok: boolean; enabled: boolean }>('/api/admin/anticheat/enforcement', { enabled: next });
+    setSwitching(false);
+    if (!r) {
+      setError('Could not change automatic enforcement. Try again.');
+      return;
+    }
+    setError('');
+    setSnap((s) => (s ? { ...s, enforcement: { ...s.enforcement, enabled: r.enabled } } : s));
+    tickRef.current();
+  };
 
   const shown = useMemo(
     () => (snap ? snap.detections.filter((d) => kind === 'all' || d.kind === kind) : []),
@@ -163,9 +184,24 @@ export function AnticheatTab({ onOpen }: { onOpen?: (player: string) => void }) 
         sub={enforcementPolicy(snap.enforcement)}
         flush
         right={
-          <span className='adm-chip' aria-pressed={snap.enforcement.enabled} data-field='enforce-status'>
-            {snap.enforcement.enabled ? 'On' : 'Off (ANTICHEAT_ENFORCE)'}
-          </span>
+          <>
+            <span className='adm-chip' aria-pressed={snap.enforcement.enabled} data-field='enforce-status'>
+              {snap.enforcement.enabled ? 'On' : 'Off'}
+            </span>
+            <button
+              type='button'
+              className='adm-btn sm'
+              disabled={switching}
+              title={
+                snap.enforcement.enabled
+                  ? 'Turn automatic kicks and bans off. The guards keep running.'
+                  : 'Turn automatic kicks and bans back on.'
+              }
+              onClick={() => void toggleEnforcement(!snap.enforcement.enabled)}
+            >
+              {switching ? 'Saving…' : snap.enforcement.enabled ? 'Turn off' : 'Turn on'}
+            </button>
+          </>
         }
       >
         {snap.enforcement.recent.length === 0 ? (

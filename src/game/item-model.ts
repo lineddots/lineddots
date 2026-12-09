@@ -13,6 +13,7 @@ export type ItemViewmodel = {
   group: ENG.Group;
   blade: ENG.Group;
   frag: ENG.Group;
+  medkit: ENG.Group;
   dispose: () => void;
 };
 
@@ -173,6 +174,22 @@ export function buildItemViewmodel(): ItemViewmodel {
   const glowCore = new ENG.MeshBasicMaterial({ color: 0xd7fbff, toneMapped: false });
   const shell = new ENG.MeshStandardMaterial({ color: 0x2b3a2f, roughness: 0.55, metalness: 0.4 });
   const band = new ENG.MeshBasicMaterial({ color: 0xffb347, toneMapped: false });
+  // Med kit: a pale case with a red cross, so it never reads as the frag.
+  const kitBody = new ENG.MeshStandardMaterial({
+    color: 0xe7edf4,
+    roughness: 0.52,
+    metalness: 0.1,
+    emissive: 0x0b1119,
+    emissiveIntensity: 0.6,
+  });
+  const kitEdge = new ENG.MeshStandardMaterial({ color: 0x8e9aa8, roughness: 0.4, metalness: 0.62 });
+  const kitRed = new ENG.MeshStandardMaterial({
+    color: 0xd6382e,
+    roughness: 0.46,
+    metalness: 0.05,
+    emissive: 0x3c0703,
+    emissiveIntensity: 1,
+  });
 
   // ── Blade: grip → guard → collar → lofted blade, seen from the hand ──────
   const blade = new ENG.Group(); // animated pivot (Game rotates this)
@@ -258,7 +275,40 @@ export function buildItemViewmodel(): ItemViewmodel {
   frag.position.set(0.17, -0.17, -0.45);
   frag.rotation.set(-0.2, 0.5, 0.1);
 
-  group.add(blade, frag);
+  // ── Med kit: a latch case with a red cross ───────────────────────────────
+  // The med kit is used in place, never thrown, so it has its own prop instead
+  // of sharing the frag shell: a pale case, a steel lid and latches, and a red
+  // cross on the face the camera sees (+Z, toward the eye).
+  const medkit = new ENG.Group();
+  const kitCase = new ENG.Mesh(new ENG.BoxGeometry(0.17, 0.112, 0.062), kitBody);
+  kitCase.name = 'medkit-body';
+  const kitLid = new ENG.Mesh(new ENG.BoxGeometry(0.176, 0.02, 0.066), kitEdge);
+  kitLid.position.y = 0.048;
+  const crossV = new ENG.Mesh(new ENG.BoxGeometry(0.03, 0.07, 0.006), kitRed);
+  crossV.position.set(0, -0.004, 0.034);
+  const crossH = new ENG.Mesh(new ENG.BoxGeometry(0.07, 0.03, 0.006), kitRed);
+  crossH.position.set(0, -0.004, 0.034);
+  const kitHandle = new ENG.Mesh(new ENG.TorusGeometry(0.027, 0.0065, 6, 14), kitEdge);
+  kitHandle.position.set(0, 0.066, 0);
+  const latches: ENG.Mesh[] = [];
+  for (const sx of [-1, 1]) {
+    const latch = new ENG.Mesh(new ENG.BoxGeometry(0.018, 0.022, 0.012), kitEdge);
+    latch.position.set(sx * 0.058, 0.03, 0.034);
+    latches.push(latch);
+  }
+  // Two straps across the case: a quick read of "equipment", not ordnance.
+  const straps: ENG.Mesh[] = [];
+  for (const sx of [-1, 1]) {
+    const strap = new ENG.Mesh(new ENG.BoxGeometry(0.012, 0.116, 0.066), kitEdge);
+    strap.position.set(sx * 0.032, 0, 0);
+    straps.push(strap);
+  }
+  medkit.add(kitCase, kitLid, crossV, crossH, kitHandle, ...latches, ...straps);
+  medkit.scale.setScalar(0.78);
+  medkit.position.set(0.17, -0.17, -0.45);
+  medkit.rotation.set(-0.06, -0.32, 0.05);
+
+  group.add(blade, frag, medkit);
 
   const geometries = new Set<ENG.BufferGeometry>();
   const materials = new Set<ENG.Material>();
@@ -274,6 +324,7 @@ export function buildItemViewmodel(): ItemViewmodel {
     group,
     blade,
     frag,
+    medkit,
     dispose: () => {
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());

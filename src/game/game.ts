@@ -4554,6 +4554,7 @@ export class Game {
     this.utilityRechargeMs = MEDKIT_RECHARGE_S * 1000;
     this.fragRechargeAt = performance.now() + this.utilityRechargeMs;
     this.localHp = Math.min(PLAYER_MAX_HP, this.localHp + MEDKIT_HEAL);
+    this.throwPose = 1; // the held case lifts toward the view for the heal
     this.audio.play('reload-ready', 0.65);
     this.net?.sendHeal();
     this.emitHud();
@@ -4974,7 +4975,11 @@ export class Game {
     const shieldOut = melee && this.localLoadout.melee === 'shield';
     iv.group.visible = inFirstPerson && (melee || utility);
     iv.blade.visible = melee && !shieldOut;
-    iv.frag.visible = utility;
+    // Slot 4 shows the item it will use: the frag shell for the throwables and
+    // its own case for the med kit, which is used in place.
+    const kitOut = utility && this.localLoadout.utility === 'medkit';
+    iv.frag.visible = utility && !kitOut;
+    iv.medkit.visible = kitOut;
     this.syncShieldProp(shieldOut, iv.group, dt);
     if (!iv.group.visible) return;
     iv.group.position.set(this.viewmodelOffset.x, this.viewmodelOffset.y, this.viewmodelOffset.z);
@@ -4987,6 +4992,9 @@ export class Game {
     iv.blade.position.set(0.22 - lift * 0.2, -0.17 + lift * 0.08, -0.48 + lift * 0.06);
     iv.frag.position.set(0.17, -0.17 + this.throwPose * 0.03, -0.45 - this.throwPose * 0.24);
     iv.frag.rotation.set(-0.2 - this.throwPose * 0.9, 0.5, 0.1);
+    // The med kit lifts toward the view when used, instead of flying out.
+    iv.medkit.position.set(0.17 - this.throwPose * 0.05, -0.17 + this.throwPose * 0.07, -0.45 + this.throwPose * 0.05);
+    iv.medkit.rotation.set(-0.06 - this.throwPose * 0.25, -0.32 + this.throwPose * 0.18, 0.05 + this.throwPose * 0.12);
   }
 
   // The riot shield's first-person plate (built once, shared for the match).

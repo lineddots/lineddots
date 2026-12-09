@@ -55,7 +55,7 @@ import {
 } from './admin-metrics';
 import { kickAccount } from './lined-game';
 import { anticheatSnapshot } from './anticheat';
-import { enforcementSnapshot } from './anticheat-enforce';
+import { enforcementDefault, enforcementSnapshot, setEnforcementEnabled } from './anticheat-enforce';
 import { analysePlayer } from './player-analysis';
 import { attackModeState, setAttackMode } from './attack-mode';
 import { cdnPolicySummary } from './cdn';
@@ -558,9 +558,31 @@ adminRouter.get('/metrics/anticheat', (req, res) => {
   res.json({
     anticheat: {
       ...anticheatSnapshot(Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : undefined),
-      enforcement: enforcementSnapshot(),
+      enforcement: { ...enforcementSnapshot(), default: enforcementDefault() },
     },
   });
+});
+
+// Turn the automatic kick/ban on or off while the server runs. The guards keep
+// dropping bad input; this is the enforcement module's kill switch, so staff can
+// stop false positives without a redeploy. The env default returns on restart.
+adminRouter.post('/anticheat/enforcement', (req, res) => {
+  if (denyToken(req, res)) return;
+  const body = req.body as { enabled?: unknown } | undefined;
+  if (typeof body?.enabled !== 'boolean') {
+    res.status(400).json({ error: 'enabled_required' });
+    return;
+  }
+  const on = setEnforcementEnabled(body.enabled);
+  const admin = (req as unknown as AdminRequest).admin;
+  logEvent({
+    event: on ? 'anticheat.enforcement_on' : 'anticheat.enforcement_off',
+    actorId: admin.id,
+    actorName: admin.username,
+    detail: { default: enforcementDefault() },
+    ip: clientIp(req),
+  });
+  res.json({ ok: true, enabled: on, enforcement: enforcementSnapshot() });
 });
 
 // Player analysis: one account's cheat-suspicion profile (aim, K/D, headshot

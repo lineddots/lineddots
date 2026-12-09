@@ -46,7 +46,22 @@ export const DETECTION_POINTS: Record<DetectionKind, number> = {
   'chat-rate': 2,
 };
 
-const ENABLED = (process.env.ANTICHEAT_ENFORCE ?? '').trim().toLowerCase() !== 'off';
+const ENV_ENABLED = (process.env.ANTICHEAT_ENFORCE ?? '').trim().toLowerCase() !== 'off';
+
+// Runtime switch: an admin can turn automatic enforcement off (and back on) from
+// the Anti-cheat tab without a redeploy. It starts at the deployment default and
+// goes back to it on restart. The guards keep running either way — only the
+// kicks and bans they trigger are silenced.
+let enabled = ENV_ENABLED;
+
+export function setEnforcementEnabled(on: boolean): boolean {
+  enabled = on;
+  return enabled;
+}
+
+export function enforcementDefault(): boolean {
+  return ENV_ENABLED;
+}
 
 export type EnforcementAction = 'none' | 'kick' | 'ban';
 
@@ -73,7 +88,7 @@ const recentTrips = new Map<string, number[]>(); // accountId → trip timestamp
 const lastScan = new Map<string, number>();
 
 export function enforcementEnabled(): boolean {
-  return ENABLED;
+  return enabled;
 }
 
 // Weighted evidence for a set of detection counts.
@@ -110,7 +125,7 @@ export function enforcementSnapshot(): {
   recent: EnforcementEvent[];
 } {
   return {
-    enabled: ENABLED,
+    enabled,
     windowMs: ENFORCE_WINDOW_MS,
     banPoints: BAN_POINTS,
     kickTrips: KICK_TRIPS,
@@ -141,7 +156,7 @@ export function enforceAccount(
   name: string,
   now = Date.now(),
 ): EnforcementVerdict {
-  if (!ENABLED || !accountId) return NO_ACTION;
+  if (!enabled || !accountId) return NO_ACTION;
 
   // Burst clock first: it is memory only, so consecutive trips inside one tick
   // still count before the throttle below can skip a scan.
