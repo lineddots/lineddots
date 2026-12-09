@@ -200,8 +200,8 @@ export const DEFAULT_LOADOUT: GunLoadout = {
 // The slot-3 and slot-4 choices, with the one line each picker tile shows.
 export const MELEE_INFO: Record<MeleeId, { name: string; blurb: string }> = {
   blade: { name: 'Blade', blurb: 'Balanced swing' },
-  katana: { name: 'Katana', blurb: 'Parry with RMB' },
-  shield: { name: 'Riot Shield', blurb: 'Block with RMB' },
+  katana: { name: 'Katana', blurb: 'Parry — hold the guard key' },
+  shield: { name: 'Riot Shield', blurb: 'Block — hold the guard key' },
 };
 export const UTILITY_INFO: Record<UtilityId, { name: string; blurb: string }> = {
   frag: { name: 'Frag', blurb: 'Damage blast' },

@@ -3372,9 +3372,11 @@ function ClickToPlay({
   // option so the hint stays correct after a rebind.
   const abilityHint = kb.ability ? `${keyLabel(kb.ability)} / RMB ${ability}` : `RMB ${ability}`;
   const fireHint = kb.fire ? `${keyLabel(kb.fire)} / LMB fire` : 'LMB fire';
+  // The slot-3 guard is a held key of its own, so the hint names it too.
+  const guardHint = `${keyLabel(kb.guard)} guard`;
   const controls = touch
     ? 'Left stick moves · drag anywhere to aim · hold FIRE'
-    : `${moveKeys} move · ${keyLabel(kb.jump)} jump · ${keyLabel(kb.dash)} dash · ${abilityHint} · ${fireHint} · ${keyLabel(kb.restart) || 'R'} reload · ${keyLabel(kb.scoreboard)} scores · Esc menu`;
+    : `${moveKeys} move · ${keyLabel(kb.jump)} jump · ${keyLabel(kb.dash)} dash · ${abilityHint} · ${guardHint} · ${fireHint} · ${keyLabel(kb.restart) || 'R'} reload · ${keyLabel(kb.scoreboard)} scores · Esc menu`;
   // The pause menu: a dimmed sheet over the live arena with the deck's big
   // display type. Clicking anywhere (the canvas underneath) re-locks the
   // pointer; the buttons are the explicit paths. Menu toasts (e.g. from the
@@ -3971,6 +3973,7 @@ function Lobby({
               <div className='menu-in mt-3' style={{ ['--d' as string]: 2 }}>
                 <WeaponPicker
                   value={settings.loadout}
+                  guardKey={keyLabel(settings.keybinds.guard)}
                   onChange={(loadout) => onChangeSettings({ ...settings, loadout })}
                 />
               </div>

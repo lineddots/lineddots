@@ -85,9 +85,11 @@ function ItemRow<T extends string>({
 export function WeaponPicker({
   value,
   onChange,
+  guardKey = 'Q',
 }: {
   value: GunLoadout;
   onChange: (l: GunLoadout) => void;
+  guardKey?: string; // the bound guard key, so the hint follows a rebind
 }) {
   // The pools are disjoint, so a plain assignment is always a legal loadout.
   const pickPrimary = (primary: PrimaryGunId) => onChange({ ...value, primary });
@@ -142,7 +144,7 @@ export function WeaponPicker({
       />
       <div className='flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-white/10 pt-2 font-sans text-[9px] uppercase tracking-[0.12em] text-white/40'>
         <span>
-          <span className='text-white/70'>3</span> guard key (Q) for katana / shield
+          <span className='text-white/70'>3</span> hold {guardKey} to guard (katana / shield)
         </span>
         <span>
           <span className='text-white/70'>4</span> fires the utility
