@@ -2244,100 +2244,78 @@ export function takeChallenge(
   return r ? { challenge: r.challenge, userId: r.user_id } : undefined;
 }
 
-// ── Lined Plus (paid membership) ─────────────────────────────────────────────
-// One row per account. Stripe is the source of truth; this is the copy the game
-// reads, written only by the webhook in server/subscription.ts. `status` mirrors
-// the Stripe subscription status ('active', 'past_due', 'canceled', ...).
+// ── Lined Plus (coin membership) ─────────────────────────────────────────────
+// Paid with in-game credits, never money (server/subscription.ts). One row per
+// account: the period the credits bought, and whether it renews by itself.
+// Cancelling turns auto_renew off and leaves the paid period running.
 sqlite.exec(`
 CREATE TABLE IF NOT EXISTS lined_memberships (
-  user_id              TEXT PRIMARY KEY,
-  plan                 TEXT NOT NULL DEFAULT 'plus',
-  status               TEXT NOT NULL DEFAULT 'inactive',
-  customer_id          TEXT NOT NULL DEFAULT '',
-  subscription_id      TEXT NOT NULL DEFAULT '',
-  current_period_end   INTEGER NOT NULL DEFAULT 0,
-  cancel_at_period_end INTEGER NOT NULL DEFAULT 0,
-  updated_at           INTEGER NOT NULL
+  user_id            TEXT PRIMARY KEY,
+  plan               TEXT NOT NULL DEFAULT 'plus',
+  status             TEXT NOT NULL DEFAULT 'inactive',
+  current_period_end INTEGER NOT NULL DEFAULT 0,
+  auto_renew         INTEGER NOT NULL DEFAULT 0,
+  updated_at         INTEGER NOT NULL
 );
--- Stripe webhook ids already handled, so a redelivered event cannot run twice.
-CREATE TABLE IF NOT EXISTS lined_billing_events (
-  id          TEXT PRIMARY KEY,
-  type        TEXT NOT NULL,
-  received_at INTEGER NOT NULL
-);
--- Monthly grants, keyed by the Stripe invoice id: an invoice pays out once.
-CREATE TABLE IF NOT EXISTS lined_billing_grants (
-  key        TEXT PRIMARY KEY,
-  user_id    TEXT NOT NULL,
-  credits    INTEGER NOT NULL DEFAULT 0,
-  rolls      INTEGER NOT NULL DEFAULT 0,
-  granted_at INTEGER NOT NULL
-);
+CREATE INDEX IF NOT EXISTS idx_memberships_due ON lined_memberships(status, current_period_end);
 `);
+
+// An earlier build created this table with Stripe columns; keep those rows and
+// add the one column the coin version needs.
+function ensureMembershipColumns() {
+  const cols = new Set(
+    (sqlite.prepare(`PRAGMA table_info(lined_memberships)`).all() as { name: string }[]).map(
+      (r) => r.name,
+    ),
+  );
+  if (!cols.has('auto_renew')) {
+    sqlite.exec(`ALTER TABLE lined_memberships ADD COLUMN auto_renew INTEGER NOT NULL DEFAULT 0`);
+  }
+}
+ensureMembershipColumns();
 
 export type Membership = {
   userId: string;
   plan: string;
   status: string;
-  customerId: string;
-  subscriptionId: string;
   currentPeriodEnd: number;
-  cancelAtPeriodEnd: boolean;
+  autoRenew: boolean;
   updatedAt: number;
 };
 type MembershipRow = {
   user_id: string;
   plan: string;
   status: string;
-  customer_id: string;
-  subscription_id: string;
   current_period_end: number;
-  cancel_at_period_end: number;
+  auto_renew: number;
   updated_at: number;
 };
 const membershipStmt = sqlite.prepare(`SELECT * FROM lined_memberships WHERE user_id = ?`);
+const membershipDueStmt = sqlite.prepare(
+  `SELECT * FROM lined_memberships WHERE status = 'active' AND current_period_end > 0 AND current_period_end <= ?`,
+);
 const membershipUpsertStmt = sqlite.prepare(`
   INSERT INTO lined_memberships
-    (user_id, plan, status, customer_id, subscription_id, current_period_end, cancel_at_period_end, updated_at)
-  VALUES (@userId, @plan, @status, @customerId, @subscriptionId, @currentPeriodEnd, @cancelAtPeriodEnd, @updatedAt)
+    (user_id, plan, status, current_period_end, auto_renew, updated_at)
+  VALUES (@userId, @plan, @status, @currentPeriodEnd, @autoRenew, @updatedAt)
   ON CONFLICT(user_id) DO UPDATE SET
     plan = excluded.plan,
     status = excluded.status,
-    customer_id = CASE WHEN excluded.customer_id <> '' THEN excluded.customer_id ELSE lined_memberships.customer_id END,
-    subscription_id = CASE WHEN excluded.subscription_id <> '' THEN excluded.subscription_id ELSE lined_memberships.subscription_id END,
     current_period_end = excluded.current_period_end,
-    cancel_at_period_end = excluded.cancel_at_period_end,
+    auto_renew = excluded.auto_renew,
     updated_at = excluded.updated_at`);
 
 const toMembership = (r: MembershipRow): Membership => ({
   userId: r.user_id,
   plan: r.plan,
   status: r.status,
-  customerId: r.customer_id,
-  subscriptionId: r.subscription_id,
   currentPeriodEnd: r.current_period_end,
-  cancelAtPeriodEnd: !!r.cancel_at_period_end,
+  autoRenew: !!r.auto_renew,
   updatedAt: r.updated_at,
 });
 
-const membershipBySubStmt = sqlite.prepare(
-  `SELECT * FROM lined_memberships WHERE subscription_id = ? LIMIT 1`,
-);
-const membershipByCustomerStmt = sqlite.prepare(
-  `SELECT * FROM lined_memberships WHERE customer_id = ? LIMIT 1`,
-);
-
 export function getMembership(userId: string): Membership | undefined {
   const r = membershipStmt.get(userId) as MembershipRow | undefined;
-  return r ? toMembership(r) : undefined;
-}
-// Stripe objects carry a subscription or customer id, not our account id.
-export function membershipBySubscription(subscriptionId: string): Membership | undefined {
-  const r = membershipBySubStmt.get(subscriptionId) as MembershipRow | undefined;
-  return r ? toMembership(r) : undefined;
-}
-export function membershipByCustomer(customerId: string): Membership | undefined {
-  const r = membershipByCustomerStmt.get(customerId) as MembershipRow | undefined;
   return r ? toMembership(r) : undefined;
 }
 export function saveMembership(m: Membership): void {
@@ -2345,46 +2323,21 @@ export function saveMembership(m: Membership): void {
     userId: m.userId,
     plan: m.plan,
     status: m.status,
-    customerId: m.customerId,
-    subscriptionId: m.subscriptionId,
     currentPeriodEnd: m.currentPeriodEnd,
-    cancelAtPeriodEnd: m.cancelAtPeriodEnd ? 1 : 0,
+    autoRenew: m.autoRenew ? 1 : 0,
     updatedAt: m.updatedAt,
   });
 }
+// Members whose period has run out — the renewal sweep in subscription.ts.
+export function dueMemberships(now = Date.now()): Membership[] {
+  return (membershipDueStmt.all(now) as MembershipRow[]).map(toMembership);
+}
 
-// Active = paid and not past its period. `past_due` keeps access while Stripe
-// retries the card, which is what a customer expects; a canceled subscription
-// keeps it only until current_period_end.
+// Active = status 'active' and the period has not run out.
 export function isPlus(userId: string, now = Date.now()): boolean {
   if (!userId) return false;
   const m = getMembership(userId);
-  if (!m) return false;
-  if (m.status !== 'active' && m.status !== 'past_due') return false;
-  return m.currentPeriodEnd > now;
-}
-
-const billingEventStmt = sqlite.prepare(
-  `INSERT OR IGNORE INTO lined_billing_events (id, type, received_at) VALUES (?, ?, ?)`,
-);
-// True the first time an event id is seen. Stripe can redeliver; handlers must
-// be safe either way, but this keeps one event from doing its work twice.
-export function markBillingEvent(id: string, type: string, now = Date.now()): boolean {
-  return billingEventStmt.run(id, type, now).changes > 0;
-}
-
-const billingGrantStmt = sqlite.prepare(
-  `INSERT OR IGNORE INTO lined_billing_grants (key, user_id, credits, rolls, granted_at) VALUES (?, ?, ?, ?, ?)`,
-);
-// Claim the right to pay out one invoice. False = already paid out.
-export function claimBillingGrant(
-  key: string,
-  userId: string,
-  credits: number,
-  rolls: number,
-  now = Date.now(),
-): boolean {
-  return billingGrantStmt.run(key, userId, credits, rolls, now).changes > 0;
+  return !!m && m.status === 'active' && m.currentPeriodEnd > now;
 }
 
 // Friends: one row per relationship, stored canonically (a_id < b_id) so a pair

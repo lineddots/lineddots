@@ -110,17 +110,7 @@ app.use((_req, res, next) => {
 
 app.use(cookieParser());
 app.use('/api', protectApi);
-// `verify` keeps the raw bytes: the Stripe webhook signature covers the exact
-// body, so it cannot be checked against a re-serialized object.
-app.use(
-  express.json({
-    limit: '16kb',
-    inflate: false,
-    verify: (req, _res, buf) => {
-      (req as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buf);
-    },
-  }),
-);
+app.use(express.json({ limit: '16kb', inflate: false }));
 // Under-attack challenge endpoints + the browser-side solver (server/attack-mode.ts).
 app.use(attackRouter);
 // The switch can also work itself from page-request rate. Manual toggles always

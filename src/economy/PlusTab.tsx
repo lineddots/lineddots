@@ -1,63 +1,40 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../backend';
 
-// Lined Plus: the paid membership tab in the Locker. Stripe hosts the payment
-// page, so this only shows the plan, the status and two buttons — subscribe, or
-// open the Stripe portal to change the card or cancel. The benefits themselves
-// are granted server-side (1,500 credits + one free case roll each paid month).
+// Lined Plus: the membership tab in the Locker. Paid with the game's own credits
+// — 1,000 for 30 days — and renewed from the same balance. The server owns the
+// charge and the period (server/subscription.ts); this only reads the status and
+// asks for the change.
 
-export type SubscriptionPrice = {
-  amount: number;
-  currency: string;
-  interval: string;
-  intervalCount: number;
-};
-
-export type SubscriptionStatus = {
-  configured: boolean;
+type PlusStatus = {
   active: boolean;
   plan: string;
   status: string;
   currentPeriodEnd: number;
-  cancelAtPeriodEnd: boolean;
-  canManage: boolean;
-  benefits: { credits: number; rolls: number };
-  price: SubscriptionPrice | null;
+  daysLeft: number;
+  autoRenew: boolean;
+  cost: number;
+  days: number;
+  rolls: number;
+  balance: number;
 };
 
-const money = (amount: number, currency: string): string => {
-  try {
-    return new Intl.NumberFormat(undefined, {
-      style: 'currency',
-      currency: currency.toUpperCase(),
-      maximumFractionDigits: amount % 100 === 0 ? 0 : 2,
-    }).format(amount / 100);
-  } catch {
-    return `${(amount / 100).toFixed(2)} ${currency.toUpperCase()}`;
-  }
+const MESSAGES: Record<string, string> = {
+  login_required: 'Log in first.',
+  insufficient: 'Not enough credits for another period.',
+  not_member: 'You are not a member right now.',
+  rate_limited: 'Too many attempts. Wait a minute.',
+  network: 'Network error. Check your connection and try again.',
 };
 
-const perLabel = (p: SubscriptionPrice): string => {
-  const unit =
-    p.interval === 'year' ? 'year' : p.interval === 'week' ? 'week' : p.interval === 'day' ? 'day' : 'month';
-  return p.intervalCount > 1 ? `every ${p.intervalCount} ${unit}s` : `per ${unit}`;
-};
+const creditText = (n: number): string => n.toLocaleString();
 
 const dateLabel = (ts: number): string =>
   ts
     ? new Date(ts).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
     : '';
 
-const MESSAGES: Record<string, string> = {
-  login_required: 'Log in first.',
-  not_configured: 'Subscriptions are not open yet.',
-  already_subscribed: 'You are already a member.',
-  rate_limited: 'Too many attempts. Wait a minute.',
-  billing_unavailable: 'The payment page is not reachable right now. Try again.',
-  network: 'Network error. Check your connection and try again.',
-};
-
-async function post(path: string): Promise<{ url?: string; error?: string }> {
+async function act(path: string): Promise<{ ok: boolean; error?: string }> {
   try {
     const r = await apiFetch(path, {
       method: 'POST',
@@ -65,24 +42,33 @@ async function post(path: string): Promise<{ url?: string; error?: string }> {
       credentials: 'same-origin',
       body: '{}',
     });
-    const d = (await r.json().catch(() => ({}))) as { url?: string; error?: string };
-    if (r.ok) return { url: d.url };
-    return { error: d.error ?? `http_${r.status}` };
+    if (r.ok) return { ok: true };
+    const d = (await r.json().catch(() => ({}))) as { error?: string };
+    return { ok: false, error: d.error ?? `http_${r.status}` };
   } catch {
-    return { error: 'network' };
+    return { ok: false, error: 'network' };
   }
 }
 
 export function PlusTab({ loggedIn }: { loggedIn: boolean }) {
-  const [status, setStatus] = useState<SubscriptionStatus | null>(null);
+  const [status, setStatus] = useState<PlusStatus | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'checkout' | 'portal' | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = async () => {
+    try {
+      const r = await apiFetch('/api/subscription', { credentials: 'same-origin' });
+      if (r.ok) setStatus((await r.json()) as PlusStatus);
+    } catch {
+      /* the tab shows its loading state */
+    }
+  };
 
   useEffect(() => {
     let live = true;
     void apiFetch('/api/subscription', { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: SubscriptionStatus | null) => {
+      .then((d: PlusStatus | null) => {
         if (live && d) setStatus(d);
       })
       .catch(() => undefined);
@@ -91,22 +77,15 @@ export function PlusTab({ loggedIn }: { loggedIn: boolean }) {
     };
   }, []);
 
-  const go = async (which: 'checkout' | 'portal') => {
+  const run = async (path: string) => {
     if (busy) return;
-    setBusy(which);
+    setBusy(true);
     setErr(null);
-    const r = await post(`/api/subscription/${which}`);
-    if (r.url) {
-      window.location.assign(r.url);
-      return;
-    }
-    setBusy(null);
-    setErr(MESSAGES[r.error ?? ''] ?? 'That did not work. Try again.');
+    const r = await act(path);
+    if (r.ok) await load();
+    else setErr(MESSAGES[r.error ?? ''] ?? 'That did not work. Try again.');
+    setBusy(false);
   };
-
-  const benefits = status?.benefits ?? { credits: 1500, rolls: 1 };
-  const price = status?.price ?? null;
-  const priceText = price ? `${money(price.amount, price.currency)} ${perLabel(price)}` : 'Monthly';
 
   if (!status) {
     return (
@@ -116,6 +95,13 @@ export function PlusTab({ loggedIn }: { loggedIn: boolean }) {
       </div>
     );
   }
+
+  const short = Math.max(0, status.cost - status.balance);
+  const button =
+    'clip-deck-sm border px-3 py-2 font-display text-[12px] font-semibold uppercase tracking-[0.08em] transition disabled:opacity-45';
+  const gold = 'border-amber-300/50 bg-amber-400/15 text-amber-100 hover:border-amber-200 hover:bg-amber-400/25';
+  const plain =
+    'border-white/15 bg-black/40 text-white/75 hover:border-cyan-300/60 hover:text-cyan-100';
 
   return (
     <div className='mx-auto flex w-full max-w-[720px] flex-col gap-5 p-4 sm:p-6'>
@@ -131,73 +117,101 @@ export function PlusTab({ loggedIn }: { loggedIn: boolean }) {
           )}
         </div>
         <p className='font-sans text-[13px] leading-relaxed text-white/60'>
-          A monthly membership. Cosmetics and credits only — never aim, movement or damage.
+          A membership bought with credits, not money. Cosmetics only — never aim, movement or damage.
         </p>
       </header>
 
       <div className='flex flex-col gap-4 border border-white/10 bg-black/30 p-5'>
-        <div className='flex items-start justify-between gap-4'>
+        <div className='flex flex-wrap items-start justify-between gap-4'>
           <div className='flex flex-col gap-1'>
             <div className='deck-label'>What you get</div>
             <ul className='mt-1 flex flex-col gap-1.5 font-sans text-[13px] text-white/80'>
               <li>
-                <span className='text-amber-200'>{benefits.credits.toLocaleString()} credits</span> every paid
-                month
+                <span className='text-amber-200'>{status.rolls} free case rolls</span> every {status.days}
+                -day period
               </li>
               <li>
-                <span className='text-amber-200'>{benefits.rolls}</span> extra case roll every paid month
+                Free rolls open the <span className='text-amber-200'>Vault Case</span> too, not just the
+                standard cases
               </li>
               <li>A gold Plus badge next to your name</li>
-              <li>Keeps the server free to run — no pay-to-win</li>
+              <li>Renews by itself from your credits while this is on</li>
             </ul>
           </div>
           <div className='shrink-0 text-right'>
-            <div className='font-display text-xl font-semibold text-white'>{priceText}</div>
-            <div className='font-mono text-[10px] uppercase tracking-[0.14em] text-white/40'>Cancel anytime</div>
+            <div className='font-display text-xl font-semibold text-white'>
+              {creditText(status.cost)} credits
+            </div>
+            <div className='font-mono text-[10px] uppercase tracking-[0.14em] text-white/40'>
+              per {status.days} days
+            </div>
           </div>
         </div>
 
         {status.active ? (
           <div className='flex flex-col gap-3 border-t border-white/10 pt-4'>
-            <p className='font-sans text-[13px] text-white/70'>
-              {status.cancelAtPeriodEnd
-                ? `Your membership ends on ${dateLabel(status.currentPeriodEnd)}.`
-                : `Renews on ${dateLabel(status.currentPeriodEnd)}.`}
+            <p className='font-sans text-[13px] text-white/75'>
+              {status.autoRenew
+                ? `Renews on ${dateLabel(status.currentPeriodEnd)} for ${creditText(status.cost)} credits.`
+                : `Ends on ${dateLabel(status.currentPeriodEnd)}. It will not renew.`}{' '}
+              <span className='text-white/45'>
+                {status.daysLeft} {status.daysLeft === 1 ? 'day' : 'days'} left.
+              </span>
             </p>
-            {status.canManage && (
-              <div>
+            <div className='flex flex-wrap items-center gap-2'>
+              <button
+                type='button'
+                disabled={busy || status.balance < status.cost}
+                onClick={() => void run('/api/subscription/subscribe')}
+                className={`${button} ${gold}`}
+                title={short ? `You need ${creditText(short)} more credits` : undefined}
+              >
+                {busy ? 'Working…' : `Add ${status.days} days — ${creditText(status.cost)} credits`}
+              </button>
+              {status.autoRenew ? (
                 <button
                   type='button'
-                  disabled={!!busy}
-                  onClick={() => void go('portal')}
-                  className='clip-deck-sm border border-white/15 bg-black/40 px-3 py-2 font-display text-[12px] font-semibold uppercase tracking-[0.08em] text-white/75 transition hover:border-cyan-300/60 hover:text-cyan-100 disabled:opacity-50'
+                  disabled={busy}
+                  onClick={() => void run('/api/subscription/cancel')}
+                  className={`${button} ${plain}`}
                 >
-                  {busy === 'portal' ? 'Opening…' : 'Manage or cancel'}
+                  Cancel renewal
                 </button>
-              </div>
-            )}
+              ) : (
+                <button
+                  type='button'
+                  disabled={busy}
+                  onClick={() => void run('/api/subscription/resume')}
+                  className={`${button} ${plain}`}
+                >
+                  Resume renewal
+                </button>
+              )}
+            </div>
+            <p className='font-sans text-[11px] text-white/45'>
+              You have {creditText(status.balance)} credits.
+              {short > 0 && ` ${creditText(short)} short of another period.`}
+            </p>
           </div>
-        ) : !status.configured ? (
-          <p className='border-t border-white/10 pt-4 font-sans text-[13px] text-white/55'>
-            Subscriptions are not open yet. Check back soon.
-          </p>
         ) : !loggedIn ? (
           <p className='border-t border-white/10 pt-4 font-sans text-[13px] text-white/55'>
-            Log in to join Lined Plus. The badge and the monthly credits go on that account.
+            Log in to join. The badge, the rolls and the renewal all live on that account.
           </p>
         ) : (
-          <div className='border-t border-white/10 pt-4'>
+          <div className='flex flex-col gap-2 border-t border-white/10 pt-4'>
             <button
               type='button'
-              disabled={!!busy}
-              onClick={() => void go('checkout')}
-              className='clip-deck-sm w-full border border-amber-300/50 bg-amber-400/15 px-4 py-2.5 font-display text-[13px] font-semibold uppercase tracking-[0.08em] text-amber-100 transition hover:border-amber-200 hover:bg-amber-400/25 disabled:opacity-50'
+              disabled={busy || status.balance < status.cost}
+              onClick={() => void run('/api/subscription/subscribe')}
+              className={`${button} ${gold} w-full py-2.5 text-[13px]`}
             >
-              {busy === 'checkout' ? 'Opening the payment page…' : `Join Lined Plus — ${priceText}`}
+              {busy ? 'Working…' : `Join Lined Plus — ${creditText(status.cost)} credits`}
             </button>
-            <p className='mt-2 font-sans text-[11px] leading-relaxed text-white/40'>
-              You pay on Stripe’s secure page. Cards, Apple Pay and Google Pay. No card details reach this
-              server.
+            <p className='font-sans text-[11px] leading-relaxed text-white/45'>
+              You have {creditText(status.balance)} credits.
+              {short > 0
+                ? ` You need ${creditText(short)} more. Play matches and finish the Career Road to earn them.`
+                : ' The credits are taken from your balance once.'}
             </p>
           </div>
         )}
@@ -211,6 +225,11 @@ export function PlusTab({ loggedIn }: { loggedIn: boolean }) {
           </div>
         )}
       </div>
+
+      <p className='font-sans text-[11px] leading-relaxed text-white/35'>
+        If your balance cannot cover a renewal, the membership ends when the period ends — credits never go
+        negative. Cancel any time; the days you paid for stay.
+      </p>
     </div>
   );
 }

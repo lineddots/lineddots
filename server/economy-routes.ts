@@ -5,6 +5,7 @@ import { clientIp } from './security';
 
 import { Router, type Request, type Response } from 'express';
 import { accountId } from './auth';
+import { isPlus } from './db';
 import { allowPost, rateKeyFor } from './stats';
 import {
   casesInfo,
@@ -122,7 +123,8 @@ economyRouter.post('/cases/open', (req, res) => {
   const b = body(req);
   // `pay`: 'credits' | 'roll' | 'daily' (legacy clients send useRoll).
   const pay = b.pay === 'daily' || b.pay === 'roll' || b.pay === 'credits' ? b.pay : b.useRoll === true ? 'roll' : 'credits';
-  send(res, openCase(id, str(b.caseId), pay));
+  // A Plus member's free rolls open the Vault too.
+  send(res, openCase(id, str(b.caseId), pay, Date.now(), isPlus(id)));
 });
 
 // ── Inbox + redeem codes ─────────────────────────────────────────────────────

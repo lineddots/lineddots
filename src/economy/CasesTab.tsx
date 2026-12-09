@@ -53,6 +53,7 @@ export function CasesTab({
   lowSpec = false,
   settings,
   onEquipItem,
+  plus = false,
 }: {
   econ: Econ;
   loggedIn: boolean;
@@ -60,6 +61,7 @@ export function CasesTab({
   lowSpec?: boolean;
   settings: PreviewSettings; // your loadout + name, for "Preview on you"
   onEquipItem: (item: ItemInstanceWire) => void;
+  plus?: boolean; // Lined Plus: free rolls open the Vault too
 }) {
   const [sel, setSel] = useState<CaseId>('hat');
   // Pool hover card (mouse hover / keyboard focus on a "What's inside" tile)
@@ -162,7 +164,8 @@ export function CasesTab({
     setReveal({ key: Date.now(), caseId, res: r, pay });
   };
 
-  const canRoll = ready && econ.freeRolls > 0 && !c.premium;
+  // A Plus member's free rolls open the Vault too (server/economy.ts).
+  const canRoll = ready && econ.freeRolls > 0 && (!c.premium || plus);
   const canPay = ready && econ.credits >= c.cost;
   const canDaily = ready && loggedIn && daily.available && !c.premium;
   const short = Math.max(0, c.cost - econ.credits);
@@ -235,7 +238,8 @@ export function CasesTab({
                   onClick={() => void open(c.id, 'roll')}
                   {...sfxProps('uiConfirm')}
                 >
-                  <TicketGlyph size={18} /> {c.premium ? 'Credits only' : `Free roll · ${econ.freeRolls}`}
+                  <TicketGlyph size={18} />{' '}
+                  {c.premium && !plus ? 'Credits only' : `Free roll · ${econ.freeRolls}`}
                 </button>
                 {loggedIn && !c.premium && (
                   <span className={`ec-daily ${daily.available ? 'is-ready' : 'is-used'}`}>

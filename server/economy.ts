@@ -797,7 +797,13 @@ export function nextDailyCaseAt(playerId: string, now = Date.now()): number {
   return lastDailyCase(playerId) === utcDayKey(now) ? nextUtcMidnight(now) : 0;
 }
 
-export function openCase(playerId: string, caseId: string, pay: CasePay, now = Date.now()): CaseOpenResult {
+export function openCase(
+  playerId: string,
+  caseId: string,
+  pay: CasePay,
+  now = Date.now(),
+  plus = false,
+): CaseOpenResult {
   if (!playerId) return { ok: false, error: 'guest' };
   const c = caseDef(caseId);
   if (!c) return { ok: false, error: 'unknown_case' };
@@ -805,8 +811,10 @@ export function openCase(playerId: string, caseId: string, pay: CasePay, now = D
     ensureOnboarded(playerId);
     const st = econState(playerId);
     if (pay === 'roll' || pay === 'daily') {
-      // Free opens (a banked roll or the daily case) are for STANDARD cases; the Vault needs credits.
-      if (c.premium) return { ok: false, error: 'roll_not_allowed' };
+      // Free opens (a banked roll or the daily case) are for STANDARD cases; the
+      // Vault needs credits — except for a Lined Plus member, whose free rolls
+      // open it too (server/subscription.ts). The daily case stays standard-only.
+      if (c.premium && (pay === 'daily' || !plus)) return { ok: false, error: 'roll_not_allowed' };
       if (pay === 'roll' && st.freeRolls < 1) return { ok: false, error: 'no_rolls' };
       if (pay === 'daily' && lastDailyCase(playerId) === utcDayKey(now)) return { ok: false, error: 'daily_used', nextDailyAt: nextUtcMidnight(now) };
     } else if (st.credits < c.cost) return { ok: false, error: 'insufficient' };
