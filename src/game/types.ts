@@ -22,6 +22,7 @@ export type InputState = {
   boostPressed: boolean;
   ability: boolean; // RMB held — the equipped character's ability (boost too)
   abilityPressed: boolean; // edge
+  guard: boolean; // held guard key — the slot-3 katana parry / shield block
   fire: boolean;
   firePressed: boolean;
   fireHeld: boolean;

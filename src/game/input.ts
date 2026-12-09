@@ -47,6 +47,7 @@ export class InputManager {
     boostPressed: false,
     ability: false,
     abilityPressed: false,
+    guard: false,
     fire: false,
     firePressed: false,
     fireHeld: false,
@@ -401,6 +402,7 @@ export class InputManager {
       case 'voice': this.voiceDown = down; break;
       case 'fire': this.keyFire = down; this.syncFire(); break;
       case 'ability': this.keyAbility = down; this.syncAbility(); break;
+      case 'guard': this.state.guard = down; break;
       case 'scoreboard': this.state.scoreboard = down; break;
     }
   }
@@ -500,6 +502,7 @@ export class InputManager {
     this.state.crouch = false;
     this.state.boost = false;
     this.state.ability = false;
+    this.state.guard = false;
     this.state.fire = false;
     this.state.zoom = false;
     this.voiceDown = false;

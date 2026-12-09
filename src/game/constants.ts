@@ -770,6 +770,7 @@ export type KeybindAction =
   | 'zoom'
   | 'fire'
   | 'ability'
+  | 'guard'
   | 'scoreboard'
   | 'chat'
   | 'taunt'
@@ -790,6 +791,7 @@ export const KEYBIND_ACTIONS: ReadonlyArray<{ id: KeybindAction; label: string }
   { id: 'zoom', label: 'Zoom (hold)' },
   { id: 'fire', label: 'Fire (also LMB)' },
   { id: 'ability', label: 'Ability (also RMB)' },
+  { id: 'guard', label: 'Guard (katana / shield, hold)' },
   { id: 'scoreboard', label: 'Scoreboard' },
   { id: 'chat', label: 'Chat' },
   { id: 'taunt', label: 'Taunt (equipped emote)' },
@@ -831,6 +833,7 @@ export const DEFAULT_KEYBINDS: Record<KeybindAction, string> = {
   zoom: 'KeyC',
   fire: '', // LMB always fires; this key is optional
   ability: '', // RMB always fires the ability; this key is optional
+  guard: 'KeyQ', // hold with slot 3 out to parry / block
   scoreboard: 'Tab',
   chat: 'KeyY',
   taunt: 'KeyG',

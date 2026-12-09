@@ -4055,11 +4055,12 @@ export class Game {
     }
     this.weaponWasReady = ready;
 
-    // RMB is the character ability — EXCEPT with the katana or the riot shield
-    // out on slot 3, where holding it raises the guard instead.
+    // RMB is ALWAYS the character ability. The slot-3 guard rides its own held
+    // key (Settings → Controls, Q by default), so a katana or shield pick never
+    // takes the ability away.
     const guardSlot = this.activeSlot === 'melee' && this.localLoadout.melee !== 'blade';
-    this.setGuard(guardSlot && input.ability && !dead && !this.inCountdown);
-    if (input.abilityPressed && !dead && !this.inCountdown && !guardSlot && !(this.taunt && !this.taunt.cancelled)) {
+    this.setGuard(guardSlot && input.guard && !dead && !this.inCountdown);
+    if (input.abilityPressed && !dead && !this.inCountdown && !(this.taunt && !this.taunt.cancelled)) {
       this.useAbility();
     }
     // A cancelled taunt (jump) hands aim and fire back at once, while the camera glides home.
@@ -4644,9 +4645,12 @@ export class Game {
       const hl = Math.max(1e-4, Math.hypot(dx, dz));
       const facing = (this.tmpForward.x * dx + this.tmpForward.z * dz) / hl;
       // Turn away and the pop only clips you: -0.25 is a hard turn, 1 is facing it.
+      // Turn away and the pop still clips you (a flash lands on you either way);
+      // facing it is the full effect. The floor is high enough that a flash in
+      // your space always reads as a blind, not a flicker.
       const turn = Math.max(0, Math.min(1, (facing + 0.25) / 1.25));
-      const falloff = 1 - 0.45 * Math.min(1, dist / FLASH_RADIUS);
-      const ms = FLASH_BLIND_S * 1000 * falloff * (0.15 + 0.85 * turn);
+      const falloff = 1 - 0.4 * Math.min(1, dist / FLASH_RADIUS);
+      const ms = FLASH_BLIND_S * 1000 * falloff * (0.45 + 0.55 * turn);
       if (ms > this.blindUntil - now) {
         this.blindUntil = now + ms;
         this.blindTotal = ms;

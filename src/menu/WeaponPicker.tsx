@@ -142,7 +142,7 @@ export function WeaponPicker({
       />
       <div className='flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-white/10 pt-2 font-sans text-[9px] uppercase tracking-[0.12em] text-white/40'>
         <span>
-          <span className='text-white/70'>3</span> RMB guards (katana / shield)
+          <span className='text-white/70'>3</span> guard key (Q) for katana / shield
         </span>
         <span>
           <span className='text-white/70'>4</span> fires the utility

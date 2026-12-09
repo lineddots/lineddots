@@ -278,7 +278,7 @@ const BlindOverlay = memo(function BlindOverlay({ blind }: { blind: number }) {
     <div
       aria-hidden
       className='pointer-events-none absolute inset-0 z-20 bg-white'
-      style={{ opacity: 0.94 * a }}
+      style={{ opacity: a }}
     />
   );
 });
