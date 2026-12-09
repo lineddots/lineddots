@@ -94,6 +94,14 @@ export function ProfileBlock({
             {name}
           </span>
           <NameBadges admin={account.isAdmin} verified={account.isVerified} size={13} />
+          {account.isPlus && (
+            <span
+              title='Lined Plus member'
+              className='shrink-0 border border-amber-300/40 bg-amber-400/10 px-1 py-px font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-amber-200'
+            >
+              Plus
+            </span>
+          )}
           {titleText && <span className='menu-profile-title truncate'>{titleText}</span>}
         </span>
         <XpBar frac={xpFraction(profile)} className='mt-2' />

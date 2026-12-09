@@ -282,3 +282,35 @@ seller, createdAt, item, tier, suggested}`); `GET /api/trades` → `{ incoming, 
 - Taunts are ignored outside an `active` room (map vote / podium / dead players); verified with a scripted
   15-frag duel: a dead player's `taunt` is dropped, and match end credits the equipped Tracked item
   (`attrs.kills` = counted frags).
+
+## 12. Lined Plus (paid membership)
+
+A monthly Stripe subscription, cosmetic-and-credits only: it never changes aim, movement, damage or
+visibility. `server/subscription.ts`, tables `lined_memberships`, `lined_billing_events`,
+`lined_billing_grants`.
+
+- **Checkout.** `POST /api/subscription/checkout` (signed in) creates a Stripe Checkout session with
+  `mode=subscription`, our `price`, `client_reference_id` = account id, and
+  `subscription_data[metadata][user_id]` = account id (so later subscription/invoice events can find the
+  account). The response is `{ url }`; the client redirects to Stripe's hosted page. No card data touches
+  this server, and no SDK is used: the API is called with a form-encoded POST.
+- **Portal.** `POST /api/subscription/portal` opens Stripe's hosted customer portal (change card, cancel,
+  invoices) for an account that already has a Stripe customer.
+- **Webhook.** `POST /api/subscription/webhook` is called by Stripe. The signature is checked against the
+  **raw** body (HMAC-SHA256 over `<t>.<body>`, `t=` drift limited to five minutes) before the event is
+  read. Handled events: `checkout.session.completed` (reads the subscription for its period end),
+  `customer.subscription.created|updated|deleted` (status, period end, cancel-at-period-end),
+  `invoice.paid` (grants the month), `invoice.payment_failed` (marks `past_due`). Event ids are recorded,
+  so a redelivery is acknowledged and skipped.
+- **Benefits.** Each paid `subscription_create` / `subscription_cycle` invoice grants **1,500 credits**
+  and **1 free case roll** (`addCredits` / `addRolls`), claimed once per Stripe invoice id in
+  `lined_billing_grants` — a retry or a duplicate event cannot pay twice. Membership also sets the gold
+  **Plus** badge (`isPlus` in `/api/auth/me`). A $0 invoice (a full discount) grants nothing.
+- **Status.** `GET /api/subscription` → `{ configured, active, status, currentPeriodEnd,
+  cancelAtPeriodEnd, canManage, benefits, price }`. `active` means `status` is `active` or `past_due` and
+  the period end is still in the future — a canceled membership keeps access until that date. `price`
+  comes from the Stripe price object (10-minute cache), so the shop shows the real amount and interval.
+- **Config.** `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_WEBHOOK_SECRET`. With any of them unset the
+  shop says subscriptions are not open and every billing route answers `not_configured`. `STRIPE_API_BASE`
+  points the client at a stub for tests. In Stripe, point the webhook at
+  `https://<host>/api/subscription/webhook` and subscribe to the events above.

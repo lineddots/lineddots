@@ -31,6 +31,8 @@ import { startTradeSweep } from './trades';
 import { authRouter, adminUsernamesFromEnv } from './auth';
 // Authenticator-app second factor and passkeys (the routes live with the crypto).
 import { authFactorsRouter } from './auth-factors';
+// Lined Plus: the Stripe subscription, its webhook and the customer portal.
+import { subscriptionRouter } from './subscription';
 import { robotRouter } from './robot';
 import { friendsRouter, setFriendPresenceSource } from './friends';
 import { mountProfilePages } from './profile-pages';
@@ -108,7 +110,17 @@ app.use((_req, res, next) => {
 
 app.use(cookieParser());
 app.use('/api', protectApi);
-app.use(express.json({ limit: '16kb', inflate: false }));
+// `verify` keeps the raw bytes: the Stripe webhook signature covers the exact
+// body, so it cannot be checked against a re-serialized object.
+app.use(
+  express.json({
+    limit: '16kb',
+    inflate: false,
+    verify: (req, _res, buf) => {
+      (req as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buf);
+    },
+  }),
+);
 // Under-attack challenge endpoints + the browser-side solver (server/attack-mode.ts).
 app.use(attackRouter);
 // The switch can also work itself from page-request rate. Manual toggles always
@@ -143,6 +155,7 @@ app.get('/api/live', (_req, res) => {
 app.use('/api', releaseRouter);
 app.use('/api', authRouter);
 app.use('/api', authFactorsRouter);
+app.use('/api', subscriptionRouter);
 app.use('/api', robotRouter);
 app.use('/api', friendsRouter);
 app.use('/api', statsRouter);

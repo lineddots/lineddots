@@ -1,9 +1,10 @@
 import { apiFetch } from '../backend';
 // The Locker is the economy hub (docs/economy.md): a full-screen shell with
-// four tabs — Inventory (the 3D loadout + your item instances), Cases (the
-// reel, published odds), Market (fixed-price listings) and Trades (direct
-// offers). One shared economy state feeds all four; the server is the only
-// authority (equip / open / list / buy / trade are all round-trips).
+// five tabs — Inventory (the 3D loadout + your item instances), Cases (the
+// reel, published odds), Market (fixed-price listings), Trades (direct offers)
+// and Plus (the paid membership). One shared economy state feeds the item tabs;
+// the server is the only authority (equip / open / list / buy / trade / billing
+// are all round-trips).
 import './locker.css';
 import '../economy/economy.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -17,6 +18,7 @@ import { CasesTab } from '../economy/CasesTab';
 import { instSlot, instFullName } from '../economy/display';
 import { InventoryTab } from '../economy/InventoryTab';
 import { MarketTab } from '../economy/MarketTab';
+import { PlusTab } from '../economy/PlusTab';
 import { LOCKER_TAB_KEY } from '../economy/daily-case';
 import { Balance } from '../economy/parts';
 import { TradesTab } from '../economy/TradesTab';
@@ -24,12 +26,13 @@ import { useEconomy } from '../economy/useEconomy';
 import { CodeIcon } from '../inbox/icons';
 import { InboxPanel } from '../inbox/InboxPanel';
 
-export type LockerTab = 'inventory' | 'cases' | 'market' | 'trades';
+export type LockerTab = 'inventory' | 'cases' | 'market' | 'trades' | 'plus';
 const TABS: { id: LockerTab; label: string }[] = [
   { id: 'inventory', label: 'Inventory' },
   { id: 'cases', label: 'Cases' },
   { id: 'market', label: 'Market' },
   { id: 'trades', label: 'Trades' },
+  { id: 'plus', label: 'Plus' },
 ];
 
 const FOCUSABLE =
@@ -250,6 +253,7 @@ export function Locker({
       {tab === 'trades' && (
         <TradesTab econ={econ} loggedIn={loggedIn} offerUid={offerUid} clearOffer={() => setOfferUid(null)} myName={mock ? 'MockPlayer' : (account?.username ?? '')} />
       )}
+      {tab === 'plus' && <PlusTab loggedIn={loggedIn} />}
       {redeemOpen && (
         <InboxPanel
           onClose={() => setRedeemOpen(false)}

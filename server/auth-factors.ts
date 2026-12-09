@@ -32,6 +32,7 @@ import {
   findUserById,
   findUserByName,
   getTotp,
+  isPlus,
   insertPasskey,
   listPasskeys,
   logEvent,
@@ -748,7 +749,7 @@ authFactorsRouter.post('/auth/passkeys/login', (req, res) => {
   touchPasskey(record.id, checked.counter);
   mintSession(res, user.id);
   logEvent({ event: 'passkey.login', actorId: user.id, actorName: user.username, ip: clientIp(req) });
-  res.json({ user: userJson(publicUser(user)) });
+  res.json({ user: userJson(publicUser(user, isPlus(user.id))) });
 });
 
 // Password login step 2: the ticket proves the password already checked out, so
@@ -786,7 +787,7 @@ authFactorsRouter.post('/auth/login/totp', (req, res) => {
     // The factor was turned off between the two steps: finish the login.
     consumeLoginTicket(hash);
     mintSession(res, user.id);
-    res.json({ user: userJson(publicUser(user)) });
+    res.json({ user: userJson(publicUser(user, isPlus(user.id))) });
     return;
   }
   const step = verifyTotpCode(totp.secret, code, Date.now());
@@ -808,7 +809,7 @@ authFactorsRouter.post('/auth/login/totp', (req, res) => {
   consumeLoginTicket(hash);
   mintSession(res, user.id);
   logEvent({ event: 'login', actorId: user.id, actorName: user.username, ip: clientIp(req), detail: { twoFactor: 'totp' } });
-  res.json({ user: userJson(publicUser(user)) });
+  res.json({ user: userJson(publicUser(user, isPlus(user.id))) });
 });
 
 export { LOGIN_TICKET_TTL_MS, LOGIN_TICKET_MAX_TRIES, sha256Hex };

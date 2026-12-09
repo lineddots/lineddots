@@ -14,6 +14,7 @@ import {
   findUserByName,
   getTotp,
   hasRecoveryCode,
+  isPlus,
   logEvent,
   recoveryUserForCode,
   SESSION_MAX_AGE,
@@ -113,10 +114,16 @@ const normalizeRecoveryCode = (raw: string): string =>
   raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
 const hashRecoveryCode = (normalized: string): string =>
   createHash('sha256').update(normalized).digest('hex');
-export const publicUser = (u: { username: string; isAdmin: boolean; isVerified: boolean }) => ({
+// The account flags a client may see. `plus` is the paid membership badge
+// (server/subscription.ts); the billing details themselves never leave the API.
+export const publicUser = (
+  u: { username: string; isAdmin: boolean; isVerified: boolean },
+  plus = false,
+) => ({
   username: u.username,
   isAdmin: u.isAdmin,
   isVerified: u.isVerified,
+  isPlus: plus,
 });
 
 // Start a session for an account and hand the browser its cookie. Shared by the
@@ -160,7 +167,12 @@ authRouter.get('/auth/me', (req, res) => {
   }
   res.json({
     user: user
-      ? { username: user.username, isAdmin: user.isAdmin, isVerified: user.isVerified }
+      ? {
+          username: user.username,
+          isAdmin: user.isAdmin,
+          isVerified: user.isVerified,
+          isPlus: isPlus(user.id),
+        }
       : null,
   });
 });
@@ -233,7 +245,7 @@ authRouter.post('/auth/recovery/redeem', (req, res) => {
     actorName: user.username,
     ip: clientIp(req),
   });
-  res.json({ user: publicUser(user) });
+  res.json({ user: publicUser(user, isPlus(user.id)) });
 });
 
 authRouter.post('/auth/register', async (req, res, next) => {
@@ -308,7 +320,14 @@ authRouter.post('/auth/register', async (req, res, next) => {
     // The first account on a fresh DB is promoted to admin by createUser, so
     // report the stored flags rather than assuming a fresh account is a player.
     const acct = findUserById(id);
-    res.json({ user: { username, isAdmin: !!acct?.isAdmin, isVerified: !!acct?.isVerified } });
+    res.json({
+      user: {
+        username,
+        isAdmin: !!acct?.isAdmin,
+        isVerified: !!acct?.isVerified,
+        isPlus: isPlus(id),
+      },
+    });
   } catch (err) {
     next(err);
   }
@@ -370,7 +389,12 @@ authRouter.post('/auth/login', async (req, res, next) => {
     mintSession(res, user!.id);
     logEvent({ event: 'login', actorId: user!.id, actorName: user!.username, ip: clientIp(req) });
     res.json({
-      user: { username: user!.username, isAdmin: !!acct?.isAdmin, isVerified: !!acct?.isVerified },
+      user: {
+        username: user!.username,
+        isAdmin: !!acct?.isAdmin,
+        isVerified: !!acct?.isVerified,
+        isPlus: isPlus(user!.id),
+      },
     });
   } catch (err) {
     next(err);

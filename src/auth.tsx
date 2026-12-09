@@ -16,7 +16,12 @@ import {
 // httpOnly cookie set by the server, so the client only holds the username (or
 // null = guest). Progression is bound to the account server-side.
 
-export type Account = { username: string; isAdmin: boolean; isVerified: boolean } | null;
+export type Account = {
+  username: string;
+  isAdmin: boolean;
+  isVerified: boolean;
+  isPlus: boolean; // paid membership badge (server/subscription.ts)
+} | null;
 
 // What the account has turned on for sign-in (the TOTP secret never leaves the
 // server; passkeys are listed by name only).
@@ -55,7 +60,7 @@ export type AuthApi = {
 };
 
 type AuthResponse = {
-  user?: { username: string; isAdmin?: boolean; isVerified?: boolean };
+  user?: { username: string; isAdmin?: boolean; isVerified?: boolean; isPlus?: boolean };
   twoFactor?: string;
   ticket?: string;
 };
@@ -82,6 +87,7 @@ const accountFrom = (u: AuthResponse['user'], fallback: string): Account => ({
   username: u?.username ?? fallback,
   isAdmin: !!u?.isAdmin,
   isVerified: !!u?.isVerified,
+  isPlus: !!u?.isPlus,
 });
 
 export function useAuth(): AuthApi {
