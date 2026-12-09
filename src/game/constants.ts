@@ -227,8 +227,8 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
   // close the distance; a hit is a hit (no headshot bonus).
   // The blade has no magazine (the fields are unused; melee never spends a round).
   blade: { id: 'blade', name: 'Blade', damage: 55, headshotDamage: 55, cooldown: 0.65, range: 2.6, mag: 1, reload: 0 },
-  // Katana: a little more reach, a little less damage. Holding RMB raises a
-  // parry that deflects one frontal shot inside KATANA_PARRY_MS.
+  // Katana: a little more reach, a little less damage. Holding the guard key
+  // deflects frontal shots while held; each deflect costs a short recovery.
   katana: { id: 'katana', name: 'Katana', damage: 48, headshotDamage: 48, cooldown: 0.7, range: 3.0, mag: 1, reload: 0 },
   // Riot shield: a short bash, and a held block that eats SHIELD_BREAK_HITS
   // frontal shots before it breaks for the rest of the life.
@@ -249,14 +249,12 @@ export const FRAG_RECHARGE_S = 14; // seconds to get another frag
 // ── Slot 3 guard (katana parry / riot-shield block) ─────────────────────────
 // Hold RMB with slot 3 out to guard instead of using the character ability. A
 // guard only stops damage from the FRONT cone, and only from shots: a frag
-// blast still hurts. The katana's parry is a timing window (skill), the shield
-// is a held block with a durability (a resource).
+// blast still hurts. The katana parries while the guard is held (each deflect
+// costs a recovery), the shield blocks with a durability (a resource).
 //   GUARD_CONE_DEG    — half-angle of the frontal cone a guard covers.
-//   KATANA_PARRY_MS   — how long a raised katana deflects, from the raise.
 //   KATANA_PARRY_GAP_MS — the recovery after a parry before the next can land.
 //   SHIELD_BREAK_HITS — blocked shots the shield survives before it breaks.
 export const GUARD_CONE_DEG = 60;
-export const KATANA_PARRY_MS = 320;
 export const KATANA_PARRY_GAP_MS = 240;
 export const SHIELD_BREAK_HITS = 5;
 

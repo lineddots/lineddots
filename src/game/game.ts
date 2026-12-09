@@ -53,7 +53,6 @@ import {
   FRAG_RADIUS,
   FRAG_RECHARGE_S,
   GUARD_CONE_DEG,
-  KATANA_PARRY_MS,
   KATANA_PARRY_GAP_MS,
   SHIELD_BREAK_HITS,
   MEDKIT_HEAL,
@@ -473,8 +472,9 @@ export class Game {
   // The katana deflects inside a short parry window; the shield blocks until its
   // durability is spent. Both only stop shots, never a frag blast.
   private guardOn = false;
-  private guardRaisedAt = 0;
   private katanaReadyAt = 0; // the parry's recovery after a deflected shot
+  private shieldGuard = 0; // 0..1 eased raise of the shield plate
+  private shieldRaise = 0; // 0..1 eased slide of the plate into view
   private shieldHits = SHIELD_BREAK_HITS; // shield durability, reset each life
   private blockedFlash = 0; // id of the last blocked hit (the HUD's "BLOCKED")
   private blindUntil = 0; // performance.now() ms the flashbang white-out ends
@@ -488,7 +488,7 @@ export class Game {
     untilMs: number;
     pos: GrenadeVec;
   }[] = [];
-  private shieldProp: ENG.Mesh | null = null; // first-person riot-shield plate
+  private shieldProp: ENG.Group | null = null; // first-person riot-shield plate
   // Magazines (rounds left per gun) + the running reload. A gun never fills two
   // slots, so one map is enough; the server mirrors it for online ammo.
   private mags = new Map<GunId, number>();
@@ -4196,12 +4196,11 @@ export class Game {
   }
 
   // ── Slot 3 guard ─────────────────────────────────────────────────────────
-  // Hold RMB with the katana or the riot shield out. The blade keeps the
-  // character ability on RMB, and so do the gun slots.
+  // Hold the guard key with the katana or the riot shield out. The blade has no
+  // guard, and RMB stays the character ability on every slot.
   private setGuard(on: boolean) {
     if (on === this.guardOn) return;
     this.guardOn = on;
-    if (on) this.guardRaisedAt = performance.now();
     this.net?.sendGuard(on);
     this.emitHud();
   }
@@ -4226,7 +4225,9 @@ export class Game {
       if (this.shieldHits <= 0) return false; // broken for this life
       this.shieldHits -= 1;
     } else {
-      if (now - this.guardRaisedAt > KATANA_PARRY_MS || now < this.katanaReadyAt) return false;
+      // The parry stays live for as long as the key is held: a deflect only
+      // costs the short recovery, so holding the guard is what a player expects.
+      if (now < this.katanaReadyAt) return false;
       this.katanaReadyAt = now + KATANA_PARRY_GAP_MS;
     }
     this.onBlocked();
@@ -4714,11 +4715,17 @@ export class Game {
         this.smokeClouds.splice(i, 1);
         continue;
       }
-      const grow = Math.min(1, age / 700);
-      const fadeOut = Math.min(1, left / 1400);
-      const alpha = 0.62 * grow * fadeOut;
+      // Eased both ways: the cloud blooms open, holds, then thins out. A linear
+      // ramp pops at the start and stops dead at the end.
+      const inRaw = Math.min(1, age / 900);
+      const outRaw = Math.min(1, left / 1800);
+      const grow = inRaw * inRaw * (3 - 2 * inRaw);
+      const fadeOut = outRaw * outRaw * (3 - 2 * outRaw);
+      if (inRaw >= 1 && fadeOut >= 1) continue; // settled cloud: nothing to animate
+      const alpha = 0.66 * grow * fadeOut;
       for (const m of s.mats) (m as ENG.MeshStandardMaterial).opacity = alpha;
-      s.group.scale.setScalar(0.6 + 0.4 * grow);
+      s.group.scale.setScalar(0.55 + 0.45 * grow);
+      s.group.position.y = s.pos.y + 0.12 * grow;
     }
   }
 
@@ -4968,7 +4975,7 @@ export class Game {
     iv.group.visible = inFirstPerson && (melee || utility);
     iv.blade.visible = melee && !shieldOut;
     iv.frag.visible = utility;
-    this.syncShieldProp(shieldOut, iv.group);
+    this.syncShieldProp(shieldOut, iv.group, dt);
     if (!iv.group.visible) return;
     iv.group.position.set(this.viewmodelOffset.x, this.viewmodelOffset.y, this.viewmodelOffset.z);
     this.meleeSwing *= Math.exp(-9 * dt);
@@ -4982,39 +4989,100 @@ export class Game {
     iv.frag.rotation.set(-0.2 - this.throwPose * 0.9, 0.5, 0.1);
   }
 
-  // The riot shield's first-person plate (lazy, one mesh for the match). Shown
-  // only with slot 3 + the shield out; it slides up when the guard is raised.
-  private syncShieldProp(shieldOut: boolean, parent: ENG.Object3D) {
-    if (!shieldOut) {
+  // The riot shield's first-person plate (built once, shared for the match).
+  // A curved three-panel face with a viewport, a lit rim and bolts, so it reads
+  // as equipment rather than a grey slab. Shown only with slot 3 + the shield
+  // out; the raise eases so the plate slides into the view instead of popping.
+  private syncShieldProp(shieldOut: boolean, parent: ENG.Object3D, dt: number) {
+    const ease = (cur: number, target: number) => cur + (target - cur) * (1 - Math.exp(-14 * dt));
+    this.shieldRaise = ease(this.shieldRaise, shieldOut ? 1 : 0);
+    this.shieldGuard = ease(this.shieldGuard, this.guardOn ? 1 : 0);
+    if (!shieldOut && this.shieldRaise < 0.01) {
       if (this.shieldProp) this.shieldProp.visible = false;
       return;
     }
     if (!this.shieldProp) {
-      const geo = new ENG.BoxGeometry(0.62, 0.78, 0.05);
-      const mat = new ENG.MeshStandardMaterial({
-        color: 0x39424f,
-        roughness: 0.55,
-        metalness: 0.35,
-        emissive: 0x0d1a24,
-        emissiveIntensity: 0.8,
-      });
-      const plate = new ENG.Mesh(geo, mat);
-      // A lit band across the plate, so it reads as equipment not a grey slab.
-      const band = new ENG.Mesh(
-        new ENG.BoxGeometry(0.5, 0.05, 0.012),
-        new ENG.MeshBasicMaterial({ color: 0x9ff4ff, toneMapped: false }),
-      );
-      band.position.set(0, 0.16, -0.032);
-      plate.add(band);
-      parent.add(plate);
-      this.shieldProp = plate;
+      this.shieldProp = this.buildShieldProp();
+      parent.add(this.shieldProp);
     }
     const s = this.shieldProp;
     s.visible = true;
-    const raise = this.guardOn ? 1 : 0;
-    s.position.set(0.24 - raise * 0.12, -0.24 + raise * 0.07, -0.46 + raise * 0.03);
+    const slide = this.shieldRaise;
+    const raise = this.shieldGuard;
+    // Slide up from below the view, then lift across the body while guarding.
+    s.position.set(
+      0.24 - raise * 0.12,
+      -0.24 - (1 - slide) * 0.5 + raise * 0.07,
+      -0.46 + raise * 0.03,
+    );
     s.rotation.set(-0.06 + raise * 0.02, -0.42 + raise * 0.12, 0.05);
     s.scale.setScalar(0.9);
+  }
+
+  private buildShieldProp(): ENG.Group {
+    const group = new ENG.Group();
+    const shell = new ENG.MeshStandardMaterial({
+      color: 0x33404d,
+      roughness: 0.48,
+      metalness: 0.55,
+      emissive: 0x0b1620,
+      emissiveIntensity: 0.7,
+    });
+    const trim = new ENG.MeshStandardMaterial({ color: 0x171d24, roughness: 0.75, metalness: 0.4 });
+    const glass = new ENG.MeshStandardMaterial({
+      color: 0x9fd8ff,
+      roughness: 0.08,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.3,
+      emissive: 0x1d4a63,
+      emissiveIntensity: 0.8,
+      depthWrite: false,
+    });
+    const lit = new ENG.MeshBasicMaterial({ color: 0x9ff4ff, toneMapped: false });
+
+    // Curved face: a flat centre panel with two side panels angled back.
+    const centre = new ENG.Mesh(new ENG.BoxGeometry(0.26, 0.8, 0.045), shell);
+    group.add(centre);
+    for (const side of [-1, 1]) {
+      const panel = new ENG.Mesh(new ENG.BoxGeometry(0.19, 0.78, 0.04), shell);
+      panel.position.set(side * 0.215, 0, 0.035);
+      panel.rotation.y = side * 0.38;
+      group.add(panel);
+    }
+    // Dark rim rails top and bottom, and a lit strip just under the top one.
+    for (const y of [0.41, -0.41]) {
+      const rail = new ENG.Mesh(new ENG.BoxGeometry(0.62, 0.035, 0.06), trim);
+      rail.position.set(0, y, 0.01);
+      group.add(rail);
+    }
+    const strip = new ENG.Mesh(new ENG.BoxGeometry(0.44, 0.018, 0.012), lit);
+    strip.position.set(0, 0.36, -0.028);
+    group.add(strip);
+    // Viewport slit at eye height, so the guard never reads as a blindfold.
+    const window = new ENG.Mesh(new ENG.BoxGeometry(0.21, 0.11, 0.02), glass);
+    window.position.set(0, 0.19, -0.03);
+    group.add(window);
+    // Bash plate and four bolts down the centre.
+    const plate = new ENG.Mesh(new ENG.BoxGeometry(0.13, 0.17, 0.012), trim);
+    plate.position.set(0, -0.1, -0.03);
+    group.add(plate);
+    for (const bx of [-0.075, 0.075]) {
+      for (const by of [-0.02, 0.28]) {
+        const bolt = new ENG.Mesh(new ENG.CylinderGeometry(0.011, 0.011, 0.012, 6), lit);
+        bolt.rotation.x = Math.PI / 2;
+        bolt.position.set(bx, by, -0.026);
+        group.add(bolt);
+      }
+    }
+    // A lit edge line down each side panel, the strong silhouette read.
+    for (const side of [-1, 1]) {
+      const edge = new ENG.Mesh(new ENG.BoxGeometry(0.012, 0.7, 0.01), lit);
+      edge.position.set(side * 0.3, 0, 0.085);
+      edge.rotation.y = side * 0.38;
+      group.add(edge);
+    }
+    return group;
   }
 
   private handleFire() {

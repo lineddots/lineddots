@@ -39,6 +39,7 @@
 //
 // Run: linedx scripts/supervisor.mjs
 
+import crypto from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
@@ -66,6 +67,10 @@ const DRAIN_MAX_MS = Math.max(60_000, parseInt(process.env.DRAIN_MAX_MS || Strin
 const BOOT_TIMEOUT_MS = Math.max(10_000, parseInt(process.env.BOOT_TIMEOUT_MS || '90000', 10));
 const DATA_DIR = process.env.DATA_DIR || path.join(APP_DIR, 'data');
 const INTERNAL_HOST = '127.0.0.1';
+// The app child asks for an immediate poll through the control route below. The
+// token is made here and handed to the child only, so an outside caller cannot
+// make the container swap in a release.
+const CONTROL_TOKEN = process.env.SUPERVISOR_TOKEN || crypto.randomUUID();
 const PORT_BASE = parseInt(process.env.SLOT_PORT_BASE || '9100', 10);
 
 const APP_FILES = ['server', 'src/game', 'package.json', 'tsconfig.json', 'tsconfig.server.json'];
@@ -113,6 +118,9 @@ function spawnSlot(dir, id) {
     PORT: String(port),
     HOST: INTERNAL_HOST,
     DATA_DIR,
+    // Where the child reaches this supervisor (status + update control).
+    SUPERVISOR_PORT: String(PORT),
+    SUPERVISOR_TOKEN: CONTROL_TOKEN,
   };
   delete env.APP_DIR;
   const child = spawn(command, args, {
@@ -405,6 +413,30 @@ function sendJSON(res, status, body) {
 }
 
 const server = http.createServer((req, res) => {
+  // The admin console's Update tab asks for a poll now instead of waiting for
+  // the next tick. POST only, and only with the token the child was handed.
+  if (req.url === '/__supervisor/update') {
+    req.resume();
+    if (req.method !== 'POST') {
+      sendJSON(res, 405, { ok: false, error: 'post_required' });
+      return;
+    }
+    const given = typeof req.headers['x-supervisor-token'] === 'string' ? req.headers['x-supervisor-token'] : '';
+    const a = Buffer.from(given);
+    const b = Buffer.from(CONTROL_TOKEN);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      sendJSON(res, 403, { ok: false, error: 'forbidden' });
+      return;
+    }
+    if (!SELF_UPDATE || stopping) {
+      sendJSON(res, 409, { ok: false, error: 'self_update_off', updating });
+      return;
+    }
+    schedulePoll(0);
+    log('update requested from the app');
+    sendJSON(res, 200, { ok: true, updating });
+    return;
+  }
   if (req.url === '/__supervisor/status') {
     sendJSON(res, 200, {
       commit: runningSha,
@@ -518,15 +550,39 @@ async function boot() {
   server.listen(PORT, '0.0.0.0', () => log(`listening on :${PORT}`));
 }
 
+/** @type {NodeJS.Timeout | null} */
+let pollTimer = null;
+
+/** Run a poll in `ms` unless one is already queued. */
+function schedulePoll(ms) {
+  if (pollTimer || stopping || !SELF_UPDATE) return;
+  pollTimer = setTimeout(() => {
+    pollTimer = null;
+    void poll();
+  }, ms);
+  pollTimer.unref();
+}
+
+let pollRunning = false;
+
 async function poll() {
   if (!SELF_UPDATE || stopping) return;
+  // A control request can land during a poll (or a swap); keep one in flight and
+  // let the next tick carry on, so the loop never runs twice or stops early.
+  if (pollRunning) {
+    schedulePoll(POLL_MS);
+    return;
+  }
+  pollRunning = true;
   try {
     const sha = await releaseSha();
     if (sha !== runningSha) await applyUpdate(sha);
   } catch {
     // A flaky network or the API rate limit is not an outage: try again next tick.
+  } finally {
+    pollRunning = false;
   }
-  setTimeout(poll, POLL_MS).unref();
+  schedulePoll(POLL_MS);
 }
 
 process.on('SIGTERM', () => {
@@ -550,4 +606,4 @@ setInterval(() => {
 }, 15_000).unref();
 
 await boot();
-if (SELF_UPDATE) setTimeout(poll, 5_000).unref();
+if (SELF_UPDATE) schedulePoll(5_000);

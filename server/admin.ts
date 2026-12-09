@@ -769,3 +769,124 @@ adminRouter.post('/edge/attack-mode', (req, res) => {
   });
   res.json({ ok: true, attackMode });
 });
+
+// ── Update: what the container runs, what is published, and a poll now ──────
+// The supervisor (scripts/supervisor.mjs) polls the release feed every five
+// minutes and swaps the app process behind a proxy. This pair lets staff see
+// that state and skip the wait. The supervisor's control route takes a token
+// only the container's process tree knows, so this route cannot be used as a
+// remote "update now" button by anyone else.
+
+const UPDATE_FEED =
+  process.env.UPDATE_FEED_URL || 'https://api.github.com/repos/lineddots/lineddots/releases/tags/app-latest';
+const UPDATE_FEED_TTL_MS = 30_000;
+const SUPERVISOR_TIMEOUT_MS = 6_000;
+
+/** The supervisor's own port. The child's PORT is its private slot port. */
+const supervisorBase = (): string => {
+  const port = process.env.SUPERVISOR_PORT;
+  return /^\d{2,5}$/.test(port ?? '') ? `http://127.0.0.1:${port}` : '';
+};
+
+type SupervisorState = { commit: string; updating: boolean };
+
+async function supervisorState(): Promise<SupervisorState | null> {
+  const base = supervisorBase();
+  if (!base) return null;
+  try {
+    const res = await fetch(`${base}/__supervisor/status`, {
+      headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(SUPERVISOR_TIMEOUT_MS),
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { commit?: unknown; updating?: unknown };
+    return {
+      commit: typeof body.commit === 'string' ? body.commit : '',
+      updating: body.updating === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+// The newest published app release, from the asset name the supervisor reads
+// too (`lined-app-<sha>.tar.gz`). Cached so a tab polling every 10 s cannot
+// burn GitHub's unauthenticated rate limit.
+let latestCache: { at: number; sha: string } = { at: 0, sha: '' };
+
+async function latestReleaseSha(): Promise<string> {
+  if (latestCache.at && Date.now() - latestCache.at < UPDATE_FEED_TTL_MS) return latestCache.sha;
+  try {
+    const res = await fetch(UPDATE_FEED, {
+      headers: { accept: 'application/vnd.github+json', 'user-agent': 'lined-ops' },
+      signal: AbortSignal.timeout(SUPERVISOR_TIMEOUT_MS + 4_000),
+    });
+    if (!res.ok) throw new Error(`http_${res.status}`);
+    const body = (await res.json()) as { sha?: unknown; assets?: unknown };
+    let sha = typeof body.sha === 'string' ? body.sha : '';
+    if (!sha && Array.isArray(body.assets)) {
+      for (const asset of body.assets) {
+        const name = (asset as { name?: unknown })?.name;
+        const m = /^lined-app-([0-9a-f]{7,40})\.tar\.gz$/.exec(String(name ?? ''));
+        if (m) {
+          sha = m[1];
+          break;
+        }
+      }
+    }
+    latestCache = { at: Date.now(), sha };
+    return sha;
+  } catch {
+    // Keep the last good answer; the tab shows the checked time either way.
+    return latestCache.sha;
+  }
+}
+
+adminRouter.get('/update', async (_req, res) => {
+  const [sup, latest] = await Promise.all([supervisorState(), latestReleaseSha()]);
+  res.json({
+    running: sup?.commit ?? '',
+    latest,
+    updating: sup?.updating ?? false,
+    checkedAt: Date.now(),
+  });
+});
+
+adminRouter.post('/update', async (req, res) => {
+  // Session only, like every other state-changing route: a read token cannot
+  // trigger a deploy.
+  if (denyToken(req, res)) return;
+  const base = supervisorBase();
+  const token = process.env.SUPERVISOR_TOKEN ?? '';
+  if (!base || !token) {
+    res.status(503).json({ ok: false, error: 'supervisor_unavailable', updating: false });
+    return;
+  }
+  try {
+    const r = await fetch(`${base}/__supervisor/update`, {
+      method: 'POST',
+      headers: { 'x-supervisor-token': token },
+      signal: AbortSignal.timeout(SUPERVISOR_TIMEOUT_MS),
+    });
+    const body = (await r.json().catch(() => ({}))) as { ok?: unknown; updating?: unknown; error?: unknown };
+    const admin = (req as AdminRequest).admin;
+    logEvent({
+      event: 'admin.update_request',
+      actorId: admin.id,
+      actorName: admin.username,
+      detail: { ok: r.ok, error: typeof body.error === 'string' ? body.error : '' },
+      ip: clientIp(req),
+    });
+    if (!r.ok) {
+      res.status(503).json({
+        ok: false,
+        error: typeof body.error === 'string' ? body.error : 'supervisor_unavailable',
+        updating: body.updating === true,
+      });
+      return;
+    }
+    res.json({ ok: true, updating: body.updating === true });
+  } catch {
+    res.status(503).json({ ok: false, error: 'supervisor_unavailable', updating: false });
+  }
+});

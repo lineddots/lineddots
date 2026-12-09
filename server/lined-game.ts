@@ -57,7 +57,6 @@ import {
   isMeleeWeapon,
   countsAccuracy,
   GUARD_CONE_DEG,
-  KATANA_PARRY_MS,
   KATANA_PARRY_GAP_MS,
   SHIELD_BREAK_HITS,
   MEDKIT_HEAL,
@@ -2497,8 +2496,9 @@ export function attachLinedWs(wss: WebSocketServer) {
       if (dot < Math.cos((GUARD_CONE_DEG * Math.PI) / 180)) return false; // hit from the side/back
     }
     if (victim.melee === 'katana') {
-      // Only inside the parry window, and not during the recovery after a block.
-      if (now - victim.guardSince > KATANA_PARRY_MS || now < victim.guardReadyAt) return false;
+      // The parry is live while the key is held; a deflect only costs the
+      // recovery, so holding the guard keeps deflecting.
+      if (now < victim.guardReadyAt) return false;
       victim.guardReadyAt = now + KATANA_PARRY_GAP_MS;
       return true;
     }

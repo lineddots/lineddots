@@ -13,6 +13,7 @@ import { EdgeTab } from './admin/AdminEdge';
 import { AnticheatTab } from './admin/AdminAnticheat';
 import { AnalysisTab } from './admin/AdminAnalysis';
 import { AdminBansTab } from './admin/AdminBans';
+import { AdminUpdateTab } from './admin/AdminUpdate';
 import { AdminCodesTab } from './admin/AdminCodes';
 import { AdminGiftsTab } from './admin/AdminGifts';
 import { getJSON, type LiveCounts } from './admin/api';
@@ -38,7 +39,8 @@ type Tab =
   | 'codes'
   | 'gifts'
   | 'tickets'
-  | 'feedback';
+  | 'feedback'
+  | 'update';
 const GROUPS: { label: string; tabs: { id: Tab; label: string }[] }[] = [
   {
     label: 'Observe',
@@ -65,6 +67,7 @@ const GROUPS: { label: string; tabs: { id: Tab; label: string }[] }[] = [
       { id: 'gifts', label: 'Gifts' },
       { id: 'tickets', label: 'Tickets' },
       { id: 'feedback', label: 'Feedback' },
+      { id: 'update', label: 'Update' },
     ],
   },
 ];
@@ -216,6 +219,7 @@ export default function AdminDashboard() {
         {tab === 'gifts' && <AdminGiftsTab key={player ?? ''} initialPlayer={player} />}
         {tab === 'tickets' && <TicketsTab />}
         {tab === 'feedback' && <FeedbackTab onCounts={setOpenFeedback} />}
+        {tab === 'update' && <AdminUpdateTab />}
       </main>
     </div>
   );
