@@ -202,6 +202,12 @@ const KILLCAM_CAM_Y = 0.7; // lens height above their feet (below the focus → 
 const KILLCAM_WALL_MARGIN = 0.3; // sphere-sweep radius: the lens stays this far off walls
 const KILLCAM_FOV = 58; // tighter than gameplay FOV → a portrait, not a wide shot
 
+// Spectator freecam flight: base speed in m/s, the dash-key multiplier, and how
+// far past the arena bounds the camera may go.
+const FREECAM_SPEED = 11;
+const FREECAM_BOOST = 3;
+const FREECAM_MARGIN = 30;
+
 // Play-of-the-Match replay bodies (one per player): pre-built one at a time in
 // live play every REPLAY_WARM_SEC and reused across the cinematic's segments, so
 // match end never builds a crowd of characters on one frame.
@@ -570,6 +576,11 @@ export class Game {
   // no pos upload). The camera rides `spectatedId`'s first-person POV.
   private spectator = false;
   private spectatedId: string | null = null;
+  // Spectator freecam: a detached camera flown with the movement keys. It only
+  // renders a match the server already simulates, so it changes nothing.
+  private freecam = false;
+  private readonly freecamPos = new ENG.Vector3();
+  private readonly freecamVel = new ENG.Vector3();
   // When set, buildViewmodel() uses this finish (the watched player's gun skin)
   // instead of the local player's; cleared outside spectator mode.
   private viewmodelFinishOverride: string | null = null;
@@ -2790,6 +2801,7 @@ export class Game {
       this.killcam = null;
     } else {
       this.spectatedId = null;
+      this.freecam = false;
       this.viewmodelFinishOverride = null;
     }
     this.applyMultiplayerState();
@@ -2826,6 +2838,77 @@ export class Game {
   spectateByIndex(i: number) {
     const list = this.spectateList();
     if (i >= 0 && i < list.length) this.setSpectated(list[i].id);
+  }
+
+  // ── Freecam (spectators only) ───────────────────────────────────────────
+  // A detached camera: look with the mouse, fly with WASD, Space/Ctrl for
+  // up/down, Shift for speed. It never touches the watched player, scoring or
+  // input, so it is a view and not an advantage.
+  isFreecam(): boolean {
+    return this.freecam;
+  }
+
+  toggleFreecam() {
+    this.setFreecam(!this.freecam);
+  }
+
+  setFreecam(on: boolean) {
+    if (!this.spectator || on === this.freecam) return;
+    this.freecam = on;
+    this.freecamVel.set(0, 0, 0);
+    if (on) {
+      // Start at the current camera so turning freecam on never cuts the view.
+      const snap = this.spectatedId ? this.net?.remotes.get(this.spectatedId) : null;
+      if (snap) {
+        this.freecamPos.set(snap.pos.x, snap.pos.y + EYE_HEIGHT, snap.pos.z);
+        this.player.yaw = snap.yaw;
+        this.player.pitch = snap.pitch;
+      } else {
+        this.freecamPos.copy(this.camera.position);
+      }
+      // Mouse look needs the pointer; the key press is the user gesture.
+      this.requestLock();
+    }
+    this.emitHud();
+  }
+
+  // Freecam flight, eased so a tap glides instead of snapping. Frame-rate
+  // independent (exp smoothing). No collision: the arena box plus a margin is
+  // the limit, and the camera can never leave the map.
+  private stepFreecam(dt: number) {
+    const input = this.input.consume();
+    const yaw = this.player.yaw;
+    const pitch = this.player.pitch;
+    const cy = Math.cos(yaw);
+    const sy = Math.sin(yaw);
+    const cp = Math.cos(pitch);
+    const sp = Math.sin(pitch);
+    const fwd = (input.forward ? 1 : 0) - (input.back ? 1 : 0);
+    const side = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    const up = (input.jump ? 1 : 0) - (input.crouch ? 1 : 0);
+    let tx = -sy * cp * fwd + cy * side;
+    let ty = sp * fwd + up;
+    let tz = -cy * cp * fwd - sy * side;
+    const len = Math.hypot(tx, ty, tz);
+    const speed = FREECAM_SPEED * (input.dash ? FREECAM_BOOST : 1);
+    if (len > 1e-4) {
+      tx = (tx / len) * speed;
+      ty = (ty / len) * speed;
+      tz = (tz / len) * speed;
+    } else {
+      tx = ty = tz = 0;
+    }
+    const k = 1 - Math.exp(-12 * dt);
+    const vel = this.freecamVel;
+    vel.x += (tx - vel.x) * k;
+    vel.y += (ty - vel.y) * k;
+    vel.z += (tz - vel.z) * k;
+    const pos = this.freecamPos;
+    pos.addScaledVector(vel, dt);
+    const b = this.map.bounds;
+    pos.x = Math.min(b.max.x + FREECAM_MARGIN, Math.max(b.min.x - FREECAM_MARGIN, pos.x));
+    pos.y = Math.min(b.max.y + FREECAM_MARGIN, Math.max(b.min.y + 0.4, pos.y));
+    pos.z = Math.min(b.max.z + FREECAM_MARGIN, Math.max(b.min.z - FREECAM_MARGIN, pos.z));
   }
 
   // Adopt a new watched player: remember it + rebuild the viewmodel with their
@@ -3906,6 +3989,7 @@ export class Game {
       this.elapsed += dt;
       this.weapon.step(dt, this.scene);
       this.effects.step(dt, this.scene);
+      if (this.freecam) this.stepFreecam(dt);
       this.updateSpectatedTarget();
       this.viewmodelRail?.setCharge(Math.min(1, (performance.now() - this.spectatedShotMs) / (RAIL_COOLDOWN * 1000)));
       return;
@@ -4968,7 +5052,7 @@ export class Game {
     const iv = this.itemViewmodel;
     if (!iv) return;
     const inFirstPerson =
-      !this.hideViewmodel && !this.killcam && !this.taunt &&
+      !this.freecam && !this.hideViewmodel && !this.killcam && !this.taunt &&
       (this.locked || !!this.replay || (this.spectator && !!this.spectatedId));
     const melee = this.activeSlot === 'melee';
     const utility = this.activeSlot === 'utility';
@@ -6516,6 +6600,7 @@ export class Game {
         count: list.length,
         players: list,
         crosshairCode: watched ? this.net?.cosmeticsOf(watched.id)?.crosshair ?? '' : '',
+        freecam: this.freecam,
       };
     }
 
@@ -6721,7 +6806,11 @@ export class Game {
       // (The watched player's 3rd-person body is hidden in syncRemotePlayers so
       // we're not staring at the inside of our own mesh.)
       const snap = this.spectatedId ? this.net?.remotes.get(this.spectatedId) : null;
-      if (snap) {
+      if (this.freecam) {
+        // Detached camera: its own position, the mouse's own aim.
+        this.camera.position.copy(this.freecamPos);
+        this.camera.rotation.set(this.player.pitch, this.player.yaw, 0, 'YXZ');
+      } else if (snap) {
         this.camera.position.set(snap.pos.x, snap.pos.y + EYE_HEIGHT, snap.pos.z);
         this.camera.rotation.set(snap.pitch, snap.yaw, 0, 'YXZ');
       }
@@ -6824,7 +6913,7 @@ export class Game {
     }
     if (this.viewmodel) {
       const specSnap =
-        this.spectator && this.spectatedId ? this.net?.remotes.get(this.spectatedId) : null;
+        this.spectator && this.spectatedId && !this.freecam ? this.net?.remotes.get(this.spectatedId) : null;
       const specPov = !!specSnap;
       // The Play of the Match shows the star's gun even if a killcam was still
       // up; the third-person killcam hides it. A freshly built gun waits for its
@@ -6835,7 +6924,7 @@ export class Game {
       // Scoped: past SCOPE_HIDE_AT the ocular covers the lens, so the model goes
       // away and the HUD's scope is the whole view (it is solid, not see-through).
       this.viewmodel.visible =
-        !this.hideViewmodel && !this.vmWarming && (this.locked || specPov || !!rp) && (!this.killcam || !!rp) && !this.taunt &&
+        !this.freecam && !this.hideViewmodel && !this.vmWarming && (this.locked || specPov || !!rp) && (!this.killcam || !!rp) && !this.taunt &&
         (gunSlot || specPov || !!rp) && this.scopeT < SCOPE_HIDE_AT;
       if (rp && this.viewmodelRail) {
         // Replay: the star's killstreak drives the gun's sheen as it climbs…

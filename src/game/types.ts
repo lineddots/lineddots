@@ -398,6 +398,7 @@ export type SpectatorHud = {
   count: number; // number of watchable players
   players: { id: string; name: string }[]; // ordered switch list
   crosshairCode: string; // watched player's crosshair share-code ('' = default)
+  freecam: boolean; // the detached spectator camera is flying
 };
 
 export type TrainingHud = {

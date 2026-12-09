@@ -1341,9 +1341,18 @@ function SpectatorView({
       if (chatOpen) return;
       const game = gameRef.current;
       if (!game) return;
-      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D' || e.key === ']') {
+      if (e.key === 'f' || e.key === 'F') {
+        // Freecam: a detached camera that flies the map. F again returns to POV.
+        game.toggleFreecam();
+      } else if (
+        !game.isFreecam() &&
+        (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D' || e.key === ']')
+      ) {
         game.spectateNext();
-      } else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === '[') {
+      } else if (
+        !game.isFreecam() &&
+        (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === '[')
+      ) {
         game.spectatePrev();
       } else if (e.key >= '1' && e.key <= '9') {
         game.spectateByIndex(Number(e.key) - 1);
@@ -1378,11 +1387,18 @@ function SpectatorView({
     <div ref={containerRef} className='fixed inset-0 z-50 bg-black text-white'>
       <canvas
         ref={canvasRef}
-        onClick={() => gameRef.current?.spectateNext()}
+        onClick={() => {
+          // In freecam a click is not a "next player" request: it takes the mouse
+          // back after Esc released it.
+          const game = gameRef.current;
+          if (!game) return;
+          if (game.isFreecam()) game.requestLock();
+          else game.spectateNext();
+        }}
         className='block h-full w-full cursor-pointer'
       />
       {/* The watched player's crosshair (their reticle, centered). */}
-      {spec?.watchingId && (
+      {spec?.watchingId && !spec.freecam && (
         <div className='pointer-events-none absolute inset-0 flex items-center justify-center'>
           <CrosshairGraphic cfg={crosshairCfg} />
         </div>
@@ -1406,6 +1422,11 @@ function SpectatorView({
             </>
           ) : (
             <span className='font-display text-sm text-white/60'>Waiting for players…</span>
+          )}
+          {spec?.freecam && (
+            <span className='font-mono text-[10px] uppercase tracking-[0.18em] text-cyan-300/70'>
+              Freecam · WASD fly · Space/Ctrl up-down · Shift fast · F exit
+            </span>
           )}
         </div>
       </div>
@@ -1442,6 +1463,15 @@ function SpectatorView({
           Next ►
         </button>
         <div className='mx-2 h-6 w-px bg-white/15' />
+        <button
+          onClick={() => gameRef.current?.toggleFreecam()}
+          aria-pressed={!!spec?.freecam}
+          className={`clip-deck-sm px-3 py-2 font-display text-[11px] font-bold uppercase tracking-[0.14em] transition ${
+            spec?.freecam ? 'bg-cyan-400 text-zinc-950' : 'bg-white/10 text-white hover:bg-white/20'
+          }`}
+        >
+          Freecam
+        </button>
         <button
           onClick={() => setShowScores((v) => !v)}
           className='clip-deck-sm bg-white/10 px-3 py-2 font-display text-[11px] font-bold uppercase tracking-[0.14em] text-white transition hover:bg-white/20'
