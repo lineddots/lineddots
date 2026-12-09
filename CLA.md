@@ -4,7 +4,7 @@ Thank you for contributing to Lined (the "Project"). This Contributor
 License Agreement ("Agreement") clarifies the intellectual-property rights granted
 with Contributions from any person or entity. It protects you, the Project, and its
 users, and it lets the Project's maintainer (the "Maintainer", currently
-[@8tp](https://github.com/8tp), the Project's copyright holder) offer the Project
+[@lineddots](https://github.com/lineddots), the Project's copyright holder) offer the Project
 under The Lined License 1.0 and separate commercial licenses.
 
 By submitting a Contribution to the Project (for example, via a pull request), you
