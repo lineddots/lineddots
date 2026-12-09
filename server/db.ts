@@ -3419,6 +3419,99 @@ export function getMatchReplay(id: string): MatchReplay | null {
   }
 }
 
+// ── Live room directory (across server processes) ────────────────────────────
+// The supervisor runs a new app version beside the one it replaces. A match on
+// the old process keeps playing, but the new process's lobby list is its own.
+// Both share this DB, so each process publishes the rooms it hosts and reads the
+// other's rows back as "old server" entries: visible, but not joinable. A row
+// stays live for LIVE_ROOM_TTL_MS after its process last refreshed it.
+sqlite.exec(`
+CREATE TABLE IF NOT EXISTS lined_live_room (
+  slot       TEXT NOT NULL,             -- per-process id (pid + random)
+  room_id    TEXT NOT NULL,
+  name       TEXT NOT NULL,
+  mode       TEXT NOT NULL,
+  map_id     TEXT NOT NULL,
+  players    INTEGER NOT NULL,
+  capacity   INTEGER NOT NULL,
+  spectators INTEGER NOT NULL,
+  state      TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (slot, room_id)
+);
+CREATE INDEX IF NOT EXISTS idx_live_room_updated ON lined_live_room(updated_at);
+`);
+
+const lrClearStmt = sqlite.prepare(`DELETE FROM lined_live_room WHERE slot = ?`);
+const lrInsertStmt = sqlite.prepare(`
+  INSERT INTO lined_live_room
+    (slot, room_id, name, mode, map_id, players, capacity, spectators, state, updated_at)
+  VALUES (@slot, @roomId, @name, @mode, @mapId, @players, @capacity, @spectators, @state, @updatedAt)`);
+const lrPruneStmt = sqlite.prepare(`DELETE FROM lined_live_room WHERE updated_at < ?`);
+const lrOthersStmt = sqlite.prepare(
+  `SELECT room_id, name, mode, map_id, players, capacity, spectators, state
+     FROM lined_live_room
+    WHERE slot <> ? AND updated_at >= ?
+    ORDER BY players DESC, name ASC`,
+);
+
+// Three publish ticks without a refresh (5 s each) and the row is gone, so a
+// process that dies does not leave phantom rooms behind for long.
+export const LIVE_ROOM_TTL_MS = 20_000;
+
+export type LiveRoomRow = {
+  id: string;
+  name: string;
+  mode: string;
+  mapId: string;
+  players: number;
+  capacity: number;
+  spectators: number;
+  state: string;
+};
+
+const publishLiveRoomsTx = sqlite.transaction((slot: string, rooms: LiveRoomRow[], now: number) => {
+  lrClearStmt.run(slot);
+  for (const r of rooms) {
+    lrInsertStmt.run({
+      slot,
+      roomId: r.id,
+      name: r.name,
+      mode: r.mode,
+      mapId: r.mapId,
+      players: r.players,
+      capacity: r.capacity,
+      spectators: r.spectators,
+      state: r.state,
+      updatedAt: now,
+    });
+  }
+  lrPruneStmt.run(now - 60_000);
+});
+
+// Replace this process's published room set (its own rows only).
+export function publishLiveRooms(slot: string, rooms: LiveRoomRow[], now: number = Date.now()): void {
+  publishLiveRoomsTx(slot, rooms, now);
+}
+
+// Rooms published by other live server processes (never this one).
+export function listOtherLiveRooms(slot: string, now: number = Date.now()): LiveRoomRow[] {
+  const rows = lrOthersStmt.all(slot, now - LIVE_ROOM_TTL_MS) as {
+    room_id: string; name: string; mode: string; map_id: string;
+    players: number; capacity: number; spectators: number; state: string;
+  }[];
+  return rows.map((r) => ({
+    id: r.room_id,
+    name: r.name,
+    mode: r.mode,
+    mapId: r.map_id,
+    players: r.players,
+    capacity: r.capacity,
+    spectators: r.spectators,
+    state: r.state,
+  }));
+}
+
 // Player ids with a stored replay this week (for the leaderboard's Watch flag).
 function weeklyReplayPlayerIds(weekKeyStr: string): Set<string> {
   const rows = wrWeekPlayersStmt.all(weekKeyStr) as { player_id: string }[];

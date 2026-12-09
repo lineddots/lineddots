@@ -111,11 +111,13 @@ import {
 import {
   currentRankedStanding,
   findUserById,
+  listOtherLiveRooms,
   getRankedProfile,
   getRankedRating,
   getRankedSeasonInfo,
   levelFor,
   logEvent,
+  publishLiveRooms,
   recordMatch,
   recordRankedResult,
 } from './db';
@@ -137,6 +139,9 @@ const SNAPSHOT_HZ = 64;
 // Opt-in production/load-test telemetry for diagnosing snapshot cadence and
 // socket queueing without logging every tick. Enable with NETCODE_DIAG=1.
 const NETCODE_DIAG = process.env.NETCODE_DIAG === '1';
+// Identifies this server process in the shared live-room directory: the
+// supervisor can run two at once (the active one plus a drained, older one).
+const SLOT_ID = `${process.pid}-${Math.random().toString(36).slice(2, 10)}`;
 const NETCODE_DIAG_INTERVAL_MS = 5_000;
 // State snapshots are absolute, so sending another one into a backed-up TCP
 // socket only makes that viewer see older truth later. Let the queue drain and
@@ -1943,9 +1948,57 @@ export function attachLinedWs(wss: WebSocketServer) {
         joinable: r.members.size < r.capacity,
       }));
 
+  // Rooms hosted by another server process (the supervisor keeps the previous
+  // app version alive until its last match ends). Show them so a running match
+  // does not vanish from the browser, but never as joinable: a join would land
+  // on the wrong process. Server-side rows are in the shared DB.
+  const oldServerRoomList = () => {
+    try {
+      return listOtherLiveRooms(SLOT_ID).map((r) => ({
+        id: r.id,
+        name: r.name,
+        mode: r.mode,
+        mapId: r.mapId,
+        players: r.players,
+        capacity: r.capacity,
+        spectators: r.spectators,
+        state: r.state,
+        joinable: false,
+        oldServer: true,
+      }));
+    } catch {
+      return []; // a DB hiccup must not take the lobby list down
+    }
+  };
+
+  const lobbyRoomList = () => [...publicRoomList(), ...oldServerRoomList()];
+
+  // Publish this process's public rooms for the other processes' lists. Runs on
+  // a timer as well as on change: a process with no listers still hosts matches.
+  const publishRooms = () => {
+    try {
+      publishLiveRooms(
+        SLOT_ID,
+        publicRoomList().map((r) => ({
+          id: r.id,
+          name: r.name,
+          mode: r.mode,
+          mapId: r.mapId,
+          players: r.players,
+          capacity: r.capacity,
+          spectators: r.spectators,
+          state: r.state,
+        })),
+      );
+    } catch {
+      // A busy/locked DB must never affect live play; the next tick retries.
+    }
+  };
+
   const broadcastRoomList = () => {
+    publishRooms();
     if (listers.size === 0) return;
-    const payload = JSON.stringify({ type: 'rooms', rooms: publicRoomList() });
+    const payload = JSON.stringify({ type: 'rooms', rooms: lobbyRoomList() });
     for (const id of listers) {
       const c = clients.get(id);
       if (c && c.socket.readyState === c.socket.OPEN) sendPayload(c.socket, payload);
@@ -3490,7 +3543,7 @@ export function attachLinedWs(wss: WebSocketServer) {
 
         case 'list':
           listers.add(record.id);
-          sendRaw(socket, { type: 'rooms', rooms: publicRoomList() });
+          sendRaw(socket, { type: 'rooms', rooms: lobbyRoomList() });
           // Opening the menu: seed the live online list + recent chat, then
           // refresh everyone else (this client's inMatch flag just cleared).
           sendRaw(socket, buildPresence());
@@ -4469,10 +4522,13 @@ export function attachLinedWs(wss: WebSocketServer) {
     broadcastPresence();
   }, 5000);
 
+  const roomPublishTimer = setInterval(publishRooms, 5000);
+
   snapshotTimer.unref?.();
   voteTimer.unref?.();
   rankedTimer.unref?.();
   sweepTimer.unref?.();
+  roomPublishTimer.unref?.();
 
   // Live counts for the lobby/landing "N playing now" social-proof readout, plus
   // a read-only presence lookup for the friends API (which lobby an account is

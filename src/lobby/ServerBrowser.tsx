@@ -94,6 +94,7 @@ function RoomCard({
   onSpectate: (r: LobbyRoom) => void;
 }) {
   const { name: mapName } = mapParts(r.mapId);
+  const old = !!r.oldServer;
   const pct = Math.min(100, Math.round((r.players / Math.max(1, r.capacity)) * 100));
   return (
     <li className='lb-room'>
@@ -114,22 +115,41 @@ function RoomCard({
           <div className='mt-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-white/35'>players</div>
         </div>
       </div>
-      <div className='lb-fill' data-full={!r.joinable} role='presentation'>
+      <div className='lb-fill' data-full={!r.joinable || old} role='presentation'>
         <i style={{ width: `${pct}%` }} />
       </div>
       <div className='flex items-center justify-between gap-2'>
         <div className='flex min-w-0 flex-wrap items-center gap-1.5'>
           {r.state === 'voting' && <span className='deck-chip border-cyan-300/40 bg-cyan-300/15 text-cyan-200'>voting</span>}
           {r.spectators > 0 && <span className='deck-chip text-white/60'>{r.spectators} watching</span>}
+          {old && (
+            <span className='deck-chip border-amber-300/40 bg-amber-300/15 text-amber-200'>
+              old server — can’t be joined
+            </span>
+          )}
         </div>
         <div className='flex shrink-0 items-center gap-1.5'>
           {/* Watch is always available for live matches — the whole point
               is that a FULL match is still watchable. */}
-          <DeckButton onClick={() => onSpectate(r)} title='Spectate this match' size='sm' center>
+          <DeckButton
+            onClick={() => onSpectate(r)}
+            disabled={old}
+            title={old ? 'Old servers can’t be joined' : 'Spectate this match'}
+            size='sm'
+            center
+          >
             Watch
           </DeckButton>
-          <DeckButton onClick={() => onJoin(r)} disabled={!r.joinable} solid accent='emerald' size='sm' center>
-            {r.joinable ? 'Join' : 'Full'}
+          <DeckButton
+            onClick={() => onJoin(r)}
+            disabled={!r.joinable || old}
+            title={old ? 'Old servers can’t be joined' : undefined}
+            solid
+            accent='emerald'
+            size='sm'
+            center
+          >
+            {old ? 'Old server' : r.joinable ? 'Join' : 'Full'}
           </DeckButton>
         </div>
       </div>
@@ -158,7 +178,14 @@ export function OpenLobbies({
   const [hideFull, setHideFull] = useState(false);
   const failed = status === 'closed' || status === 'error';
   const shown = useMemo(
-    () => rooms.filter((r) => (modeFilter === 'all' || r.mode === modeFilter) && (!hideFull || r.joinable)),
+    () =>
+      rooms.filter(
+        (r) =>
+          (modeFilter === 'all' || r.mode === modeFilter) &&
+          // Old-server matches are never joinable, so "Hide full" must not drop
+          // them: they are visible on purpose.
+          (!hideFull || r.joinable || r.oldServer),
+      ),
     [rooms, modeFilter, hideFull],
   );
   const shotIds = useMemo(() => Array.from(new Set(shown.map((r) => r.mapId))), [shown]);

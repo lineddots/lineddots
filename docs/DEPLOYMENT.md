@@ -179,8 +179,12 @@ turns that rewrite off.
 
 - Room state is in one process. After a switch, a *new* page load cannot join a
   room that is still running on the retiring slot; its players finish normally.
-- `/api/live` and the lobby list show the active slot's own counts, so they
-  briefly miss the matches still running on a retiring slot.
+- The lobby list still shows those matches. Every process publishes its public
+  rooms to the shared DB (`lined_live_room`), and the active slot lists the other
+  live rows as old-server entries: visible, but marked "old server — can’t be
+  joined". A row expires 20 s after its process stops refreshing it.
+- `/api/live` still counts only the active slot, so it briefly misses the
+  matches on a retiring slot.
 - Anything outside a deploy (host restart, crash, OOM) still replaces the
   container. Live matches end then, as before.
 

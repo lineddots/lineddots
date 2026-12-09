@@ -1635,6 +1635,10 @@ export type LobbyRoom = {
   spectators: number; // how many are currently watching this room
   state: 'active' | 'voting';
   joinable: boolean;
+  // Hosted by a replaced server process that is still running a match. Shown in
+  // the browser so the match does not vanish, but it cannot be joined (or
+  // watched) from this process.
+  oldServer?: boolean;
 };
 
 export type LobbyStatus = 'connecting' | 'open' | 'closed' | 'error';
