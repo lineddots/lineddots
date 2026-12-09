@@ -1515,3 +1515,31 @@
 .hud-reduced .hud-scope {
   transition: none;
 }
+
+/* ── Guarded-hit call ("Blocked") ──────────────────────────────────────────
+   One small centre print per blocked shot, keyed on the hit id: pops in, holds
+   a beat, fades. It sits under the frag centre-print lane so the two never
+   fight for the eye. */
+.hud-blocked {
+  color: #a5f3fc;
+  text-shadow:
+    0 2px 0 rgba(0, 0, 0, 0.55),
+    0 0 16px rgba(34, 211, 238, 0.45);
+  animation: hud-blocked 600ms ease-out both;
+}
+@keyframes hud-blocked {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.9);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}

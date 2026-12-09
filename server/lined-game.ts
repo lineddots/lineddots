@@ -52,7 +52,21 @@ import {
   shotgunDirections,
   modeCapacity,
   rankedTierName,
+  meleeById,
+  utilityById,
+  isMeleeWeapon,
+  countsAccuracy,
+  GUARD_CONE_DEG,
+  KATANA_PARRY_MS,
+  KATANA_PARRY_GAP_MS,
+  SHIELD_BREAK_HITS,
+  MEDKIT_HEAL,
+  MEDKIT_RECHARGE_S,
+  FLASH_FUSE_S,
+  SMOKE_FUSE_S,
   type GameMode,
+  type MeleeId,
+  type UtilityId,
 } from '../src/game/constants';
 import { uniqueHandle } from '../src/game/handles';
 import { grenadeBlast, grenadeVelocity } from '../src/game/grenade';
@@ -370,6 +384,16 @@ type ClientRecord = {
   fireGraceMs: number; // when the gate last forgave a flushed (arrival-compressed) shot
   fireDrops: number; // consecutive early shots dropped since the last accepted one
   lastThrowMs: number; // frag throw gate (one frag per recharge)
+  // Loadout slots 3 and 4 (the client names them on join and on change). The
+  // server owns what they DO: a katana parry, a shield block that breaks, and
+  // which utility a throw/use spends.
+  melee: MeleeId; // slot-3 item; a swing resolves as this weapon
+  utility: UtilityId; // slot-4 item; a throw uses it, a medkit heals
+  guardOn: boolean; // slot 3 raised (RMB) — the katana parry / shield block
+  guardSince: number; // ms timestamp the current guard went up (parry window)
+  guardReadyAt: number; // a blocked parry's recovery ends at this ms
+  shieldHits: number; // shots the shield can still eat; 0 = broken for this life
+  healReadyAt: number; // ms timestamp the next medkit use is allowed
   mags: Map<string, number>; // rounds left per gun id — the server owns ammo
   reloadUntilMs: number; // firing is blocked until this passes (reload window)
   lastPosMs: number; // for the pos-update speed clamp
@@ -553,7 +577,10 @@ type ClientMessage =
       dy: number;
       dz: number;
     }
-  | { type: 'reload'; weapon?: string };
+  | { type: 'reload'; weapon?: string }
+  | { type: 'kit'; melee?: string; utility?: string }
+  | { type: 'guard'; on?: boolean }
+  | { type: 'heal' };
 
 // Server→client lobby social payloads (presence list + global chat). Identity
 // fields are SERVER-set from the account, never the client, so chat can't be
@@ -1351,11 +1378,22 @@ export function attachLinedWs(wss: WebSocketServer) {
   // deaths, accepted shots, frag hits, headshots, streaks) — the client reports
   // nothing. Accounts are persisted; guests get the same computation as a
   // preview (saved: false). Each player is sent `{ type: 'progression', … }`.
+  // A life starts with a whole shield, a lowered guard and a medkit in hand.
+  // Called on every respawn (kill, void recovery, new match).
+  const resetGuard = (c: ClientRecord) => {
+    c.guardOn = false;
+    c.guardSince = 0;
+    c.guardReadyAt = 0;
+    c.shieldHits = SHIELD_BREAK_HITS;
+    c.healReadyAt = 0;
+  };
+
   const resetMatchStats = (c: ClientRecord, now: number) => {
     // A new match starts with loaded magazines.
     c.mags.clear();
     c.lastShotMs.clear(); // per-weapon cooldown clocks start fresh on respawn
     c.reloadUntilMs = 0;
+    resetGuard(c);
     c.mShots = 0;
     c.mHits = 0;
     c.mKills = 0;
@@ -2400,6 +2438,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       victim.mags.clear(); // respawn with loaded magazines
       victim.lastShotMs.clear(); // every weapon cools down from a clean slate
       victim.reloadUntilMs = 0;
+      resetGuard(victim); // a whole shield + medkit again
 
       // LMS: the dead stay dead until the next match (the round ends when one
       // player is left). Hide them for good by parking respawnAt far in the future.
@@ -2440,6 +2479,37 @@ export function attachLinedWs(wss: WebSocketServer) {
     }
   };
 
+  // ── Guard (slot 3: katana parry / riot-shield block) ───────────────────
+  // Does `victim`'s raised guard stop a shot from `shooter`? A guard covers
+  // only the front cone, only while raised, and only a hitscan hit — a frag or
+  // rocket blast still hurts. The katana is a timed parry (skill), the shield a
+  // held block with a durability that breaks.
+  const guardBlocks = (victim: ClientRecord, shooter: ClientRecord, now: number): boolean => {
+    if (!victim.guardOn || victim.melee === 'blade') return false;
+    // The server owns yaw; forward is (-sin, -cos) in the arena's metric space.
+    const fx = -Math.sin(victim.yaw);
+    const fz = -Math.cos(victim.yaw);
+    const dx = shooter.pos.x - victim.pos.x;
+    const dz = shooter.pos.z - victim.pos.z;
+    const dl = Math.hypot(dx, dz);
+    if (dl > 1e-6) {
+      const dot = (fx * dx + fz * dz) / dl;
+      if (dot < Math.cos((GUARD_CONE_DEG * Math.PI) / 180)) return false; // hit from the side/back
+    }
+    if (victim.melee === 'katana') {
+      // Only inside the parry window, and not during the recovery after a block.
+      if (now - victim.guardSince > KATANA_PARRY_MS || now < victim.guardReadyAt) return false;
+      victim.guardReadyAt = now + KATANA_PARRY_GAP_MS;
+      return true;
+    }
+    // Riot shield: block until the durability is spent, then it is broken for
+    // the rest of the life (the HUD reads the count down from `shield`).
+    if (victim.shieldHits <= 0) return false;
+    victim.shieldHits -= 1;
+    sendRaw(victim.socket, { type: 'shield', hits: victim.shieldHits });
+    return true;
+  };
+
   // ── Shooting ──────────────────────────────────────────────────────────
   const handleShoot = (
     shooter: ClientRecord,
@@ -2454,8 +2524,8 @@ export function attachLinedWs(wss: WebSocketServer) {
     // Resolve the weapon server-side. Gun Game overrides the client's choice:
     // the tier owns the gun. Cooldown + damage come from the shared weapon table.
     const requested = weaponById(msg.weapon);
-    // Gun Game assigns its own ladder gun, but the blade is still the blade.
-    const weapon = room.mode === 'gungame' && requested !== 'blade' ? gunGameWeapon(shooter.ggTier) : requested;
+    // Gun Game assigns its own ladder gun, but a melee weapon stays melee.
+    const weapon = room.mode === 'gungame' && !isMeleeWeapon(requested) ? gunGameWeapon(shooter.ggTier) : requested;
     const stats = WEAPONS[weapon];
     // Fire-rate gate (#2): the cooldown is only client-enforced, so a modified
     // client could stream shots. Drop anything faster than the weapon's cooldown
@@ -2508,7 +2578,9 @@ export function attachLinedWs(wss: WebSocketServer) {
       return;
     }
     shooter.lastShotMs.set(weapon, now);
-    if (weapon !== 'blade') shooter.mShots += 1; // accepted shot (progression accuracy; swings don't count)
+    if (countsAccuracy(weapon)) shooter.mShots += 1; // accepted shot (progression accuracy; swings don't count)
+    // You cannot guard and fire a gun at the same time: a gun shot drops the guard.
+    if (!isMeleeWeapon(weapon)) shooter.guardOn = false;
     shooter.lastActiveMs = now; // firing counts as activity (AFK timer)
     // Firing ends your own spawn invuln — you can't shoot from behind protection.
     if (shooter.invulnUntilMs > now) shooter.invulnUntilMs = 0;
@@ -2526,7 +2598,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     // Ammo: the magazine is server-owned. A shot during the reload window or
     // out of rounds is dropped — otherwise a modified client could skip the
     // reload entirely (the fire-rate gate alone allows endless up-time).
-    if (weapon !== 'blade') {
+    if (!isMeleeWeapon(weapon)) {
       if (now < shooter.reloadUntilMs) return;
       const size = WEAPONS[weapon].mag;
       const left = shooter.mags.get(weapon) ?? size;
@@ -2710,7 +2782,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       // their own) so other players SEE + HEAR the shot, hit or miss. The beam ends
       // at the victim if hit, else at the wall (wallCap). Sent before the miss /
       // aim-throttle returns below so a missed or throttled shot still shows.
-      if (weapon !== 'blade') {
+      if (!isMeleeWeapon(weapon)) {
         const beamLen = bestId ? bestT : wallCap;
         // The room's capture keeps one beam per shot (the centre pellet on a
         // spread) so an origin case shows the trace the server accepted.
@@ -2770,6 +2842,12 @@ export function attachLinedWs(wss: WebSocketServer) {
     const killed: { victim: ClientRecord; headshot: boolean }[] = [];
     for (const hit of hitsByVictim.values()) {
       const victim = hit.victim;
+      // A raised guard eats the shot before any HP is taken. The shooter still
+      // gets a hit marker (a blocked one), so the block reads on both screens.
+      if (guardBlocks(victim, shooter, now)) {
+        sendRaw(shooter.socket, { type: 'hit', damage: 0, headshot: false, killed: false, blocked: true });
+        continue;
+      }
       victim.hp = Math.max(0, victim.hp - hit.damage);
       sendRaw(victim.socket, {
         type: 'damage',
@@ -2788,7 +2866,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     }
     if (killed.length === 0) return; // chip damage: the fight continues
 
-    scoreKills(shooter, room, killed, now, weapon !== 'blade');
+    scoreKills(shooter, room, killed, now, countsAccuracy(weapon));
   };
 
   // ── Reload ────────────────────────────────────────────────────────────
@@ -2806,7 +2884,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     if (!room || room.state !== 'active') return;
     const now = Date.now();
     const weapon = weaponById(msg.weapon);
-    if (weapon === 'blade') return;
+    if (isMeleeWeapon(weapon)) return; // melee has no magazine
     const size = WEAPONS[weapon].mag;
     if (now < shooter.reloadUntilMs) return; // already reloading
     if ((shooter.mags.get(weapon) ?? size) >= size) return; // already full
@@ -2828,6 +2906,9 @@ export function attachLinedWs(wss: WebSocketServer) {
     if (!room || room.state !== 'active') return;
     const now = Date.now();
     if (now < room.resumeAt) return;
+    // A medkit is used in place, never thrown (see handleHeal).
+    const kind = shooter.utility;
+    if (kind === 'medkit') return;
     const rechargeMs = FRAG_RECHARGE_S * 1000;
     const sinceThrowMs = now - shooter.lastThrowMs;
     if (sinceThrowMs < rechargeMs - FIRE_RATE_TOLERANCE_MS) {
@@ -2864,8 +2945,11 @@ export function attachLinedWs(wss: WebSocketServer) {
     // Throwing ends your own spawn protection, same as firing.
     if (shooter.invulnUntilMs > now) shooter.invulnUntilMs = 0;
 
+    // The utility that is actually thrown is the SERVER's copy of slot 4, not
+    // the client's claim. Flash and smoke fly the same arc as a frag; only the
+    // frag applies damage. Every client runs the same arc and draws the effect.
+    const fuseS = kind === 'flash' ? FLASH_FUSE_S : kind === 'smoke' ? SMOKE_FUSE_S : FRAG_FUSE_S;
     const velocity = grenadeVelocity({ x: dx, y: dy, z: dz });
-    const blast = grenadeBlast(origin, velocity, FRAG_FUSE_S, boxes);
     broadcastRoom(
       room,
       {
@@ -2877,11 +2961,14 @@ export function attachLinedWs(wss: WebSocketServer) {
         vx: velocity.x,
         vy: velocity.y,
         vz: velocity.z,
-        fuseMs: FRAG_FUSE_S * 1000,
+        fuseMs: fuseS * 1000,
+        kind,
       },
       shooter.id,
     );
+    if (kind !== 'frag') return; // the blind / cloud itself is client-side
 
+    const blast = grenadeBlast(origin, velocity, FRAG_FUSE_S, boxes);
     setTimeout(() => {
       const liveRoom = rooms.get(room.id);
       if (!liveRoom || liveRoom.state !== 'active') return;
@@ -2942,6 +3029,53 @@ export function attachLinedWs(wss: WebSocketServer) {
       }
       if (killed.length > 0) scoreKills(shooter, liveRoom, killed, blastAt, false);
     }, FRAG_FUSE_S * 1000);
+  };
+
+  // ── Medkit (slot 4: healing) ─────────────────────────────────────────────
+  // Self-heal only, with a recharge, and the server keeps the HP number so a
+  // heal can never resurrect a corpse or overshoot PLAYER_MAX_HP.
+  const handleHeal = (shooter: ClientRecord) => {
+    if (!shooter.roomId || shooter.respawnAt > Date.now()) return;
+    const room = rooms.get(shooter.roomId);
+    if (!room || room.state !== 'active') return;
+    const now = Date.now();
+    if (now < room.resumeAt) return;
+    if (shooter.utility !== 'medkit') return;
+    if (now < shooter.healReadyAt) return;
+    if (shooter.disconnectedAt > 0) return;
+    if (shooter.hp >= PLAYER_MAX_HP) return; // already full: don't burn the charge
+    shooter.hp = Math.min(PLAYER_MAX_HP, shooter.hp + MEDKIT_HEAL);
+    shooter.healReadyAt = now + MEDKIT_RECHARGE_S * 1000;
+    shooter.lastActiveMs = now;
+    sendRaw(shooter.socket, { type: 'heal', hp: shooter.hp });
+  };
+
+  // ── Kit (slot 3 / slot 4 choices) + guard state ──────────────────────────
+  // The client names its picks; the server validates them against the fixed
+  // pools and owns the consequences (a new melee starts with a whole shield and
+  // a lowered guard).
+  const handleKit = (c: ClientRecord, msg: Extract<ClientMessage, { type: 'kit' }>) => {
+    const nextMelee = meleeById(msg.melee);
+    if (nextMelee !== c.melee) {
+      c.melee = nextMelee;
+      c.shieldHits = SHIELD_BREAK_HITS;
+      c.guardOn = false;
+      c.guardSince = 0;
+      c.guardReadyAt = 0;
+    }
+    c.utility = utilityById(msg.utility);
+  };
+
+  const handleGuard = (c: ClientRecord, msg: Extract<ClientMessage, { type: 'guard' }>) => {
+    if (!msg.on) {
+      c.guardOn = false;
+      return;
+    }
+    if (c.guardOn) return; // already raised: the parry window starts on the raise
+    if (c.melee === 'blade') return; // the blade has no guard
+    if (c.melee === 'shield' && c.shieldHits <= 0) return; // a broken shield cannot block
+    c.guardOn = true;
+    c.guardSince = Date.now();
   };
 
   // ── Trip Mines ────────────────────────────────────────────────────────────
@@ -3080,6 +3214,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     c.mags.clear();
     c.lastShotMs.clear(); // per-weapon cooldown clocks start fresh on respawn
     c.reloadUntilMs = 0;
+    resetGuard(c);
     c.history.length = 0;
     c.invulnUntilMs = now + SPAWN_INVULN_MS;
     sendRaw(c.socket, { type: 'respawn', x: spawn.x, y: spawn.y, z: spawn.z, reason: 'void' });
@@ -3132,6 +3267,13 @@ export function attachLinedWs(wss: WebSocketServer) {
       fireGraceMs: 0,
       fireDrops: 0,
       lastThrowMs: 0,
+      melee: 'blade',
+      utility: 'frag',
+      guardOn: false,
+      guardSince: 0,
+      guardReadyAt: 0,
+      shieldHits: SHIELD_BREAK_HITS,
+      healReadyAt: 0,
       mags: new Map(),
       reloadUntilMs: 0,
       lastPosMs: 0,
@@ -3871,6 +4013,18 @@ export function attachLinedWs(wss: WebSocketServer) {
 
         case 'reload':
           handleReload(record, msg);
+          break;
+
+        case 'kit':
+          handleKit(record, msg);
+          break;
+
+        case 'guard':
+          handleGuard(record, msg);
+          break;
+
+        case 'heal':
+          handleHeal(record);
           break;
 
         case 'trap':

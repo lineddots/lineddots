@@ -1,5 +1,5 @@
 import type { AbilityHud, CharacterId } from './characters';
-import type { GameMode, GunLoadout, LoadoutSlot, WeaponId } from './constants';
+import type { GameMode, GunLoadout, LoadoutSlot, MeleeId, UtilityId, WeaponId } from './constants';
 
 export type Vec3 = { x: number; y: number; z: number };
 
@@ -303,7 +303,15 @@ export type HudState = {
   maxHealth: number;
   weapon: WeaponId; // the active slot's hitscan (blade included)
   slot: LoadoutSlot; // which of the four loadout slots is out
-  loadout: GunLoadout; // the two gun slots (for the 1-4 readout)
+  loadout: GunLoadout; // all four slots (for the 1-4 readout)
+  melee: MeleeId; // the slot-3 item this life
+  utility: UtilityId; // the slot-4 item this life
+  guardOn: boolean; // the katana parry / riot-shield block is raised
+  shieldHits: number; // shield durability left (0 = broken for this life)
+  blind: number; // 0..1 flashbang white-out still on the screen
+  utilityCharges: number; // slot-4 uses ready (0 or 1)
+  utilityRecharge: number; // 0..1 toward the next use
+  blockedFlash: number; // id of the last blocked hit (0 = none)
   // 0..1 how far into the ADS zoom the camera is, and only while the sniper is
   // the gun in hand. The HUD draws the scope overlay from it; cosmetic only.
   zoom: number;

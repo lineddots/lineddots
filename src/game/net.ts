@@ -257,6 +257,7 @@ type GrenadeMessage = {
   ox: number; oy: number; oz: number;
   vx: number; vy: number; vz: number;
   fuseMs: number; // milliseconds from now until it blows
+  kind?: 'frag' | 'flash' | 'smoke'; // what lands: damage, a blind, or a cloud
 };
 // Another player fired a rocket (server-resolved origin → impact point). Every
 // client flies it along the line and blooms the explosion on arrival; the
@@ -276,8 +277,15 @@ type DamageMessage = {
   by?: string;
   headshot?: boolean;
 };
-// Your shot connected (sent to the shooter) — instant hit feedback.
-type HitMessage = { type: 'hit'; damage: number; headshot: boolean; killed: boolean };
+// Your shot connected (sent to the shooter) — instant hit feedback. A guard
+// (katana parry / riot shield) answers with `blocked: true` and 0 damage.
+type HitMessage = { type: 'hit'; damage: number; headshot: boolean; killed: boolean; blocked?: boolean };
+// Your guard broke (shield durability spent) — the HUD shows it and the block
+// is gone for the rest of the life.
+type ShieldMessage = { type: 'shield'; hits: number };
+// The server's HP after a medkit use (authoritative; a client-only heal would
+// desync from the health the server kills you at).
+type HealMessage = { type: 'heal'; hp: number };
 // The server's authoritative end-of-match reward for an online match (the same
 // shape as the offline POST /api/stats reply — ProgressionResp in app-types).
 type ProgressionMessage = { type: 'progression' } & ProgressionResp;
@@ -308,6 +316,8 @@ type ServerMessage =
   | RocketMessage
   | DamageMessage
   | HitMessage
+  | ShieldMessage
+  | HealMessage
   | ChatBroadcastMessage
   | VoiceRosterMessage
   | VoicePeerMessage
@@ -384,7 +394,8 @@ export type NetEvents = {
     ox: number; oy: number; oz: number;
     vx: number; vy: number; vz: number;
     fuseMs: number;
-  }) => void; // another player's frag → replay the shared arc + blast
+    kind: 'frag' | 'flash' | 'smoke';
+  }) => void; // another player's throw → replay the shared arc + its effect
   onRocket?: (r: {
     id: string;
     ox: number; oy: number; oz: number;
@@ -392,7 +403,9 @@ export type NetEvents = {
     ms: number;
   }) => void; // another player's RPG rocket → fly it + bloom the blast
   onDamage?: (d: { hp: number; amount: number; by?: string; headshot?: boolean }) => void;
-  onHit?: (h: { damage: number; headshot: boolean; killed: boolean }) => void;
+  onHit?: (h: { damage: number; headshot: boolean; killed: boolean; blocked?: boolean }) => void;
+  onShield?: (s: { hits: number }) => void; // your shield just took a hit / broke
+  onHeal?: (hp: number) => void; // your medkit finished (authoritative HP)
 };
 
 const RECONNECT_DELAY_MS = 1500;
@@ -516,6 +529,7 @@ export class NetClient {
   localRailgunFinish = 'gun.stock'; // equipped railgun finish id (echoed for the 3rd-person gun)
   localCrosshair = ''; // equipped crosshair share-code (echoed so spectators can render it)
   localUids: string[] | null = null; // v3 equipped tokens: an instance uid or `def:<id>` per slot (server resolves Looks)
+  private localKit: { melee: string; utility: string } | null = null; // slot 3 / slot 4 (resent on join)
   localCard: CardPayload | null = null; // playercard shown on the victim's killcam
   localFrags = 0;
   localDeaths = 0;
@@ -770,9 +784,10 @@ export class NetClient {
     });
   }
 
-  // Throw a frag. The server validates the origin/direction exactly like a
-  // shot, then owns the arc and the blast damage; this only asks for it.
-  sendThrow(origin: Vec3, dir: Vec3) {
+  // Throw the equipped utility. The server validates the origin/direction
+  // exactly like a shot, then owns the arc, the effect and any damage; this only
+  // asks for it.
+  sendThrow(origin: Vec3, dir: Vec3, kind: 'frag' | 'flash' | 'smoke' = 'frag') {
     if (this.spectate) return;
     this.send({
       type: 'throw',
@@ -782,7 +797,29 @@ export class NetClient {
       dx: dir.x,
       dy: dir.y,
       dz: dir.z,
+      kind,
     });
+  }
+
+  // The equipped slot-3 / slot-4 items. Stored like the cosmetic loadout and
+  // sent on join, so the server can resolve a guard or a shield break.
+  setLocalKit(kit: { melee: string; utility: string }): void {
+    this.localKit = kit;
+    this.send({ type: 'kit', melee: kit.melee, utility: kit.utility });
+  }
+
+  // Hold or release the slot-3 guard. The server timestamps the raise (the
+  // katana's parry window is timed from it).
+  sendGuard(on: boolean) {
+    if (this.spectate) return;
+    this.send({ type: 'guard', on });
+  }
+
+  // Use the medkit. The server checks the charge, heals its own HP number and
+  // answers with the authoritative value.
+  sendHeal() {
+    if (this.spectate) return;
+    this.send({ type: 'heal' });
   }
 
   // Ask the server to reload the given gun. It owns online ammo (rounds are only
@@ -1134,6 +1171,7 @@ export class NetClient {
       // Looks from `loadout` — the equipped item tokens — below.)
       this.send({ type: 'crosshair', code: this.localCrosshair });
       if (this.localUids) this.send({ type: 'loadout', uids: this.localUids });
+      if (this.localKit) this.send({ type: 'kit', melee: this.localKit.melee, utility: this.localKit.utility });
       if (this.localCard) this.send({ type: 'card', card: this.localCard });
       // Seed the clock from the welcome (ignores one-way latency; pings refine).
       // Keyed off performance.now() to match estimatedServerNow().
@@ -1474,7 +1512,16 @@ export class NetClient {
         ox: msg.ox, oy: msg.oy, oz: msg.oz,
         vx: msg.vx, vy: msg.vy, vz: msg.vz,
         fuseMs: Math.max(0, msg.fuseMs),
+        kind: msg.kind === 'flash' || msg.kind === 'smoke' ? msg.kind : 'frag',
       });
+      return;
+    }
+    if (msg.type === 'shield') {
+      this.events.onShield?.({ hits: Math.max(0, msg.hits) });
+      return;
+    }
+    if (msg.type === 'heal') {
+      this.events.onHeal?.(msg.hp);
       return;
     }
     if (msg.type === 'rocket') {
@@ -1491,7 +1538,7 @@ export class NetClient {
       return;
     }
     if (msg.type === 'hit') {
-      this.events.onHit?.({ damage: msg.damage, headshot: msg.headshot, killed: msg.killed });
+      this.events.onHit?.({ damage: msg.damage, headshot: msg.headshot, killed: msg.killed, blocked: !!msg.blocked });
       return;
     }
   }

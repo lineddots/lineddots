@@ -213,6 +213,8 @@ export function decodeSettings(code: string): Settings | null {
       loadout: normalizeLoadout(
         parsed.loadout?.primary ?? (parsed as { weapon?: unknown }).weapon,
         parsed.loadout?.secondary,
+        parsed.loadout?.melee,
+        parsed.loadout?.utility,
       ),
       enemyOutline: !!(parsed.enemyOutline ?? DEFAULT_SETTINGS.enemyOutline),
       enemyOutlineColor: sanitizeHex(parsed.enemyOutlineColor, DEFAULT_SETTINGS.enemyOutlineColor),

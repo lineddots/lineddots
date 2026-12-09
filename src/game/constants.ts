@@ -137,11 +137,22 @@ export const PLAYER_MAX_HP = 100;
 export type PrimaryGunId = 'rail' | 'rifle' | 'shotgun' | 'sniper' | 'rpg';
 export type SecondaryGunId = 'handgun' | 'revolver';
 export type GunId = PrimaryGunId | SecondaryGunId;
-export type WeaponId = GunId | 'blade';
-export type ItemId = 'blade' | 'frag';
+// Slot 3 is a melee weapon: the blade (balanced), the katana (a timed parry
+// that deflects a frontal shot) or the riot shield (a held block that breaks).
+export type MeleeId = 'blade' | 'katana' | 'shield';
+// Slot 4 is one utility: damage (frag), healing (medkit) or area denial
+// (flashbang, smoke). All four are throwable or usable from the same slot.
+export type UtilityId = 'frag' | 'medkit' | 'flash' | 'smoke';
+export type WeaponId = GunId | MeleeId;
+export type ItemId = MeleeId | UtilityId;
 export type LoadoutSlot = 'primary' | 'secondary' | 'melee' | 'utility';
 // (Named GunLoadout: the economy already owns `Loadout` for equipped cosmetics.)
-export type GunLoadout = { primary: PrimaryGunId; secondary: SecondaryGunId };
+export type GunLoadout = {
+  primary: PrimaryGunId;
+  secondary: SecondaryGunId;
+  melee: MeleeId;
+  utility: UtilityId;
+};
 export type WeaponStats = {
   id: WeaponId;
   name: string;
@@ -176,9 +187,28 @@ export const ROCKET_MIN_DAMAGE = 35; // at the rim
 export const PRIMARY_GUNS: readonly PrimaryGunId[] = ['rail', 'rifle', 'shotgun', 'sniper', 'rpg'];
 export const SECONDARY_GUNS: readonly SecondaryGunId[] = ['handgun', 'revolver'];
 export const GUN_ORDER: readonly GunId[] = [...PRIMARY_GUNS, ...SECONDARY_GUNS];
+export const MELEE_IDS: readonly MeleeId[] = ['blade', 'katana', 'shield'];
+export const UTILITY_IDS: readonly UtilityId[] = ['frag', 'medkit', 'flash', 'smoke'];
 // Legacy alias: the gun-game ladder and older callers read WEAPON_ORDER.
 export const WEAPON_ORDER: readonly GunId[] = GUN_ORDER;
-export const DEFAULT_LOADOUT: GunLoadout = { primary: 'rail', secondary: 'handgun' };
+export const DEFAULT_LOADOUT: GunLoadout = {
+  primary: 'rail',
+  secondary: 'handgun',
+  melee: 'blade',
+  utility: 'frag',
+};
+// The slot-3 and slot-4 choices, with the one line each picker tile shows.
+export const MELEE_INFO: Record<MeleeId, { name: string; blurb: string }> = {
+  blade: { name: 'Blade', blurb: 'Balanced swing' },
+  katana: { name: 'Katana', blurb: 'Parry with RMB' },
+  shield: { name: 'Riot Shield', blurb: 'Block with RMB' },
+};
+export const UTILITY_INFO: Record<UtilityId, { name: string; blurb: string }> = {
+  frag: { name: 'Frag', blurb: 'Damage blast' },
+  medkit: { name: 'Med Kit', blurb: 'Heal yourself' },
+  flash: { name: 'Flashbang', blurb: 'Blind enemies' },
+  smoke: { name: 'Smoke', blurb: 'Break sight lines' },
+};
 export const WEAPONS: Record<WeaponId, WeaponStats> = {
   rail: { id: 'rail', name: 'Railgun', damage: 80, headshotDamage: 150, cooldown: RAIL_COOLDOWN, range: RAIL_RANGE, mag: 5, reload: 1.9 },
   rifle: { id: 'rifle', name: 'Pulse Rifle', damage: 18, headshotDamage: 27, cooldown: 0.12, range: 120, auto: true, mag: 30, reload: 1.7 },
@@ -193,10 +223,16 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
   // Sidearms: the handgun is fast and forgiving, the revolver hits like a truck.
   handgun: { id: 'handgun', name: 'Handgun', damage: 26, headshotDamage: 40, cooldown: 0.26, range: 90, mag: 12, reload: 1.2 },
   revolver: { id: 'revolver', name: 'Revolver', damage: 55, headshotDamage: 95, cooldown: 0.8, range: 110, mag: 6, reload: 1.8 },
-  // Melee: a short, hard-hitting swing. Range is eye-to-hitbox (2.6 m), so you
-  // have to close the distance; a hit is a hit (no headshot bonus).
+  // Melee: a short, hard-hitting swing. Range is eye-to-hitbox, so you have to
+  // close the distance; a hit is a hit (no headshot bonus).
   // The blade has no magazine (the fields are unused; melee never spends a round).
   blade: { id: 'blade', name: 'Blade', damage: 55, headshotDamage: 55, cooldown: 0.65, range: 2.6, mag: 1, reload: 0 },
+  // Katana: a little more reach, a little less damage. Holding RMB raises a
+  // parry that deflects one frontal shot inside KATANA_PARRY_MS.
+  katana: { id: 'katana', name: 'Katana', damage: 48, headshotDamage: 48, cooldown: 0.7, range: 3.0, mag: 1, reload: 0 },
+  // Riot shield: a short bash, and a held block that eats SHIELD_BREAK_HITS
+  // frontal shots before it breaks for the rest of the life.
+  shield: { id: 'shield', name: 'Riot Shield', damage: 30, headshotDamage: 30, cooldown: 1.0, range: 2.2, mag: 1, reload: 0 },
 };
 
 // ── Frag (utility) ──────────────────────────────────────────────────────────
@@ -209,6 +245,38 @@ export const FRAG_RADIUS = 4.5; // m
 export const FRAG_MAX_DAMAGE = 90; // at the centre
 export const FRAG_MIN_DAMAGE = 25; // at the rim
 export const FRAG_RECHARGE_S = 14; // seconds to get another frag
+
+// ── Slot 3 guard (katana parry / riot-shield block) ─────────────────────────
+// Hold RMB with slot 3 out to guard instead of using the character ability. A
+// guard only stops damage from the FRONT cone, and only from shots: a frag
+// blast still hurts. The katana's parry is a timing window (skill), the shield
+// is a held block with a durability (a resource).
+//   GUARD_CONE_DEG    — half-angle of the frontal cone a guard covers.
+//   KATANA_PARRY_MS   — how long a raised katana deflects, from the raise.
+//   KATANA_PARRY_GAP_MS — the recovery after a parry before the next can land.
+//   SHIELD_BREAK_HITS — blocked shots the shield survives before it breaks.
+export const GUARD_CONE_DEG = 60;
+export const KATANA_PARRY_MS = 320;
+export const KATANA_PARRY_GAP_MS = 240;
+export const SHIELD_BREAK_HITS = 5;
+
+// ── Slot 4 utilities ────────────────────────────────────────────────────────
+// One utility is equipped and throws/uses like the frag always has. Flash and
+// smoke are thrown on the same deterministic arc as the frag; the server owns
+// where they land and tells every client (no client-named blast position).
+//   MEDKIT_HEAL       — HP restored per use (never past PLAYER_MAX_HP).
+//   MEDKIT_RECHARGE_S — seconds until another medkit is available.
+//   FLASH_FUSE_S / FLASH_RADIUS / FLASH_BLIND_S — pop, reach, white-out time
+//     for a target looking at it (a target turned away loses the effect fast).
+//   SMOKE_FUSE_S / SMOKE_RADIUS / SMOKE_DURATION_S — the cloud's size and life.
+export const MEDKIT_HEAL = 55;
+export const MEDKIT_RECHARGE_S = 22;
+export const FLASH_FUSE_S = 1.4;
+export const FLASH_RADIUS = 9;
+export const FLASH_BLIND_S = 2.0;
+export const SMOKE_FUSE_S = 1.2;
+export const SMOKE_RADIUS = 4.2;
+export const SMOKE_DURATION_S = 12;
 
 export function primaryGunById(v: unknown): PrimaryGunId {
   return v === 'rifle' || v === 'shotgun' || v === 'sniper' || v === 'rpg' ? v : 'rail';
@@ -223,14 +291,24 @@ export function gunById(v: unknown): GunId {
   return primaryGunById(v);
 }
 
-// Each slot only accepts a gun from its own pool, so an old save or a hand-
+// Each slot only accepts an item from its own pool, so an old save or a hand-
 // edited picker can never put a sidearm in the primary (or vice versa).
-export function normalizeLoadout(primary: unknown, secondary: unknown): GunLoadout {
-  return { primary: primaryGunById(primary), secondary: secondaryGunById(secondary) };
+export function normalizeLoadout(
+  primary: unknown,
+  secondary: unknown,
+  melee: unknown = 'blade',
+  utility: unknown = 'frag',
+): GunLoadout {
+  return {
+    primary: primaryGunById(primary),
+    secondary: secondaryGunById(secondary),
+    melee: meleeById(melee),
+    utility: utilityById(utility),
+  };
 }
 
 export function loadoutSlotWeapon(loadout: GunLoadout, slot: LoadoutSlot): WeaponId {
-  if (slot === 'melee') return 'blade';
+  if (slot === 'melee') return loadout.melee;
   return slot === 'secondary' ? loadout.secondary : loadout.primary;
 }
 
@@ -278,8 +356,22 @@ export function shotgunDirections(dir: { x: number; y: number; z: number }): { x
   });
 }
 export function weaponById(v: unknown): WeaponId {
-  if (v === 'blade') return v;
+  if (v === 'blade' || v === 'katana' || v === 'shield') return v;
   return gunById(v);
+}
+export function meleeById(v: unknown): MeleeId {
+  return v === 'katana' || v === 'shield' ? v : 'blade';
+}
+export function utilityById(v: unknown): UtilityId {
+  return v === 'medkit' || v === 'flash' || v === 'smoke' ? v : 'frag';
+}
+// Every melee id is a WeaponId (they swing through the same hitscan path).
+export function isMeleeWeapon(w: WeaponId): w is MeleeId {
+  return w === 'blade' || w === 'katana' || w === 'shield';
+}
+// Kills that never touch the accuracy counters: melee swings and thrown blasts.
+export function countsAccuracy(w: WeaponId): boolean {
+  return !isMeleeWeapon(w);
 }
 // Gun Game ladder: the weapon each tier uses (0 = start). Reaching
 // GUN_GAME_TIERS wins; tiers climb rifle → shotgun → rail.

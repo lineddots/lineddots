@@ -68,8 +68,9 @@ export type Settings = {
   multiplayer: boolean;
   serverUrl: string;
   playerName: string;
-  // The two gun slots. The melee blade and the frag are fixed loadout items
-  // (slots 3 and 4). Gun Game still assigns its own ladder weapon.
+  // All four slots: two guns, a melee (blade / katana / riot shield) and one
+  // utility (frag / med kit / flashbang / smoke). Gun Game still assigns its own
+  // ladder gun.
   loadout: GunLoadout;
   character: CharacterId; // the picked character — its ability rides the RMB
   mapId: string; // remembered Create-Match map

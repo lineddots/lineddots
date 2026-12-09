@@ -52,6 +52,19 @@ import {
   FRAG_MIN_DAMAGE,
   FRAG_RADIUS,
   FRAG_RECHARGE_S,
+  GUARD_CONE_DEG,
+  KATANA_PARRY_MS,
+  KATANA_PARRY_GAP_MS,
+  SHIELD_BREAK_HITS,
+  MEDKIT_HEAL,
+  MEDKIT_RECHARGE_S,
+  FLASH_FUSE_S,
+  FLASH_RADIUS,
+  FLASH_BLIND_S,
+  SMOKE_FUSE_S,
+  SMOKE_RADIUS,
+  SMOKE_DURATION_S,
+  isMeleeWeapon,
   ROCKET_MAX_DAMAGE,
   ROCKET_MIN_DAMAGE,
   ROCKET_RADIUS,
@@ -447,11 +460,35 @@ export class Game {
   private trainingRange: TrainingRange | null = null; // target-practice range (training mode)
   private localRespawnInvuln = 0; // seconds of post-respawn grace vs bots
   private localHp = PLAYER_MAX_HP; // authoritative online (server `damage`), local vs bots
-  // ── Loadout (1 primary gun · 2 secondary gun · 3 blade · 4 frag) ──────────
+  // ── Loadout (1 primary gun · 2 secondary gun · 3 melee · 4 utility) ──────
   private localLoadout: GunLoadout = DEFAULT_LOADOUT;
   private activeSlot: LoadoutSlot = 'primary';
+  // The slot-4 charge. `fragCharges` is the historical name: it now counts the
+  // equipped utility (a frag, flash, smoke or med kit), one at a time.
   private fragCharges = 1;
-  private fragRechargeAt = 0; // performance.now() ms when the next frag is ready
+  private fragRechargeAt = 0; // performance.now() ms when the next use is ready
+  private utilityRechargeMs = FRAG_RECHARGE_S * 1000; // the recharge the last use started
+  // ── Slot 3 guard + slot 4 effects ────────────────────────────────────────
+  // Holding RMB with the katana or the riot shield out raises a frontal guard.
+  // The katana deflects inside a short parry window; the shield blocks until its
+  // durability is spent. Both only stop shots, never a frag blast.
+  private guardOn = false;
+  private guardRaisedAt = 0;
+  private katanaReadyAt = 0; // the parry's recovery after a deflected shot
+  private shieldHits = SHIELD_BREAK_HITS; // shield durability, reset each life
+  private blockedFlash = 0; // id of the last blocked hit (the HUD's "BLOCKED")
+  private blindUntil = 0; // performance.now() ms the flashbang white-out ends
+  private blindTotal = 1; // the white-out's full length (for the 0..1 level)
+  private botBlind = new Map<string, number>(); // offline bots flashed until (ms)
+  private smokeClouds: {
+    group: ENG.Group;
+    mats: ENG.Material[];
+    geos: ENG.BufferGeometry[];
+    bornMs: number;
+    untilMs: number;
+    pos: GrenadeVec;
+  }[] = [];
+  private shieldProp: ENG.Mesh | null = null; // first-person riot-shield plate
   // Magazines (rounds left per gun) + the running reload. A gun never fills two
   // slots, so one map is enough; the server mirrors it for online ammo.
   private mags = new Map<GunId, number>();
@@ -467,6 +504,7 @@ export class Game {
     path: GrenadeVec[];
     startMs: number;
     fuseMs: number;
+    kind: 'frag' | 'flash' | 'smoke';
   }[] = [];
   private grenadeGeo: ENG.SphereGeometry | null = null;
   private grenadeId = 0;
@@ -1306,6 +1344,7 @@ export class Game {
     this.killcam = null;
     this.localHp = PLAYER_MAX_HP;
     this.localRespawnInvuln = 1;
+    this.resetLifeKit();
     this.resetWeaponCooldowns();
     this.weaponWasReady = true;
     this.resetMags(); // a fresh spawn comes with loaded magazines
@@ -2072,7 +2111,7 @@ export class Game {
   private heldGunModel(): GunId {
     if (this.activeSlot === 'primary' || this.activeSlot === 'secondary') {
       const w = this.effectiveWeapon();
-      if (w !== 'blade') this.lastGunModel = w;
+      if (!isMeleeWeapon(w)) this.lastGunModel = w;
     }
     return this.lastGunModel;
   }
@@ -2924,6 +2963,20 @@ export class Game {
     }
     for (const g of this.grenades) this.scene.remove(g.mesh);
     this.grenades.length = 0;
+    for (const s of this.smokeClouds) {
+      this.scene.remove(s.group);
+      for (const g of s.geos) g.dispose();
+      for (const m of s.mats) m.dispose();
+    }
+    this.smokeClouds.length = 0;
+    this.shieldProp?.traverse((o) => {
+      const mesh = o as ENG.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.geometry.dispose();
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of mats) m.dispose();
+    });
+    this.shieldProp = null;
     this.grenadeGeo?.dispose();
     this.grenadeGeo = null;
     this.grenadeMat?.dispose();
@@ -3052,6 +3105,13 @@ export class Game {
             this.emitHud();
           },
           onHit: (h) => {
+            if (h.blocked) {
+              // Your shot hit the server's guard (katana parry / shield).
+              this.blockedFlash += 1;
+              this.audio.play('reload-ready', 0.4);
+              this.emitHud();
+              return;
+            }
             if (h.killed) return; // the authoritative kill broadcast owns the kill feedback
             this.hitMarker = {
               id: this.nextEventId++,
@@ -3060,6 +3120,16 @@ export class Game {
               total: HIT_MARKER_KILL_DURATION_SEC,
             };
             this.audio.hitConfirm(h.headshot, 0.5);
+            this.emitHud();
+          },
+          // Our own shield took a hit / broke (server-authoritative durability).
+          onShield: (s) => {
+            this.shieldHits = Math.max(0, Math.min(SHIELD_BREAK_HITS, s.hits));
+            this.emitHud();
+          },
+          // The medkit landed: the server's HP is the real one.
+          onHeal: (hp) => {
+            this.localHp = Math.max(0, Math.min(PLAYER_MAX_HP, hp));
             this.emitHud();
           },
           onTaunt: (id, look) => this.handleNetTaunt(id, look),
@@ -3110,6 +3180,7 @@ export class Game {
     this.killcam = null;
     this.localHp = PLAYER_MAX_HP;
     this.resetMags();
+    this.resetLifeKit();
     this.matchSubmitted = false;
     this.wonLastMatch = false;
     // Recolor any already-present remotes for the new mode (team colors in TDM).
@@ -3163,6 +3234,7 @@ export class Game {
     this.player.onGround = false;
     this.localHp = PLAYER_MAX_HP;
     this.resetMags();
+    this.resetLifeKit();
     this.emitHud();
   }
 
@@ -3983,9 +4055,11 @@ export class Game {
     }
     this.weaponWasReady = ready;
 
-    // Character ability (RMB). Vanguard's boost is the player's own (Player.step
-    // above, gated on boostEnabled); Aimbot and 8 Eyes are windows started here.
-    if (input.abilityPressed && !dead && !this.inCountdown && !(this.taunt && !this.taunt.cancelled)) {
+    // RMB is the character ability — EXCEPT with the katana or the riot shield
+    // out on slot 3, where holding it raises the guard instead.
+    const guardSlot = this.activeSlot === 'melee' && this.localLoadout.melee !== 'blade';
+    this.setGuard(guardSlot && input.ability && !dead && !this.inCountdown);
+    if (input.abilityPressed && !dead && !this.inCountdown && !guardSlot && !(this.taunt && !this.taunt.cancelled)) {
       this.useAbility();
     }
     // A cancelled taunt (jump) hands aim and fire back at once, while the camera glides home.
@@ -4092,13 +4166,90 @@ export class Game {
     this.trainingTeleport(this.trainingRange.restart());
   }
 
-  // The two gun slots the menu picked. Gun Game still overrides the guns with
-  // its tier weapon; 1 / 2 / 3 / 4 stay live swaps.
+  // The four slots the menu picked. Gun Game still overrides the guns with its
+  // tier weapon; 1 / 2 / 3 / 4 stay live swaps.
   setLoadout(loadout: GunLoadout) {
-    const next = normalizeLoadout(loadout.primary, loadout.secondary);
-    if (next.primary === this.localLoadout.primary && next.secondary === this.localLoadout.secondary) return;
+    const next = normalizeLoadout(loadout.primary, loadout.secondary, loadout.melee, loadout.utility);
+    const same =
+      next.primary === this.localLoadout.primary &&
+      next.secondary === this.localLoadout.secondary &&
+      next.melee === this.localLoadout.melee &&
+      next.utility === this.localLoadout.utility;
+    if (same) return;
+    const meleeChanged = next.melee !== this.localLoadout.melee || next.utility !== this.localLoadout.utility;
     this.localLoadout = next;
+    // Online the server must know the melee/utility (it resolves the guard and
+    // the shield break). Re-sent on every join by NetClient.
+    this.net?.setLocalKit({ melee: next.melee, utility: next.utility });
+    if (meleeChanged) this.resetLifeKit();
     this.emitHud();
+  }
+
+  // A fresh life: the shield is whole, the guard is down and a flash wears off.
+  private resetLifeKit() {
+    this.shieldHits = SHIELD_BREAK_HITS;
+    this.guardOn = false;
+    this.katanaReadyAt = 0;
+    this.blindUntil = 0;
+    this.net?.sendGuard(false);
+  }
+
+  // ── Slot 3 guard ─────────────────────────────────────────────────────────
+  // Hold RMB with the katana or the riot shield out. The blade keeps the
+  // character ability on RMB, and so do the gun slots.
+  private setGuard(on: boolean) {
+    if (on === this.guardOn) return;
+    this.guardOn = on;
+    if (on) this.guardRaisedAt = performance.now();
+    this.net?.sendGuard(on);
+    this.emitHud();
+  }
+
+  // Did the guard stop this shot? Only the front cone counts, and only a shot
+  // (the frag blast never asks). Online the server runs the same check with the
+  // same numbers; this is the offline path and the instant feedback.
+  private guardBlocks(shooterPos: { x: number; y: number; z: number }, now = performance.now()): boolean {
+    if (!this.guardOn) return false;
+    const melee = this.localLoadout.melee;
+    if (melee === 'blade') return false;
+    this.tmpEuler.set(0, this.player.yaw, 0, 'YXZ');
+    this.tmpForward.set(0, 0, -1).applyEuler(this.tmpEuler);
+    const dx = shooterPos.x - this.player.pos.x;
+    const dz = shooterPos.z - this.player.pos.z;
+    const dl = Math.hypot(dx, dz);
+    if (dl > 1e-4) {
+      const dot = (this.tmpForward.x * dx + this.tmpForward.z * dz) / dl;
+      if (dot < Math.cos((GUARD_CONE_DEG * Math.PI) / 180)) return false;
+    }
+    if (melee === 'shield') {
+      if (this.shieldHits <= 0) return false; // broken for this life
+      this.shieldHits -= 1;
+    } else {
+      if (now - this.guardRaisedAt > KATANA_PARRY_MS || now < this.katanaReadyAt) return false;
+      this.katanaReadyAt = now + KATANA_PARRY_GAP_MS;
+    }
+    this.onBlocked();
+    return true;
+  }
+
+  private onBlocked() {
+    this.blockedFlash += 1;
+    this.meleeSwing = Math.max(this.meleeSwing, 0.55);
+    this.addShake(SHAKE_FIRE * 0.5);
+    this.audio.play('reload-ready', 0.45);
+    const p = this.player.pos;
+    this.effects.spawnHitFlash(
+      this.scene,
+      new ENG.Vector3(p.x, p.y + EYE_HEIGHT * 0.9, p.z),
+      0x9ff4ff,
+    );
+    this.emitHud();
+  }
+
+  // 0..1 white-out from the last flashbang (the HUD draws it).
+  private blindLevel(now: number): number {
+    if (this.blindUntil <= now) return 0;
+    return Math.max(0, Math.min(1, (this.blindUntil - now) / Math.max(1, this.blindTotal)));
   }
 
   // Legacy single-gun entry point (old callers): it sets the primary.
@@ -4324,7 +4475,7 @@ export class Game {
     if (!this.locked || this.spectator || this.killcam || this.matchOver || this.replay) return;
     if (this.activeSlot !== 'primary' && this.activeSlot !== 'secondary') return;
     const gun = this.effectiveWeapon();
-    if (gun === 'blade') return;
+    if (isMeleeWeapon(gun)) return;
     if (this.reloadBusy) return;
     if (this.roundsOf(gun) >= WEAPONS[gun].mag) return;
     this.reloadStartedAt = performance.now();
@@ -4349,7 +4500,7 @@ export class Game {
   // The weapon actually fired: Gun Game forces the ladder gun for the two gun
   // slots; the blade is the blade whatever the mode.
   private effectiveWeapon(): WeaponId {
-    if (this.activeSlot === 'melee') return 'blade';
+    if (this.activeSlot === 'melee') return this.localLoadout.melee;
     if (this.netMode === 'gungame' && this.net?.clientId) {
       return gunGameWeapon(this.net.modeState?.gungame?.tiers[this.net.clientId] ?? 0);
     }
@@ -4357,14 +4508,19 @@ export class Game {
     return loadoutSlotWeapon(this.localLoadout, this.activeSlot);
   }
 
-  // ── Frag (utility slot) ────────────────────────────────────────────────
+  // ── Utility (slot 4) ───────────────────────────────────────────────────
   // The throw is validated by the server exactly like a shot; both ends then
-  // run game/grenade.ts from the same inputs, so the blast lands in the same
-  // place for everyone. Local bots are damaged here; remote players are the
-  // server's job.
-  private throwFrag() {
+  // run game/grenade.ts from the same inputs, so the landing point is the same
+  // for everyone. A frag damages local bots here (remote players are the
+  // server's job); flash and smoke only affect perception.
+  private useUtility() {
     if (this.spectator || this.killcam || this.matchOver || this.replay || !this.locked) return;
     if (this.fragCharges <= 0) return;
+    const kind = this.localLoadout.utility;
+    if (kind === 'medkit') {
+      this.useMedkit();
+      return;
+    }
     this.tmpEuler.set(this.player.pitch, this.player.yaw, 0, 'YXZ');
     this.tmpForward.set(0, 0, -1).applyEuler(this.tmpEuler);
     const origin = new ENG.Vector3(
@@ -4374,17 +4530,39 @@ export class Game {
     );
     this.grenadeId += 1;
     const dir = { x: this.tmpForward.x, y: this.tmpForward.y, z: this.tmpForward.z };
-    const path = grenadePath(origin, grenadeVelocity(dir), FRAG_FUSE_S, this.map.boxes);
-    this.spawnGrenade(path, performance.now(), FRAG_FUSE_S * 1000);
+    const fuse = kind === 'flash' ? FLASH_FUSE_S : kind === 'smoke' ? SMOKE_FUSE_S : FRAG_FUSE_S;
+    const path = grenadePath(origin, grenadeVelocity(dir), fuse, this.map.boxes);
+    this.spawnGrenade(path, performance.now(), fuse * 1000, kind);
     this.fragCharges = 0;
-    this.fragRechargeAt = performance.now() + FRAG_RECHARGE_S * 1000;
+    this.utilityRechargeMs = FRAG_RECHARGE_S * 1000;
+    this.fragRechargeAt = performance.now() + this.utilityRechargeMs;
     this.throwPose = 1;
     this.audio.play('fire', 0.45);
-    this.net?.sendThrow(origin, dir);
+    this.net?.sendThrow(origin, dir, kind);
     this.emitHud();
   }
 
-  private spawnGrenade(path: GrenadeVec[], startMs: number, fuseMs: number) {
+  // The med kit heals on the spot. Online the server owns HP, so it applies the
+  // heal and echoes the authoritative value back (`onHeal`).
+  private useMedkit() {
+    // No charge burned at full health (the server refuses the heal; the HUD
+    // should not lose the kit for it).
+    if (this.localHp >= PLAYER_MAX_HP) return;
+    this.fragCharges = 0;
+    this.utilityRechargeMs = MEDKIT_RECHARGE_S * 1000;
+    this.fragRechargeAt = performance.now() + this.utilityRechargeMs;
+    this.localHp = Math.min(PLAYER_MAX_HP, this.localHp + MEDKIT_HEAL);
+    this.audio.play('reload-ready', 0.65);
+    this.net?.sendHeal();
+    this.emitHud();
+  }
+
+  private spawnGrenade(
+    path: GrenadeVec[],
+    startMs: number,
+    fuseMs: number,
+    kind: 'frag' | 'flash' | 'smoke' = 'frag',
+  ) {
     if (!this.grenadeGeo) {
       this.grenadeGeo = new ENG.SphereGeometry(GRENADE_RADIUS, 10, 8);
       this.grenadeMat = new ENG.MeshStandardMaterial({
@@ -4398,11 +4576,16 @@ export class Game {
     const mesh = new ENG.Mesh(this.grenadeGeo, this.grenadeMat as ENG.Material);
     mesh.position.set(path[0].x, path[0].y, path[0].z);
     this.scene.add(mesh);
-    this.grenades.push({ mesh, path, startMs, fuseMs: Math.max(80, fuseMs) });
+    // A flash reads brighter in flight, a smoke canister cooler.
+    if (kind !== 'frag') {
+      const tint = kind === 'flash' ? 0xf2f6ff : 0x9aa6b2;
+      mesh.material = new ENG.MeshStandardMaterial({ color: tint, roughness: 0.5, metalness: 0.35, emissive: tint, emissiveIntensity: 0.35 });
+    }
+    this.grenades.push({ mesh, path, startMs, fuseMs: Math.max(80, fuseMs), kind });
   }
 
   private updateGrenades(nowMs: number) {
-    // Frag recharge: one charge, refilled on a timer after each throw.
+    // One charge, refilled on a timer after each use (frag 14 s, med kit 22 s).
     if (this.fragCharges <= 0 && nowMs >= this.fragRechargeAt) {
       this.fragCharges = 1;
       this.emitHud();
@@ -4415,17 +4598,142 @@ export class Game {
       g.mesh.position.set(p.x, p.y, p.z);
       if (t < 1) continue;
       this.scene.remove(g.mesh);
+      // The per-kind tint was a one-off material: give it back.
+      const m = g.mesh.material as ENG.Material;
+      if (g.kind !== 'frag' && m !== this.grenadeMat) m.dispose();
       this.grenades.splice(i, 1);
-      this.explodeGrenade(p);
+      this.explodeGrenade(p, g.kind);
     }
   }
 
-  private explodeGrenade(pos: GrenadeVec) {
+  private explodeGrenade(pos: GrenadeVec, kind: 'frag' | 'flash' | 'smoke' = 'frag') {
+    if (kind === 'smoke') {
+      this.spawnSmoke(pos);
+      this.audio.play('reload-ready', 0.35);
+      return;
+    }
+    if (kind === 'flash') {
+      this.blindAt(pos);
+      this.effects.spawnHitFlash(this.scene, new ENG.Vector3(pos.x, pos.y, pos.z), 0xffffff);
+      this.audio.play('kill', 0.3);
+      this.addShake(SHAKE_KILL * 0.25);
+      return;
+    }
     const at = new ENG.Vector3(pos.x, pos.y, pos.z);
     this.spawnKillEffect(at, false, this.killEffectStyle);
     this.audio.play('kill', 0.45);
     this.addShake(SHAKE_KILL * 0.7);
     this.blastBots(pos);
+  }
+
+  // Flashbang: within FLASH_RADIUS, a target looking at the pop is whitened for
+  // FLASH_BLIND_S (shorter at the rim). Every client blinds its own player; the
+  // same pop also takes the offline bots' aim away.
+  private blindAt(pos: GrenadeVec) {
+    const now = performance.now();
+    const px = this.player.pos.x;
+    const py = this.player.pos.y + EYE_HEIGHT;
+    const pz = this.player.pos.z;
+    const dx = pos.x - px;
+    const dy = pos.y - py;
+    const dz = pos.z - pz;
+    const dist = Math.hypot(dx, dy, dz);
+    if (!this.spectator && dist <= FLASH_RADIUS) {
+      this.tmpEuler.set(0, this.player.yaw, 0, 'YXZ');
+      this.tmpForward.set(0, 0, -1).applyEuler(this.tmpEuler);
+      const hl = Math.max(1e-4, Math.hypot(dx, dz));
+      const facing = (this.tmpForward.x * dx + this.tmpForward.z * dz) / hl;
+      // Turn away and the pop only clips you: -0.25 is a hard turn, 1 is facing it.
+      const turn = Math.max(0, Math.min(1, (facing + 0.25) / 1.25));
+      const falloff = 1 - 0.45 * Math.min(1, dist / FLASH_RADIUS);
+      const ms = FLASH_BLIND_S * 1000 * falloff * (0.15 + 0.85 * turn);
+      if (ms > this.blindUntil - now) {
+        this.blindUntil = now + ms;
+        this.blindTotal = ms;
+      }
+      this.emitHud();
+    }
+    for (const b of this.bots?.bots ?? []) {
+      if (!b.state.alive) continue;
+      const bd = Math.hypot(b.state.pos.x - pos.x, b.state.pos.y + BOT_HEIGHT * 0.6 - pos.y, b.state.pos.z - pos.z);
+      if (bd <= FLASH_RADIUS) this.botBlind.set(b.state.id, now + FLASH_BLIND_S * 1000);
+    }
+  }
+
+  // Smoke: a soft, growing cloud that lives SMOKE_DURATION_S. It blocks sight
+  // lines for the offline bots (smokeBlocks) and, of course, for the eye.
+  private spawnSmoke(pos: GrenadeVec) {
+    const group = new ENG.Group();
+    const mats: ENG.Material[] = [];
+    const geos: ENG.BufferGeometry[] = [];
+    const puffs = this.reducedEffects ? 3 : 6;
+    for (let i = 0; i < puffs; i++) {
+      const a = (i / puffs) * Math.PI * 2;
+      const r = SMOKE_RADIUS * (0.18 + 0.42 * ((i * 37) % 11) / 11);
+      const geo = new ENG.IcosahedronGeometry(SMOKE_RADIUS * (0.5 + 0.12 * ((i * 53) % 7) / 7), 1);
+      const mat = new ENG.MeshStandardMaterial({
+        color: 0xb9c0c6,
+        roughness: 1,
+        metalness: 0,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        flatShading: true,
+      });
+      const puff = new ENG.Mesh(geo, mat);
+      puff.position.set(Math.cos(a) * r, 0.35 + 0.45 * ((i * 17) % 5) / 5, Math.sin(a) * r);
+      group.add(puff);
+      mats.push(mat);
+      geos.push(geo);
+    }
+    group.position.set(pos.x, pos.y, pos.z);
+    this.scene.add(group);
+    this.smokeClouds.push({
+      group,
+      mats,
+      geos,
+      bornMs: performance.now(),
+      untilMs: performance.now() + SMOKE_DURATION_S * 1000,
+      pos,
+    });
+  }
+
+  private updateSmoke(nowMs: number) {
+    for (let i = this.smokeClouds.length - 1; i >= 0; i--) {
+      const s = this.smokeClouds[i];
+      const age = nowMs - s.bornMs;
+      const left = s.untilMs - nowMs;
+      if (left <= 0) {
+        this.scene.remove(s.group);
+        for (const g of s.geos) g.dispose();
+        for (const m of s.mats) m.dispose();
+        this.smokeClouds.splice(i, 1);
+        continue;
+      }
+      const grow = Math.min(1, age / 700);
+      const fadeOut = Math.min(1, left / 1400);
+      const alpha = 0.62 * grow * fadeOut;
+      for (const m of s.mats) (m as ENG.MeshStandardMaterial).opacity = alpha;
+      s.group.scale.setScalar(0.6 + 0.4 * grow);
+    }
+  }
+
+  // Does a live smoke cloud sit on the line between two points? (bot sight)
+  private smokeBlocks(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): boolean {
+    if (this.smokeClouds.length === 0) return false;
+    const ax = b.x - a.x;
+    const ay = b.y - a.y;
+    const az = b.z - a.z;
+    const len2 = ax * ax + ay * ay + az * az;
+    if (len2 < 1e-6) return false;
+    for (const s of this.smokeClouds) {
+      const t = Math.max(0, Math.min(1, ((s.pos.x - a.x) * ax + (s.pos.y - a.y) * ay + (s.pos.z - a.z) * az) / len2));
+      const cx = a.x + ax * t;
+      const cy = a.y + ay * t;
+      const cz = a.z + az * t;
+      if (Math.hypot(cx - s.pos.x, cy - s.pos.y, cz - s.pos.z) < SMOKE_RADIUS * 0.9) return true;
+    }
+    return false;
   }
 
   // Closest point on a bot's box to the blast, with a wall check: cover eats
@@ -4522,11 +4830,12 @@ export class Game {
     ox: number; oy: number; oz: number;
     vx: number; vy: number; vz: number;
     fuseMs: number;
+    kind: 'frag' | 'flash' | 'smoke';
   }) {
     if (this.replay || this.disposed) return;
     const fuseS = Math.max(0.05, g.fuseMs / 1000);
     const path = grenadePath({ x: g.ox, y: g.oy, z: g.oz }, { x: g.vx, y: g.vy, z: g.vz }, fuseS, this.map.boxes);
-    this.spawnGrenade(path, performance.now(), g.fuseMs);
+    this.spawnGrenade(path, performance.now(), g.fuseMs, g.kind);
   }
 
   // ── RPG rocket ─────────────────────────────────────────────────────────
@@ -4651,23 +4960,65 @@ export class Game {
       (this.locked || !!this.replay || (this.spectator && !!this.spectatedId));
     const melee = this.activeSlot === 'melee';
     const utility = this.activeSlot === 'utility';
+    const shieldOut = melee && this.localLoadout.melee === 'shield';
     iv.group.visible = inFirstPerson && (melee || utility);
-    iv.blade.visible = melee;
+    iv.blade.visible = melee && !shieldOut;
     iv.frag.visible = utility;
+    this.syncShieldProp(shieldOut, iv.group);
     if (!iv.group.visible) return;
     iv.group.position.set(this.viewmodelOffset.x, this.viewmodelOffset.y, this.viewmodelOffset.z);
     this.meleeSwing *= Math.exp(-9 * dt);
     this.throwPose *= Math.exp(-7 * dt);
     const arc = Math.sin((1 - this.meleeSwing) * Math.PI) * this.meleeSwing;
-    iv.blade.rotation.set(0.06 - arc * 1.2, -0.22 + arc * 0.9, -0.1 - arc * 0.5);
+    // Guarding raises the weapon across the view; the shield already fills it.
+    const lift = this.guardOn ? 0.55 : 0;
+    iv.blade.rotation.set(0.06 - arc * 1.2 + lift, -0.22 + arc * 0.9, -0.1 - arc * 0.5);
+    iv.blade.position.set(0.22 - lift * 0.2, -0.17 + lift * 0.08, -0.48 + lift * 0.06);
     iv.frag.position.set(0.17, -0.17 + this.throwPose * 0.03, -0.45 - this.throwPose * 0.24);
     iv.frag.rotation.set(-0.2 - this.throwPose * 0.9, 0.5, 0.1);
   }
 
+  // The riot shield's first-person plate (lazy, one mesh for the match). Shown
+  // only with slot 3 + the shield out; it slides up when the guard is raised.
+  private syncShieldProp(shieldOut: boolean, parent: ENG.Object3D) {
+    if (!shieldOut) {
+      if (this.shieldProp) this.shieldProp.visible = false;
+      return;
+    }
+    if (!this.shieldProp) {
+      const geo = new ENG.BoxGeometry(0.62, 0.78, 0.05);
+      const mat = new ENG.MeshStandardMaterial({
+        color: 0x39424f,
+        roughness: 0.55,
+        metalness: 0.35,
+        emissive: 0x0d1a24,
+        emissiveIntensity: 0.8,
+      });
+      const plate = new ENG.Mesh(geo, mat);
+      // A lit band across the plate, so it reads as equipment not a grey slab.
+      const band = new ENG.Mesh(
+        new ENG.BoxGeometry(0.5, 0.05, 0.012),
+        new ENG.MeshBasicMaterial({ color: 0x9ff4ff, toneMapped: false }),
+      );
+      band.position.set(0, 0.16, -0.032);
+      plate.add(band);
+      parent.add(plate);
+      this.shieldProp = plate;
+    }
+    const s = this.shieldProp;
+    s.visible = true;
+    const raise = this.guardOn ? 1 : 0;
+    s.position.set(0.24 - raise * 0.12, -0.24 + raise * 0.07, -0.46 + raise * 0.03);
+    s.rotation.set(-0.06 + raise * 0.02, -0.42 + raise * 0.12, 0.05);
+    s.scale.setScalar(0.9);
+  }
+
   private handleFire() {
-    // Slot 4 is the frag: pulling the trigger throws it instead of firing.
+    // A raised guard owns the hands: no swing, no shot while it is up.
+    if (this.guardOn) return;
+    // Slot 4 is the utility: the trigger throws it (or uses the med kit).
     if (this.activeSlot === 'utility') {
-      this.throwFrag();
+      this.useUtility();
       return;
     }
     const fireWeapon = this.effectiveWeapon();
@@ -4681,11 +5032,11 @@ export class Game {
       this.fireRocket();
       return;
     }
-    const isMelee = fireWeapon === 'blade';
+    const isMelee = isMeleeWeapon(fireWeapon);
     // Every gun shot spends a round; an empty mag starts the reload instead of
     // firing. Melee has no magazine. The cooldown check comes first so a click
     // the recharge blocks never costs ammo.
-    if (!isMelee) {
+    if (!isMeleeWeapon(fireWeapon)) {
       if (this.weapon.cooldown > 0) return;
       if (!this.spendRound(fireWeapon)) return;
     }
@@ -5074,6 +5425,15 @@ export class Game {
     this.audio.playAt('fire', origin.x, origin.y, origin.z, 0.4);
     // …and the other bots hear it too.
     this.bots?.hearShot(intent.origin, { x: end.x, y: end.y, z: end.z }, intent.botId, intent.team);
+    // A flashed bot fires wild — its shot passes the player by. A live smoke
+    // cloud on the line also hides the player from it. (Both read as a miss.)
+    if (victimKind === 'player') {
+      const blindLeft = (this.botBlind.get(intent.botId) ?? 0) - performance.now();
+      if (blindLeft > 0 || this.smokeBlocks(o, { x: this.player.pos.x, y: this.player.pos.y + EYE_HEIGHT * 0.75, z: this.player.pos.z })) {
+        victimKind = null;
+        victimPos = null;
+      }
+    }
     if (!victimKind || !victimPos) return;
     // A bot scoring the match's first kill consumes First Blood, so the local
     // player can't later claim it for what is really the second kill.
@@ -5082,6 +5442,8 @@ export class Game {
     // Landed on someone (lined = every hit is a kill) → count for accuracy.
     this.botShotsHit.set(intent.botId, (this.botShotsHit.get(intent.botId) ?? 0) + 1);
     this.effects.spawnHitFlash(this.scene, end, 0xffd1d8);
+    // A raised katana parry or riot shield stops the shot before the damage.
+    if (victimKind === 'player' && this.guardBlocks(o)) return;
     // Hit for damage, not instant death. A rail body shot leaves 20 HP.
     const botDmg = WEAPONS.rail.damage;
     if (victimKind === 'player') {
@@ -5201,6 +5563,7 @@ export class Game {
     this.viewmodelMotion.cancelInspect(true);
     this.playerDeaths += 1;
     this.localHp = PLAYER_MAX_HP; // respawn (the killcam hides the refresh)
+    this.resetLifeKit();
     // Invuln spans the killcam plus a short grace once you respawn.
     this.localRespawnInvuln = KILLCAM_DURATION_SEC + LOCAL_RESPAWN_INVULN_SEC;
     this.killcam = {
@@ -5873,7 +6236,8 @@ export class Game {
           this.showcasePlate(null);
           this.emitHud();
         } else {
-          this.localHp = PLAYER_MAX_HP; // fresh spawn, full health
+                      this.localHp = PLAYER_MAX_HP; // fresh spawn, full health
+            this.resetLifeKit();
           this.showcasePlate(null);
           this.playLocalSpawnEffect(); // you materialize at your new spawn
           this.maybeAnnounceSpawn(); // occasional deploy/encouragement line
@@ -6077,7 +6441,7 @@ export class Game {
 
     // Ammo readout: the active gun's magazine + the reload bar (null for melee).
     const heldWeapon = this.effectiveWeapon();
-    const activeGun = heldWeapon === 'blade' ? null : heldWeapon;
+    const activeGun = isMeleeWeapon(heldWeapon) ? null : (heldWeapon as GunId);
     const hudNow = performance.now();
     // The bar is for the gun in hand: a reload that finishes while it is
     // holstered is refilled silently (same as the server's copy).
@@ -6090,6 +6454,17 @@ export class Game {
       weapon: this.effectiveWeapon(),
       slot: this.activeSlot,
       loadout: this.localLoadout,
+      melee: this.localLoadout.melee,
+      utility: this.localLoadout.utility,
+      guardOn: this.guardOn,
+      shieldHits: this.shieldHits,
+      blind: this.blindLevel(hudNow),
+      utilityCharges: this.fragCharges,
+      utilityRecharge:
+        this.fragCharges > 0
+          ? 1
+          : Math.max(0, Math.min(1, 1 - (this.fragRechargeAt - hudNow) / this.utilityRechargeMs)),
+      blockedFlash: this.blockedFlash,
       // The scope belongs to the sniper in hand — not to the blade, the frag or
       // a holstered sniper (effectiveWeapon reports the primary for utility).
       zoom: this.scopeT,
@@ -6097,13 +6472,13 @@ export class Game {
       fragRecharge:
         this.fragCharges > 0
           ? 1
-          : Math.max(0, Math.min(1, 1 - (this.fragRechargeAt - performance.now()) / (FRAG_RECHARGE_S * 1000))),
+          : Math.max(0, Math.min(1, 1 - (this.fragRechargeAt - hudNow) / this.utilityRechargeMs)),
       railCooldown: this.cooldownLeft(heldWeapon),
       railCooldownTotal: this.cooldownTotalFor(heldWeapon),
       slotCooldowns: {
         primary: this.cooldownLeft(this.localLoadout.primary),
         secondary: this.cooldownLeft(this.localLoadout.secondary),
-        melee: this.cooldownLeft('blade'),
+        melee: this.cooldownLeft(this.localLoadout.melee),
         utility: 0,
       },
       ammo: activeGun ? this.roundsOf(activeGun) : 0,
@@ -6447,6 +6822,7 @@ export class Game {
       if (localPov && !this.taunt && pose.camPitch !== 0) this.camera.rotation.x += pose.camPitch;
     }
     this.updateGrenades(performance.now());
+    this.updateSmoke(performance.now());
     this.updateRockets(performance.now());
     this.updateReload(performance.now());
     this.updateItemViewmodel(fdt);

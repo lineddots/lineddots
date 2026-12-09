@@ -85,6 +85,7 @@ import {
   MIN_SENSITIVITY,
   normalizeLoadout,
   RAIL_COOLDOWN,
+  SHIELD_BREAK_HITS,
   TOAST_FADE_SEC,
   WEEKLY_CHALLENGE_MAP,
   WEEKLY_CHALLENGE_BOTS,
@@ -182,6 +183,8 @@ function loadSettings(): Settings {
       loadout: normalizeLoadout(
         parsed.loadout?.primary ?? (parsed as { weapon?: unknown }).weapon,
         parsed.loadout?.secondary,
+        parsed.loadout?.melee,
+        parsed.loadout?.utility,
       ),
       // Nested objects need an explicit merge so newly-added fields survive.
       crosshair: { ...DEFAULT_CROSSHAIR, ...(parsed.crosshair ?? {}) },
@@ -319,7 +322,15 @@ const INITIAL_HUD: HudState = {
   maxHealth: 100,
   weapon: 'rail',
   slot: 'primary',
-  loadout: { primary: 'rail', secondary: 'handgun' },
+  loadout: { primary: 'rail', secondary: 'handgun', melee: 'blade', utility: 'frag' },
+  melee: 'blade',
+  utility: 'frag',
+  guardOn: false,
+  shieldHits: SHIELD_BREAK_HITS,
+  blind: 0,
+  utilityCharges: 1,
+  utilityRecharge: 1,
+  blockedFlash: 0,
   zoom: 0,
   fragCharges: 1,
   fragRecharge: 1,
@@ -1920,7 +1931,14 @@ function HudVitals() {
       slot: s.slot,
       loadout: s.loadout,
       slotCooldowns: s.slotCooldowns,
-      fragCharges: s.fragCharges,
+      melee: s.melee,
+      utility: s.utility,
+      guardOn: s.guardOn,
+      shieldHits: s.shieldHits,
+      utilityCharges: s.utilityCharges,
+      utilityRecharge: s.utilityRecharge,
+      blind: s.blind,
+      blockedFlash: s.blockedFlash,
       ammo: s.ammo,
       magSize: s.magSize,
       reloading: s.reloading,
@@ -1938,7 +1956,14 @@ function HudVitals() {
       slot={v.slot}
       loadout={v.loadout}
       slotCooldowns={v.slotCooldowns}
-      fragCharges={v.fragCharges}
+      melee={v.melee}
+      utility={v.utility}
+      guardOn={v.guardOn}
+      shieldHits={v.shieldHits}
+      utilityCharges={v.utilityCharges}
+      utilityRecharge={v.utilityRecharge}
+      blind={v.blind}
+      blockedFlash={v.blockedFlash}
       ammo={v.ammo}
       magSize={v.magSize}
       reloading={v.reloading}
@@ -3110,6 +3135,8 @@ const WEAPON_PIP_LABEL: Record<HudState['weapon'], string> = {
   handgun: 'Pistol',
   revolver: 'Revolv',
   blade: 'Blade',
+  katana: 'Katan',
+  shield: 'Shield',
 };
 
 function HudRailPip() {

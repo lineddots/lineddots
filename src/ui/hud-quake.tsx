@@ -1,10 +1,14 @@
 import { memo, useState } from 'react';
 import {
+  MELEE_INFO,
   TEAM_NAMES,
+  UTILITY_INFO,
   WEAPONS,
   type GameMode,
   type GunLoadout,
   type LoadoutSlot,
+  type MeleeId,
+  type UtilityId,
   type WeaponId,
 } from '../game/constants';
 import { OFFLINE_XP_SCALE, XP_PER_HEADSHOT, XP_PER_KILL, XP_PER_STREAK } from '../game/progression';
@@ -119,7 +123,14 @@ export const Vitals = memo(function Vitals({
   slot,
   loadout,
   slotCooldowns,
-  fragCharges,
+  melee,
+  utility,
+  guardOn,
+  shieldHits,
+  utilityCharges,
+  utilityRecharge,
+  blind,
+  blockedFlash,
   ammo,
   magSize,
   reloading,
@@ -131,7 +142,14 @@ export const Vitals = memo(function Vitals({
   slot: LoadoutSlot;
   loadout: GunLoadout;
   slotCooldowns: Record<LoadoutSlot, number>;
-  fragCharges: number;
+  melee: MeleeId;
+  utility: UtilityId;
+  guardOn: boolean;
+  shieldHits: number; // hits the shield has left (0 = broken)
+  utilityCharges: number;
+  utilityRecharge: number; // 0..1 toward the next charge
+  blind: number; // 0..1 white-out from a flashbang
+  blockedFlash: number; // event id of the last blocked hit (0 = never)
   ammo: number;
   magSize: number;
   reloading: boolean;
@@ -140,17 +158,21 @@ export const Vitals = memo(function Vitals({
   const hp = Math.max(0, Math.min(maxHealth, Math.round(health)));
   const pct = maxHealth > 0 ? (hp / maxHealth) * 100 : 0;
   const tone = pct > 60 ? '#7cf3a0' : pct > 30 ? '#ffd36e' : '#ff7a7a';
-  // The active slot's readout: guns and blade come from the weapon table; the
-  // frag shows its charges instead of a name repeat.
-  const held = slot === 'utility' ? 'Frag' : WEAPONS[weapon].name;
-  // Magazine readout — only for the two gun slots (blade and frag have none).
+  // The active slot's readout: guns come from the weapon table; the melee and
+  // the utility name their own picks (slot 4 also shows its charge).
+  const held =
+    slot === 'utility' ? UTILITY_INFO[utility].name : slot === 'melee' ? MELEE_INFO[melee].name : WEAPONS[weapon].name;
+  // Magazine readout — only for the two gun slots (melee and utility have none).
   const gunSlot = slot === 'primary' || slot === 'secondary';
   const low = magSize > 0 && ammo <= Math.max(1, Math.ceil(magSize * 0.25));
-  const slots: { id: LoadoutSlot; key: number; label: string }[] = [
+  const shieldBroken = melee === 'shield' && shieldHits <= 0;
+  const meleeLabel = melee === 'shield' ? (shieldBroken ? 'Shield broken' : `Shield \u00d7${shieldHits}`) : MELEE_INFO[melee].name;
+  const utilityLabel = utilityCharges > 0 ? `${UTILITY_INFO[utility].name} \u00d7${utilityCharges}` : UTILITY_INFO[utility].name;
+  const slots: { id: LoadoutSlot; key: number; label: string; broken?: boolean }[] = [
     { id: 'primary', key: 1, label: WEAPONS[loadout.primary].name.replace('Pulse ', '') },
     { id: 'secondary', key: 2, label: WEAPONS[loadout.secondary].name.replace('Pulse ', '') },
-    { id: 'melee', key: 3, label: 'Blade' },
-    { id: 'utility', key: 4, label: fragCharges > 0 ? `Frag \u00d7${fragCharges}` : 'Frag' },
+    { id: 'melee', key: 3, label: meleeLabel, broken: shieldBroken },
+    { id: 'utility', key: 4, label: utilityLabel },
   ];
   return (
     <>
@@ -175,6 +197,15 @@ export const Vitals = memo(function Vitals({
         <div className='font-display text-[14px] uppercase tracking-[0.08em] text-white/85'>
           {held}
         </div>
+        {guardOn && (
+          <div
+            className={`ml-auto mt-1 w-fit border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-[0.16em] ${
+              melee === 'shield' ? 'border-amber-300/60 text-amber-200' : 'border-cyan-300/60 text-cyan-200'
+            }`}
+          >
+            Guard
+          </div>
+        )}
         {gunSlot && (
           <div className='mt-0.5 flex items-baseline justify-end gap-1 font-mono text-[11px] tabular-nums leading-none'>
             <span className={ammo === 0 ? 'text-rose-300' : low ? 'text-amber-300' : 'text-white/80'}>
@@ -191,22 +222,34 @@ export const Vitals = memo(function Vitals({
             />
           </div>
         )}
+        {slot === 'utility' && utilityCharges <= 0 && (
+          <div className='ml-auto mt-1 h-[3px] w-[104px] overflow-hidden rounded-sm bg-white/10'>
+            <div
+              className='h-full rounded-sm bg-amber-300/70'
+              style={{ width: `${Math.round(Math.max(0, Math.min(1, utilityRecharge)) * 100)}%` }}
+            />
+          </div>
+        )}
         <div className='mt-1 grid grid-cols-2 justify-items-end gap-x-2 gap-y-0.5 text-[10px] uppercase tracking-[0.12em]'>
           {slots.map((s) => {
             const active = s.id === slot;
-            const empty = s.id === 'utility' && fragCharges <= 0;
+            const empty = (s.id === 'utility' && utilityCharges <= 0) || s.broken;
             const cooling = slotCooldowns[s.id] > 0.05;
             return (
               <span
                 key={s.id}
                 className={
                   active
-                    ? 'text-cyan-200'
+                    ? s.broken
+                      ? 'text-rose-300/80'
+                      : 'text-cyan-200'
                     : cooling
                       ? 'text-amber-200/70'
-                      : empty
-                        ? 'text-white/20'
-                        : 'text-white/35'
+                      : s.broken
+                        ? 'text-rose-300/45'
+                        : empty
+                          ? 'text-white/20'
+                          : 'text-white/35'
                 }
               >
                 {s.key} {s.label}
@@ -216,7 +259,40 @@ export const Vitals = memo(function Vitals({
           })}
         </div>
       </div>
+      <BlindOverlay blind={blind} />
+      <BlockedFlash id={blockedFlash} />
     </>
+  );
+});
+
+/* ── Flashbang white-out + blocked-hit call ──────────────────────────────── */
+
+// A flashbang's effect is a plain white layer over the view whose opacity is the
+// blind value the engine computed (range + how much you were looking at it). It
+// is gameplay, not juice, so it does not fade out early under reduced effects —
+// only its opacity moves. Sits under the scoreboard/results plates.
+const BlindOverlay = memo(function BlindOverlay({ blind }: { blind: number }) {
+  const a = Math.max(0, Math.min(1, blind));
+  if (a <= 0.005) return null;
+  return (
+    <div
+      aria-hidden
+      className='pointer-events-none absolute inset-0 z-20 bg-white'
+      style={{ opacity: 0.94 * a }}
+    />
+  );
+});
+
+// "BLOCKED" on a guarded hit: one small centre print, keyed on the event id so
+// each block restarts the animation (CSS only).
+const BlockedFlash = memo(function BlockedFlash({ id }: { id: number }) {
+  if (!id) return null;
+  return (
+    <div className='pointer-events-none absolute inset-x-0 bottom-[56%] z-20 flex justify-center px-6'>
+      <div key={id} className='hud-blocked hud-cprint-sub'>
+        Blocked
+      </div>
+    </div>
   );
 });
 
