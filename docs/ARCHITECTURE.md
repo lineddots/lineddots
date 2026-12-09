@@ -441,6 +441,28 @@ on top of that, none of which changes the no-email model:
   the presented code, issues a normal session cookie for that account and logs
   `recovery.redeem`. Redemption is rate-limited per IP (6/min) — the code is a
   bearer secret, so treat it like a password. No email or password reset exists.
+- **Second factors** (`server/auth-factors.ts`, `lined_totp`, `lined_passkeys`,
+  `lined_login_tickets`, `lined_webauthn_challenges`). Both are optional and both
+  leave the recovery code working. **Authenticator app (TOTP, RFC 6238):**
+  `POST /api/auth/totp/setup` stores a fresh base32 secret *disabled* and returns
+  the `otpauth://` URL; `POST /api/auth/totp/enable` turns it on only after a
+  correct 6-digit code (±1 step of drift). With it on, `POST /api/auth/login`
+  answers `{ twoFactor: 'totp', ticket }` instead of a session — a 5-minute,
+  single-use ticket stored by hash — and `POST /api/auth/login/totp` swaps the
+  code for the cookie. A code is claimed once (`lined_totp.last_step`), so a
+  replay is refused; a wrong code may be retried up to six times per ticket.
+  Turning it off needs the password. **Passkeys (WebAuthn):**
+  `POST /api/auth/passkeys/options` + `POST /api/auth/passkeys` register a
+  credential for the signed-in account; `POST /api/auth/passkeys/login/options`
+  (empty `allowCredentials` = discoverable, so no username is needed) +
+  `POST /api/auth/passkeys/login` issue the same session cookie with no password.
+  Verification is in-house, no dependency: CBOR → COSE key → JWK, then the
+  signature over `authenticatorData || SHA-256(clientDataJSON)` (ES256, RS256 or
+  Ed25519), with the challenge, origin and `rpIdHash` checked and the signature
+  counter only allowed to move forward. Attestation statements are not
+  evaluated. The relying party is `APP_BASE_URL` when set, else the request's
+  forwarded host. `GET /api/auth/security` lists what is on; the sheet lives in
+  the account menu (Security).
 - **Public profiles** (`/u/:name`, `server/profile-pages.ts`). Server-rendered
   HTML reusing the SEO page shell: level/XP, career stats, ranked career +
   season standing, equipped cosmetics (tier-coloured chips) and the last six

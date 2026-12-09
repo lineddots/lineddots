@@ -3,14 +3,16 @@
 // are scrypt-hashed (runtime built-in, no dependency) with a per-user salt and
 // compared in constant time. The session is an opaque httpOnly cookie token.
 
-import { Router, type Request } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import {
+  createLoginTicket,
   createSession,
   createUser,
   deleteSession,
   findUserById,
   findUserByName,
+  getTotp,
   hasRecoveryCode,
   logEvent,
   recoveryUserForCode,
@@ -111,11 +113,36 @@ const normalizeRecoveryCode = (raw: string): string =>
   raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
 const hashRecoveryCode = (normalized: string): string =>
   createHash('sha256').update(normalized).digest('hex');
-const publicUser = (u: { username: string; isAdmin: boolean; isVerified: boolean }) => ({
+export const publicUser = (u: { username: string; isAdmin: boolean; isVerified: boolean }) => ({
   username: u.username,
   isAdmin: u.isAdmin,
   isVerified: u.isVerified,
 });
+
+// Start a session for an account and hand the browser its cookie. Shared by the
+// password path, the TOTP second step and passkey logins (server/auth-factors).
+export function mintSession(res: Response, userId: string): void {
+  const token = genToken();
+  createSession(token, userId, Date.now());
+  res.cookie(SESSION_COOKIE, token, cookieOpts);
+}
+
+// Re-check an account's password (disabling a second factor asks for it again).
+// Same scrypt parameters as login, so the cost is identical.
+export async function verifyUserPassword(userId: string, password: string): Promise<boolean> {
+  if (!password || password.length > 200) return false;
+  const user = findUserById(userId);
+  if (!user) return false;
+  const row = findUserByName(user.username.toLowerCase());
+  if (!row) return false;
+  if (activeHashes >= 4) return false;
+  const calc = await hashPw(password, row.pw_salt);
+  const stored = Buffer.from(row.pw_hash, 'hex');
+  return calc.length === stored.length && timingSafeEqual(calc, stored);
+}
+
+// How long the "password was right, now prove the second factor" ticket lives.
+const TWO_FACTOR_TICKET_MS = 5 * 60_000;
 
 export const authRouter = Router();
 
@@ -327,9 +354,20 @@ authRouter.post('/auth/login', async (req, res, next) => {
       res.status(403).json({ error: 'banned' });
       return;
     }
-    const token = genToken();
-    createSession(token, user!.id, Date.now());
-    res.cookie(SESSION_COOKIE, token, cookieOpts);
+    // An enabled authenticator app turns the password into a first step: no
+    // session yet, just a short-lived single-use ticket for /auth/login/totp.
+    if (getTotp(user!.id)?.enabled) {
+      const ticket = genToken();
+      createLoginTicket(
+        createHash('sha256').update(ticket).digest('hex'),
+        user!.id,
+        Date.now(),
+        TWO_FACTOR_TICKET_MS,
+      );
+      res.json({ twoFactor: 'totp', ticket });
+      return;
+    }
+    mintSession(res, user!.id);
     logEvent({ event: 'login', actorId: user!.id, actorName: user!.username, ip: clientIp(req) });
     res.json({
       user: { username: user!.username, isAdmin: !!acct?.isAdmin, isVerified: !!acct?.isVerified },

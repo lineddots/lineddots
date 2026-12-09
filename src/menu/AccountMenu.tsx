@@ -3,12 +3,13 @@ import { sfxProps, uiSfx } from '../deck-core';
 import './menu.css';
 
 // Small account menu in the top bar (replaces the loose "Log out" text):
-// Stats · Settings · Admin (staff) · Log out. A plain disclosure: Tab moves
-// through its buttons, Esc or a click outside closes it.
+// Stats · Settings · Security · Admin (staff) · Log out. A plain disclosure: Tab
+// moves through its buttons, Esc or a click outside closes it.
 export function AccountMenu({
   isAdmin,
   onStats,
   onProfile,
+  onSecurity,
   onRecovery,
   onSettings,
   onAdmin,
@@ -17,6 +18,7 @@ export function AccountMenu({
   isAdmin: boolean;
   onStats: () => void;
   onProfile?: () => void; // opens the public /u/<name> page
+  onSecurity: () => void; // authenticator app + passkeys
   onRecovery: () => void;
   onSettings: () => void;
   onAdmin: () => void;
@@ -79,6 +81,9 @@ export function AccountMenu({
               Public profile
             </button>
           )}
+          <button type='button' onClick={run(onSecurity)}>
+            Security
+          </button>
           <button type='button' onClick={run(onRecovery)}>
             Recovery code
           </button>

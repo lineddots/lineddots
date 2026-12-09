@@ -15,6 +15,7 @@ import {
 } from './hud-store';
 import { Game, type HudListener, type MatchResult, type NetMatchEvent } from './game/game';
 import { useAuth, LoginModal, RecoveryCodeModal, type Account, type AuthApi } from './auth';
+import { AccountSecurityModal } from './account-security';
 import {
   DeckButton,
   ToastStack as MenuToasts, // the in-match HUD has its own ToastStack below
@@ -3569,6 +3570,7 @@ function Lobby({
   // the dock badge and invite toast both read this one snapshot.
   const [friendsData, setFriendsData] = useState<FriendsData | null>(null);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [securityOpen, setSecurityOpen] = useState(false);
 
   // A custom server URL is a dev/LAN-only convenience. In production we ALWAYS
   // use the same-origin server and ignore any persisted/imported serverUrl, so
@@ -3898,6 +3900,7 @@ function Lobby({
                 onProfile={() =>
                   window.open(`/u/${encodeURIComponent(account.username)}`, '_blank', 'noopener,noreferrer')
                 }
+                onSecurity={() => setSecurityOpen(true)}
                 onRecovery={() => setRecoveryOpen(true)}
                 onSettings={() => openSettingsAt('controls')}
                 onAdmin={() => setAdminOpen(true)}
@@ -4204,6 +4207,7 @@ function Lobby({
         />
       )}
       {recoveryOpen && <RecoveryCodeModal auth={auth} onClose={() => setRecoveryOpen(false)} />}
+      {securityOpen && <AccountSecurityModal auth={auth} onClose={() => setSecurityOpen(false)} />}
       {challengesOpen && (
         <ChallengesModal
           guest={!account}

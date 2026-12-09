@@ -3,6 +3,14 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { DeckButton, DeckTab, ModalShell, TextButton } from './deck';
 import { Field } from './panels/parts';
 import { RobotCheck } from './robot-check';
+import {
+  assertPasskey,
+  passkeysSupported,
+  registerPasskey,
+  type PasskeyCreationOptions,
+  type PasskeyInfo,
+  type PasskeyRequestOptions,
+} from './webauthn';
 
 // Client auth: guest by default, optional account. The session lives in an
 // httpOnly cookie set by the server, so the client only holds the username (or
@@ -10,19 +18,47 @@ import { RobotCheck } from './robot-check';
 
 export type Account = { username: string; isAdmin: boolean; isVerified: boolean } | null;
 
+// What the account has turned on for sign-in (the TOTP secret never leaves the
+// server; passkeys are listed by name only).
+export type SecurityStatus = {
+  totp: boolean;
+  totpPending: boolean;
+  passkeys: PasskeyInfo[];
+};
+
+// A password login that still needs its second factor: the server answers with
+// a short-lived ticket, not a session.
+export type LoginResult = { error: string; ticket?: string } | null;
+
 export type AuthApi = {
   account: Account;
   ready: boolean; // false until the initial /me check resolves
+  passkeysSupported: boolean;
   // Both take the robot-check ticket: the server refuses them without one.
-  login: (username: string, password: string, robot: string) => Promise<string | null>; // returns error code or null
+  login: (username: string, password: string, robot: string) => Promise<LoginResult>;
+  // Second step for an account with an authenticator app turned on.
+  loginTotp: (ticket: string, code: string) => Promise<string | null>;
+  // Passwordless sign-in with a passkey (Face ID, Touch ID, Windows Hello, key).
+  loginWithPasskey: (username?: string) => Promise<string | null>;
   register: (username: string, password: string, email: string, robot: string) => Promise<string | null>;
   logout: () => Promise<void>;
   // Account recovery: redeem a code on a new browser, or mint one for this account.
   redeemRecovery: (code: string) => Promise<string | null>;
   createRecoveryCode: () => Promise<{ code?: string; error?: string }>;
+  // Security sheet: authenticator app and passkeys.
+  security: () => Promise<SecurityStatus | null>;
+  startTotp: () => Promise<{ secret?: string; uri?: string; error?: string }>;
+  enableTotp: (code: string) => Promise<string | null>;
+  disableTotp: (password: string) => Promise<string | null>;
+  addPasskey: (name: string) => Promise<string | null>;
+  removePasskey: (id: string) => Promise<string | null>;
 };
 
-type AuthResponse = { user?: { username: string; isAdmin?: boolean; isVerified?: boolean } };
+type AuthResponse = {
+  user?: { username: string; isAdmin?: boolean; isVerified?: boolean };
+  twoFactor?: string;
+  ticket?: string;
+};
 
 type PostResult<T> = { ok: boolean; error?: string; data?: T };
 
@@ -71,10 +107,49 @@ export function useAuth(): AuthApi {
   const login = useCallback(async (username: string, password: string, robot: string) => {
     const r = await post('/api/auth/login', { username, password, robot });
     if (r.ok) {
+      // The password was right but the account has an authenticator app: the
+      // server sends a ticket and the code step finishes the login.
+      if (r.data?.twoFactor === 'totp' && r.data.ticket) {
+        return { error: 'twofa_required', ticket: r.data.ticket };
+      }
       setAccount(accountFrom(r.data?.user, username));
       return null;
     }
-    return r.error ?? 'invalid';
+    return { error: r.error ?? 'invalid' };
+  }, []);
+
+  const loginTotp = useCallback(async (ticket: string, code: string) => {
+    const r = await post('/api/auth/login/totp', { ticket, code });
+    if (r.ok) {
+      setAccount(accountFrom(r.data?.user, r.data?.user?.username ?? 'Player'));
+      return null;
+    }
+    return r.error ?? 'bad_totp';
+  }, []);
+
+  const loginWithPasskey = useCallback(async (username?: string) => {
+    if (!passkeysSupported()) return 'unsupported';
+    try {
+      const o = await post<{ challengeId: string; publicKey: PasskeyRequestOptions }>(
+        '/api/auth/passkeys/login/options',
+        username ? { username } : {},
+      );
+      if (!o.ok || !o.data) return o.error ?? 'network';
+      const response = await assertPasskey(o.data.publicKey);
+      const r = await post('/api/auth/passkeys/login', {
+        challengeId: o.data.challengeId,
+        response,
+      });
+      if (r.ok) {
+        setAccount(accountFrom(r.data?.user, r.data?.user?.username ?? 'Player'));
+        return null;
+      }
+      return r.error ?? 'invalid';
+    } catch (err) {
+      return err instanceof Error && (err.name === 'NotAllowedError' || err.name === 'AbortError')
+        ? 'cancelled'
+        : 'failed';
+    }
   }, []);
 
   const register = useCallback(async (username: string, password: string, email: string, robot: string) => {
@@ -106,12 +181,93 @@ export function useAuth(): AuthApi {
     return { error: r.error ?? 'failed' };
   }, []);
 
-  return { account, ready, login, register, logout, redeemRecovery, createRecoveryCode };
+  const security = useCallback(async () => {
+    try {
+      const r = await apiFetch('/api/auth/security');
+      if (!r.ok) return null;
+      return (await r.json()) as SecurityStatus;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const startTotp = useCallback(async () => {
+    const r = await post<{ secret?: string; uri?: string }>('/api/auth/totp/setup', {});
+    if (r.ok && r.data?.secret) return { secret: r.data.secret, uri: r.data.uri };
+    return { error: r.error ?? 'failed' };
+  }, []);
+
+  const enableTotp = useCallback(async (code: string) => {
+    const r = await post('/api/auth/totp/enable', { code });
+    return r.ok ? null : (r.error ?? 'failed');
+  }, []);
+
+  const disableTotp = useCallback(async (password: string) => {
+    const r = await post('/api/auth/totp/disable', { password });
+    return r.ok ? null : (r.error ?? 'failed');
+  }, []);
+
+  const addPasskey = useCallback(async (name: string) => {
+    if (!passkeysSupported()) return 'unsupported';
+    try {
+      const o = await post<{ challengeId: string; publicKey: PasskeyCreationOptions }>(
+        '/api/auth/passkeys/options',
+        {},
+      );
+      if (!o.ok || !o.data) return o.error ?? 'network';
+      const response = await registerPasskey(o.data.publicKey);
+      const r = await post('/api/auth/passkeys', {
+        challengeId: o.data.challengeId,
+        response,
+        name,
+      });
+      return r.ok ? null : (r.error ?? 'failed');
+    } catch (err) {
+      return err instanceof Error && (err.name === 'NotAllowedError' || err.name === 'AbortError')
+        ? 'cancelled'
+        : 'failed';
+    }
+  }, []);
+
+  const removePasskey = useCallback(async (id: string) => {
+    try {
+      const r = await apiFetch(`/api/auth/passkeys/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        credentials: 'same-origin',
+      });
+      if (r.ok) return null;
+      const d = (await r.json().catch(() => ({}))) as { error?: string };
+      return d.error ?? `http_${r.status}`;
+    } catch {
+      return 'network';
+    }
+  }, []);
+
+  return {
+    account,
+    ready,
+    passkeysSupported: passkeysSupported(),
+    login,
+    loginTotp,
+    loginWithPasskey,
+    register,
+    logout,
+    redeemRecovery,
+    createRecoveryCode,
+    security,
+    startTotp,
+    enableTotp,
+    disableTotp,
+    addPasskey,
+    removePasskey,
+  };
 }
 
 // Server error code → which field it belongs to + the message. Anything not
 // field-specific (wrong password, rate limit, network) shows as a form alert.
-const ERRORS: Record<string, { field?: 'username' | 'password' | 'code'; text: string }> = {
+type ErrField = 'username' | 'password' | 'code' | 'otp';
+
+const ERRORS: Record<string, { field?: ErrField; text: string }> = {
   bad_username: { field: 'username', text: 'Use 3–20 letters, numbers, or underscores.' },
   bad_password: { field: 'password', text: 'Use at least 6 characters.' },
   taken: { field: 'username', text: 'That username is taken.' },
@@ -120,6 +276,17 @@ const ERRORS: Record<string, { field?: 'username' | 'password' | 'code'; text: s
   bad_code: { field: 'code', text: 'A recovery code is 16 letters and numbers (groups of 4).' },
   banned: { text: 'This account has been banned. Contact staff if you think this is a mistake.' },
   invalid: { text: 'Wrong username or password.' },
+  twofa_required: { text: 'Enter the code from your authenticator app.' },
+  bad_totp: { field: 'otp', text: 'That code did not work. Use the current code from your app.' },
+  twofa_expired: { text: 'That took too long. Log in again.' },
+  cancelled: { text: 'Passkey cancelled.' },
+  unsupported: { text: 'This browser cannot use passkeys.' },
+  challenge_expired: { text: 'That request timed out. Try again.' },
+  exists: { text: 'That passkey is already added.' },
+  failed: { text: 'The passkey did not work. Try again.' },
+  bad_response: { text: 'The passkey response was not understood. Try again.' },
+  bad_challenge: { text: 'The passkey request did not match. Try again.' },
+  bad_signature: { text: 'The passkey could not be verified.' },
   rate_limited: { text: 'Too many attempts. Wait a minute and try again.' },
   robot_required: { text: 'Verify that you’re not a robot first.' },
   robot_expired: { text: 'That check timed out. Verify again.' },
@@ -129,7 +296,7 @@ const ERRORS: Record<string, { field?: 'username' | 'password' | 'code'; text: s
 
 // Mirrors server/auth.ts (the server stays authoritative).
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,20}$/;
-type FieldErrors = { username?: string; password?: string; email?: string; code?: string };
+type FieldErrors = { username?: string; password?: string; email?: string; code?: string; otp?: string };
 type LoginMode = 'login' | 'register' | 'recover';
 
 const codeChars = (s: string): string => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -182,8 +349,12 @@ export function LoginModal({
   const [code, setCode] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [touched, setTouched] = useState<Partial<Record<keyof FieldErrors, boolean>>>({});
-  const [serverErr, setServerErr] = useState<{ field?: 'username' | 'password' | 'code'; text: string } | null>(null);
+  const [serverErr, setServerErr] = useState<{ field?: ErrField; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // Set when the password checked out but the account has an authenticator app:
+  // the value is the server's short-lived ticket for the code step.
+  const [twoFactor, setTwoFactor] = useState<string | null>(null);
+  const [otp, setOtp] = useState('');
   // Robot-check ticket (register spends it, login keeps it for the session's
   // attempts) and a key that forces the widget to run a fresh challenge.
   const [ticket, setTicket] = useState<string | null>(null);
@@ -200,6 +371,29 @@ export function LoginModal({
 
   const submit = async (close: () => void) => {
     if (busy) return;
+    // Step 2: the password already checked out, only the code is left.
+    if (twoFactor) {
+      if (!/^\d{6}$/.test(otp.replace(/\s+/g, ''))) {
+        setServerErr({ field: 'otp', text: 'Enter the 6-digit code.' });
+        return;
+      }
+      setBusy(true);
+      setServerErr(null);
+      const failure = await auth.loginTotp(twoFactor, otp);
+      setBusy(false);
+      if (!failure) {
+        close();
+        return;
+      }
+      if (failure === 'twofa_expired') {
+        setTwoFactor(null);
+        setOtp('');
+      }
+      const e = ERRORS[failure] ?? { text: 'Something went wrong. Try again.' };
+      setServerErr(e);
+      if (e.field) formRef.current?.querySelector<HTMLInputElement>(`[name="${e.field}"]`)?.focus();
+      return;
+    }
     setTouched({ username: true, password: true, email: true, code: true });
     const bad = (['username', 'password', 'email', 'code'] as const).find((k) => errors[k]);
     if (bad) {
@@ -219,6 +413,13 @@ export function LoginModal({
           ? await auth.login(username.trim(), password, ticket ?? '')
           : await auth.register(username.trim(), password, email.trim(), ticket ?? '');
     setBusy(false);
+    // The password was right but a second factor is required: show the code step.
+    if (failure && typeof failure === 'object') {
+      setTwoFactor(failure.ticket ?? null);
+      setOtp('');
+      setServerErr(null);
+      return;
+    }
     if (failure) {
       // An expired or spent check can't be reused: run a fresh one.
       if (failure.startsWith('robot_')) {
@@ -274,7 +475,15 @@ export function LoginModal({
             accent='emerald'
             center
           >
-            {busy ? 'Working…' : mode === 'recover' ? 'Recover progress' : register ? 'Create account' : 'Log in'}
+            {busy
+              ? 'Working…'
+              : twoFactor
+                ? 'Verify'
+                : mode === 'recover'
+                  ? 'Recover progress'
+                  : register
+                    ? 'Create account'
+                    : 'Log in'}
           </DeckButton>
         </>
       )}
@@ -296,7 +505,41 @@ export function LoginModal({
             }
           }}
         >
-          {mode === 'recover' ? (
+          {twoFactor ? (
+            <div className='flex flex-col gap-4'>
+              <p className='font-sans border-b border-white/[0.07] pb-4 text-[12px] leading-relaxed text-white/65'>
+                Enter the 6-digit code from your authenticator app to finish signing in.
+              </p>
+              <Field label='Code' error={shown('otp')} hint='6 digits, refreshed every 30 seconds'>
+                {(p) => (
+                  <input
+                    {...p}
+                    name='otp'
+                    autoFocus
+                    value={otp}
+                    onChange={(e) => {
+                      setOtp(e.target.value.replace(/\D/g, '').slice(0, 6));
+                      if (serverErr?.field === 'otp') setServerErr(null);
+                    }}
+                    inputMode='numeric'
+                    autoComplete='one-time-code'
+                    maxLength={6}
+                    placeholder='123456'
+                    className='deck-input font-mono tracking-[0.3em]'
+                  />
+                )}
+              </Field>
+              <TextButton
+                onClick={() => {
+                  setTwoFactor(null);
+                  setOtp('');
+                  setServerErr(null);
+                }}
+              >
+                Use the password instead
+              </TextButton>
+            </div>
+          ) : mode === 'recover' ? (
             <p className='font-sans border-b border-white/[0.07] pb-4 text-[12px] leading-relaxed text-white/65'>
               Enter a recovery code to sign this browser back into your account — your XP, levels, credits,
               cosmetics and ranked standing come back with it. No email or password needed.
@@ -407,8 +650,32 @@ export function LoginModal({
             </Field>
           )}
 
-          {mode !== 'recover' && (
+          {!twoFactor && mode !== 'recover' && (
             <RobotCheck key={`${mode}-${robotKey}`} onVerify={setTicket} disabled={busy} />
+          )}
+
+          {!twoFactor && mode === 'login' && auth.passkeysSupported && (
+            <div className='flex flex-col gap-2 border-t border-white/[0.07] pt-4'>
+              <button
+                type='button'
+                disabled={busy}
+                onClick={async () => {
+                  if (busy) return;
+                  setBusy(true);
+                  setServerErr(null);
+                  const failure = await auth.loginWithPasskey(username.trim() || undefined);
+                  setBusy(false);
+                  if (!failure) close();
+                  else setServerErr(ERRORS[failure] ?? { text: 'The passkey did not work. Try again.' });
+                }}
+                className='clip-deck-sm w-full border border-white/15 bg-black/40 px-3 py-2 font-display text-[12px] font-semibold uppercase tracking-[0.08em] text-white/75 transition hover:border-cyan-300/60 hover:text-cyan-100 disabled:opacity-50'
+              >
+                Sign in with a passkey
+              </button>
+              <p className='font-sans text-[11px] leading-relaxed text-white/45'>
+                No password. Uses Face ID, Touch ID, Windows Hello or a security key.
+              </p>
+            </div>
           )}
 
           {formLevelErr && (

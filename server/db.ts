@@ -2031,6 +2031,219 @@ export function recoveryUserForCode(codeHash: string, now = Date.now()): string 
   return r.user_id;
 }
 
+// ── Second factors: authenticator app (TOTP) and passkeys ────────────────────
+// Both are additive to the password. TOTP gates a password login; a passkey
+// replaces it. Only derived data is stored: the TOTP secret (needed to check a
+// code) and each passkey's public key. The crypto lives in server/auth-factors.ts.
+sqlite.exec(`
+CREATE TABLE IF NOT EXISTS lined_totp (
+  user_id    TEXT PRIMARY KEY,
+  secret     TEXT NOT NULL,
+  enabled    INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  last_step  INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS lined_passkeys (
+  id           TEXT PRIMARY KEY,
+  user_id      TEXT NOT NULL,
+  name         TEXT NOT NULL DEFAULT '',
+  public_key   TEXT NOT NULL,
+  alg          INTEGER NOT NULL,
+  counter      INTEGER NOT NULL DEFAULT 0,
+  transports   TEXT NOT NULL DEFAULT '',
+  created_at   INTEGER NOT NULL,
+  last_used_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_passkeys_user ON lined_passkeys(user_id);
+-- A password login that still needs its second factor: one short-lived,
+-- single-use ticket, stored by hash so a database read cannot mint a session.
+CREATE TABLE IF NOT EXISTS lined_login_tickets (
+  token_hash TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  attempts   INTEGER NOT NULL DEFAULT 0
+);
+-- WebAuthn ceremony challenges: short-lived, single-use, and keyed by a random
+-- id, so the client never chooses the challenge it has to sign.
+CREATE TABLE IF NOT EXISTS lined_webauthn_challenges (
+  id         TEXT PRIMARY KEY,
+  challenge  TEXT NOT NULL,
+  user_id    TEXT NOT NULL DEFAULT '',
+  purpose    TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+`);
+
+export type TotpState = { secret: string; enabled: boolean; lastStep: number };
+const totpStmt = sqlite.prepare(`SELECT secret, enabled, last_step FROM lined_totp WHERE user_id = ?`);
+const totpUpsertStmt = sqlite.prepare(
+  `INSERT INTO lined_totp (user_id, secret, enabled, created_at, last_step) VALUES (?, ?, 0, ?, 0)
+   ON CONFLICT(user_id) DO UPDATE SET secret = excluded.secret, enabled = 0, created_at = excluded.created_at, last_step = 0`,
+);
+const totpEnableStmt = sqlite.prepare(`UPDATE lined_totp SET enabled = 1 WHERE user_id = ? AND secret <> ''`);
+// Claiming a step is the replay guard: a code is accepted once, ever.
+const totpClaimStepStmt = sqlite.prepare(
+  `UPDATE lined_totp SET last_step = ? WHERE user_id = ? AND enabled = 1 AND last_step < ?`,
+);
+const totpDeleteStmt = sqlite.prepare(`DELETE FROM lined_totp WHERE user_id = ?`);
+
+export function getTotp(userId: string): TotpState | undefined {
+  const r = totpStmt.get(userId) as { secret: string; enabled: number; last_step: number } | undefined;
+  return r ? { secret: r.secret, enabled: !!r.enabled, lastStep: r.last_step } : undefined;
+}
+// Store a not-yet-enabled secret. Enabling needs a valid code first, so a
+// mis-scanned QR can never lock the account out.
+export function setTotpSecret(userId: string, secret: string, now = Date.now()): void {
+  totpUpsertStmt.run(userId, secret, now);
+}
+export function enableTotp(userId: string): boolean {
+  return totpEnableStmt.run(userId).changes > 0;
+}
+export function claimTotpStep(userId: string, step: number): boolean {
+  return totpClaimStepStmt.run(step, userId, step).changes > 0;
+}
+export function deleteTotp(userId: string): void {
+  totpDeleteStmt.run(userId);
+}
+
+export type PasskeyRecord = {
+  id: string;
+  userId: string;
+  name: string;
+  publicKey: string;
+  alg: number;
+  counter: number;
+  transports: string;
+  createdAt: number;
+  lastUsedAt: number;
+};
+type PasskeyRow = {
+  id: string;
+  user_id: string;
+  name: string;
+  public_key: string;
+  alg: number;
+  counter: number;
+  transports: string;
+  created_at: number;
+  last_used_at: number;
+};
+const toPasskey = (r: PasskeyRow): PasskeyRecord => ({
+  id: r.id,
+  userId: r.user_id,
+  name: r.name,
+  publicKey: r.public_key,
+  alg: r.alg,
+  counter: r.counter,
+  transports: r.transports,
+  createdAt: r.created_at,
+  lastUsedAt: r.last_used_at,
+});
+const passkeysByUserStmt = sqlite.prepare(
+  `SELECT * FROM lined_passkeys WHERE user_id = ? ORDER BY created_at ASC`,
+);
+const passkeyByIdStmt = sqlite.prepare(`SELECT * FROM lined_passkeys WHERE id = ?`);
+const passkeyInsertStmt = sqlite.prepare(
+  `INSERT INTO lined_passkeys (id, user_id, name, public_key, alg, counter, transports, created_at)
+   VALUES (@id, @userId, @name, @publicKey, @alg, @counter, @transports, @createdAt)`,
+);
+const passkeyTouchStmt = sqlite.prepare(
+  `UPDATE lined_passkeys SET counter = ?, last_used_at = ? WHERE id = ?`,
+);
+const passkeyDeleteStmt = sqlite.prepare(`DELETE FROM lined_passkeys WHERE id = ? AND user_id = ?`);
+
+export function listPasskeys(userId: string): PasskeyRecord[] {
+  return (passkeysByUserStmt.all(userId) as PasskeyRow[]).map(toPasskey);
+}
+export function passkeyById(id: string): PasskeyRecord | undefined {
+  const r = passkeyByIdStmt.get(id) as PasskeyRow | undefined;
+  return r ? toPasskey(r) : undefined;
+}
+export function insertPasskey(p: PasskeyRecord): void {
+  passkeyInsertStmt.run(p);
+}
+// Move the signature counter forward. Callers check it never goes backwards.
+export function touchPasskey(id: string, counter: number, now = Date.now()): void {
+  passkeyTouchStmt.run(counter, now, id);
+}
+export function deletePasskey(id: string, userId: string): boolean {
+  return passkeyDeleteStmt.run(id, userId).changes > 0;
+}
+
+const loginTicketInsertStmt = sqlite.prepare(
+  `INSERT INTO lined_login_tickets (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`,
+);
+const loginTicketPeekStmt = sqlite.prepare(
+  `SELECT user_id, attempts FROM lined_login_tickets WHERE token_hash = ? AND expires_at > ?`,
+);
+const loginTicketBumpStmt = sqlite.prepare(
+  `UPDATE lined_login_tickets SET attempts = attempts + 1 WHERE token_hash = ?`,
+);
+const loginTicketConsumeStmt = sqlite.prepare(
+  `DELETE FROM lined_login_tickets WHERE token_hash = ?`,
+);
+const loginTicketPruneStmt = sqlite.prepare(`DELETE FROM lined_login_tickets WHERE expires_at <= ?`);
+
+export function createLoginTicket(
+  tokenHash: string,
+  userId: string,
+  now: number,
+  ttlMs: number,
+): void {
+  loginTicketPruneStmt.run(now);
+  loginTicketInsertStmt.run(tokenHash, userId, now, now + ttlMs);
+}
+// The pending step-2 login behind a ticket, or undefined when unknown/expired.
+// It is not consumed here: a mistyped code may be retried a few times.
+export function peekLoginTicket(
+  tokenHash: string,
+  now = Date.now(),
+): { userId: string; attempts: number } | undefined {
+  const r = loginTicketPeekStmt.get(tokenHash, now) as
+    | { user_id: string; attempts: number }
+    | undefined;
+  if (!r) return undefined;
+  loginTicketBumpStmt.run(tokenHash);
+  return { userId: r.user_id, attempts: r.attempts };
+}
+export function consumeLoginTicket(tokenHash: string): void {
+  loginTicketConsumeStmt.run(tokenHash);
+}
+
+const challengeInsertStmt = sqlite.prepare(
+  `INSERT INTO lined_webauthn_challenges (id, challenge, user_id, purpose, expires_at)
+   VALUES (?, ?, ?, ?, ?)`,
+);
+const challengeTakeStmt = sqlite.prepare(
+  `DELETE FROM lined_webauthn_challenges WHERE id = ? AND purpose = ? AND expires_at > ?
+   RETURNING challenge, user_id`,
+);
+const challengePruneStmt = sqlite.prepare(`DELETE FROM lined_webauthn_challenges WHERE expires_at <= ?`);
+
+export function storeChallenge(
+  id: string,
+  challenge: string,
+  userId: string,
+  purpose: 'register' | 'login',
+  now: number,
+  ttlMs: number,
+): void {
+  challengePruneStmt.run(now);
+  challengeInsertStmt.run(id, challenge, userId, purpose, now + ttlMs);
+}
+// Single use: a challenge that is presented twice is refused.
+export function takeChallenge(
+  id: string,
+  purpose: 'register' | 'login',
+  now = Date.now(),
+): { challenge: string; userId: string } | undefined {
+  const r = challengeTakeStmt.get(id, purpose, now) as
+    | { challenge: string; user_id: string }
+    | undefined;
+  return r ? { challenge: r.challenge, userId: r.user_id } : undefined;
+}
+
 // Friends: one row per relationship, stored canonically (a_id < b_id) so a pair
 // can't be inserted twice from opposite directions. `requested_by` says who has
 // to accept; `status` is 'pending' until they do.

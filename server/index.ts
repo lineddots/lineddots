@@ -29,6 +29,8 @@ import { mountTicketPages } from './tickets';
 import { economyRouter } from './economy-routes';
 import { startTradeSweep } from './trades';
 import { authRouter, adminUsernamesFromEnv } from './auth';
+// Authenticator-app second factor and passkeys (the routes live with the crypto).
+import { authFactorsRouter } from './auth-factors';
 import { robotRouter } from './robot';
 import { friendsRouter, setFriendPresenceSource } from './friends';
 import { mountProfilePages } from './profile-pages';
@@ -140,6 +142,7 @@ app.get('/api/live', (_req, res) => {
 // Latest desktop installer for the landing page's download buttons.
 app.use('/api', releaseRouter);
 app.use('/api', authRouter);
+app.use('/api', authFactorsRouter);
 app.use('/api', robotRouter);
 app.use('/api', friendsRouter);
 app.use('/api', statsRouter);
