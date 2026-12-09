@@ -56,11 +56,16 @@ export function RankedResultOverlay({
   progression,
   onLobby,
   reducedEffects = false,
+  replay,
+  onWatchReplay,
 }: {
   result: RankedResult;
   progression: ProgressionResp | null;
   onLobby: () => void;
   reducedEffects?: boolean;
+  // This duel's full replay: saving, ready to watch, or unavailable.
+  replay?: { pending: boolean; ready: boolean; failed: boolean };
+  onWatchReplay?: () => void;
 }) {
   const won = result.won;
   const mine = result.rating ? (won ? result.rating.winner : result.rating.loser) : null;
@@ -184,6 +189,18 @@ export function RankedResultOverlay({
               {progression.creditsGained > 0 && (
                 <span className='font-display font-bold text-amber-200'>+{progression.creditsGained} credits</span>
               )}
+            </div>
+          )}
+          {(onWatchReplay || replay) && (
+            <div className='mt-4'>
+              <DeckButton
+                onClick={replay?.ready ? onWatchReplay : undefined}
+                disabled={!replay?.ready}
+                full
+                center
+              >
+                {replay?.ready ? '▶ Watch replay' : replay?.failed ? 'Replay unavailable' : 'Saving replay…'}
+              </DeckButton>
             </div>
           )}
         </div>

@@ -118,6 +118,7 @@ import { setDyeCalm } from './game/character/body';
 import { setFxQuality } from './game/fx-pool';
 import { Locker } from './locker/Locker';
 import { MatchOverOverlay, OnlineMatchResults } from './ui/results';
+import { ReplayViewerOverlay } from './panels/ReplayOverlay';
 import { MapVoteOverlay } from './ui/MapVote';
 import { RankedResultOverlay } from './ui/RankedResult';
 import { PlayerCard } from './ui/player-card';
@@ -645,6 +646,14 @@ function GameView({
   const gameRef = useRef<Game | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [endResult, setEndResult] = useState<MatchResult | null>(null);
+  // This match's saved replay (see uploadMatchReplay): the id arrives a moment
+  // after the results open, so the button starts in a saving state.
+  const [matchReplay, setMatchReplay] = useState<{ id: string | null; pending: boolean; failed: boolean }>({
+    id: null,
+    pending: false,
+    failed: false,
+  });
+  const [replayOpen, setReplayOpen] = useState(false);
   // Weapon inspect: while the first-person gun look-over plays, the item card shows.
   const [inspect, setInspect] = useState<{ kills: number | null } | null>(null);
   // Every HudState push (20 Hz + events) lands in this store. GameView itself
@@ -711,6 +720,18 @@ function GameView({
     // the results podium, then continues to the server-driven map vote.
     const game = new Game(canvas, listener, (result) => {
       setEndResult(result);
+      // Every finished match keeps a replay. Encode the recording the Play of
+      // the Match already used and store it, so the results screen can rewatch
+      // the whole run. Best-effort: a failed upload never blocks the results.
+      const rec = game.getMatchReplay(result.won);
+      if (rec && rec.replay.length > 0) {
+        setMatchReplay({ id: null, pending: true, failed: false });
+        void uploadMatchReplay(rec.replay).then((id) => {
+          setMatchReplay({ id, pending: false, failed: id === null });
+        });
+      } else {
+        setMatchReplay({ id: null, pending: false, failed: true });
+      }
       if (isChallenge) {
         // Weekly challenge: submit the speedrun (win time, or kills on a loss) to
         // the weekly board + upload the full run's replay. Never touches career
@@ -1080,6 +1101,9 @@ function GameView({
           progression={endProgression}
           mode={resultsMode}
           voteEndsAt={hud.vote?.endsAtClient}
+          paused={replayOpen}
+          replay={{ pending: matchReplay.pending, ready: !!matchReplay.id, failed: matchReplay.failed }}
+          onWatchReplay={() => setReplayOpen(true)}
           onLogin={() => {
             exitFullscreen();
             onLogin(endResult);
@@ -1140,6 +1164,8 @@ function GameView({
           reducedEffects={settings.reducedEffects}
           result={rankedResult}
           progression={endProgression}
+          replay={{ pending: matchReplay.pending, ready: !!matchReplay.id, failed: matchReplay.failed }}
+          onWatchReplay={() => setReplayOpen(true)}
           onLobby={() => {
             exitFullscreen();
             onExit(endResult, endProgression, statsPending.current);
@@ -1182,6 +1208,16 @@ function GameView({
           // Training never reports stats; the weekly challenge goes to its own board.
           expectRewards={!isChallenge && reportsOwnStats}
           mode={resultsMode}
+          replay={{ pending: matchReplay.pending, ready: !!matchReplay.id, failed: matchReplay.failed }}
+          onWatchReplay={() => setReplayOpen(true)}
+        />
+      )}
+      {matchReplay.id && replayOpen && (
+        <ReplayViewerOverlay
+          matchReplayId={matchReplay.id}
+          playerName={settings.playerName || 'Your match'}
+          settings={settings}
+          onClose={() => setReplayOpen(false)}
         />
       )}
       {settingsOpen && (
@@ -3497,6 +3533,24 @@ async function submitMatchStats(
     return (await res.json()) as ProgressionResp;
   } catch {
     // Best-effort — ignore network errors so play never blocks on stats.
+    return null;
+  }
+}
+
+// Store the finished match's full replay. Returns its id, or null when the
+// upload failed (the results screen then shows it as unavailable).
+async function uploadMatchReplay(replay: Uint8Array): Promise<string | null> {
+  try {
+    const res = await apiFetch('/api/match-replays', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      credentials: 'same-origin',
+      body: replay.slice().buffer,
+    });
+    if (!res.ok) return null;
+    const d = (await res.json()) as { id?: unknown };
+    return typeof d.id === 'string' && d.id ? d.id : null;
+  } catch {
     return null;
   }
 }

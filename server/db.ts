@@ -3309,6 +3309,116 @@ export function getSharedReplay(id: string): SharedReplay | null {
   }
 }
 
+// ── Match replays ────────────────────────────────────────────────────────────
+// Every finished match keeps its full recording, uploaded automatically at the
+// results screen. A row is reachable only by its random id (the results screen
+// holds it), so no account is needed: guests get a replay too. Rows are pruned
+// by age, per owner, and by a flat cap for the anonymous bucket.
+sqlite.exec(`
+CREATE TABLE IF NOT EXISTS lined_match_replay (
+  id          TEXT PRIMARY KEY,          -- random URL-safe id
+  player_id   TEXT NOT NULL DEFAULT '',  -- account id, '' for a guest
+  user_name   TEXT NOT NULL,
+  map_id      TEXT NOT NULL,
+  duration_ms INTEGER NOT NULL,
+  kills       INTEGER NOT NULL,
+  won         INTEGER NOT NULL,
+  data        BLOB NOT NULL,             -- gzipped replay-codec binary
+  raw_bytes   INTEGER NOT NULL,          -- uncompressed size
+  created_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_match_replay_player ON lined_match_replay(player_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_match_replay_created ON lined_match_replay(created_at);
+`);
+
+const mrInsertStmt = sqlite.prepare(`
+  INSERT INTO lined_match_replay
+    (id, player_id, user_name, map_id, duration_ms, kills, won, data, raw_bytes, created_at)
+  VALUES (@id, @playerId, @userName, @mapId, @durationMs, @kills, @won, @data, @rawBytes, @createdAt)`);
+const mrGetStmt = sqlite.prepare(
+  `SELECT data, raw_bytes, duration_ms, kills, won, map_id, user_name, created_at
+     FROM lined_match_replay WHERE id = ?`,
+);
+const mrExpireStmt = sqlite.prepare(`DELETE FROM lined_match_replay WHERE created_at < ?`);
+// Keep the newest N per owner, so one player can't fill the table.
+const mrTrimStmt = sqlite.prepare(`
+  DELETE FROM lined_match_replay
+   WHERE player_id = @playerId
+     AND id NOT IN (
+       SELECT id FROM lined_match_replay WHERE player_id = @playerId
+        ORDER BY created_at DESC LIMIT @keep
+     )`);
+
+const MATCH_REPLAY_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const MATCH_REPLAY_MAX_PER_PLAYER = 100;
+const MATCH_REPLAY_MAX_GUESTS = 200;
+
+export type MatchReplay = {
+  gz: Buffer;
+  rawBytes: number;
+  durationMs: number;
+  kills: number;
+  won: boolean;
+  mapId: string;
+  userName: string;
+  createdAt: number;
+};
+
+// Store a finished match's recording (gzipped on disk) and return its id.
+// `playerId` may be '' for a guest: the replay is still stored and watchable.
+export function storeMatchReplay(
+  playerId: string,
+  userName: string,
+  raw: Uint8Array,
+  meta: { mapId: string; durationMs: number; kills: number; won: boolean },
+  now: number = Date.now(),
+): string {
+  const id = randomBytes(9).toString('base64url'); // 12 chars, URL-safe
+  const gz = zlib.gzipSync(Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength));
+  mrInsertStmt.run({
+    id,
+    playerId,
+    userName,
+    mapId: meta.mapId,
+    durationMs: Math.max(0, Math.floor(meta.durationMs)),
+    kills: Math.max(0, Math.floor(meta.kills)),
+    won: meta.won ? 1 : 0,
+    data: gz,
+    rawBytes: raw.length,
+    createdAt: now,
+  });
+  mrExpireStmt.run(now - MATCH_REPLAY_MAX_AGE_MS);
+  mrTrimStmt.run({ playerId, keep: MATCH_REPLAY_MAX_PER_PLAYER });
+  if (!playerId) mrTrimStmt.run({ playerId: '', keep: MATCH_REPLAY_MAX_GUESTS });
+  return id;
+}
+
+// Fetch a stored match replay as its GZIP blob (served with Content-Encoding).
+export function getMatchReplay(id: string): MatchReplay | null {
+  if (!id) return null;
+  const row = mrGetStmt.get(id) as
+    | {
+        data: Buffer; raw_bytes: number; duration_ms: number; kills: number; won: number;
+        map_id: string; user_name: string; created_at: number;
+      }
+    | undefined;
+  if (!row) return null;
+  try {
+    return {
+      gz: row.data,
+      rawBytes: row.raw_bytes,
+      durationMs: row.duration_ms,
+      kills: row.kills,
+      won: !!row.won,
+      mapId: row.map_id,
+      userName: row.user_name,
+      createdAt: row.created_at,
+    };
+  } catch {
+    return null;
+  }
+}
+
 // Player ids with a stored replay this week (for the leaderboard's Watch flag).
 function weeklyReplayPlayerIds(weekKeyStr: string): Set<string> {
   const rows = wrWeekPlayersStmt.all(weekKeyStr) as { player_id: string }[];

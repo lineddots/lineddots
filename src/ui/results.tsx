@@ -95,6 +95,9 @@ type RewardProps = {
   expectRewards?: boolean;
   // /rewardslab only: stop the reveal clock at this many ms after mount.
   revealFreezeAt?: number;
+  // This match's full replay: uploading, ready to watch, or unavailable.
+  replay?: { pending: boolean; ready: boolean; failed: boolean };
+  onWatchReplay?: () => void;
 };
 
 // How long to wait for the server's reward reply before showing "no rewards".
@@ -348,6 +351,8 @@ function ResultsPanel({
   revealFreezeAt,
   onHoverChange,
   mode: modeProp,
+  replay,
+  onWatchReplay,
 }: {
   won: boolean;
   scores: PlayerScore[];
@@ -506,6 +511,17 @@ function ResultsPanel({
 
           {/* Personal performance card, then the full scoreboard. */}
           <div className='flex flex-col gap-3 px-5 pb-6 pt-3 [grid-area:board]'>
+            {(onWatchReplay || replay) && (
+              <DeckButton
+                onClick={replay?.ready ? onWatchReplay : undefined}
+                disabled={!replay?.ready}
+                full
+                center
+                className='pg-rise [--pg-base:700ms]'
+              >
+                {replay?.ready ? '▶ Watch replay' : replay?.failed ? 'Replay unavailable' : 'Saving replay…'}
+              </DeckButton>
+            )}
             {result && <PerformanceCard result={result} />}
             <Scoreboard scores={scores} mode={mode} />
           </div>
@@ -572,6 +588,7 @@ export function OnlineMatchResults({
   progression,
   onContinue,
   voteEndsAt,
+  paused = false,
   ...reward
 }: {
   won: boolean;
@@ -581,11 +598,17 @@ export function OnlineMatchResults({
   progression: ProgressionResp | null;
   onContinue: () => void;
   voteEndsAt?: number; // Date.now()-domain end of the map vote (HudState.vote.endsAtClient)
+  paused?: boolean; // the replay viewer is open: hold the auto-advance
 } & RewardProps) {
   const [hovered, setHovered] = useState(false);
   const [secs, setSecs] = useState(Math.ceil(ONLINE_RESULTS_MS / 1000));
   const hoveredRef = useRef(false);
   hoveredRef.current = hovered;
+  const pausedRef = useRef(paused);
+  // Synced in an effect, not during render (refs stay out of the render path).
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
   const onContinueRef = useRef(onContinue);
   onContinueRef.current = onContinue;
   const voteEndsRef = useRef(voteEndsAt);
@@ -602,7 +625,7 @@ export function OnlineMatchResults({
       const now = performance.now();
       const dt = now - last;
       last = now;
-      if (!hoveredRef.current) left -= dt;
+      if (!hoveredRef.current && !pausedRef.current) left -= dt;
       const cap = voteEndsRef.current;
       const hardStop = cap !== undefined && Date.now() >= cap - VOTE_RESERVE_MS;
       if ((left <= 0 || hardStop) && !fired) {

@@ -21,12 +21,14 @@ const KILL_LEAD_SEC = 0.2; // land just before the shot so you see it
 export function ReplayViewerOverlay({
   playerId,
   shareId,
+  matchReplayId,
   playerName,
   settings,
   onClose,
 }: {
   playerId?: string;
   shareId?: string;
+  matchReplayId?: string;
   playerName: string;
   settings: Settings;
   onClose: () => void;
@@ -107,7 +109,9 @@ export function ReplayViewerOverlay({
       try {
         const source = shareId
           ? `/api/replays/${encodeURIComponent(shareId)}`
-          : `/api/challenge/weekly/replay?player=${encodeURIComponent(playerId ?? '')}`;
+          : matchReplayId
+            ? `/api/match-replays/${encodeURIComponent(matchReplayId)}`
+            : `/api/challenge/weekly/replay?player=${encodeURIComponent(playerId ?? '')}`;
         const res = await apiFetch(source, { credentials: 'same-origin' });
         if (!res.ok) throw new Error('unavailable');
         const buf = await res.arrayBuffer();
@@ -148,7 +152,7 @@ export function ReplayViewerOverlay({
       viewer?.dispose();
       viewerRef.current = null;
     };
-  }, [playerId, shareId]);
+  }, [playerId, shareId, matchReplayId]);
 
   // Jump to the neighbouring kill, landing a beat before the shot.
   const jumpKill = useCallback((dir: 1 | -1) => {

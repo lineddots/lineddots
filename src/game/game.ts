@@ -6214,6 +6214,19 @@ export class Game {
     return { kills: this.playerFrags, won, timeMs, replay: encodeReplay(data) };
   }
 
+  // The finished match as a full replay, for the results screen's rewatch. It is
+  // the same recording the Play of the Match and the weekly challenge already
+  // use, exported through this player's eyes. Returns null for a spectator or a
+  // match too short to have anything to show. Called once at match end.
+  getMatchReplay(won: boolean): { mapId: string; replay: Uint8Array } | null {
+    if (this.spectator || this.recorder.frames.length < 2 || this.recorder.durationSec < 1) return null;
+    try {
+      return { mapId: mapIdOf(this.map), replay: encodeReplay(this.recorder.export('you', mapIdOf(this.map), won)) };
+    } catch {
+      return null;
+    }
+  }
+
   // Live elapsed run time (ms) for the weekly-challenge HUD count-up timer. This is
   // the recorder clock, which starts at the gun-go (warmup excluded) and freezes at
   // match end — the exact value getChallengeRun() submits. 0 during the countdown.
