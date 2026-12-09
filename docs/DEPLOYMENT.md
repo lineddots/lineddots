@@ -170,6 +170,11 @@ picked up by the running container within one poll (five minutes by default).
 Docker builds in `docker run` (no Railway) get the same behavior, and
 `SELF_UPDATE=0` keeps the supervisor as a plain proxy.
 
+The entrypoint also sends a start command that still launches the app directly
+(`lined run start`, `linedx server/index.ts`) through the supervisor, because the
+Railway dashboard's start command outranks `railway.json`. `LINED_SUPERVISOR=0`
+turns that rewrite off.
+
 **Known limits**
 
 - Room state is in one process. After a switch, a *new* page load cannot join a
