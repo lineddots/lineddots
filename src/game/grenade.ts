@@ -14,10 +14,12 @@ const SLEEP_SPEED = 0.35; // below this (and on the floor) it stops rolling
 
 export type GrenadeVec = { x: number; y: number; z: number };
 
-export function grenadeVelocity(dir: GrenadeVec): GrenadeVec {
+// `speed` defaults to the hand throw; a launcher passes its own muzzle speed
+// and the arc below is otherwise identical.
+export function grenadeVelocity(dir: GrenadeVec, speed = FRAG_THROW_SPEED): GrenadeVec {
   const len = Math.hypot(dir.x, dir.y, dir.z);
   if (!(len > 1e-6)) return { x: 0, y: 0, z: 0 };
-  const s = FRAG_THROW_SPEED / len;
+  const s = speed / len;
   return { x: dir.x * s, y: dir.y * s, z: dir.z * s };
 }
 

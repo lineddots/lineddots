@@ -48,6 +48,11 @@ import {
   ROCKET_MIN_DAMAGE,
   ROCKET_RADIUS,
   ROCKET_SPEED,
+  GL_FUSE_S,
+  GL_MAX_DAMAGE,
+  GL_MIN_DAMAGE,
+  GL_RADIUS,
+  GL_SPEED,
   gunGameWeapon,
   shotgunDirections,
   modeCapacity,
@@ -2720,6 +2725,93 @@ export function attachLinedWs(wss: WebSocketServer) {
         }
         if (killed.length > 0) scoreKills(shooter, liveRoom, killed, blastAt, false);
       }, flightMs);
+      return;
+    }
+
+    // The grenade launcher lobs its round on the shared frag arc. The server
+    // runs the same simulation from the validated origin + aim, so the burst
+    // point is the server's; the room is told the arc to draw. Like the frag,
+    // the round has no self-damage, and cover still eats the blast below.
+    if (weapon === 'gl') {
+      const velocity = grenadeVelocity(direction, GL_SPEED);
+      const burst = grenadeBlast(origin, velocity, GL_FUSE_S, boxes);
+      const fuseMs = Math.max(40, Math.round(GL_FUSE_S * 1000));
+      broadcastRoom(
+        room,
+        {
+          type: 'grenade',
+          id: shooter.id,
+          ox: origin.x,
+          oy: origin.y,
+          oz: origin.z,
+          vx: velocity.x,
+          vy: velocity.y,
+          vz: velocity.z,
+          fuseMs,
+          kind: 'gl',
+        },
+        shooter.id,
+      );
+      setTimeout(() => {
+        const liveRoom = rooms.get(room.id);
+        if (!liveRoom || liveRoom.state !== 'active') return;
+        const blastAt = Date.now();
+        const killed: { victim: ClientRecord; headshot: boolean }[] = [];
+        for (const id of liveRoom.members) {
+          if (id === shooter.id) continue; // no self-damage from your own round
+          const victim = clients.get(id);
+          if (!victim) continue;
+          if ((liveRoom.mode === 'tdm' || liveRoom.mode === 'ctf') && victim.team != null && victim.team === shooter.team) continue;
+          if (victim.invulnUntilMs > blastAt || victim.respawnAt > blastAt) continue;
+          if (victim.disconnectedAt > 0) continue;
+
+          const minX = victim.pos.x - PLAYER_RADIUS;
+          const maxX = victim.pos.x + PLAYER_RADIUS;
+          const minZ = victim.pos.z - PLAYER_RADIUS;
+          const maxZ = victim.pos.z + PLAYER_RADIUS;
+          const cx = Math.max(minX, Math.min(maxX, burst.x));
+          const cy = Math.max(victim.pos.y, Math.min(victim.pos.y + PLAYER_HEIGHT, burst.y));
+          const cz = Math.max(minZ, Math.min(maxZ, burst.z));
+          const ox = cx - burst.x;
+          const oy = cy - burst.y;
+          const oz = cz - burst.z;
+          const d = Math.hypot(ox, oy, oz);
+          if (d > GL_RADIUS) continue;
+
+          // Cover eats the blast: a wall between the burst and the body blocks it.
+          let blocked = false;
+          if (d > 0.05) {
+            const ray = { x: ox / d, y: oy / d, z: oz / d };
+            for (const box of boxes) {
+              const t = rayBox(burst, ray, box);
+              if (t !== null && t > 0.05 && t < d - 0.05) {
+                blocked = true;
+                break;
+              }
+            }
+          }
+          if (blocked) continue;
+
+          const falloff = 1 - d / GL_RADIUS;
+          const damage = Math.round(GL_MIN_DAMAGE + (GL_MAX_DAMAGE - GL_MIN_DAMAGE) * falloff);
+          victim.hp = Math.max(0, victim.hp - damage);
+          sendRaw(victim.socket, {
+            type: 'damage',
+            hp: victim.hp,
+            amount: damage,
+            by: shooter.id,
+            headshot: false,
+          });
+          sendRaw(shooter.socket, {
+            type: 'hit',
+            damage,
+            headshot: false,
+            killed: victim.hp <= 0,
+          });
+          if (victim.hp <= 0) killed.push({ victim, headshot: false });
+        }
+        if (killed.length > 0) scoreKills(shooter, liveRoom, killed, blastAt, false);
+      }, fuseMs);
       return;
     }
 

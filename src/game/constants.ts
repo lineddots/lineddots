@@ -134,7 +134,7 @@ export const PLAYER_MAX_HP = 100;
 // The two gun slots own different arsenals: the primary is a main weapon, the
 // secondary is always a sidearm. Keeping the pools apart means a loadout is
 // always legal, with no duplicate-swap juggling.
-export type PrimaryGunId = 'rail' | 'rifle' | 'shotgun' | 'sniper' | 'rpg';
+export type PrimaryGunId = 'rail' | 'rifle' | 'shotgun' | 'sniper' | 'rpg' | 'gl';
 export type SecondaryGunId = 'handgun' | 'revolver';
 export type GunId = PrimaryGunId | SecondaryGunId;
 // Slot 3 is a melee weapon: the blade (balanced), the katana (a timed parry
@@ -184,7 +184,20 @@ export const ROCKET_SPEED = 60; // m/s
 export const ROCKET_RADIUS = 3.2; // m
 export const ROCKET_MAX_DAMAGE = 110; // at the centre
 export const ROCKET_MIN_DAMAGE = 35; // at the rim
-export const PRIMARY_GUNS: readonly PrimaryGunId[] = ['rail', 'rifle', 'shotgun', 'sniper', 'rpg'];
+
+// ── Grenade launcher ────────────────────────────────────────────────────────
+// A lobbed 40 mm round: slower than the rocket and fired in an arc, so it goes
+// over cover and lands behind it. The flight is the SAME shared simulation the
+// frag uses (game/grenade.ts), so the server derives the blast point from the
+// validated origin + aim and the client never names it.
+//   GL_SPEED    — muzzle speed along the aim (m/s, gravity does the rest).
+//   GL_FUSE_S   — when the round bursts, in seconds from the shot.
+export const GL_SPEED = 26;
+export const GL_FUSE_S = 1.1;
+export const GL_RADIUS = 3.6; // m
+export const GL_MAX_DAMAGE = 100; // at the centre
+export const GL_MIN_DAMAGE = 30; // at the rim
+export const PRIMARY_GUNS: readonly PrimaryGunId[] = ['rail', 'rifle', 'shotgun', 'sniper', 'rpg', 'gl'];
 export const SECONDARY_GUNS: readonly SecondaryGunId[] = ['handgun', 'revolver'];
 export const GUN_ORDER: readonly GunId[] = [...PRIMARY_GUNS, ...SECONDARY_GUNS];
 export const MELEE_IDS: readonly MeleeId[] = ['blade', 'katana', 'shield'];
@@ -220,6 +233,9 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
   // A slow rocket with a radial blast (game/rocket constants below). The table's
   // damage is the blast's centre value; the server applies falloff.
   rpg: { id: 'rpg', name: 'RPG', damage: ROCKET_MAX_DAMAGE, headshotDamage: ROCKET_MAX_DAMAGE, cooldown: 1.4, range: 140, mag: 2, reload: 2.6 },
+  // The launcher lobs a grenade on an arc (game/grenade.ts). The table damage
+  // is the blast's centre value; the server applies the falloff.
+  gl: { id: 'gl', name: 'Grenade Launcher', damage: GL_MAX_DAMAGE, headshotDamage: GL_MAX_DAMAGE, cooldown: 1.0, range: 100, mag: 4, reload: 2.4 },
   // Sidearms: the handgun is fast and forgiving, the revolver hits like a truck.
   handgun: { id: 'handgun', name: 'Handgun', damage: 26, headshotDamage: 40, cooldown: 0.26, range: 90, mag: 12, reload: 1.2 },
   revolver: { id: 'revolver', name: 'Revolver', damage: 55, headshotDamage: 95, cooldown: 0.8, range: 110, mag: 6, reload: 1.8 },
@@ -277,7 +293,7 @@ export const SMOKE_RADIUS = 4.2;
 export const SMOKE_DURATION_S = 12;
 
 export function primaryGunById(v: unknown): PrimaryGunId {
-  return v === 'rifle' || v === 'shotgun' || v === 'sniper' || v === 'rpg' ? v : 'rail';
+  return v === 'rifle' || v === 'shotgun' || v === 'sniper' || v === 'rpg' || v === 'gl' ? v : 'rail';
 }
 
 export function secondaryGunById(v: unknown): SecondaryGunId {

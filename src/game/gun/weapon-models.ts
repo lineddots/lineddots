@@ -556,11 +556,57 @@ function revolver(hi: boolean): GunPlan {
   return { parts: p.parts, muzzle: [0, 0.072, -0.45], accent: 0xffd08a, packageScale: 1.3 };
 }
 
+// Grenade launcher: a short, fat tube over a side-loading drum, a stubby flared
+// muzzle, a top leaf sight, a pistol grip and a foregrip. Wider and blunter
+// than the RPG so the two read apart in hand.
+function gl(hi: boolean): GunPlan {
+  const p = new Plan();
+  // The tube.
+  p.add('body', cylZ(0.062, 0.062, 0.62, 18), [0, 0.055, -0.2]);
+  // Muzzle collar and its chamfered lip.
+  p.add('metal', cylZ(0.076, 0.062, 0.095, 18), [0, 0.055, -0.53]);
+  p.add('dark', cylZ(0.079, 0.079, 0.014, 18), [0, 0.055, -0.578]);
+  // Breech block at the rear of the tube.
+  p.add('metal', cylZ(0.072, 0.072, 0.07, 18), [0, 0.055, 0.13]);
+  p.add('accent', torusZ(0.064, 0.005, 6, 18), [0, 0.055, 0.09]);
+  // Side-loading drum: a fat cylinder across the tube, dark end caps on both
+  // flanks and six chamber mouths on the visible face.
+  p.add('metal', cylZ(0.092, 0.092, 0.13, 16), [0, 0.0, -0.16], [0, Math.PI / 2, 0]);
+  for (const sx of [-1, 1]) {
+    p.add('dark', cylZ(0.094, 0.094, 0.016, 16), [sx * 0.072, 0.0, -0.16], [0, Math.PI / 2, 0]);
+  }
+  if (hi) {
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      p.add('body', cylZ(0.022, 0.022, 0.012, 8), [0.078, Math.cos(a) * 0.06, -0.16 + Math.sin(a) * 0.06], [0, Math.PI / 2, 0]);
+    }
+  }
+  // Pistol grip, trigger housing and guard, foregrip under the tube.
+  p.add('dark', chamferBox(0.05, 0.14, 0.058, 0.008), [0, -0.078, 0.075], [0.24, 0, 0]);
+  p.add('dark', chamferBox(0.054, 0.034, 0.1, 0.005), [0, -0.006, 0.03]);
+  triggerGuard(p, { z: 0.012, len: 0.11, y: -0.03, top: -0.004, w: 0.032 });
+  triggerBlade(p, 0.03, -0.032);
+  p.add('dark', chamferBox(0.044, 0.105, 0.05, 0.008), [0, -0.038, -0.33], [-0.16, 0, 0]);
+  // Top rail and leaf sight (rear notch, front post).
+  p.add('metal', chamferBox(0.036, 0.012, 0.34, 0.003), [0, 0.122, -0.2]);
+  p.add('metal', chamferBox(0.03, 0.032, 0.014, 0.003), [0, 0.142, 0.02]);
+  p.add('metal', chamferBox(0.012, 0.03, 0.012, 0.002), [0, 0.142, -0.4]);
+  // Flank stencil plate and a hinge pin for the drum.
+  p.addBoth('shell', chamferBox(0.004, 0.016, 0.2, 0.001), [0.062, 0.06, -0.24]);
+  p.add('steel', cylZ(0.012, 0.012, 0.2, 10), [0, 0.0, -0.05], [0, Math.PI / 2, 0]);
+  if (hi) {
+    bolts(p, 'steel', [[0.0325, 0.13, 0.1], [0.0325, 0.13, -0.36], [-0.0325, 0.13, 0.1], [-0.0325, 0.13, -0.36]], 0.0032, 'y');
+    cable(p, 'steel', [[-0.028, -0.04, 0.06], [-0.06, -0.005, -0.02], [-0.066, 0.03, -0.3]], 0.0025);
+  }
+  return { parts: p.parts, muzzle: [0, 0.055, -0.6], accent: 0xc8ff5a };
+}
+
 const PLANS: Record<Exclude<GunId, 'rail'>, (hi: boolean) => GunPlan> = {
   rifle,
   shotgun,
   sniper,
   rpg,
+  gl,
   handgun,
   revolver,
 };

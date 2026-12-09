@@ -26,6 +26,7 @@ const ROLE: Record<GunId, string> = {
   shotgun: 'Close range',
   sniper: 'Long range',
   rpg: 'Splash damage',
+  gl: 'Lobbed blast',
   handgun: 'Fast sidearm',
   revolver: 'Heavy sidearm',
 };
