@@ -2,14 +2,16 @@
 set -eu
 
 # A start command that still launches the app directly goes through the
-# supervisor instead (the Railway dashboard's start command outranks
-# railway.json), so app updates swap in without a container replace.
+# supervisor instead: the Railway dashboard's start command outranks
+# railway.json, and a plain app start would skip the self-update path.
 # LINED_SUPERVISOR=0 keeps the plain app start.
 if [ "${LINED_SUPERVISOR:-1}" != "0" ]; then
-  if { [ "$#" -ge 2 ] && [ "$1" = "lined" ] && [ "$2" = "run" ]; } ||
-     { [ "$#" -ge 2 ] && [ "$1" = "linedx" ] && [ "$2" = "server/index.ts" ]; }; then
-    set -- linedx scripts/supervisor.mjs
-  fi
+  case " $* " in
+    *" lined run start "*|*" lined run serve "*|*" server/index.ts "*|*" server/index.js "*|\
+    *" npm start "*|*" npm run start "*|*" yarn start "*|*" pnpm start "*)
+      set -- linedx scripts/supervisor.mjs
+      ;;
+  esac
 fi
 
 # Existing Railway volumes may contain files created by the old root process.
