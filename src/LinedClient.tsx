@@ -590,6 +590,7 @@ export default function LinedClient() {
         onExit={exitToLobby}
         onPlayAgain={playAgain}
         loggedIn={!!auth.account}
+        admin={!!auth.account?.isAdmin}
         onLogin={(r) => {
           exitToLobby(r);
           setLoginOpen(true);
@@ -637,6 +638,7 @@ function GameView({
   onPlayAgain,
   onLogin,
   loggedIn,
+  admin,
 }: {
   config: MatchConfig;
   settings: Settings;
@@ -649,6 +651,7 @@ function GameView({
   onPlayAgain: () => void;
   onLogin: (result: MatchResult | null) => void; // guest → back to the lobby with the login sheet open
   loggedIn: boolean; // the in-match +XP ticker only means something with an account
+  admin: boolean; // staff only: the replay viewer offers the "Make trailer" tool
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -1226,6 +1229,7 @@ function GameView({
           matchReplayId={matchReplay.id}
           playerName={settings.playerName || 'Your match'}
           settings={settings}
+          admin={admin}
           onClose={() => setReplayOpen(false)}
         />
       )}
