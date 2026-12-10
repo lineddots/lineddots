@@ -18,7 +18,7 @@ import { SoundManager, type AnnouncerPackId } from './audio';
 import { makeReplaySfx } from './replay-audio';
 import { spawnEffectById } from './cosmetics';
 import type { AABB, Vec3 } from './types';
-import { CINEMA_ASPECT, ReplayCinema } from './replay-cinema';
+import { CINEMA_ASPECT, ReplayCinema, planTrailer, type TrailerSegment } from './replay-cinema';
 import { CanvasClipRecorder, clipSupported, type ClipFormat } from './clip-recorder';
 
 const BEAM_LIFE = 0.14; // seconds a replayed rail trace lingers before fading
@@ -50,16 +50,23 @@ type Beam = { mesh: ENG.Mesh; life: number };
 
 // Whole-replay export: exact output size and frame rate, whatever the window is.
 export type ClipExportOptions = { width: number; height: number; fps: number; cinematic: boolean };
+// Trailer export: the size and rate of the file. The camera and the cut are the
+// trailer's own (cinema camera, best frags, title + end cards).
+export type TrailerExportOptions = { width: number; height: number; fps: number };
 export type ClipExportResult = { blob: Blob; format: ClipFormat };
 
 // The in-flight export. `recorder` is null for the one frame it takes to render
-// frame zero at the new size, so the file never opens on the old view.
+// frame zero at the new size, so the file never opens on the old view. `segments`
+// is set only for a trailer: the windows to play back to back, with hard cuts.
 type CaptureRun = {
   width: number;
   height: number;
   fps: number;
   acc: number;
   recorder: CanvasClipRecorder | null;
+  frames: number; // frames written, i.e. the film's own clock
+  segments?: TrailerSegment[];
+  segIdx: number;
 };
 
 export class ReplayViewer {
@@ -101,6 +108,16 @@ export class ReplayViewer {
   private captureReject: ((e: unknown) => void) | null = null;
   private prevPixelRatio = 1;
   private prevSpeed = 1;
+  private prevCinematic = false;
+  // Trailer chrome, burned into the frame: a title card, an end card, and a
+  // black sprite for the fades. A DOM overlay would never reach the file.
+  private trailerFade: ENG.Sprite | null = null;
+  private trailerCard: ENG.Sprite | null = null;
+  private trailerCardTex: ENG.CanvasTexture | null = null;
+  private trailerCardDoc: HTMLCanvasElement | null = null;
+  private trailerCardKind: 'title' | 'end' | null = null;
+  private trailerEndT = 0;
+  private trailerFrags = 0;
   private resizeHandler: () => void;
   private up = new ENG.Vector3(0, 1, 0);
 
@@ -247,21 +264,66 @@ export class ReplayViewer {
   // camera the clip is shot on. Resolves once the run ends and the encoder has
   // flushed; the file's length is the replay's length.
   async exportClip(opts: ClipExportOptions): Promise<ClipExportResult> {
+    return this.beginCapture(opts.width, opts.height, opts.fps, opts.cinematic, null);
+  }
+
+  // "Make trailer": the best few minutes of the run cut down to a film — the
+  // cinema camera, the star's best frags head to tail, letterboxed, with a
+  // title card, an end card and fades to black. One press, one file. The
+  // trailer IS the cinematic camera; there is no separate switch for it.
+  async exportTrailer(opts: TrailerExportOptions): Promise<ClipExportResult> {
     if (!this.player || !this.ready) throw new Error('not-ready');
     if (this.capture) throw new Error('busy');
     if (!clipSupported()) throw new Error('unsupported');
-    const width = Math.max(320, Math.min(3840, Math.round(opts.width) || 1920));
-    const height = Math.max(180, Math.min(2160, Math.round(opts.height) || 1080));
-    const fps = Math.max(10, Math.min(60, Math.round(opts.fps) || 60));
+    const plan = planTrailer({
+      start: 0,
+      end: this.endT,
+      kills: this.data.kills,
+      localId: this.data.localId,
+    });
+    // No frags at all is not a trailer: say so instead of saving a title card.
+    if (plan.segments.length === 0 || plan.frags === 0) throw new Error('empty');
+    this.trailerEndT = plan.segments[plan.segments.length - 1].end;
+    this.trailerFrags = plan.frags;
+    this.trailerCardKind = null;
+    this.ensureTrailerChrome();
+    return this.beginCapture(opts.width, opts.height, opts.fps, true, plan.segments);
+  }
+
+  // Shared capture setup: buffer size, camera, clock, encoder. `segments` is the
+  // trailer's cut (null = the whole run in one take).
+  private beginCapture(
+    widthIn: number,
+    heightIn: number,
+    fpsIn: number,
+    cinematic: boolean,
+    segments: TrailerSegment[] | null,
+  ): Promise<ClipExportResult> {
+    if (!this.player || !this.ready) return Promise.reject(new Error('not-ready'));
+    if (this.capture) return Promise.reject(new Error('busy'));
+    if (!clipSupported()) return Promise.reject(new Error('unsupported'));
+    const width = Math.max(320, Math.min(3840, Math.round(widthIn) || 1920));
+    const height = Math.max(180, Math.min(2160, Math.round(heightIn) || 1080));
+    const fps = Math.max(10, Math.min(60, Math.round(fpsIn) || 60));
     this.prevPixelRatio = this.renderer.getPixelRatio();
     this.prevSpeed = this.userSpeed;
+    this.prevCinematic = this.cinemaOn;
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(width, height, false);
-    this.setCinematic(opts.cinematic);
+    this.setCinematic(cinematic);
     this.setSpeed(1);
-    this.seek(0);
+    this.seek(segments ? segments[0].start : 0);
     this.play();
-    this.capture = { width, height, fps, acc: 0, recorder: null };
+    this.capture = {
+      width,
+      height,
+      fps,
+      acc: 0,
+      recorder: null,
+      frames: 0,
+      segments: segments ?? undefined,
+      segIdx: 0,
+    };
     const done = new Promise<ClipExportResult>((resolve, reject) => {
       this.captureResolve = resolve;
       this.captureReject = reject;
@@ -270,6 +332,7 @@ export class ReplayViewer {
     // frame in the file is the first frame of the run (and, in cinema, with the
     // opening camera already placed rather than wherever the window left it).
     if (this.cinemaOn) this.applyCinema();
+    this.applyTrailerChrome();
     this.renderFrame();
     const cap = this.capture;
     if (cap) cap.recorder = new CanvasClipRecorder(this.canvas, { fps });
@@ -303,6 +366,18 @@ export class ReplayViewer {
     }
     this.beamGeo.dispose();
     this.beamMat.dispose();
+    if (this.trailerFade) {
+      this.scene.remove(this.trailerFade);
+      (this.trailerFade.material as ENG.Material).dispose();
+      this.trailerFade = null;
+    }
+    if (this.trailerCard) {
+      this.scene.remove(this.trailerCard);
+      (this.trailerCard.material as ENG.Material).dispose();
+      this.trailerCard = null;
+    }
+    this.trailerCardTex?.dispose();
+    this.trailerCardTex = null;
     this.renderer.dispose();
     if (import.meta.env.PROD) this.renderer.forceContextLoss(); // see Game.dispose
   }
@@ -359,32 +434,74 @@ export class ReplayViewer {
     const steps = Math.min(3, Math.floor(cap.acc / frame));
     cap.acc -= steps * frame;
     for (let i = 0; i < steps; i++) {
+      if (!this.capture) return; // the take ended on the previous step
+      const segs = cap.segments;
+      if (segs) {
+        // A trailer plays its windows back to back: the end of one is a hard
+        // cut to the start of the next, and the end of the last closes the film.
+        const seg = segs[cap.segIdx];
+        if (!seg) {
+          void this.finishCapture();
+          return;
+        }
+        if (player.currentT >= seg.end - 1e-3) {
+          const next = segs[cap.segIdx + 1];
+          if (!next) {
+            void this.finishCapture();
+            return;
+          }
+          cap.segIdx += 1;
+          this.cutTo(next.start);
+        }
+      }
       player.update(frame);
       if (this.cinemaOn) this.applyCinema();
       this.effects.step(frame, this.scene);
       this.stepBeams(frame);
+      cap.frames += 1;
+      this.applyTrailerChrome();
     }
+  }
+
+  // A hard cut in the trailer: jump the replay clock and drop anything the
+  // previous shot left in the air (a rail beam would otherwise be drawn across
+  // the new shot).
+  private cutTo(t: number): void {
+    this.player?.seek(t);
+    this.player?.setSpeed(this.userSpeed);
+    for (const b of this.beams) {
+      this.scene.remove(b.mesh);
+      (b.mesh.material as ENG.Material).dispose();
+    }
+    this.beams.length = 0;
   }
 
   private async finishCapture(): Promise<void> {
     const cap = this.capture;
     if (!cap) return;
     this.capture = null;
+    // The trailer's cards and fades belong to the file, not the viewer.
+    if (this.trailerFade) this.trailerFade.visible = false;
+    if (this.trailerCard) this.trailerCard.visible = false;
+    this.trailerCardKind = null;
     const resolve = this.captureResolve;
     const reject = this.captureReject;
     this.captureResolve = null;
     this.captureReject = null;
     try {
       const blob = cap.recorder ? await cap.recorder.stop() : null;
-      // Hand the renderer back the window's size and the viewer its speed.
+      // Hand the renderer back the window's size, the viewer its speed and the
+      // camera the one it had before the take.
       this.renderer.setPixelRatio(this.prevPixelRatio);
       this.userSpeed = this.prevSpeed;
       this.player?.setSpeed(this.userSpeed);
+      this.setCinematic(this.prevCinematic);
       this.handleResize();
       if (!blob) throw new Error('failed');
       resolve?.({ blob, format: (cap.recorder as CanvasClipRecorder).format });
     } catch (err) {
       this.renderer.setPixelRatio(this.prevPixelRatio);
+      this.setCinematic(this.prevCinematic);
       this.handleResize();
       reject?.(err);
     }
@@ -409,6 +526,146 @@ export class ReplayViewer {
     this.camera.fov = frame.fov;
     this.camera.updateProjectionMatrix();
     p.setSpeed(this.userSpeed * frame.speed);
+  }
+
+  // ── trailer chrome ────────────────────────────────────────────────────────
+  // The title card, the end card and the fades are 3D sprites parked in front
+  // of the camera, so they land inside the letterbox band and inside the
+  // recorded file (a DOM overlay is never part of a canvas capture).
+
+  private ensureTrailerChrome(): void {
+    if (this.trailerFade && this.trailerCard) return;
+    const doc = document.createElement('canvas');
+    doc.width = 1280;
+    doc.height = 720;
+    const tex = new ENG.CanvasTexture(doc);
+    tex.colorSpace = ENG.SRGBColorSpace;
+    this.trailerCardDoc = doc;
+    this.trailerCardTex = tex;
+    const card = new ENG.Sprite(
+      new ENG.SpriteMaterial({
+        map: tex,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false,
+        fog: false,
+      }),
+    );
+    card.renderOrder = 999;
+    card.visible = false;
+    this.scene.add(card);
+    this.trailerCard = card;
+    const fade = new ENG.Sprite(
+      new ENG.SpriteMaterial({
+        color: 0x000000,
+        transparent: true,
+        opacity: 0,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false,
+        fog: false,
+      }),
+    );
+    fade.renderOrder = 1000;
+    fade.visible = false;
+    this.scene.add(fade);
+    this.trailerFade = fade;
+  }
+
+  private drawTrailerCard(kind: 'title' | 'end'): void {
+    const doc = this.trailerCardDoc;
+    const tex = this.trailerCardTex;
+    const ctx = doc?.getContext('2d');
+    if (!doc || !tex || !ctx) return;
+    const W = doc.width;
+    const H = doc.height;
+    ctx.clearRect(0, 0, W, H);
+    // A soft dark wash behind the type: white on a bright arena needs the help.
+    const wash = ctx.createLinearGradient(0, H * 0.28, 0, H * 0.72);
+    wash.addColorStop(0, 'rgba(0,0,0,0)');
+    wash.addColorStop(0.5, 'rgba(0,0,0,0.55)');
+    wash.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const map = (mapById(this.data.mapId)?.name ?? this.data.mapId).toUpperCase();
+    const star = (this.data.profiles.find((p) => p.id === this.data.localId)?.name ?? 'Runner').toUpperCase();
+    const small = '600 24px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = 'rgba(190,246,255,0.85)';
+    ctx.font = small;
+    ctx.fillText('REPLAY TRAILER', W / 2, H * 0.345);
+    // Fit the headline: a long handle is not allowed to run off the frame.
+    const headline = kind === 'title' ? 'LINED' : star;
+    let size = 128;
+    const face = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.font = `800 ${size}px ${face}`;
+    while (size > 44 && ctx.measureText(headline).width > W * 0.82) {
+      size -= 4;
+      ctx.font = `800 ${size}px ${face}`;
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.shadowColor = 'rgba(34,211,238,0.55)';
+    ctx.shadowBlur = 56;
+    ctx.fillText(headline, W / 2, H * 0.47);
+    ctx.shadowBlur = 0;
+    ctx.font = small;
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    const sub =
+      kind === 'title'
+        ? `${map} · ${star}`
+        : `${this.trailerFrags} FRAG${this.trailerFrags === 1 ? '' : 'S'} · ${map}`;
+    ctx.fillText(sub, W / 2, H * 0.585);
+    tex.needsUpdate = true;
+  }
+
+  // Show the right card and fade for this frame, and park both in front of the
+  // camera. Outside a trailer take there is neither.
+  private applyTrailerChrome(): void {
+    const fade = this.trailerFade;
+    const card = this.trailerCard;
+    if (!fade || !card) return;
+    const cap = this.capture;
+    const player = this.player;
+    if (!cap || !cap.segments || !player) {
+      fade.visible = false;
+      card.visible = false;
+      return;
+    }
+    const screenT = cap.frames / cap.fps;
+    // Up from black, then down onto the end card.
+    const fadeIn = clampUnit(1 - screenT / 0.7);
+    const fadeOut = clampUnit((player.currentT - (this.trailerEndT - 0.8)) / 0.8);
+    const dark = Math.max(fadeIn, fadeOut);
+    fade.visible = dark > 0.002;
+    (fade.material as ENG.SpriteMaterial).opacity = dark;
+    const kind: 'title' | 'end' | null =
+      screenT < 2.6 ? 'title' : player.currentT > this.trailerEndT - 3.2 ? 'end' : null;
+    if (kind !== this.trailerCardKind) {
+      this.trailerCardKind = kind;
+      if (kind) this.drawTrailerCard(kind);
+    }
+    card.visible = kind !== null;
+    this.placeOverlay(fade);
+    if (card.visible) this.placeOverlay(card);
+  }
+
+  // Fill the rendered frame (the letterbox band in cinema) with a sprite.
+  private placeOverlay(sprite: ENG.Sprite): void {
+    const cam = this.camera;
+    // The camera was posed for this frame but not yet drawn: refresh its world
+    // matrix or the sprite is parked where the last frame was looking.
+    cam.updateMatrixWorld();
+    cam.getWorldDirection(this.tmpDir);
+    const dist = 0.6;
+    sprite.position.copy(cam.position).addScaledVector(this.tmpDir, dist);
+    const frameH = 2 * dist * Math.tan((cam.fov * Math.PI) / 360);
+    const { w, h } = this.frameSize();
+    const band = this.cinemaOn
+      ? Math.max(1, h - 2 * Math.max(0, Math.round((h - w / CINEMA_ASPECT) / 2)))
+      : h;
+    sprite.scale.set(frameH * (w / Math.max(1, band)), frameH, 1);
   }
 
   // Keep the camera out of the geometry: clamp it inside the arena, then pull it
@@ -538,6 +795,10 @@ export class ReplayViewer {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
+}
+
+function clampUnit(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
 // Recursively free a built map mesh's geometries + materials.

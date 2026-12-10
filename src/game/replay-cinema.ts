@@ -14,7 +14,7 @@
 // point (see ReplayViewer.applyCinema).
 
 import { EYE_HEIGHT } from './constants';
-import type { ReplayPose } from './replay-codec';
+import type { ReplayKill, ReplayPose } from './replay-codec';
 
 // Letterbox target: a scope-y 2.39:1 inside the 16:9 canvas.
 export const CINEMA_ASPECT = 2.39;
@@ -51,6 +51,84 @@ type Shot = {
 };
 
 const KINDS: CinemaShotKind[] = ['orbit', 'chase', 'dolly', 'shoulder', 'crane', 'flyby'];
+
+// ── Trailer cut ─────────────────────────────────────────────────────────────
+// A trailer is not the run. It is the few moments worth showing, head to tail,
+// with no dead air: a short establishing beat, then the star's best frags in
+// the order they happened. Same replay in, same trailer out.
+export type TrailerSegment = { start: number; end: number };
+
+export type TrailerPlan = {
+  segments: TrailerSegment[]; // match-time windows, played back to back
+  frags: number; // kills the film actually shows
+  matchSec: number; // match-time the windows cover, before the slow motion
+};
+
+// The establishing beat at the top of the film.
+const TRAILER_OPEN_SEC = 3.4;
+// How much of each frag the trailer keeps around the kill itself.
+const TRAILER_LEAD = FRAG_LEAD;
+const TRAILER_TAIL = 1.05;
+const TRAILER_MAX_FRAGS = 6;
+const TRAILER_MAX_SEC = 28; // the distribution kit asks for 15–30 s
+
+// Join windows that sit on top of each other: two frags a beat apart are one
+// continuous shot, not a cut into the middle of the same shot.
+function joinWindows(list: TrailerSegment[]): TrailerSegment[] {
+  const out: TrailerSegment[] = [];
+  for (const w of list) {
+    const last = out[out.length - 1];
+    if (last && w.start <= last.end + 0.2) last.end = Math.max(last.end, w.end);
+    else out.push({ start: w.start, end: w.end });
+  }
+  return out;
+}
+
+// Pick the trap: the star's frags first (a trailer about the run, not the
+// lobby), headshots ahead of plain kills, late kills ahead of early ones.
+// They are then put back in chronological order, because a trailer still
+// tells the run's story.
+export function planTrailer(opts: {
+  start: number;
+  end: number;
+  kills: ReplayKill[];
+  localId: string;
+}): TrailerPlan {
+  const { start, end, localId } = opts;
+  const span = Math.max(1, end - start);
+  const all = opts.kills.filter((k) => k.t > start + 0.15 && k.t < end - 0.05);
+  const mine = all.filter((k) => k.killerId === localId);
+  // A run with almost no frags of its own still gets a trailer: use the ones
+  // that happened, whoever landed them.
+  const pool = mine.length >= 3 ? mine : all;
+  const score = (k: ReplayKill) => (k.headshot ? 2 : 1) + (k.t - start) / span;
+  const picks = [...pool].sort((a, b) => score(b) - score(a)).slice(0, TRAILER_MAX_FRAGS);
+  picks.sort((a, b) => a.t - b.t);
+
+  const frags: TrailerSegment[] = picks.map((k) => ({
+    start: Math.max(start, k.t - TRAILER_LEAD),
+    end: Math.min(end, k.t + TRAILER_TAIL),
+  }));
+
+  // The opening beat runs into the first frag only if there is room for it; the
+  // gap keeps it a cut (the same shot would make the title card look pasted on).
+  const firstStart = frags.length ? frags[0].start : end;
+  const openEnd = Math.min(start + TRAILER_OPEN_SEC, firstStart - 0.8);
+  const lead: TrailerSegment[] = openEnd - start >= 1.6 ? [{ start, end: openEnd }] : [];
+
+  let segments = joinWindows([...lead, ...frags]);
+  let matchSec = segments.reduce((n, s) => n + (s.end - s.start), 0);
+  // Too long is not a trailer: drop the back end until it fits, always keeping
+  // at least two windows so the film still has a shape.
+  while (matchSec > TRAILER_MAX_SEC && segments.length > 2) {
+    const dropped = segments[segments.length - 1];
+    matchSec -= dropped.end - dropped.start;
+    segments = segments.slice(0, -1);
+  }
+
+  const shown = picks.filter((k) => segments.some((s) => k.t >= s.start && k.t <= s.end)).length;
+  return { segments, frags: shown, matchSec };
+}
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;

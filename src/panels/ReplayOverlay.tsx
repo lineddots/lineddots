@@ -24,6 +24,7 @@ export function ReplayViewerOverlay({
   matchReplayId,
   playerName,
   settings,
+  admin = false,
   onClose,
 }: {
   playerId?: string;
@@ -31,6 +32,7 @@ export function ReplayViewerOverlay({
   matchReplayId?: string;
   playerName: string;
   settings: Settings;
+  admin?: boolean;
   onClose: () => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -56,10 +58,11 @@ export function ReplayViewerOverlay({
   const recordingRef = useRef(false);
   const [recording, setRecording] = useState(false);
   const [clipMsg, setClipMsg] = useState<string | null>(null);
-  // Cinematic camera: cuts between framed shots, close-ups on frags, slow motion
-  // on the kill, letterboxed. Off = the plain first-person rewatch.
-  const [cinema, setCinema] = useState(false);
-  const cinemaRef = useRef(false);
+  // "Make trailer" (admins): the cinematic camera cut down to the run's best
+  // frags and rendered straight to a video file. The cinema camera belongs to
+  // the trailer now — there is no separate toggle for it.
+  const [trailerBusy, setTrailerBusy] = useState(false);
+  const trailerRef = useRef(false);
   // Whole-replay export: exact output size + frame rate, one press, no need to
   // play the run through first.
   const [exportRes, setExportRes] = useState('1920x1080');
@@ -141,8 +144,6 @@ export function ReplayViewerOverlay({
         );
         viewerRef.current = viewer;
         await viewer.start(); // starts paused on the first frame
-        // A new replay in the same overlay keeps the camera the operator picked.
-        if (cinemaRef.current) viewer.setCinematic(true);
       } catch {
         if (!cancelled) setError('This replay could not be loaded.');
       }
@@ -268,13 +269,6 @@ export function ReplayViewerOverlay({
     downloadReplayFile(bytes, `lined-${map}-${shareId ?? playerId ?? 'run'}.igr`);
   }, [info?.mapId, shareId, playerId]);
 
-  const toggleCinema = useCallback(() => {
-    const next = !cinemaRef.current;
-    cinemaRef.current = next;
-    setCinema(next);
-    viewerRef.current?.setCinematic(next);
-  }, []);
-
   const stopClip = useCallback(async () => {
     const rec = recorderRef.current;
     recorderRef.current = null;
@@ -290,8 +284,8 @@ export function ReplayViewerOverlay({
     setClipMsg(`Clip saved · ${(blob.size / 1e6).toFixed(1)} MB`);
   }, [info?.mapId]);
 
-  // Render the whole replay straight to a file at the chosen size and rate. The
-  // cinema toggle decides the camera; the file is always the full run.
+  // Render the whole replay straight to a file at the chosen size and rate,
+  // first-person: the trailer is the tool that films it cinematically.
   const onExport = useCallback(async () => {
     const viewer = viewerRef.current;
     if (!viewer || exporting) return;
@@ -303,7 +297,7 @@ export function ReplayViewerOverlay({
         width: w,
         height: h,
         fps: exportFps,
-        cinematic: cinemaRef.current,
+        cinematic: false,
       });
       saveClip(blob, clipFileName(info?.mapId ?? 'replay', format.ext));
       setClipMsg(`Export saved · ${(blob.size / 1e6).toFixed(1)} MB · ${w}×${h} ${exportFps} fps`);
@@ -314,6 +308,34 @@ export function ReplayViewerOverlay({
       setExporting(false);
     }
   }, [exporting, exportRes, exportFps, info]);
+
+  // Admins only: one press turns the replay into a trailer — the cinema camera,
+  // the star's best frags cut head to tail, letterboxed, with title and end
+  // cards. 1080p60, one file, straight into the downloads folder.
+  const onMakeTrailer = async () => {
+    const viewer = viewerRef.current;
+    if (!viewer || trailerRef.current) return;
+    trailerRef.current = true;
+    setTrailerBusy(true);
+    setClipMsg(null);
+    try {
+      const { blob, format } = await viewer.exportTrailer({ width: 1920, height: 1080, fps: 60 });
+      saveClip(blob, clipFileName(`trailer-${info?.mapId ?? 'replay'}`, format.ext));
+      setClipMsg(`Trailer saved · ${(blob.size / 1e6).toFixed(1)} MB`);
+    } catch (err) {
+      const code = err instanceof Error ? err.message : '';
+      setClipMsg(
+        code === 'unsupported'
+          ? 'This browser cannot record a video'
+          : code === 'empty'
+            ? 'This replay has no frags to cut'
+            : 'Trailer failed',
+      );
+    } finally {
+      trailerRef.current = false;
+      setTrailerBusy(false);
+    }
+  };
 
   const toggleClip = useCallback(() => {
     if (recordingRef.current) {
@@ -410,14 +432,17 @@ export function ReplayViewerOverlay({
           {(clipMsg || shareMsg) && (
             <span className='font-mono text-[10px] text-cyan-200/90'>{clipMsg ?? shareMsg}</span>
           )}
-          <UtilButton
-            onClick={toggleCinema}
-            aria-label={cinema ? 'Turn the cinematic camera off' : 'Turn the cinematic camera on'}
-            title='Film-style camera: hard cuts between framed shots, a close-up on every frag, slow motion on the kill, 2.39:1 letterbox'
-            className={cinema ? 'text-cyan-100' : ''}
-          >
-            {cinema ? 'Cinema on' : 'Cinema'}
-          </UtilButton>
+          {admin && (
+            <UtilButton
+              onClick={() => void onMakeTrailer()}
+              disabled={trailerBusy || !ready}
+              aria-label='Make a trailer from this replay'
+              title='Cut this replay into a trailer: film camera, hard cuts, the best frags, 2.39:1 letterbox, title and end cards. Saves a 1080p60 video.'
+              className={trailerBusy ? 'text-amber-200' : 'text-cyan-100'}
+            >
+              {trailerBusy ? 'Trailer…' : 'Make trailer'}
+            </UtilButton>
+          )}
           <UtilButton
             onClick={toggleClip}
             aria-label={recording ? 'Stop recording and save the clip' : 'Record a clip of this replay'}
@@ -479,7 +504,7 @@ export function ReplayViewerOverlay({
         ) : (
           <div
             className={`mx-auto flex max-w-6xl items-center gap-2.5${
-              exporting ? ' pointer-events-none opacity-50' : ''
+              exporting || trailerBusy ? ' pointer-events-none opacity-50' : ''
             }`}
           >
             <DeckButton
@@ -576,11 +601,7 @@ export function ReplayViewerOverlay({
               <UtilButton
                 onClick={() => void onExport()}
                 disabled={exporting || !ready}
-                title={
-                  cinema
-                    ? 'Render the whole replay with the cinematic camera at this size and rate'
-                    : 'Render the whole replay first-person at this size and rate'
-                }
+                title='Render the whole replay first-person at this size and rate (the trailer button films it cinematically)'
                 className={exporting ? 'text-amber-200' : 'text-cyan-100'}
               >
                 {exporting ? `Exporting ${exportPct}%` : 'Export'}
