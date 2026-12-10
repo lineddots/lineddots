@@ -45,7 +45,7 @@ import {
   type PasskeyRecord,
 } from './db';
 import { accountId, mintSession, publicUser, verifyUserPassword } from './auth';
-import { clientIp, RateLimiter } from './security';
+import { clientIp, RateLimiter, requestOrigin } from './security';
 
 const RP_NAME = 'Lined';
 const CHALLENGE_TTL_MS = 5 * 60_000;
@@ -426,23 +426,11 @@ function verifyAssertion(
   return { counter: authData.counter };
 }
 
-// The relying party this request belongs to: the configured public origin when
-// one is set, otherwise the request's own forwarded host.
+// The relying party this request belongs to: the origin the request arrived on,
+// so a tunnel, a PaaS domain and localhost all work with no configuration.
 function rpFor(req: Request): { id: string; origin: string } {
-  const configured = process.env.APP_BASE_URL;
-  if (configured) {
-    const u = new URL(configured);
-    return { id: u.hostname, origin: u.origin };
-  }
-  const protoHeader = req.headers['x-forwarded-proto'];
-  const proto =
-    (typeof protoHeader === 'string' ? protoHeader.split(',')[0].trim() : '') || req.protocol || 'https';
-  const hostHeader = req.headers['x-forwarded-host'];
-  const host =
-    (typeof hostHeader === 'string' ? hostHeader.split(',')[0].trim() : '') ||
-    req.headers.host ||
-    '';
-  return { id: host.split(':')[0], origin: `${proto}://${host}` };
+  const url = new URL(requestOrigin(req) || `http://localhost:${process.env.PORT || '8787'}`);
+  return { id: url.hostname, origin: url.origin };
 }
 
 const newChallenge = (): string => randomBytes(32).toString('base64url');

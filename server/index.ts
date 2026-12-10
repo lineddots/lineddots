@@ -338,7 +338,7 @@ server.on('upgrade', (req, socket, head) => {
     socket.destroy();
     return;
   }
-  if (!allowedOrigin(req.headers.origin, req.headers.host || '', true)) {
+  if (!allowedOrigin(req.headers.origin, req, true)) {
     socket.destroy();
     return;
   }

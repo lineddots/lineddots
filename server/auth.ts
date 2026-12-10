@@ -25,7 +25,7 @@ import {
 } from './db';
 import { normalizeEmail, sendVerifyEmail } from './mail';
 import { containsProfanity, isReservedName } from './profanity';
-import { clientIp, RateLimiter } from './security';
+import { clientIp, RateLimiter, requestOrigin } from './security';
 import { consumeRobotTicket, robotError } from './robot';
 
 // Usernames designated as admins via the ADMIN_USERNAMES env var (comma- or
@@ -342,7 +342,7 @@ authRouter.post('/auth/register', async (req, res, next) => {
     const acct = findUserById(id);
     // Send the confirmation link in the background: a mail hiccup must not fail
     // the registration itself.
-    if (email) void sendVerifyEmail(id, username, email);
+    if (email) void sendVerifyEmail(id, username, email, requestOrigin(req));
     res.json({
       user: publicUser(
         { id, username, isAdmin: !!acct?.isAdmin, isVerified: !!acct?.isVerified },

@@ -26,7 +26,7 @@ import {
   sendResetEmail,
   sendVerifyEmail,
 } from './mail';
-import { clientIp, RateLimiter } from './security';
+import { clientIp, RateLimiter, requestOrigin } from './security';
 
 export const mailRouter = Router();
 
@@ -73,7 +73,7 @@ mailRouter.post('/auth/email', async (req, res, next) => {
       return;
     }
     setUserEmail(id, email);
-    const sent = await sendVerifyEmail(id, user.username, email);
+    const sent = await sendVerifyEmail(id, user.username, email, requestOrigin(req));
     logEvent({
       event: 'email.set',
       actorId: id,
@@ -106,7 +106,7 @@ mailRouter.post('/auth/email/resend', async (req, res, next) => {
       res.status(429).json({ error: 'rate_limited' });
       return;
     }
-    const sent = await sendVerifyEmail(id, user.username, contact.email);
+    const sent = await sendVerifyEmail(id, user.username, contact.email, requestOrigin(req));
     logEvent({ event: 'email.resend', actorId: id, actorName: user.username, ip });
     res.json({ email: contact.email, verified: contact.emailVerified, sent, configured: mailConfigured() });
   } catch (err) {
@@ -157,7 +157,7 @@ mailRouter.post('/auth/email/forgot', async (req, res, next) => {
       const userId = userIdForEmail(email);
       const user = userId ? findUserById(userId) : undefined;
       if (user) {
-        const sent = await sendResetEmail(user.id, user.username, email);
+        const sent = await sendResetEmail(user.id, user.username, email, requestOrigin(req));
         logEvent({ event: 'email.forgot', actorId: user.id, actorName: user.username, ip });
         if (!sent) console.warn('[mail] reset link not delivered for', user.id);
       }

@@ -473,8 +473,7 @@ on top of that, none of which requires an email address:
   signature over `authenticatorData || SHA-256(clientDataJSON)` (ES256, RS256 or
   Ed25519), with the challenge, origin and `rpIdHash` checked and the signature
   counter only allowed to move forward. Attestation statements are not
-  evaluated. The relying party is `APP_BASE_URL` when set, else the request's
-  forwarded host. `GET /api/auth/security` lists what is on; the sheet lives in
+  evaluated. The relying party is the origin the request arrived on. `GET /api/auth/security` lists what is on; the sheet lives in
   the account menu (Security).
 - **Public profiles** (`/u/:name`, `server/profile-pages.ts`). Server-rendered
   HTML reusing the SEO page shell: level/XP, career stats, ranked career +

@@ -15,7 +15,6 @@ const LINEDX = process.platform === 'win32' ? 'linedx.cmd' : 'linedx';
 const dataDir = mkdtempSync(join(tmpdir(), 'lined-security-'));
 process.env.DATA_DIR = dataDir;
 process.env.NODE_ENV = 'production';
-process.env.APP_BASE_URL = 'https://arena.test';
 process.env.TRUST_PROXY_HOPS = '0';
 process.env.ADMIN_USERNAMES = 'ExistingAdmin,UnclaimedAdmin';
 process.env.ADMIN_API_TOKEN = randomBytes(32).toString('hex');
@@ -25,7 +24,7 @@ const economy = await import('../server/economy');
 const rewards = await import('../server/rewards');
 const market = await import('../server/market');
 const trades = await import('../server/trades');
-const { RateLimiter, allowedOrigin, clientIp } = await import('../server/security');
+const { RateLimiter, allowedOrigin, clientIp, requestOrigin } = await import('../server/security');
 const { encodeReplay, decodeReplay, summarizeReplay } = await import('../src/game/replay-codec');
 const { MAPS } = await import('../src/game/arena-map-data');
 const { ARENA_NET, ONLINE_MAP_POOL } = await import('../src/game/arena-data');
@@ -76,7 +75,7 @@ after(async () => {
 async function request(path: string, body?: unknown, id?: string, extra: Record<string, string> = {}) {
   return fetch(`${url}/api${path}`, {
     method: body === undefined ? 'GET' : 'POST',
-    headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json', Origin: 'https://arena.test' }), ...(id ? { Cookie: `igsession=${tokens[id]}` } : {}), ...extra },
+    headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json', Origin: url }), ...(id ? { Cookie: `igsession=${tokens[id]}` } : {}), ...extra },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
@@ -113,7 +112,7 @@ async function robotTicket(): Promise<string> {
   return verified.ticket ?? '';
 }
 async function socket(id?: string, cookie?: string) {
-  const ws = new WebSocket(`${url.replace('http:', 'ws:')}/ws/lined`, { origin: 'https://arena.test', headers: { Cookie: cookie ?? (id ? `igsession=${tokens[id]}` : '') } });
+  const ws = new WebSocket(`${url.replace('http:', 'ws:')}/ws/lined`, { origin: url, headers: { Cookie: cookie ?? (id ? `igsession=${tokens[id]}` : '') } });
   sockets.add(ws);
   const messages: any[] = [];
   ws.on('message', (raw, binary) => { if (!binary) messages.push(JSON.parse(raw.toString())); });
@@ -128,10 +127,21 @@ async function socket(id?: string, cookie?: string) {
   } };
 }
 
-test('origin allow-list checks scheme and configured origin', () => {
-  assert.equal(allowedOrigin('https://arena.test', 'anything'), true);
-  for (const origin of ['https://evil.test', 'http://arena.test', 'null', 'https://arena.test/path', 'https://user@arena.test']) assert.equal(allowedOrigin(origin, 'arena.test'), false);
-  assert.equal(allowedOrigin(undefined, 'arena.test', true), false);
+test('origin allow-list is the origin the request arrived on', () => {
+  // The edge terminated TLS and kept the public Host, so the browser origin is
+  // https://arena.test while the app itself sees plain HTTP.
+  const tunnel = { headers: { host: 'arena.test', 'x-forwarded-proto': 'https' }, socket: { remoteAddress: '127.0.0.1' } } as IncomingMessage;
+  assert.equal(allowedOrigin('https://arena.test', tunnel), true);
+  for (const origin of ['https://evil.test', 'http://arena.test', 'null', 'https://arena.test/path', 'https://user@arena.test', 'https://sub.arena.test']) {
+    assert.equal(allowedOrigin(origin, tunnel), false);
+  }
+  assert.equal(allowedOrigin(undefined, tunnel, true), false);
+  // A direct caller cannot choose the host or the scheme: its forwarded headers
+  // are ignored, so only the Host it actually reached is accepted.
+  const direct = { headers: { host: 'arena.test', 'x-forwarded-host': 'evil.test', 'x-forwarded-proto': 'https' }, socket: { remoteAddress: '203.0.113.9' } } as unknown as IncomingMessage;
+  assert.equal(allowedOrigin('http://arena.test', direct), true);
+  assert.equal(allowedOrigin('https://evil.test', direct), false);
+  assert.equal(requestOrigin(direct), 'http://arena.test');
 });
 test('direct requests ignore forged proxy and Cloudflare headers', () => {
   assert.equal(clientIp({ headers: { 'cf-connecting-ip': '1.2.3.4', 'x-forwarded-for': '5.6.7.8' }, socket: { remoteAddress: '::ffff:127.0.0.1' } } as IncomingMessage), '127.0.0.1');

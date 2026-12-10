@@ -382,7 +382,7 @@ export function mountTicketPages(app: Express): void {
     // Cross-site form posts are rejected; a normal same-origin form (or a
     // client that sends no Origin at all) is fine. Nothing here is readable
     // cross-origin, so this is spam protection, not a data boundary.
-    if (!allowedOrigin(req.headers.origin, req.headers.host || '')) {
+    if (!allowedOrigin(req.headers.origin, req)) {
       sendTicketPage(res, 403, notFoundPage('Ticket not sent', 'That request came from another site. Open a ticket from the support page.'));
       return;
     }

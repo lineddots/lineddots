@@ -27,22 +27,6 @@ const resendKey = (): string => (process.env.RESEND_API_KEY ?? '').trim();
 // A send needs both a sender address and the API key; there is no fallback.
 export const mailConfigured = (): boolean => mailFrom().length > 0 && resendKey().length > 0;
 
-// The public origin the links point at: APP_BASE_URL when set (any deploy),
-// otherwise the production URL, otherwise the local dev server.
-export function appBaseUrl(): string {
-  const configured = (process.env.APP_BASE_URL ?? '').trim();
-  if (configured) {
-    try {
-      return new URL(configured).origin;
-    } catch {
-      /* fall through to the defaults */
-    }
-  }
-  return process.env.NODE_ENV === 'production'
-    ? 'https://lineddots.up.railway.app'
-    : `http://localhost:${process.env.PORT || '8787'}`;
-}
-
 // Lowercased, trimmed address, or null when it does not look like one. One
 // definition shared by registration, the account sheet and the reset form.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -129,13 +113,17 @@ function tokenPair(): { token: string; hash: string } {
   return { token, hash: hashEmailToken(token) };
 }
 
-// Send (or resend) the verification link for an address. Returns true when the
-// provider accepted the message; the token is stored either way so a retry with
-// the same link still works if delivery is fixed later.
+// `base` is the origin this request arrived on (requestOrigin in
+// server/security.ts), so the link points at the host the player is using with
+// no configuration. Send (or resend) the verification link for an address.
+// Returns true when the provider accepted the message; the token is stored
+// either way so a retry with the same link still works if delivery is fixed
+// later.
 export async function sendVerifyEmail(
   userId: string,
   username: string,
   email: string,
+  base: string,
 ): Promise<boolean> {
   const { token, hash } = tokenPair();
   try {
@@ -144,7 +132,7 @@ export async function sendVerifyEmail(
     console.error('[mail] could not store the verification token', err);
     return false;
   }
-  const url = `${appBaseUrl()}/?verify=${encodeURIComponent(token)}`;
+  const url = `${base.replace(/\/+$/, '')}/?verify=${encodeURIComponent(token)}`;
   const safe = esc(username);
   const r = await sendMail({
     to: email,
@@ -163,6 +151,7 @@ export async function sendResetEmail(
   userId: string,
   username: string,
   email: string,
+  base: string,
 ): Promise<boolean> {
   const { token, hash } = tokenPair();
   try {
@@ -171,7 +160,7 @@ export async function sendResetEmail(
     console.error('[mail] could not store the reset token', err);
     return false;
   }
-  const url = `${appBaseUrl()}/?reset=${encodeURIComponent(token)}`;
+  const url = `${base.replace(/\/+$/, '')}/?reset=${encodeURIComponent(token)}`;
   const safe = esc(username);
   const r = await sendMail({
     to: email,

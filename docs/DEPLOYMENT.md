@@ -63,11 +63,11 @@ The SQLite stats DB lives at `/app/data`, so **mount a persistent volume there**
 or you'll lose all stats/accounts when the container is replaced. Open
 <http://localhost:8787>.
 
-To configure, pass env vars with `-e`, e.g.:
+All settings are optional; pass one with `-e`, e.g.:
 
 ```bash
 docker run -p 8787:8787 -v "$PWD/data:/app/data" \
-  -e APP_BASE_URL=https://arena.example.com \
+  -e ADMIN_USERNAMES=YourName \
   lined
 ```
 
@@ -96,8 +96,10 @@ You must explicitly forward the `Upgrade` / `Connection` headers on the WS path
 (`location /ws/lined { proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade"; proxy_http_version 1.1; proxy_pass http://localhost:8787; }`),
 otherwise the game socket fails to connect.
 
-When fronting the app with a real domain, set `APP_BASE_URL` (see below) to that
-HTTPS origin so the WebSocket origin allow-list accepts your browser clients.
+When fronting the app with a real domain, forward the browser's `Host` and the
+scheme in `X-Forwarded-Proto` (`proxy_set_header Host $host;` and
+`proxy_set_header X-Forwarded-Proto $scheme;` on nginx). The origin allow-list
+and the links in account email then use that domain with no other setting.
 
 ### Cloudflare Tunnel (no open inbound port)
 
@@ -116,8 +118,9 @@ player → Cloudflare (lined.win) → tunnel → container :${TUNNEL_PORT}
    variable unset and nothing changes.
 4. In the tunnel, add a **public hostname**: the domain →
    `http://localhost:8787` (`TUNNEL_PORT` if you changed it).
-5. Set `APP_BASE_URL=https://lined.win` so the origin allow-list accepts the
-   new domain for API writes and the game socket.
+5. Nothing else to set. `cloudflared` passes the public `Host` and
+   `X-Forwarded-Proto: https`, so the origin allow-list and the links in account
+   email use the public domain.
 
 The supervisor listens on `TUNNEL_PORT` (default `8787`, loopback only) as well
 as on the platform's `PORT`. A changing `PORT` therefore never moves the tunnel
@@ -152,9 +155,8 @@ health-checks `/api/health`.
 3. **Pick the region closest to your players** (service → _Settings → Region_).
    It's an FPS — round-trip latency is the whole game, and you're single-region
    by design.
-4. **Generate a domain** (_Settings → Networking → Generate Domain_) and set
-   `APP_BASE_URL` to that `https://…up.railway.app` origin (_Variables_) — it's
-   the WebSocket origin allow-list.
+4. **Generate a domain** (_Settings → Networking → Generate Domain_). The app
+   takes the host from each request, so there is no origin variable to set.
 5. **Create your admin account** — the **first account to register** on a fresh
    database is made admin automatically, so just sign up first. To add more
    admins later, set `ADMIN_USERNAMES` (_Variables_) to those existing handles
@@ -226,8 +228,8 @@ turns that rewrite off.
 ### Other PaaS (fly.io, Render, …)
 
 Same single-service shape: build the `Dockerfile`, bind the injected `PORT`,
-mount a volume at `/app/data`, set `APP_BASE_URL`, and keep it to **one
-instance**. On **fly.io**: `fly launch` detects the Dockerfile, `fly volumes
+mount a volume at `/app/data`, forward `Host` and `X-Forwarded-Proto`, and keep
+it to **one instance**. On **fly.io**: `fly launch` detects the Dockerfile, `fly volumes
 create data`, mount it at `/app/data` in `fly.toml`; TLS + WS upgrades are
 automatic.
 
@@ -245,7 +247,6 @@ file.
 | `HOST`          | `0.0.0.0` (prod)           | Bind address.                                                                                     |
 | `DATA_DIR`      | `./data`                   | Directory for runtime data (the SQLite DB). Point this at your mounted volume if not `/app/data`.|
 | `DATABASE_PATH` | `./data/lined.sqlite`   | Explicit DB file path (overrides `DATA_DIR`).                                                     |
-| `APP_BASE_URL`  | _(unset)_                  | Exact public origin for browser writes and WebSockets. When set, other origins are rejected. Set it to the Cloudflare domain when a tunnel is used. |
 | `TUNNEL_TOKEN`  | _(unset)_                  | Cloudflare Tunnel token. Set it to start `cloudflared` in the container; unset runs the image as before. |
 | `TUNNEL_PORT`   | `8787`                     | Loopback port the tunnel uses as its origin. The supervisor listens here too when it differs from `PORT`. |
 | `TRUST_PROXY_HOPS` | `1` on Railway, `0` elsewhere | Trusted ingress count; XFF proxies count from the right. The backend must be reachable only through those proxies. |

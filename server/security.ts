@@ -49,17 +49,49 @@ function privateHost(host: string): boolean {
   return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
 }
 
-const configuredOrigin = process.env.APP_BASE_URL ? new URL(process.env.APP_BASE_URL).origin : '';
-if (configuredOrigin && !/^https?:\/\//.test(configuredOrigin)) throw new Error('Invalid APP_BASE_URL');
+// What the origin helpers read: an Express request, or the raw WebSocket
+// upgrade request. Nothing else is needed, so a test can pass a stub.
+type OriginRequest = Pick<IncomingMessage, 'headers' | 'socket'>;
 
-export function allowedOrigin(origin: string | undefined, host: string, websocket = false): boolean {
+const one = (value: string | string[] | undefined): string =>
+  (Array.isArray(value) ? value[0] ?? '' : value ?? '').split(',')[0].trim();
+
+// The origin the browser is on, rebuilt from the request itself: the Host the
+// ingress passed through, and the scheme it terminated. No configuration, so a
+// tunnel, a PaaS domain or localhost all work as they are.
+//
+// X-Forwarded-* is read only from a peer already trusted for the visitor IP: the
+// in-container supervisor on loopback, or a configured proxy hop. A direct
+// caller controls its own headers, so it cannot choose the host or the scheme.
+export function requestOrigin(req: OriginRequest): string {
+  const trusted = trustedProxyHops > 0 || loopback(normalizeIp(req.socket.remoteAddress ?? ''));
+  const host = (trusted ? one(req.headers['x-forwarded-host']) : '') || one(req.headers.host);
+  const protoHeader = trusted ? one(req.headers['x-forwarded-proto']).toLowerCase() : '';
+  const tls = (req.socket as { encrypted?: boolean }).encrypted === true;
+  const proto = protoHeader === 'https' || (!protoHeader && tls) ? 'https' : 'http';
+  try {
+    const url = new URL(`${proto}://${host}`);
+    return url.host === host ? url.origin : '';
+  } catch {
+    return '';
+  }
+}
+
+// A state-changing request is same-origin: the Origin must be the origin this
+// request arrived on. Behind the tunnel the scheme comes from the edge's
+// X-Forwarded-Proto, so the check holds while the app sees plain HTTP.
+export function allowedOrigin(origin: string | undefined, req: OriginRequest, websocket = false): boolean {
   if (!origin) return !websocket || !production;
   try {
     const url = new URL(origin);
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || origin !== url.origin) return false;
-    if (configuredOrigin) return url.origin === configuredOrigin;
     if (!production && privateHost(url.hostname)) return true;
-    return url.origin === `${production ? 'https' : 'http'}://${host}`;
+    const expected = requestOrigin(req);
+    if (!expected) return false;
+    if (url.origin === expected) return true;
+    // An ingress that sets no scheme header leaves the app on http while the
+    // browser is on https: accept that one upgrade, never the downgrade.
+    return url.protocol === 'https:' && url.host === new URL(expected).host;
   } catch {
     return false;
   }
@@ -92,7 +124,7 @@ export const protectApi: RequestHandler = (req, res, next) => {
     return;
   }
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
-      (req.get('sec-fetch-site') === 'cross-site' || !allowedOrigin(req.get('origin'), req.get('host') ?? ''))) {
+      (req.get('sec-fetch-site') === 'cross-site' || !allowedOrigin(req.get('origin'), req))) {
     res.status(403).json({ error: 'origin_forbidden' });
     return;
   }
