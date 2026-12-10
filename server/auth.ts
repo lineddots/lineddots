@@ -354,6 +354,55 @@ authRouter.post('/auth/register', async (req, res, next) => {
   }
 });
 
+// Change the password from a signed-in session. The current password must
+// match, so a borrowed cookie cannot lock the owner out. setUserPassword
+// revokes every session, so a fresh one is minted for this browser; other
+// devices are signed out.
+const passwordChanges = new RateLimiter(6, 60_000);
+authRouter.post('/auth/password', async (req, res, next) => {
+  try {
+    const id = accountId(req);
+    if (!id) {
+      res.status(401).json({ error: 'login_required' });
+      return;
+    }
+    if (!passwordChanges.allow(id, Date.now())) {
+      res.status(429).json({ error: 'rate_limited' });
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const current = typeof body.current === 'string' ? body.current : '';
+    const password = typeof body.password === 'string' ? body.password : '';
+    if (password.length < 6 || password.length > 200) {
+      res.status(400).json({ error: 'bad_password' });
+      return;
+    }
+    if (activeHashes >= 4) {
+      res.status(503).json({ error: 'auth_busy' });
+      return;
+    }
+    if (!(await verifyUserPassword(id, current))) {
+      logEvent({ event: 'password.change_failed', actorId: id, ip: clientIp(req) });
+      res.status(403).json({ error: 'wrong_password' });
+      return;
+    }
+    if (!(await resetUserPassword(id, password))) {
+      res.status(503).json({ error: 'auth_busy' });
+      return;
+    }
+    mintSession(res, id);
+    logEvent({
+      event: 'password.change',
+      actorId: id,
+      actorName: findUserById(id)?.username ?? '',
+      ip: clientIp(req),
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
 authRouter.post('/auth/login', async (req, res, next) => {
   try {
     if (rateLimited(clientIp(req), Date.now())) {

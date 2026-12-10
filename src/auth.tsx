@@ -60,6 +60,8 @@ export type AuthApi = {
   verifyEmail: (token: string) => Promise<string | null>;
   forgotPassword: (email: string) => Promise<string | null>;
   resetPassword: (token: string, password: string) => Promise<string | null>;
+  // Change it from the account sheet: the current password is the proof.
+  changePassword: (current: string, password: string) => Promise<string | null>;
   // Security sheet: authenticator app and passkeys.
   security: () => Promise<SecurityStatus | null>;
   startTotp: () => Promise<{ secret?: string; uri?: string; error?: string }>;
@@ -256,6 +258,12 @@ export function useAuth(): AuthApi {
     return r.error ?? 'failed';
   }, []);
 
+  // The server mints a fresh session for this browser and signs out the rest.
+  const changePassword = useCallback(async (current: string, password: string) => {
+    const r = await post('/api/auth/password', { current, password });
+    return r.ok ? null : (r.error ?? 'failed');
+  }, []);
+
   const security = useCallback(async () => {
     try {
       const r = await apiFetch('/api/auth/security');
@@ -335,6 +343,7 @@ export function useAuth(): AuthApi {
     verifyEmail,
     forgotPassword,
     resetPassword,
+    changePassword,
     security,
     startTotp,
     enableTotp,
@@ -1191,6 +1200,151 @@ export function ResetPasswordModal({
                   name='new-password'
                   type={showPw ? 'text' : 'password'}
                   autoFocus
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setErr(null);
+                  }}
+                  maxLength={200}
+                  autoComplete='new-password'
+                  className='deck-input pr-16'
+                />
+                <button
+                  type='button'
+                  onClick={() => setShowPw((v) => !v)}
+                  aria-pressed={showPw}
+                  className='absolute inset-y-0 right-0 px-3 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-white/45 transition hover:text-white/85'
+                >
+                  {showPw ? 'Hide' : 'Show'}
+                </button>
+              </div>
+            )}
+          </Field>
+          <Field label='Repeat password'>
+            {(p) => (
+              <input
+                {...p}
+                name='confirm-password'
+                type={showPw ? 'text' : 'password'}
+                value={confirm}
+                onChange={(e) => {
+                  setConfirm(e.target.value);
+                  setErr(null);
+                }}
+                maxLength={200}
+                autoComplete='new-password'
+                className='deck-input'
+              />
+            )}
+          </Field>
+          {err && (
+            <div
+              role='alert'
+              className='clip-deck-sm border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-200'
+            >
+              {err}
+            </div>
+          )}
+        </>
+      )}
+    </ModalShell>
+  );
+}
+
+// Opened from Account → Password. The current password is the proof, so a
+// borrowed session cannot lock the owner out. A successful change keeps this
+// browser signed in and signs out every other device.
+export function PasswordModal({ auth, onClose }: { auth: AuthApi; onClose: () => void }) {
+  const [current, setCurrent] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [showPw, setShowPw] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+
+  const save = async () => {
+    if (busy) return;
+    if (password.length < 6) {
+      setErr('Use at least 6 characters.');
+      return;
+    }
+    if (password !== confirm) {
+      setErr('The two passwords do not match.');
+      return;
+    }
+    setBusy(true);
+    setErr(null);
+    const failure = await auth.changePassword(current, password);
+    setBusy(false);
+    if (!failure) {
+      setDone(true);
+      return;
+    }
+    setErr(
+      failure === 'wrong_password'
+        ? 'That is not your current password.'
+        : failure === 'rate_limited'
+          ? 'Too many changes. Wait a minute and try again.'
+          : failure === 'login_required'
+            ? 'Sign in again to change your password.'
+            : 'That did not work. Try again.',
+    );
+  };
+
+  return (
+    <ModalShell
+      title='Password'
+      onClose={onClose}
+      size='sm'
+      footer={({ close }) => (
+        <>
+          <TextButton onClick={close} sound='uiBack'>
+            Close
+          </TextButton>
+          {!done && (
+            <DeckButton onClick={() => void save()} solid accent='emerald' center disabled={busy}>
+              {busy ? 'Saving…' : 'Set password'}
+            </DeckButton>
+          )}
+        </>
+      )}
+    >
+      {done ? (
+        <p className='font-sans text-[12px] leading-relaxed text-white/65'>
+          Your password is changed. This browser stays signed in; every other device was signed out.
+        </p>
+      ) : (
+        <>
+          <p className='font-sans text-[12px] leading-relaxed text-white/65'>
+            Set a new password for this account. Other devices are signed out. If you do not know the
+            current one, close this and use “Forgot password?” on the login sheet to get an emailed link.
+          </p>
+          <Field label='Current password'>
+            {(p) => (
+              <input
+                {...p}
+                name='current-password'
+                type='password'
+                autoFocus
+                value={current}
+                onChange={(e) => {
+                  setCurrent(e.target.value);
+                  setErr(null);
+                }}
+                maxLength={200}
+                autoComplete='current-password'
+                className='deck-input'
+              />
+            )}
+          </Field>
+          <Field label='New password' hint='At least 6 characters'>
+            {(p) => (
+              <div className='relative'>
+                <input
+                  {...p}
+                  name='new-password'
+                  type={showPw ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value);

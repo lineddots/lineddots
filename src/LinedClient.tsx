@@ -19,6 +19,7 @@ import {
   LoginModal,
   RecoveryCodeModal,
   EmailModal,
+  PasswordModal,
   ResetPasswordModal,
   type Account,
   type AuthApi,
@@ -3698,6 +3699,7 @@ function Lobby({
   // and stripped from the URL, so a reload does not post a spent token again (and
   // a shared screenshot of the address bar cannot carry it).
   const [emailOpen, setEmailOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const [verifyToken, setVerifyToken] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     const token = new URLSearchParams(window.location.search).get('verify');
@@ -4047,6 +4049,7 @@ function Lobby({
                 }
                 onSecurity={() => setSecurityOpen(true)}
                 onEmail={() => setEmailOpen(true)}
+                onPassword={() => setPasswordOpen(true)}
                 onRecovery={() => setRecoveryOpen(true)}
                 onSettings={() => openSettingsAt('controls')}
                 onAdmin={() => setAdminOpen(true)}
@@ -4364,6 +4367,7 @@ function Lobby({
           }}
         />
       )}
+      {passwordOpen && <PasswordModal auth={auth} onClose={() => setPasswordOpen(false)} />}
       {resetToken && (
         <ResetPasswordModal auth={auth} token={resetToken} onClose={() => setResetToken(null)} />
       )}
