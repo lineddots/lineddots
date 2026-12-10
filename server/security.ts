@@ -15,6 +15,13 @@ if (!['x-real-ip', 'x-forwarded-for'].includes(header)) throw new Error('Invalid
 if (header === 'x-real-ip' && hops > 1) throw new Error('X-Real-IP requires exactly one trusted ingress');
 export const trustedProxyHeader = header;
 
+// The in-container supervisor (scripts/supervisor.mjs) resolves the visitor IP
+// for Cloudflare Tunnel traffic and passes it in this header. It deletes any
+// client-supplied copy first, and the value is accepted only from the loopback
+// peer the supervisor connects from, so a public caller cannot forge it.
+const SUPERVISOR_IP_HEADER = 'x-lined-client-ip';
+const loopback = (ip: string): boolean => ip === '127.0.0.1' || ip === '::1';
+
 // Railway overwrites X-Real-IP on both its public URL and Cloudflare custom
 // domain (verified on production 2026-09-29). Its XFF chain contains extra edge
 // addresses. Other proxies use an explicitly configured right-to-left XFF chain.
@@ -22,6 +29,11 @@ export const trustedProxyHeader = header;
 export function clientIp(req: Pick<IncomingMessage, 'headers' | 'socket'>, proxyHops = trustedProxyHops, proxyHeader = trustedProxyHeader): string {
   const remote = normalizeIp(req.socket.remoteAddress ?? '');
   const fallback = isIP(remote) ? remote : 'unknown';
+  const fromSupervisor = req.headers[SUPERVISOR_IP_HEADER];
+  if (typeof fromSupervisor === 'string' && loopback(remote)) {
+    const ip = normalizeIp(fromSupervisor);
+    if (isIP(ip)) return ip;
+  }
   if (!proxyHops) return fallback;
   const forwarded = req.headers[proxyHeader];
   if (typeof forwarded !== 'string') return fallback;

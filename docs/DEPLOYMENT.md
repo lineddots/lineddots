@@ -126,10 +126,12 @@ origin, and `cloudflared` is retried every 5 seconds if it stops.
 WebSockets pass through the tunnel. Cloudflare closes an idle WebSocket, so the
 server's and the client's 15-second pings keep the game socket open.
 
-> Cloudflare puts its own edge IP in front of the request. The app's rate limits
-> and bans key on the visitor IP header (`clientIp` in `server/security.ts`).
-> Use the Cloudflare-specific header when the origin is only reachable through
-> the tunnel — see [Proxy identity](#proxy-identity-and-security-checks).
+> Cloudflare puts its own edge IP in front of the request, so the origin cannot
+> use the socket peer. The supervisor reads Cloudflare's `CF-Connecting-IP` on
+> the tunnel listener and passes the visitor IP to the game process, so rate
+> limits, bans and the under-attack gate key on the player. A client copy of
+> that internal header is dropped on both listeners — see
+> [Proxy identity](#proxy-identity-and-security-checks).
 
 ---
 
@@ -360,6 +362,14 @@ identity source for HTTP, WebSockets and game rewards. Railway's XFF chain also
 contains another edge address, so selecting its rightmost value gives the wrong
 identity. `CF-Connecting-IP` is ignored because direct Railway callers can forge
 it. See [Railway's request headers](https://docs.railway.com/networking/public-networking/specs-and-limits).
+
+Through the tunnel there is no Railway hop: `cloudflared` connects from loopback,
+so the peer address would be the tunnel itself for every player. The supervisor
+therefore resolves the visitor from the Cloudflare-set `CF-Connecting-IP` (the
+edge overwrites any player value) and passes it in `x-lined-client-ip`, which it
+strips from every incoming request on both listeners. `clientIp` accepts that
+header only from a loopback peer, so a public port cannot forge it. HTTP,
+WebSockets and game identity all use it.
 
 Outside Railway, configure only append-only proxy hops that cannot be bypassed;
 the default trusts no proxy. Do not increase `TRUST_PROXY_HOPS` to expose

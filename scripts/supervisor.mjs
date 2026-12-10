@@ -81,6 +81,37 @@ const PORT_BASE = parseInt(process.env.SLOT_PORT_BASE || '9100', 10);
 
 const APP_FILES = ['server', 'src/game', 'package.json', 'tsconfig.json', 'tsconfig.server.json'];
 
+// Visitor identity for tunnel traffic. The Cloudflare edge sets CF-Connecting-IP
+// and drops any value the player sent; cloudflared forwards it here. Only
+// cloudflared reaches the tunnel listener (loopback), so this is the real
+// address. The app trusts this header from the loopback peer only (see
+// clientIp in server/security.ts), and a client copy is stripped below on both
+// listeners. Tunnel traffic never uses Railway's X-Real-IP: Railway is not in
+// that path, and the peer would otherwise be cloudflared itself.
+const VISITOR_IP_HEADER = 'x-lined-client-ip';
+
+function singleHeader(value) {
+  return typeof value === 'string' ? value : Array.isArray(value) ? value[0] || '' : '';
+}
+
+/** @param {import('node:http').IncomingMessage} req */
+function tunnelIp(req) {
+  const cf = singleHeader(req.headers['cf-connecting-ip']).trim();
+  if (net.isIP(cf)) return cf;
+  const chain = singleHeader(req.headers['x-forwarded-for']);
+  const last = chain.split(',').map((s) => s.trim()).filter(Boolean).at(-1) || '';
+  return net.isIP(last) ? last : '';
+}
+
+/** Headers for the app slot: a client copy of the internal header never passes. */
+function upstreamHeaders(req, tunnel) {
+  const headers = { ...req.headers };
+  delete headers[VISITOR_IP_HEADER];
+  const ip = tunnel ? tunnelIp(req) : '';
+  if (ip) headers[VISITOR_IP_HEADER] = ip;
+  return headers;
+}
+
 const log = (...args) => console.log('[supervisor]', ...args);
 const fail = (...args) => console.error('[supervisor]', ...args);
 
@@ -418,7 +449,7 @@ function sendJSON(res, status, body) {
   res.end(text);
 }
 
-function handleRequest(req, res) {
+function handleRequest(req, res, tunnel = false) {
   // The admin console's Update tab asks for a poll now instead of waiting for
   // the next tick. POST only, and only with the token the child was handed.
   if (req.url === '/__supervisor/update') {
@@ -479,7 +510,7 @@ function handleRequest(req, res) {
       port: slot.port,
       method: req.method,
       path: req.url,
-      headers: req.headers,
+      headers: upstreamHeaders(req, tunnel),
       agent,
     },
     (up) => {
@@ -505,12 +536,12 @@ function handleRequest(req, res) {
   req.pipe(upstream);
 }
 
-const server = http.createServer(handleRequest);
+const server = http.createServer((req, res) => handleRequest(req, res, false));
 server.on('error', (err) => fail('http server error:', err.message));
 /** @type {import('node:http').Server | null} */
 let tunnelServer = null;
 
-function handleUpgrade(req, socket, head) {
+function handleUpgrade(req, socket, head, tunnel = false) {
   const slot = active;
   if (!slot || !slot.child) {
     socket.end('HTTP/1.1 503 Service Unavailable\r\n\r\n');
@@ -522,8 +553,11 @@ function handleUpgrade(req, socket, head) {
   const upstream = net.connect(slot.port, INTERNAL_HOST, () => {
     const lines = [`${req.method} ${req.url} HTTP/1.1`];
     for (let i = 0; i < req.rawHeaders.length; i += 2) {
+      if (req.rawHeaders[i].toLowerCase() === VISITOR_IP_HEADER) continue;
       lines.push(`${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}`);
     }
+    const ip = tunnel ? tunnelIp(req) : '';
+    if (ip) lines.push(`${VISITOR_IP_HEADER}: ${ip}`);
     upstream.write(`${lines.join('\r\n')}\r\n\r\n`);
     if (head && head.length) upstream.write(head);
     upstream.pipe(socket);
@@ -540,7 +574,7 @@ function handleUpgrade(req, socket, head) {
     socket.destroy();
   });
 }
-server.on('upgrade', handleUpgrade);
+server.on('upgrade', (req, socket, head) => handleUpgrade(req, socket, head, false));
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
 
@@ -563,8 +597,8 @@ async function boot() {
   // the tunnel's configured origin never has to track a changing PORT. The
   // tunnel listener is loopback-only: it is not a second public port.
   if (process.env.TUNNEL_TOKEN && TUNNEL_PORT !== PORT) {
-    tunnelServer = http.createServer(handleRequest);
-    tunnelServer.on('upgrade', handleUpgrade);
+    tunnelServer = http.createServer((req, res) => handleRequest(req, res, true));
+    tunnelServer.on('upgrade', (req, socket, head) => handleUpgrade(req, socket, head, true));
     tunnelServer.on('error', (err) => fail('tunnel listener error:', err.message));
     tunnelServer.listen(TUNNEL_PORT, INTERNAL_HOST, () =>
       log(`tunnel origin on ${INTERNAL_HOST}:${TUNNEL_PORT}`),

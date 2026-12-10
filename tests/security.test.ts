@@ -136,6 +136,17 @@ test('origin allow-list checks scheme and configured origin', () => {
 test('direct requests ignore forged proxy and Cloudflare headers', () => {
   assert.equal(clientIp({ headers: { 'cf-connecting-ip': '1.2.3.4', 'x-forwarded-for': '5.6.7.8' }, socket: { remoteAddress: '::ffff:127.0.0.1' } } as IncomingMessage), '127.0.0.1');
 });
+test('the in-container supervisor resolves the visitor IP behind the tunnel', () => {
+  // cloudflared forwards the Cloudflare edge value; the peer is the supervisor.
+  const tunnel = { headers: { 'x-lined-client-ip': '203.0.113.7', 'cf-connecting-ip': '198.51.100.1' }, socket: { remoteAddress: '::ffff:127.0.0.1' } } as IncomingMessage;
+  assert.equal(clientIp(tunnel, 1, 'x-real-ip'), '203.0.113.7');
+  // Only the loopback supervisor may set it: a remote peer is ignored.
+  const forged = { headers: { 'x-lined-client-ip': '203.0.113.7' }, socket: { remoteAddress: '100.64.0.9' } } as IncomingMessage;
+  assert.equal(clientIp(forged, 0), '100.64.0.9');
+  // A value that is not an IP falls through to the normal chain.
+  const junk = { headers: { 'x-lined-client-ip': 'not-an-ip' }, socket: { remoteAddress: '127.0.0.1' } } as IncomingMessage;
+  assert.equal(clientIp(junk, 0), '127.0.0.1');
+});
 test('trusted proxy hops resolve from the right and do not trust a forged first hop', () => {
   const req = { headers: { 'cf-connecting-ip': '1.2.3.4', 'x-forwarded-for': '5.6.7.8, 9.10.11.12' }, socket: { remoteAddress: '127.0.0.1' } } as IncomingMessage;
   assert.equal(clientIp(req, 1), '9.10.11.12');
