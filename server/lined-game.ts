@@ -2568,12 +2568,17 @@ export function attachLinedWs(wss: WebSocketServer) {
       // recovery, so holding the guard keeps deflecting.
       if (now < victim.guardReadyAt) return false;
       victim.guardReadyAt = now + KATANA_PARRY_GAP_MS;
+      // The block deals no damage, so the guard's owner needs the cue: the
+      // client flashes the guard and plays the block sound (a shield also gets
+      // its `shield` counter below).
+      sendRaw(victim.socket, { type: 'blocked' });
       return true;
     }
     // Riot shield: block until the durability is spent, then it is broken for
     // the rest of the life (the HUD reads the count down from `shield`).
     if (victim.shieldHits <= 0) return false;
     victim.shieldHits -= 1;
+    sendRaw(victim.socket, { type: 'blocked' });
     sendRaw(victim.socket, { type: 'shield', hits: victim.shieldHits });
     return true;
   };

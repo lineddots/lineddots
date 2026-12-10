@@ -285,6 +285,9 @@ type HitMessage = { type: 'hit'; damage: number; headshot: boolean; killed: bool
 // Your guard broke (shield durability spent) — the HUD shows it and the block
 // is gone for the rest of the life.
 type ShieldMessage = { type: 'shield'; hits: number };
+// Your raised guard stopped an incoming shot or melee swing (sent to the
+// defender) — the client flashes the guard and plays the block sound.
+type BlockedMessage = { type: 'blocked' };
 // The server's HP after a medkit use (authoritative; a client-only heal would
 // desync from the health the server kills you at).
 type HealMessage = { type: 'heal'; hp: number };
@@ -319,6 +322,7 @@ type ServerMessage =
   | DamageMessage
   | HitMessage
   | ShieldMessage
+  | BlockedMessage
   | HealMessage
   | ChatBroadcastMessage
   | VoiceRosterMessage
@@ -407,6 +411,7 @@ export type NetEvents = {
   onDamage?: (d: { hp: number; amount: number; by?: string; headshot?: boolean }) => void;
   onHit?: (h: { damage: number; headshot: boolean; killed: boolean; blocked?: boolean }) => void;
   onShield?: (s: { hits: number }) => void; // your shield just took a hit / broke
+  onBlocked?: () => void; // your guard stopped an incoming hit
   onHeal?: (hp: number) => void; // your medkit finished (authoritative HP)
 };
 
@@ -1552,6 +1557,10 @@ export class NetClient {
     }
     if (msg.type === 'hit') {
       this.events.onHit?.({ damage: msg.damage, headshot: msg.headshot, killed: msg.killed, blocked: !!msg.blocked });
+      return;
+    }
+    if (msg.type === 'blocked') {
+      this.events.onBlocked?.();
       return;
     }
   }
