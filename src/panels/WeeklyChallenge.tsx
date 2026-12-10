@@ -217,6 +217,7 @@ export function WeeklyChallengeModal({
           playerId={watch.id}
           playerName={watch.name}
           settings={settings}
+          admin={!!account?.isAdmin}
           onClose={() => setWatch(null)}
         />
       )}
