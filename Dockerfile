@@ -80,6 +80,23 @@ RUN apt-get update && apt-get install -y --no-install-recommends gosu ca-certifi
     && ln -sfn /opt/lined/bin/lined /usr/local/bin/lined \
     && chown -R node:node /opt/lined
 ENV PATH=/opt/lined/bin:$PATH
+# Cloudflare Tunnel connector. It lets a Cloudflare domain (for example
+# lined.win) reach this container with no open inbound port and no public IP:
+# cloudflared dials out to Cloudflare, and Cloudflare sends the traffic back in.
+# Installed from Cloudflare's signed apt repository, so apt verifies the package.
+# The tunnel only starts when TUNNEL_TOKEN is set (see docker-entrypoint.sh);
+# without it the image runs exactly as before.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && mkdir -p --mode=0755 /usr/share/keyrings \
+    && curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg \
+         -o /usr/share/keyrings/cloudflare-main.gpg \
+    && echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' \
+         > /etc/apt/sources.list.d/cloudflared.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends cloudflared \
+    && rm -rf /var/lib/apt/lists/* \
+    && cloudflared --version
 COPY --from=build /prod/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/package.json ./

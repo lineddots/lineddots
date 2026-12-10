@@ -14,6 +14,41 @@ if [ "${LINED_SUPERVISOR:-1}" != "0" ]; then
   esac
 fi
 
+# Cloudflare Tunnel (optional). With TUNNEL_TOKEN set, cloudflared makes an
+# outbound connection to Cloudflare, and a Cloudflare domain reaches this
+# container through it — no open inbound port, no public IP, and TLS is handled
+# at Cloudflare. The token comes from Cloudflare: Networks → Tunnels.
+#
+# The tunnel's public hostname is configured in Cloudflare and must point at
+# http://localhost:${TUNNEL_PORT:-8787}. The supervisor listens on that fixed
+# port for the tunnel as well as on PORT, so a platform-injected PORT does not
+# move the origin. WebSockets (/ws/lined, /ws/chat) travel the same tunnel.
+#
+# Without the token nothing starts, so the image behaves exactly as before.
+run_tunnel() {
+  if [ "$(id -u)" = 0 ]; then
+    gosu node cloudflared "$@"
+  else
+    cloudflared "$@"
+  fi
+}
+if [ -n "${TUNNEL_TOKEN:-}" ]; then
+  if command -v cloudflared >/dev/null 2>&1; then
+    echo "[tunnel] connecting to Cloudflare (origin http://127.0.0.1:${TUNNEL_PORT:-8787})"
+    (
+      while true; do
+        # TUNNEL_TOKEN is read from the environment, so the token never shows
+        # up in the process list.
+        run_tunnel tunnel --no-autoupdate run \
+          || echo "[tunnel] cloudflared stopped; retrying in 5s"
+        sleep 5
+      done
+    ) &
+  else
+    echo "[tunnel] TUNNEL_TOKEN is set but cloudflared is not installed" >&2
+  fi
+fi
+
 # Existing Railway volumes may contain files created by the old root process.
 # Prepare only the data volume as root, then drop privileges for the server.
 if [ "$(id -u)" = 0 ]; then

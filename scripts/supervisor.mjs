@@ -36,6 +36,9 @@
 //   POLL_MS              poll interval (default 300000)
 //   DRAIN_MAX_MS         hard cap on a retiring slot (default 1800000)
 //   BOOT_TIMEOUT_MS      health-check wait for a new slot (default 90000)
+//   TUNNEL_TOKEN         set by a Cloudflare Tunnel deployment; the supervisor
+//                        then also listens on TUNNEL_PORT for cloudflared
+//   TUNNEL_PORT          fixed tunnel origin port (default 8787)
 //
 // Run: linedx scripts/supervisor.mjs
 
@@ -49,6 +52,9 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 
 const PORT = parseInt(process.env.PORT || '8787', 10);
+// The tunnel origin is a fixed local port: cloudflared (in this container) points
+// at it, and the platform's injected PORT can change between deploys.
+const TUNNEL_PORT = parseInt(process.env.TUNNEL_PORT || '8787', 10);
 const APP_DIR = path.resolve(process.env.APP_DIR || '/app');
 const RELEASES_DIR = path.resolve(process.env.RELEASES_DIR || path.join(os.tmpdir(), 'lined-releases'));
 const SELF_UPDATE = process.env.SELF_UPDATE !== '0';
@@ -412,7 +418,7 @@ function sendJSON(res, status, body) {
   res.end(text);
 }
 
-const server = http.createServer((req, res) => {
+function handleRequest(req, res) {
   // The admin console's Update tab asks for a poll now instead of waiting for
   // the next tick. POST only, and only with the token the child was handed.
   if (req.url === '/__supervisor/update') {
@@ -497,11 +503,14 @@ const server = http.createServer((req, res) => {
     }
   });
   req.pipe(upstream);
-});
+}
 
+const server = http.createServer(handleRequest);
 server.on('error', (err) => fail('http server error:', err.message));
+/** @type {import('node:http').Server | null} */
+let tunnelServer = null;
 
-server.on('upgrade', (req, socket, head) => {
+function handleUpgrade(req, socket, head) {
   const slot = active;
   if (!slot || !slot.child) {
     socket.end('HTTP/1.1 503 Service Unavailable\r\n\r\n');
@@ -530,7 +539,8 @@ server.on('upgrade', (req, socket, head) => {
     drop();
     socket.destroy();
   });
-});
+}
+server.on('upgrade', handleUpgrade);
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
 
@@ -548,6 +558,18 @@ async function boot() {
     fail('the image build did not become healthy; staying on 503 until an update lands');
   }
   server.listen(PORT, '0.0.0.0', () => log(`listening on :${PORT}`));
+  // With a Cloudflare tunnel, cloudflared dials a fixed local port from inside
+  // this container. Serve that port too when the platform's PORT differs, so
+  // the tunnel's configured origin never has to track a changing PORT. The
+  // tunnel listener is loopback-only: it is not a second public port.
+  if (process.env.TUNNEL_TOKEN && TUNNEL_PORT !== PORT) {
+    tunnelServer = http.createServer(handleRequest);
+    tunnelServer.on('upgrade', handleUpgrade);
+    tunnelServer.on('error', (err) => fail('tunnel listener error:', err.message));
+    tunnelServer.listen(TUNNEL_PORT, INTERNAL_HOST, () =>
+      log(`tunnel origin on ${INTERNAL_HOST}:${TUNNEL_PORT}`),
+    );
+  }
 }
 
 /** @type {NodeJS.Timeout | null} */
@@ -590,6 +612,7 @@ process.on('SIGTERM', () => {
   stopping = true;
   for (const slot of slots.slice()) stopSlot(slot);
   server.close();
+  tunnelServer?.close();
   setTimeout(() => process.exit(0), 8_000).unref();
 });
 process.on('SIGINT', () => process.kill(process.pid, 'SIGTERM'));

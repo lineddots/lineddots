@@ -99,6 +99,38 @@ otherwise the game socket fails to connect.
 When fronting the app with a real domain, set `APP_BASE_URL` (see below) to that
 HTTPS origin so the WebSocket origin allow-list accepts your browser clients.
 
+### Cloudflare Tunnel (no open inbound port)
+
+The image includes `cloudflared`, Cloudflare's tunnel connector. It dials **out**
+to Cloudflare, so the container needs no open port, no public IP and no
+certificate of its own. A domain on Cloudflare then reaches it through the
+tunnel:
+
+```
+player → Cloudflare (lined.win) → tunnel → container :${TUNNEL_PORT}
+```
+
+1. Add the domain to Cloudflare (change the registrar's nameservers).
+2. Cloudflare → **Networks → Tunnels** → create a tunnel → copy the token.
+3. Set `TUNNEL_TOKEN` on the container. The tunnel starts with it; leave the
+   variable unset and nothing changes.
+4. In the tunnel, add a **public hostname**: the domain →
+   `http://localhost:8787` (`TUNNEL_PORT` if you changed it).
+5. Set `APP_BASE_URL=https://lined.win` so the origin allow-list accepts the
+   new domain for API writes and the game socket.
+
+The supervisor listens on `TUNNEL_PORT` (default `8787`, loopback only) as well
+as on the platform's `PORT`. A changing `PORT` therefore never moves the tunnel
+origin, and `cloudflared` is retried every 5 seconds if it stops.
+
+WebSockets pass through the tunnel. Cloudflare closes an idle WebSocket, so the
+server's and the client's 15-second pings keep the game socket open.
+
+> Cloudflare puts its own edge IP in front of the request. The app's rate limits
+> and bans key on the visitor IP header (`clientIp` in `server/security.ts`).
+> Use the Cloudflare-specific header when the origin is only reachable through
+> the tunnel — see [Proxy identity](#proxy-identity-and-security-checks).
+
 ---
 
 ## 3. Railway (recommended PaaS)
@@ -210,7 +242,9 @@ file.
 | `HOST`          | `0.0.0.0` (prod)           | Bind address.                                                                                     |
 | `DATA_DIR`      | `./data`                   | Directory for runtime data (the SQLite DB). Point this at your mounted volume if not `/app/data`.|
 | `DATABASE_PATH` | `./data/lined.sqlite`   | Explicit DB file path (overrides `DATA_DIR`).                                                     |
-| `APP_BASE_URL`  | _(unset)_                  | Exact public origin for browser writes and WebSockets. When set, other origins are rejected. |
+| `APP_BASE_URL`  | _(unset)_                  | Exact public origin for browser writes and WebSockets. When set, other origins are rejected. Set it to the Cloudflare domain when a tunnel is used. |
+| `TUNNEL_TOKEN`  | _(unset)_                  | Cloudflare Tunnel token. Set it to start `cloudflared` in the container; unset runs the image as before. |
+| `TUNNEL_PORT`   | `8787`                     | Loopback port the tunnel uses as its origin. The supervisor listens here too when it differs from `PORT`. |
 | `TRUST_PROXY_HOPS` | `1` on Railway, `0` elsewhere | Trusted ingress count; XFF proxies count from the right. The backend must be reachable only through those proxies. |
 | `TRUST_PROXY_HEADER` | `x-real-ip` on Railway, `x-forwarded-for` elsewhere | Railway overwrites the visitor IP in `X-Real-IP`; other proxies use the configured XFF chain. |
 | `ADMIN_USERNAMES` | _(unset)_                | Extra admin usernames (comma/space-separated, case-insensitive). Existing accounts promoted on boot; configured names cannot register. The first account on a fresh DB is already admin. |
