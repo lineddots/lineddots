@@ -1,7 +1,9 @@
 // Transactional email: account verification and password reset.
 //
-// Delivery uses our own SMTP client (server/smtp.ts) — no provider SDK and no
-// key. Two ways to send:
+// Three ways to send, in this order:
+//   • RESEND_API_KEY  → POST to Resend's HTTPS API (no SDK, plain fetch). Use
+//                       this where outbound SMTP ports are blocked, e.g.
+//                       Railway Free/Hobby, which blocks 25/465/587.
 //   • SMTP_HOST set  → hand the message to an SMTP server you run or rent
 //                      (SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_SECURE)
 //   • MAIL_DIRECT=1  → resolve the recipient's MX record and deliver straight to
@@ -11,7 +13,8 @@
 //
 // Host note: Railway blocks outbound SMTP ports (25/465/587) below its Pro plan,
 // and Google Cloud blocks port 25. Direct delivery therefore only works where
-// those ports are open; an SMTP relay on 587 is the usual choice.
+// those ports are open; an SMTP relay on 587 is the usual choice, or Resend
+// over HTTPS, which no host blocks.
 //
 // Links point at the SPA with a token in the query string (/?verify=… ,
 // /?reset=…). The page posts the token back, so a link scanner that fetches the
@@ -71,9 +74,12 @@ export async function sendMail(mail: {
   const message: OutgoingMail = { from, to: mail.to, subject: mail.subject, text: mail.text, html: mail.html };
   // EHLO takes a hostname. The public origin is the closest honest answer.
   const helo = new URL(appBaseUrl()).hostname;
+  const resendKey = (process.env.RESEND_API_KEY ?? '').trim();
   const host = (process.env.SMTP_HOST ?? '').trim();
   try {
-    if (host) {
+    if (resendKey) {
+      await resendSend(resendKey, message);
+    } else if (host) {
       const port = Number(process.env.SMTP_PORT ?? '587') || 587;
       const secure = process.env.SMTP_SECURE ? process.env.SMTP_SECURE === '1' : port === 465;
       await smtpSend(
@@ -97,6 +103,27 @@ export async function sendMail(mail: {
   } catch (err) {
     console.error(`[mail] delivery failed for "${mail.subject}" -> ${mail.to}`, err instanceof Error ? err.message : err);
     return { ok: false, error: 'send_failed' };
+  }
+}
+
+// Resend's HTTPS API: works on any host, including ones that block every SMTP
+// port. `MAIL_FROM` must use a domain verified in the Resend dashboard.
+async function resendSend(apiKey: string, message: OutgoingMail): Promise<void> {
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      from: message.from,
+      to: [message.to],
+      subject: message.subject,
+      text: message.text,
+      html: message.html,
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    throw new Error(`resend API ${res.status}${detail ? `: ${detail.slice(0, 200)}` : ''}`);
   }
 }
 

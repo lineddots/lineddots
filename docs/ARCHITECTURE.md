@@ -449,10 +449,12 @@ on top of that, none of which requires an email address:
   sends a 30-minute link; `/auth/email/reset` stores a new scrypt hash and
   revokes every session. Tokens are single-use and kept only as SHA-256 hashes.
   The link is `/?verify=` / `/?reset=` and the page posts the token back, so a
-  mail scanner that opens the URL cannot spend it. Delivery is our own SMTP
-  client (`server/smtp.ts`): a relay from `SMTP_HOST`, or direct delivery to the
-  recipient's MX on port 25 when no relay is set. It needs `MAIL_FROM`; without
-  it the message is logged and dropped.
+  mail scanner that opens the URL cannot spend it. Delivery is chosen per
+  config: Resend's HTTPS API when `RESEND_API_KEY` is set (the only option where
+  the host blocks SMTP ports, e.g. Railway Hobby), else our own SMTP client
+  (`server/smtp.ts`) — a relay from `SMTP_HOST`, or direct delivery to the
+  recipient's MX on port 25. It needs `MAIL_FROM`; without it the message is
+  logged and dropped.
 - **Second factors** (`server/auth-factors.ts`, `lined_totp`, `lined_passkeys`,
   `lined_login_tickets`, `lined_webauthn_challenges`). Both are optional and both
   leave the recovery code working. **Authenticator app (TOTP, RFC 6238):**
