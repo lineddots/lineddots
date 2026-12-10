@@ -993,6 +993,8 @@ function seedSnapshot(profile: ReplayActorProfile, pose: ReplayPose): RemotePlay
     title: 'title.none',
     railColor: 'rail.cyan',
     railgunFinish: 'gun.stock',
+    // Poses don't record the held item yet: replay bodies keep the railgun.
+    weapon: 'rail',
     crosshair: '',
     ping: 0,
     admin: false,

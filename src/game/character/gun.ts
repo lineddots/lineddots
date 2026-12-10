@@ -32,7 +32,7 @@ import type { Character } from './character';
 export const GUN_SCALE = 0.6;
 // The model's palm point is ~(0, -0.12, 0.09) in gun space; seat it on the
 // socket (the palm centre), i.e. the gun origin sits up/forward of the palm.
-const GUN_IN_SOCKET = new ENG.Vector3(0, 0.12 * GUN_SCALE, -0.09 * GUN_SCALE);
+export const GUN_IN_SOCKET = new ENG.Vector3(0, 0.12 * GUN_SCALE, -0.09 * GUN_SCALE);
 
 // Hold geometry in the AIM frame (offsets from the chest bone position; −Z =
 // along the barrel). These are PALM positions: `grip` is the right palm on the
@@ -166,6 +166,8 @@ void main() {
 // The gun attached to a combatant. A ENG.Group (callers that just hold it
 // keep working) with drive hooks for remotes/bots.
 export class AttachedRailgun extends ENG.Group {
+  // Wire id of the held item (see character/held.ts): the railgun is 'rail'.
+  readonly itemId = 'rail';
   private readonly shell: ENG.Mesh<ENG.BufferGeometry, GunMaterial>;
   private readonly energy: ENG.Mesh<ENG.BufferGeometry, ENG.MeshBasicMaterial>;
   private readonly claw: ENG.Mesh<ENG.PlaneGeometry, ENG.ShaderMaterial>;

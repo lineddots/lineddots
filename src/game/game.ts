@@ -589,6 +589,9 @@ export class Game {
   // When set, buildViewmodel() uses this finish (the watched player's gun skin)
   // instead of the local player's; cleared outside spectator mode.
   private viewmodelFinishOverride: string | null = null;
+  // Last item id sent to the server (so other players draw the right 3rd-person
+  // model). See heldWeaponId().
+  private lastHeldWeapon = '';
   // The killer whose nameplate the killcam showcase has tucked away (the card
   // names them; a big plate would sit over their hat).
   private showcasedPlate: { setPlateSuppressed(off: boolean): void } | null = null;
@@ -2124,6 +2127,23 @@ export class Game {
   // The gun the local player is holding. Gun Game's forced tier is included
   // (effectiveWeapon); the blade / frag slots hide the gun, so they keep the
   // last one and the swap back is instant.
+  // The item other players should see in this player's hands: the slot-3 melee
+  // pick, the slot-4 utility, or the gun actually held (Gun Game tiers included).
+  private heldWeaponId(): string {
+    if (this.activeSlot === 'melee') return this.localLoadout.melee;
+    if (this.activeSlot === 'utility') return this.localLoadout.utility;
+    return this.effectiveWeapon();
+  }
+
+  // Echo the held item when it changes. Cosmetic only: the server stores it for
+  // the meta roster and validates the id; damage and aim stay authoritative.
+  private syncHeldWeapon(): void {
+    const id = this.heldWeaponId();
+    if (id === this.lastHeldWeapon) return;
+    this.lastHeldWeapon = id;
+    this.net?.setLocalWeapon(id);
+  }
+
   private heldGunModel(): GunId {
     if (this.activeSlot === 'primary' || this.activeSlot === 'secondary') {
       const w = this.effectiveWeapon();
@@ -2342,6 +2362,7 @@ export class Game {
       title: this.localTitle,
       railColor: this.net?.localRailColor ?? 'rail.cyan',
       railgunFinish: this.localRailgunFinish,
+      weapon: this.heldWeaponId(),
       crosshair: '',
       looks: this.localLooks,
       ping: 0,
@@ -6978,6 +6999,7 @@ export class Game {
     // changes (slot, loadout or Gun Game tier). One compare per frame; the
     // build only runs on an actual change.
     if (this.viewmodelGun() !== this.vmGun) this.buildViewmodel();
+    this.syncHeldWeapon();
     if (this.viewmodelMotion.inspecting !== this.inspectShown) {
       this.inspectShown = this.viewmodelMotion.inspecting;
       this.inspectListener?.(this.inspectShown, this.currentStrangeKills());

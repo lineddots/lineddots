@@ -454,6 +454,7 @@ type ClientRecord = {
   title: string; // equipped title cosmetic id (flair under the name; echoed in snapshots)
   railColor: string; // equipped rail-beam color cosmetic id (echoed so others/spectators see your beam)
   railgunFinish: string; // equipped railgun-finish (gun skin) cosmetic id (echoed for the 3rd-person gun)
+  weapon: string; // held item id (gun / melee / utility) — echoed in `meta` for the 3rd-person model
   looks: Loadout; // v3: resolved Looks of the equipped items (broadcast in `meta`)
   strangeUids: string[]; // equipped Strange instances that earn this match's counted frags
   lastTauntMs: number; // taunt rate-limit
@@ -554,6 +555,7 @@ type ClientMessage =
   | { type: 'title'; id?: string }
   | { type: 'railColor'; id?: string }
   | { type: 'railgunFinish'; id?: string }
+  | { type: 'weapon'; id?: string }
   | { type: 'loadout'; uids?: unknown }
   | { type: 'taunt' }
   | { type: 'cloak'; ms?: number }
@@ -625,6 +627,12 @@ const CLOAK_MAX_MS = 6_000;
 const CLOAK_RATE_MS = 15_000;
 // Trapper's Trip Mine: the plant cooldown the client shows (characters.ts).
 const TRAP_PLANT_COOLDOWN_MS = 5_000;
+// The held-item ids the client may report for the 3rd-person model (see
+// Game.heldWeaponId). Anything else is ignored.
+const HELD_ITEM_IDS = new Set([
+  'rail', 'rifle', 'shotgun', 'sniper', 'rpg', 'gl', 'handgun', 'revolver',
+  'blade', 'katana', 'shield', 'frag', 'medkit', 'flash', 'smoke',
+]);
 
 // Unusual-effect id ('fx.embers') → the legacy per-slot unusual id, if one exists.
 function legacyUnusual(look: Look | undefined): string {
@@ -1740,6 +1748,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     record.title = old.title;
     record.railColor = old.railColor;
     record.railgunFinish = old.railgunFinish;
+    record.weapon = old.weapon;
     record.crosshair = old.crosshair;
     record.looks = old.looks;
     record.strangeUids = old.strangeUids;
@@ -2059,6 +2068,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     titleText: resolveTitleText(c.playerId, c.title),
     railColor: c.railColor,
     railgunFinish: c.railgunFinish,
+    weapon: c.weapon,
     looks: c.looks,
     crosshair: c.crosshair,
     admin: c.admin,
@@ -3439,6 +3449,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       title: 'title.none',
       railColor: DEFAULT_RAIL_COLOR,
       railgunFinish: DEFAULT_RAILGUN_FINISH,
+      weapon: 'rail',
       looks: {},
       strangeUids: [],
       lastTauntMs: 0,
@@ -3972,6 +3983,18 @@ export function attachLinedWs(wss: WebSocketServer) {
           if (ms <= 0) break;
           record.lastCloakMs = ts;
           broadcastRoom(room, { type: 'cloak', id: record.id, ms });
+          break;
+        }
+
+        case 'weapon': {
+          // The item in this player's hands (gun / melee / utility). It is a
+          // render hint for other players, not gameplay state: validate the id
+          // and echo it in `meta` so their 3rd-person model follows the swap.
+          const id = typeof msg.id === 'string' ? msg.id : '';
+          if (HELD_ITEM_IDS.has(id) && id !== record.weapon) {
+            record.weapon = id;
+            bumpMeta(record);
+          }
           break;
         }
 

@@ -3,7 +3,7 @@ import { applyHighlight, type BotModel } from './bots';
 import { CharacterAnimator, type CharacterAnimInput } from './character-anim';
 import { Character, skinColorFor } from './character/character';
 import { dyeById } from './dyes';
-import { attachRailgun, disposeRailgun, type AttachedRailgun } from './character/gun';
+import { attachHeld, disposeHeld, type HeldWeapon } from './character/held';
 import { probeGibFloor } from './character/gibs';
 import type { FootfallListener } from './locomotion';
 import { BodyGear, applyFinishLook, asV3, createTauntAura, emoteKindOfLook, resolveCosmetics, vfxHooks, type EyesLike, type ResolvedCosmetics, type TauntAuraLike } from './look-runtime';
@@ -146,7 +146,8 @@ export class RemotePlayer {
   }
   // Look inputs: TDM team colour > the viewer's enemy highlight > own skin.
   private highlight: ENG.Color | null = null;
-  private weaponGroup: AttachedRailgun | null = null; // the attached 3rd-person railgun (recoloured on finish change)
+  private weaponGroup: HeldWeapon | null = null; // the 3rd-person item this player holds (swap on weapon change)
+  private weaponId = 'rail'; // held item id from the server meta (gun, melee or utility)
   private railgunFinishId = DEFAULT_RAILGUN_FINISH;
   private gear: BodyGear | null = null;
   private hatId = 'hat.none';
@@ -379,8 +380,14 @@ export class RemotePlayer {
         this.gear?.setLegacy(this.hatId, this.unusualId);
       }
     }
-    // Equipped railgun finish (gun skin, echoed from the server) — rebuild the
-    // 3rd-person gun on change so other players + spectators see the right skin.
+    // Held item (slot / gun / Gun Game tier) — swap the 3rd-person model so a
+    // weapon change reads on the body, including the knife and the grenade.
+    if (snapshot.weapon && snapshot.weapon !== this.weaponId) {
+      this.weaponId = snapshot.weapon;
+      this.rebuildWeapon();
+    }
+    // Equipped railgun finish (gun skin, echoed from the server) — recolour the
+    // held gun so other players + spectators see the right skin.
     if (cos.railgunFinish !== this.railgunFinishId) {
       this.railgunFinishId = cos.railgunFinish;
       this.rebuildWeapon();
@@ -579,7 +586,7 @@ export class RemotePlayer {
     this.gear = new BodyGear(ch.sockets.headTop);
     if (this.resolved) this.gear.setLooks(this.resolved.looks);
     else this.gear.setLegacy(this.hatId, this.unusualId);
-    this.weaponGroup = attachRailgun(ch, railgunFinishById(this.railgunFinishId).data);
+    this.weaponGroup = attachHeld(ch, this.weaponId, railgunFinishById(this.railgunFinishId).data);
     // Gait, aim, gun hold, jumps/landings and gibs all live in the animator —
     // the same implementation bots use.
     this.anim = new CharacterAnimator(ch, { driveYaw: true, holdGun: true });
@@ -587,13 +594,18 @@ export class RemotePlayer {
     this.syncEyes();
   }
 
-  // Swap the 3rd-person railgun for one with the current finish.
+  // Show the item this player holds now, with the current finish. A different
+  // item swaps the model; the same one only recolours in place.
   private rebuildWeapon() {
-    if (!this.character) return; // fallback capsule has no gun
+    if (!this.character) return; // fallback capsule has no hands
     const finishId = isRailgunFinish(this.railgunFinishId) ? this.railgunFinishId : DEFAULT_RAILGUN_FINISH;
     const finish = railgunFinishById(finishId).data;
-    if (this.weaponGroup) this.weaponGroup.setFinish(finish); // shared geometry: recolour only
-    else this.weaponGroup = attachRailgun(this.character, finish);
+    if (this.weaponGroup?.itemId === this.weaponId) {
+      this.weaponGroup.setFinish(finish);
+    } else {
+      this.disposeWeaponGroup();
+      this.weaponGroup = attachHeld(this.character, this.weaponId, finish);
+    }
     this.applyFinishLook();
   }
 
@@ -715,7 +727,7 @@ export class RemotePlayer {
   }
 
   private disposeWeaponGroup() {
-    disposeRailgun(this.weaponGroup);
+    disposeHeld(this.weaponGroup);
     this.weaponGroup = null;
   }
 

@@ -26,6 +26,7 @@ export type RemotePlayerSnapshot = {
   titleText?: string; // server-resolved flair text (dynamic ranked title → "#N"/tier); overrides the id
   railColor: string; // equipped rail-beam color id (used for this player's beam + spectator viewmodel)
   railgunFinish: string; // equipped railgun finish id (3rd-person gun skin + spectator viewmodel)
+  weapon: string; // held item id (gun, melee or utility) — the 3rd-person model they carry
   crosshair: string; // equipped crosshair share-code string ('' = default); rendered when spectating
   looks?: Loadout; // v3: the player's resolved equipped Looks (meta channel); falls back to the legacy ids above
   ping: number; // this player's reported round-trip ping (ms)
@@ -105,6 +106,7 @@ type PlayerMeta = {
   titleText?: string; // server-resolved flair (dynamic ranked title)
   railColor: string;
   railgunFinish: string;
+  weapon: string;
   crosshair: string;
   looks?: Loadout; // v3: server-resolved Looks per slot
   admin: boolean;
@@ -527,6 +529,7 @@ export class NetClient {
   localTitleText = ''; // server-resolved flair for our own title (dynamic ranked → "#N"/tier)
   localRailColor = 'rail.cyan'; // equipped rail-beam color id (echoed so others see your beam)
   localRailgunFinish = 'gun.stock'; // equipped railgun finish id (echoed for the 3rd-person gun)
+  localWeapon = 'rail'; // held item id (echoed so others draw the right 3rd-person model)
   localCrosshair = ''; // equipped crosshair share-code (echoed so spectators can render it)
   localUids: string[] | null = null; // v3 equipped tokens: an instance uid or `def:<id>` per slot (server resolves Looks)
   private localKit: { melee: string; utility: string } | null = null; // slot 3 / slot 4 (resent on join)
@@ -888,6 +891,14 @@ export class NetClient {
     this.localRailgunFinish = id;
   }
 
+  // The item in hand (gun, melee or utility). Cosmetic for other players only:
+  // the server stores it and echoes it in `meta` so remotes draw that model.
+  setLocalWeapon(id: string): void {
+    if (id === this.localWeapon) return;
+    this.localWeapon = id;
+    this.send({ type: 'weapon', id });
+  }
+
   // v3: tell the server which owned item instances are equipped; it validates
   // ownership and resolves the compact Looks it broadcasts in `meta`. Sent on
   // welcome and on every change. (The legacy per-slot messages above are still
@@ -1101,7 +1112,7 @@ export class NetClient {
       s = { id: b.id, name: m?.name ?? b.id, pos: { x: px, y: py, z: pz }, yaw, pitch: 0,
         frags: 0, deaths: 0, invulnMs: 0, team: null, hat: 'hat.none', unusual: 'unusual.none',
         emote: 'emote.cheer', nameColor: 'name.default', spawnEffect: 'spawn.beam', title: 'title.none',
-        railColor: 'rail.cyan', railgunFinish: 'gun.stock', crosshair: '', looks: undefined,
+        railColor: 'rail.cyan', railgunFinish: 'gun.stock', weapon: 'rail', crosshair: '', looks: undefined,
         ping: 0, admin: false, verified: false, receivedAt: now };
       this.remotes.set(b.id, s);
     }
@@ -1127,6 +1138,7 @@ export class NetClient {
     s.titleText = m?.titleText;
     s.railColor = m?.railColor ?? 'rail.cyan';
     s.railgunFinish = m?.railgunFinish ?? 'gun.stock';
+    s.weapon = m?.weapon ?? 'rail';
     s.crosshair = m?.crosshair ?? '';
     s.looks = m?.looks;
     s.admin = m?.admin ?? false;
@@ -1170,6 +1182,7 @@ export class NetClient {
       // (The per-slot hat/unusual/emote/... messages are gone: the server resolves
       // Looks from `loadout` — the equipped item tokens — below.)
       this.send({ type: 'crosshair', code: this.localCrosshair });
+      this.send({ type: 'weapon', id: this.localWeapon });
       if (this.localUids) this.send({ type: 'loadout', uids: this.localUids });
       if (this.localKit) this.send({ type: 'kit', melee: this.localKit.melee, utility: this.localKit.utility });
       if (this.localCard) this.send({ type: 'card', card: this.localCard });
