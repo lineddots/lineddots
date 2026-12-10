@@ -2163,7 +2163,9 @@ export class Game {
     if (spare) this.vmSpares.delete(wantKey);
     let vm = spare;
     if (!vm) vm = gun === 'rail' ? buildRailgun(finish) : buildWeaponModel(gun) ?? buildRailgun(finish);
-    if (spare) vm.setFinish(finish);
+    // Every weapon wears the equipped skin on its own model (the railgun swaps
+    // custom geometry, the rest recolour in place — see weapon-models.ts).
+    vm.setFinish(finish);
     this.viewmodelRail = vm;
     this.vmGun = gun;
     vm.setLowSpec(this.lowSpec);

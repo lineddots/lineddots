@@ -189,9 +189,32 @@ function makeMats(accent: number): Mats {
 
 // Energy parts are unlit, so the Game's fire glow is expressed as brightness
 // on their colour (the railgun's coils do the same with radiance).
-function setAccent(m: Mats, accent: number, k: number): void {
+function setAccent(m: Mats, accent: number, k: number, glass = 0x2f6f95): void {
   m.accent.color.setHex(accent).multiplyScalar(k);
-  m.glass.color.setHex(0x2f6f95).multiplyScalar(Math.min(1.3, k));
+  m.glass.color.setHex(glass).multiplyScalar(Math.min(1.3, k));
+}
+
+// A finish palette is a "paint chip" (see gun-material.ts): raise a colour to a
+// minimum luminance so a dark chip still reads as painted metal, not black.
+function liftColor(hex: number, minLum: number, keepTint = 1): ENG.Color {
+  const c = new ENG.Color(hex);
+  const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  if (l >= minLum) return c;
+  if (l <= 0) return c.setScalar(minLum);
+  const tinted = c.clone().multiplyScalar(minLum / l);
+  return c.setScalar(minLum).lerp(tinted, keepTint);
+}
+
+// `gun.stock` carries the railgun's factory colours: it must leave the other
+// guns exactly as they are, so the default look is unchanged.
+function isStockFinish(f: RailgunFinish): boolean {
+  return (
+    f.body === STOCK_FINISH.body &&
+    f.metal === STOCK_FINISH.metal &&
+    f.metalLt === STOCK_FINISH.metalLt &&
+    f.accent === STOCK_FINISH.accent &&
+    f.accentHot === STOCK_FINISH.accentHot
+  );
 }
 
 // ── The guns ────────────────────────────────────────────────────────────────
@@ -627,7 +650,9 @@ export function buildWeaponModel(gun: GunId, opts: { lod?: RailgunLod } = {}): R
   // third-person ('low') build must never hand its geometry to the viewmodel.
   const geos = bucketGeometries(`${key}-${hi ? 'hi' : 'lo'}`, spec.parts);
   const mats = makeMats(spec.accent);
-  setAccent(mats, spec.accent, ACCENT_REST);
+  // The skin's energy colours, driven by the fire glow (see setGlow below).
+  let shade = { accent: spec.accent, glass: 0x2f6f95, flare: spec.accent };
+  setAccent(mats, shade.accent, ACCENT_REST, shade.glass);
 
   const group = new ENG.Group();
   group.name = `weapon-${gun}`;
@@ -659,12 +684,66 @@ export function buildWeaponModel(gun: GunId, opts: { lod?: RailgunLod } = {}): R
   const muzzleFlash = makeMuzzleFlash({ ...STOCK_FINISH, accentHot: spec.accent });
   muzzle.add(muzzleFlash);
 
+  // The equipped finish recolours THIS gun's own materials — never swaps in the
+  // railgun's model — so each weapon gets its own version of the skin (the
+  // same white-and-gold Regalia on a grenade launcher, shaped as a launcher).
+  // Patterns stay a railgun treatment; here the palette and the energy colour
+  // carry the skin.
+  const stockCols = {
+    body: mats.body.color.clone(),
+    metal: mats.metal.color.clone(),
+    steel: mats.steel.color.clone(),
+    dark: mats.dark.color.clone(),
+    shell: mats.shell.color.clone(),
+    wood: mats.wood.color.clone(),
+    bodyEm: mats.body.emissive.clone(),
+    metalEm: mats.metal.emissive.clone(),
+    steelEm: mats.steel.emissive.clone(),
+  };
+  const paint = (finish: RailgunFinish | undefined) => {
+    const f = finish && !isStockFinish(finish) ? finish : null;
+    shade = f
+      ? { accent: f.accent, glass: f.accentHot, flare: f.accentHot }
+      : { accent: spec.accent, glass: 0x2f6f95, flare: spec.accent };
+    if (!f) {
+      mats.body.color.copy(stockCols.body);
+      mats.metal.color.copy(stockCols.metal);
+      mats.steel.color.copy(stockCols.steel);
+      mats.dark.color.copy(stockCols.dark);
+      mats.shell.color.copy(stockCols.shell);
+      mats.wood.color.copy(stockCols.wood);
+      mats.body.emissive.copy(stockCols.bodyEm);
+      mats.metal.emissive.copy(stockCols.metalEm);
+      mats.steel.emissive.copy(stockCols.steelEm);
+    } else {
+      const body = liftColor(f.body, 0.06);
+      const metal = liftColor(f.metal, 0.08, 0.45);
+      const steel = liftColor(f.metalLt, 0.2, 0.8);
+      mats.body.color.copy(body);
+      mats.metal.color.copy(metal);
+      mats.steel.color.copy(steel);
+      // Grips and rails stay dark, just tinted by the skin's body colour.
+      mats.dark.color.copy(liftColor(f.body, 0.01, 0.6).multiplyScalar(0.8));
+      // Brass hulls, stencil plates and grips follow the skin's metal.
+      mats.shell.color.copy(liftColor(f.metalLt, 0.1));
+      mats.wood.color.copy(liftColor(f.metal, 0.05));
+      mats.body.emissive.copy(body).multiplyScalar(0.22);
+      mats.metal.emissive.copy(metal).multiplyScalar(0.14);
+      mats.steel.emissive.copy(steel).multiplyScalar(0.12);
+    }
+    setAccent(mats, shade.accent, ACCENT_REST, shade.glass);
+    muzzleFlash.material.color
+      .setHex(shade.flare)
+      .lerp(new ENG.Color(0xffffff), 0.3)
+      .multiplyScalar(2.4);
+  };
+
   // The Game's viewmodel code reads the accent material's emissive to pop the
   // gun on fire. These parts are MeshBasic (so no shader extras), so instead
   // expose a standard-material stand-in whose emissiveIntensity it can drive…
   // and route that knob onto the accent parts' brightness below.
   const glow = new ENG.MeshStandardMaterial();
-  const setGlow = (k: number) => setAccent(mats, spec.accent, k);
+  const setGlow = (k: number) => setAccent(mats, shade.accent, k, shade.glass);
 
   // Mirror the Game's emissiveIntensity drive onto the unlit accent parts (the
   // visible energy strips/cells). `glow.emissiveIntensity` is written every
@@ -678,6 +757,7 @@ export function buildWeaponModel(gun: GunId, opts: { lod?: RailgunLod } = {}): R
     setGlow(0.55 + glow.emissiveIntensity * 0.5);
   });
   group.add(tick);
+  paint(undefined);
 
   return {
     group,
@@ -691,8 +771,8 @@ export function buildWeaponModel(gun: GunId, opts: { lod?: RailgunLod } = {}): R
     notifyFire() {
       /* the Game's glow knob handles the flash */
     },
-    setFinish(_finish?: RailgunFinish) {
-      /* these models ignore the railgun finish */
+    setFinish(finish?: RailgunFinish) {
+      paint(finish);
     },
     setLowSpec() {
       /* every build is already the cheap one */
