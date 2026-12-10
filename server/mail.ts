@@ -1,20 +1,12 @@
 // Transactional email: account verification and password reset.
 //
-// Three ways to send, in this order:
-//   • RESEND_API_KEY  → POST to Resend's HTTPS API (no SDK, plain fetch). Use
-//                       this where outbound SMTP ports are blocked, e.g.
-//                       Railway Free/Hobby, which blocks 25/465/587.
-//   • SMTP_HOST set  → hand the message to an SMTP server you run or rent
-//                      (SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_SECURE)
-//   • MAIL_DIRECT=1  → resolve the recipient's MX record and deliver straight to
-//                      it on port 25 (the default when no SMTP_HOST is set)
-// Either way MAIL_FROM must be a real address you are allowed to send from.
-// With no MAIL_FROM the message is logged and dropped, so local dev works.
+// Delivery goes through Resend's HTTPS API (https://resend.com) with plain
+// fetch — no SDK and no SMTP port, so it works where outbound mail ports are
+// blocked (Railway Free/Hobby blocks 25, 465 and 587).
 //
-// Host note: Railway blocks outbound SMTP ports (25/465/587) below its Pro plan,
-// and Google Cloud blocks port 25. Direct delivery therefore only works where
-// those ports are open; an SMTP relay on 587 is the usual choice, or Resend
-// over HTTPS, which no host blocks.
+// MAIL_FROM must be an address on a domain verified in the Resend dashboard,
+// and RESEND_API_KEY must be a key with sending access. Without either, the
+// message is logged and dropped, so local dev needs no account.
 //
 // Links point at the SPA with a token in the query string (/?verify=… ,
 // /?reset=…). The page posts the token back, so a link scanner that fetches the
@@ -22,15 +14,18 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 import { createEmailToken } from './db';
-import { smtpSend, smtpSendDirect, type OutgoingMail } from './smtp';
+
+// One message as the API takes it, after the from-address is filled in.
+type OutgoingMail = { from: string; to: string; subject: string; text: string; html: string };
 
 const VERIFY_TTL_MS = 24 * 60 * 60_000;
 const RESET_TTL_MS = 30 * 60_000;
 
 // The address the mail claims to come from, e.g. `Lined <no-reply@example.com>`.
 const mailFrom = (): string => (process.env.MAIL_FROM ?? '').trim();
-// Nothing can be sent without a sender address: there is no shared fallback.
-export const mailConfigured = (): boolean => mailFrom().length > 0;
+const resendKey = (): string => (process.env.RESEND_API_KEY ?? '').trim();
+// A send needs both a sender address and the API key; there is no fallback.
+export const mailConfigured = (): boolean => mailFrom().length > 0 && resendKey().length > 0;
 
 // The public origin the links point at: APP_BASE_URL when set (any deploy),
 // otherwise the production URL, otherwise the local dev server.
@@ -67,38 +62,14 @@ export async function sendMail(mail: {
   html: string;
 }): Promise<MailResult> {
   const from = mailFrom();
-  if (!from) {
-    console.warn(`[mail] MAIL_FROM is not set — not sent: "${mail.subject}" -> ${mail.to}`);
+  const key = resendKey();
+  if (!from || !key) {
+    console.warn(`[mail] MAIL_FROM or RESEND_API_KEY is not set — not sent: "${mail.subject}" -> ${mail.to}`);
     return { ok: false, error: 'not_configured' };
   }
   const message: OutgoingMail = { from, to: mail.to, subject: mail.subject, text: mail.text, html: mail.html };
-  // EHLO takes a hostname. The public origin is the closest honest answer.
-  const helo = new URL(appBaseUrl()).hostname;
-  const resendKey = (process.env.RESEND_API_KEY ?? '').trim();
-  const host = (process.env.SMTP_HOST ?? '').trim();
   try {
-    if (resendKey) {
-      await resendSend(resendKey, message);
-    } else if (host) {
-      const port = Number(process.env.SMTP_PORT ?? '587') || 587;
-      const secure = process.env.SMTP_SECURE ? process.env.SMTP_SECURE === '1' : port === 465;
-      await smtpSend(
-        {
-          host,
-          port,
-          secure,
-          user: (process.env.SMTP_USER ?? '').trim() || undefined,
-          pass: process.env.SMTP_PASS ?? undefined,
-        },
-        message,
-        helo,
-      );
-    } else if (process.env.MAIL_DIRECT !== '0') {
-      await smtpSendDirect(message, helo);
-    } else {
-      console.warn('[mail] no SMTP_HOST and MAIL_DIRECT=0 — not sent');
-      return { ok: false, error: 'not_configured' };
-    }
+    await resendSend(key, message);
     return { ok: true };
   } catch (err) {
     console.error(`[mail] delivery failed for "${mail.subject}" -> ${mail.to}`, err instanceof Error ? err.message : err);
