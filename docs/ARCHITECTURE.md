@@ -431,8 +431,8 @@ there is one, else career.
 ## 11. Identity, social & public profiles
 
 **Accounts are optional** (guest-by-default): `lined_users` + an opaque httpOnly
-session cookie, progression keyed by the account id. Phase 4 adds three surfaces
-on top of that, none of which changes the no-email model:
+session cookie, progression keyed by the account id. Phase 4 adds four surfaces
+on top of that, none of which requires an email address:
 
 - **Recovery codes** (`lined_recovery_codes`). `POST /api/auth/recovery/code`
   mints a 16-symbol code (32-symbol alphabet without 0/O/1/I), returns it once
@@ -440,7 +440,17 @@ on top of that, none of which changes the no-email model:
   is exactly one live code per account. `POST /api/auth/recovery/redeem` hashes
   the presented code, issues a normal session cookie for that account and logs
   `recovery.redeem`. Redemption is rate-limited per IP (6/min) — the code is a
-  bearer secret, so treat it like a password. No email or password reset exists.
+  bearer secret, so treat it like a password.
+- **Account email** (`server/mail.ts`, `server/mail-routes.ts`,
+  `lined_email_tokens`). An address is optional. Setting or changing it stores it
+  unconfirmed and sends a Resend confirmation link (`POST /api/auth/email`,
+  `/auth/email/resend`, `/auth/email/verify`). A forgotten password is reset by
+  mail: `/auth/email/forgot` always answers `{ ok: true }` (no enumeration) and
+  sends a 30-minute link; `/auth/email/reset` stores a new scrypt hash and
+  revokes every session. Tokens are single-use and kept only as SHA-256 hashes.
+  The link is `/?verify=` / `/?reset=` and the page posts the token back, so a
+  mail scanner that opens the URL cannot spend it. Delivery needs
+  `RESEND_API_KEY`; with no key the message is logged and dropped.
 - **Second factors** (`server/auth-factors.ts`, `lined_totp`, `lined_passkeys`,
   `lined_login_tickets`, `lined_webauthn_challenges`). Both are optional and both
   leave the recovery code working. **Authenticator app (TOTP, RFC 6238):**

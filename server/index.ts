@@ -30,6 +30,8 @@ import { mountTicketPages } from './tickets';
 import { economyRouter } from './economy-routes';
 import { startTradeSweep } from './trades';
 import { authRouter, adminUsernamesFromEnv } from './auth';
+// Account email: confirm an address, reset a forgotten password (server/mail.ts).
+import { mailRouter } from './mail-routes';
 // Authenticator-app second factor and passkeys (the routes live with the crypto).
 import { authFactorsRouter } from './auth-factors';
 // Lined Plus: the Stripe subscription, its webhook and the customer portal.
@@ -146,6 +148,7 @@ app.get('/api/live', (_req, res) => {
 app.use('/api', releaseRouter);
 app.use('/api', authRouter);
 app.use('/api', authFactorsRouter);
+app.use('/api', mailRouter);
 app.use('/api', subscriptionRouter);
 app.use('/api', robotRouter);
 app.use('/api', friendsRouter);

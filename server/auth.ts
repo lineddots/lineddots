@@ -19,8 +19,11 @@ import {
   recoveryUserForCode,
   SESSION_MAX_AGE,
   setRecoveryCode,
+  setUserPassword,
   userIdFromSession,
+  userContact,
 } from './db';
+import { normalizeEmail, sendVerifyEmail } from './mail';
 import { containsProfanity, isReservedName } from './profanity';
 import { clientIp, RateLimiter } from './security';
 import { consumeRobotTicket, robotError } from './robot';
@@ -116,15 +119,22 @@ const hashRecoveryCode = (normalized: string): string =>
   createHash('sha256').update(normalized).digest('hex');
 // The account flags a client may see. `plus` is the paid membership badge
 // (server/subscription.ts); the billing details themselves never leave the API.
+// `email` is the address on the account and `emailVerified` says whether its
+// owner confirmed it — never the same thing as `isVerified` (staff badge).
 export const publicUser = (
-  u: { username: string; isAdmin: boolean; isVerified: boolean },
+  u: { id: string; username: string; isAdmin: boolean; isVerified: boolean },
   plus = false,
-) => ({
-  username: u.username,
-  isAdmin: u.isAdmin,
-  isVerified: u.isVerified,
-  isPlus: plus,
-});
+) => {
+  const contact = userContact(u.id);
+  return {
+    username: u.username,
+    isAdmin: u.isAdmin,
+    isVerified: u.isVerified,
+    isPlus: plus,
+    email: contact.email,
+    emailVerified: contact.emailVerified,
+  };
+};
 
 // Start a session for an account and hand the browser its cookie. Shared by the
 // password path, the TOTP second step and passkey logins (server/auth-factors).
@@ -132,6 +142,19 @@ export function mintSession(res: Response, userId: string): void {
   const token = genToken();
   createSession(token, userId, Date.now());
   res.cookie(SESSION_COOKIE, token, cookieOpts);
+}
+
+// Replace a forgotten password from an email reset link. A fresh salt is used
+// and every existing session is revoked (db.setUserPassword), so a cookie from
+// before the reset cannot keep playing as the account.
+export async function resetUserPassword(userId: string, password: string): Promise<boolean> {
+  if (!password || password.length < 6 || password.length > 200) return false;
+  if (!findUserById(userId)) return false;
+  if (activeHashes >= 4) return false;
+  const salt = randomBytes(16).toString('hex');
+  const pwHash = (await hashPw(password, salt)).toString('hex');
+  setUserPassword(userId, pwHash, salt);
+  return true;
 }
 
 // Re-check an account's password (disabling a second factor asks for it again).
@@ -165,16 +188,7 @@ authRouter.get('/auth/me', (req, res) => {
     res.json({ user: null });
     return;
   }
-  res.json({
-    user: user
-      ? {
-          username: user.username,
-          isAdmin: user.isAdmin,
-          isVerified: user.isVerified,
-          isPlus: isPlus(user.id),
-        }
-      : null,
-  });
+  res.json({ user: user ? publicUser(user, isPlus(user.id)) : null });
 });
 
 // Does this account already have a live recovery code? (The code itself is only
@@ -257,8 +271,14 @@ authRouter.post('/auth/register', async (req, res, next) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const username = typeof body.username === 'string' ? body.username.trim() : '';
     const password = typeof body.password === 'string' ? body.password : '';
-    const email =
-      typeof body.email === 'string' && body.email.trim() ? body.email.trim().slice(0, 200) : null;
+    const rawEmail = typeof body.email === 'string' ? body.email.trim() : '';
+    const email = normalizeEmail(rawEmail);
+    // An address is optional, but a typo would make recovery impossible: reject
+    // anything that is not a usable address instead of storing it.
+    if (rawEmail && !email) {
+      res.status(400).json({ error: 'bad_email' });
+      return;
+    }
     // The robot check comes before anything is validated or written: no ticket,
     // no account. It is spent once the account is actually created (below), so a
     // taken username doesn't cost the visitor another hold.
@@ -320,13 +340,14 @@ authRouter.post('/auth/register', async (req, res, next) => {
     // The first account on a fresh DB is promoted to admin by createUser, so
     // report the stored flags rather than assuming a fresh account is a player.
     const acct = findUserById(id);
+    // Send the confirmation link in the background: a mail hiccup must not fail
+    // the registration itself.
+    if (email) void sendVerifyEmail(id, username, email);
     res.json({
-      user: {
-        username,
-        isAdmin: !!acct?.isAdmin,
-        isVerified: !!acct?.isVerified,
-        isPlus: isPlus(id),
-      },
+      user: publicUser(
+        { id, username, isAdmin: !!acct?.isAdmin, isVerified: !!acct?.isVerified },
+        isPlus(id),
+      ),
     });
   } catch (err) {
     next(err);
@@ -389,12 +410,15 @@ authRouter.post('/auth/login', async (req, res, next) => {
     mintSession(res, user!.id);
     logEvent({ event: 'login', actorId: user!.id, actorName: user!.username, ip: clientIp(req) });
     res.json({
-      user: {
-        username: user!.username,
-        isAdmin: !!acct?.isAdmin,
-        isVerified: !!acct?.isVerified,
-        isPlus: isPlus(user!.id),
-      },
+      user: publicUser(
+        {
+          id: user!.id,
+          username: user!.username,
+          isAdmin: !!acct?.isAdmin,
+          isVerified: !!acct?.isVerified,
+        },
+        isPlus(user!.id),
+      ),
     });
   } catch (err) {
     next(err);

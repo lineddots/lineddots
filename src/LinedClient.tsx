@@ -14,7 +14,15 @@ import {
   useStoreSlice,
 } from './hud-store';
 import { Game, type HudListener, type MatchResult, type NetMatchEvent } from './game/game';
-import { useAuth, LoginModal, RecoveryCodeModal, type Account, type AuthApi } from './auth';
+import {
+  useAuth,
+  LoginModal,
+  RecoveryCodeModal,
+  EmailModal,
+  ResetPasswordModal,
+  type Account,
+  type AuthApi,
+} from './auth';
 import { AccountSecurityModal } from './account-security';
 import {
   DeckButton,
@@ -3685,6 +3693,29 @@ function Lobby({
   const [friendsData, setFriendsData] = useState<FriendsData | null>(null);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [securityOpen, setSecurityOpen] = useState(false);
+  // Email sheets: the account-email manager, plus the two landings for links in
+  // mail (/?verify=<token> and /?reset=<token>). The token is read once on mount
+  // and stripped from the URL, so a reload does not post a spent token again (and
+  // a shared screenshot of the address bar cannot carry it).
+  const [emailOpen, setEmailOpen] = useState(false);
+  const [verifyToken, setVerifyToken] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const token = new URLSearchParams(window.location.search).get('verify');
+    if (!token) return null;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('verify');
+    window.history.replaceState({}, '', url.toString());
+    return token;
+  });
+  const [resetToken, setResetToken] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const token = new URLSearchParams(window.location.search).get('reset');
+    if (!token) return null;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('reset');
+    window.history.replaceState({}, '', url.toString());
+    return token;
+  });
 
   // A custom server URL is a dev/LAN-only convenience. In production we ALWAYS
   // use the same-origin server and ignore any persisted/imported serverUrl, so
@@ -4015,6 +4046,7 @@ function Lobby({
                   window.open(`/u/${encodeURIComponent(account.username)}`, '_blank', 'noopener,noreferrer')
                 }
                 onSecurity={() => setSecurityOpen(true)}
+                onEmail={() => setEmailOpen(true)}
                 onRecovery={() => setRecoveryOpen(true)}
                 onSettings={() => openSettingsAt('controls')}
                 onAdmin={() => setAdminOpen(true)}
@@ -4322,6 +4354,19 @@ function Lobby({
         />
       )}
       {recoveryOpen && <RecoveryCodeModal auth={auth} onClose={() => setRecoveryOpen(false)} />}
+      {(emailOpen || verifyToken) && (
+        <EmailModal
+          auth={auth}
+          token={verifyToken}
+          onClose={() => {
+            setEmailOpen(false);
+            setVerifyToken(null);
+          }}
+        />
+      )}
+      {resetToken && (
+        <ResetPasswordModal auth={auth} token={resetToken} onClose={() => setResetToken(null)} />
+      )}
       {securityOpen && <AccountSecurityModal auth={auth} onClose={() => setSecurityOpen(false)} />}
       {challengesOpen && (
         <ChallengesModal

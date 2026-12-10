@@ -358,11 +358,11 @@ ${faq(
 )}
 ${faq(
   'How do I create an account or log in?',
-  '<p>Press Play, then open <b>Account</b> in the menu (or use the prompt in the lobby). Pick a username of 3–20 letters, numbers or underscores and a password of at least 6 characters. Email is optional and only used for recovery.</p>',
+  '<p>Press Play, then open <b>Account</b> in the menu (or use the prompt in the lobby). Pick a username of 3–20 letters, numbers or underscores and a password of at least 6 characters. An email address is optional; add one to reset a forgotten password.</p>',
 )}
 ${faq(
   'I forgot my password. Can I reset it by email?',
-  '<p>There is no email password reset. Instead, Lined uses a <b>recovery code</b>: a 16-character code (in groups of four) that signs you back into your account on any browser — no email or password needed.</p><p>While logged in, open <b>Account → Recovery code</b> to create one and store it somewhere safe. To use it, open the login sheet and choose the <b>Recover</b> tab. Generating a new code cancels the old one.</p>',
+  '<p>Yes, when the account has an email address. Open the login sheet and choose <b>Forgot password?</b>, then enter the address on the account. Lined emails a link that lets you choose a new password; the link works once and expires in 30 minutes, and every older login is signed out.</p><p>Lined also has a <b>recovery code</b>: a 16-character code (in groups of four) that signs you back into your account on any browser. While logged in, open <b>Account → Recovery code</b> to create one and store it somewhere safe. To use it, open the login sheet and choose the <b>Recover</b> tab.</p>',
 )}
 ${faq(
   'Can I change my username?',

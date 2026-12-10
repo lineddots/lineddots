@@ -10,6 +10,7 @@ export function AccountMenu({
   onStats,
   onProfile,
   onSecurity,
+  onEmail,
   onRecovery,
   onSettings,
   onAdmin,
@@ -19,6 +20,7 @@ export function AccountMenu({
   onStats: () => void;
   onProfile?: () => void; // opens the public /u/<name> page
   onSecurity: () => void; // authenticator app + passkeys
+  onEmail: () => void; // address for password reset
   onRecovery: () => void;
   onSettings: () => void;
   onAdmin: () => void;
@@ -83,6 +85,9 @@ export function AccountMenu({
           )}
           <button type='button' onClick={run(onSecurity)}>
             Security
+          </button>
+          <button type='button' onClick={run(onEmail)}>
+            Email
           </button>
           <button type='button' onClick={run(onRecovery)}>
             Recovery code

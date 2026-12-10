@@ -197,6 +197,10 @@ function ensureUserColumns() {
     sqlite.exec(`ALTER TABLE lined_users ADD COLUMN ban_reason TEXT NOT NULL DEFAULT ''`);
   if (!cols.has('banned_at'))
     sqlite.exec(`ALTER TABLE lined_users ADD COLUMN banned_at INTEGER NOT NULL DEFAULT 0`);
+  // Email confirmed by the owner through a link (server/mail.ts). Separate from
+  // is_verified, which is the staff-granted "verified player" badge.
+  if (!cols.has('email_verified'))
+    sqlite.exec(`ALTER TABLE lined_users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0`);
 }
 ensureUserColumns();
 
@@ -1640,6 +1644,133 @@ export function findAccountByName(usernameLower: string): AccountInfo | undefine
 }
 export function setVerified(id: string, value: boolean): boolean {
   return setVerifiedStmt.run({ id, v: value ? 1 : 0 }).changes > 0;
+}
+
+// ── Email (verification + password reset) ────────────────────────────────────
+// One short-lived, single-use token per purpose, stored by SHA-256 hash so a
+// database dump cannot be turned back into working links. The plaintext token
+// only ever exists in the emailed URL.
+sqlite.exec(`
+CREATE TABLE IF NOT EXISTS lined_email_tokens (
+  token_hash TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL,
+  email      TEXT NOT NULL,
+  kind       TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_email_tokens_user ON lined_email_tokens(user_id);
+`);
+
+const userContactStmt = sqlite.prepare(
+  `SELECT email, email_verified FROM lined_users WHERE id = ?`,
+);
+const userIdByEmailStmt = sqlite.prepare(
+  `SELECT id FROM lined_users WHERE lower(email) = lower(?) AND is_banned = 0 ORDER BY created_at LIMIT 1`,
+);
+const setUserEmailStmt = sqlite.prepare(
+  `UPDATE lined_users SET email = ?, email_verified = 0 WHERE id = ?`,
+);
+const markEmailVerifiedStmt = sqlite.prepare(
+  `UPDATE lined_users SET email_verified = 1 WHERE id = ?`,
+);
+const setPasswordStmt = sqlite.prepare(
+  `UPDATE lined_users SET pw_hash = ?, pw_salt = ? WHERE id = ?`,
+);
+const emailTokenInsertStmt = sqlite.prepare(
+  `INSERT INTO lined_email_tokens (token_hash, user_id, email, kind, created_at, expires_at)
+   VALUES (@tokenHash, @userId, @email, @kind, @now, @expiresAt)`,
+);
+const emailTokenClearKindStmt = sqlite.prepare(
+  `DELETE FROM lined_email_tokens WHERE user_id = ? AND kind = ?`,
+);
+const emailTokenTakeStmt = sqlite.prepare(
+  `SELECT user_id, email, expires_at FROM lined_email_tokens WHERE token_hash = ? AND kind = ?`,
+);
+const emailTokenDeleteStmt = sqlite.prepare(`DELETE FROM lined_email_tokens WHERE token_hash = ?`);
+const emailTokensClearStmt = sqlite.prepare(`DELETE FROM lined_email_tokens WHERE user_id = ?`);
+const emailTokensPruneStmt = sqlite.prepare(`DELETE FROM lined_email_tokens WHERE expires_at <= ?`);
+emailTokensPruneStmt.run(Date.now());
+setInterval(() => emailTokensPruneStmt.run(Date.now()), 60 * 60_000).unref();
+
+export type UserContact = { email: string | null; emailVerified: boolean };
+
+export function userContact(id: string): UserContact {
+  const row = userContactStmt.get(id) as { email: string | null; email_verified: number } | undefined;
+  return { email: row?.email ?? null, emailVerified: !!row?.email_verified };
+}
+
+// The account that owns an address, or '' (used by "forgot password" — the
+// caller answers the same way either way, so this never reveals an account).
+export function userIdForEmail(email: string): string {
+  const row = userIdByEmailStmt.get(email) as { id: string } | undefined;
+  return row?.id ?? '';
+}
+
+// Change the address and drop its verified state plus any pending links, so a
+// link sent to the old address can no longer be used.
+export function setUserEmail(id: string, email: string): void {
+  sqlite.transaction(() => {
+    setUserEmailStmt.run(email, id);
+    emailTokensClearStmt.run(id);
+  })();
+}
+
+export function markEmailVerified(id: string): void {
+  markEmailVerifiedStmt.run(id);
+}
+
+// A new password revokes every session: a cookie taken before the reset must
+// not survive it.
+export function setUserPassword(id: string, pwHash: string, pwSalt: string): void {
+  sqlite.transaction(() => {
+    setPasswordStmt.run(pwHash, pwSalt, id);
+    deleteSessionsForUserStmt.run(id);
+    emailTokensClearStmt.run(id);
+  })();
+}
+
+// Replace any earlier link of the same kind: only the newest email works.
+export function createEmailToken(t: {
+  tokenHash: string;
+  userId: string;
+  email: string;
+  kind: 'verify' | 'reset';
+  ttlMs: number;
+  now?: number;
+}): void {
+  const now = t.now ?? Date.now();
+  sqlite.transaction(() => {
+    emailTokenClearKindStmt.run(t.userId, t.kind);
+    emailTokenInsertStmt.run({
+      tokenHash: t.tokenHash,
+      userId: t.userId,
+      email: t.email,
+      kind: t.kind,
+      now,
+      expiresAt: now + t.ttlMs,
+    });
+  })();
+}
+
+// Spend a token: returns its account and address once, or null when unknown or
+// expired. The row is deleted whether or not it had expired.
+export function consumeEmailToken(
+  tokenHash: string,
+  kind: 'verify' | 'reset',
+  now = Date.now(),
+): { userId: string; email: string } | null {
+  const row = emailTokenTakeStmt.get(tokenHash, kind) as
+    | { user_id: string; email: string; expires_at: number }
+    | undefined;
+  if (!row) return null;
+  emailTokenDeleteStmt.run(tokenHash);
+  if (row.expires_at <= now) return null;
+  return { userId: row.user_id, email: row.email };
+}
+
+export function clearEmailTokens(userId: string): void {
+  emailTokensClearStmt.run(userId);
 }
 export function adminCount(): number {
   return (sqlite.prepare(`SELECT COUNT(*) AS n FROM lined_users WHERE is_admin = 1`).get() as { n: number }).n;

@@ -21,6 +21,8 @@ export type Account = {
   isAdmin: boolean;
   isVerified: boolean;
   isPlus: boolean; // paid membership badge (server/subscription.ts)
+  email: string | null; // address on the account (for password reset)
+  emailVerified: boolean; // the owner confirmed it (not the staff badge)
 } | null;
 
 // What the account has turned on for sign-in (the TOTP secret never leaves the
@@ -50,6 +52,14 @@ export type AuthApi = {
   // Account recovery: redeem a code on a new browser, or mint one for this account.
   redeemRecovery: (code: string) => Promise<string | null>;
   createRecoveryCode: () => Promise<{ code?: string; error?: string }>;
+  // Email: read the address, save a new one (sends a confirmation link), send
+  // the link again, confirm with the token from the link, and reset a password.
+  emailStatus: () => Promise<{ email: string | null; verified: boolean; configured: boolean } | null>;
+  setEmail: (email: string) => Promise<{ ok: boolean; error?: string }>;
+  resendVerify: () => Promise<{ ok: boolean; error?: string }>;
+  verifyEmail: (token: string) => Promise<string | null>;
+  forgotPassword: (email: string) => Promise<string | null>;
+  resetPassword: (token: string, password: string) => Promise<string | null>;
   // Security sheet: authenticator app and passkeys.
   security: () => Promise<SecurityStatus | null>;
   startTotp: () => Promise<{ secret?: string; uri?: string; error?: string }>;
@@ -60,7 +70,14 @@ export type AuthApi = {
 };
 
 type AuthResponse = {
-  user?: { username: string; isAdmin?: boolean; isVerified?: boolean; isPlus?: boolean };
+  user?: {
+    username: string;
+    isAdmin?: boolean;
+    isVerified?: boolean;
+    isPlus?: boolean;
+    email?: string | null;
+    emailVerified?: boolean;
+  };
   twoFactor?: string;
   ticket?: string;
 };
@@ -88,6 +105,8 @@ const accountFrom = (u: AuthResponse['user'], fallback: string): Account => ({
   isAdmin: !!u?.isAdmin,
   isVerified: !!u?.isVerified,
   isPlus: !!u?.isPlus,
+  email: u?.email ?? null,
+  emailVerified: !!u?.emailVerified,
 });
 
 export function useAuth(): AuthApi {
@@ -187,6 +206,56 @@ export function useAuth(): AuthApi {
     return { error: r.error ?? 'failed' };
   }, []);
 
+  const emailStatus = useCallback(async () => {
+    try {
+      const r = await apiFetch('/api/auth/email');
+      if (!r.ok) return null;
+      return (await r.json()) as { email: string | null; verified: boolean; configured: boolean };
+    } catch {
+      return null;
+    }
+  }, []);
+
+  // The address is stored even when delivery fails, so the player can retry
+  // without typing it again; `error: 'mail_failed'` tells the sheet what happened.
+  const setEmail = useCallback(async (email: string) => {
+    const r = await post<{ sent?: boolean; email?: string }>('/api/auth/email', { email });
+    if (!r.ok) return { ok: false, error: r.error };
+    setAccount((a) => (a ? { ...a, email, emailVerified: false } : a));
+    return r.data?.sent ? { ok: true } : { ok: true, error: 'mail_failed' };
+  }, []);
+
+  const resendVerify = useCallback(async () => {
+    const r = await post<{ sent?: boolean }>('/api/auth/email/resend', {});
+    if (!r.ok) return { ok: false, error: r.error };
+    return r.data?.sent ? { ok: true } : { ok: true, error: 'mail_failed' };
+  }, []);
+
+  // A confirmed link can belong to another browser, so this works signed out.
+  const verifyEmail = useCallback(async (token: string) => {
+    const r = await post('/api/auth/email/verify', { token });
+    if (r.ok) {
+      setAccount((a) => (a ? { ...a, emailVerified: true } : a));
+      return null;
+    }
+    return r.error ?? 'bad_token';
+  }, []);
+
+  const forgotPassword = useCallback(async (email: string) => {
+    const r = await post('/api/auth/email/forgot', { email });
+    return r.ok ? null : (r.error ?? 'failed');
+  }, []);
+
+  const resetPassword = useCallback(async (token: string, password: string) => {
+    const r = await post('/api/auth/email/reset', { token, password });
+    if (r.ok) {
+      // Every session was revoked server-side, including this one.
+      setAccount(null);
+      return null;
+    }
+    return r.error ?? 'failed';
+  }, []);
+
   const security = useCallback(async () => {
     try {
       const r = await apiFetch('/api/auth/security');
@@ -260,6 +329,12 @@ export function useAuth(): AuthApi {
     logout,
     redeemRecovery,
     createRecoveryCode,
+    emailStatus,
+    setEmail,
+    resendVerify,
+    verifyEmail,
+    forgotPassword,
+    resetPassword,
     security,
     startTotp,
     enableTotp,
@@ -271,7 +346,7 @@ export function useAuth(): AuthApi {
 
 // Server error code → which field it belongs to + the message. Anything not
 // field-specific (wrong password, rate limit, network) shows as a form alert.
-type ErrField = 'username' | 'password' | 'code' | 'otp';
+type ErrField = 'username' | 'password' | 'email' | 'code' | 'otp';
 
 const ERRORS: Record<string, { field?: ErrField; text: string }> = {
   bad_username: { field: 'username', text: 'Use 3–20 letters, numbers, or underscores.' },
@@ -280,6 +355,10 @@ const ERRORS: Record<string, { field?: ErrField; text: string }> = {
   reserved: { field: 'username', text: 'That username is reserved. Pick another.' },
   profane: { field: 'username', text: 'That username isn’t allowed. Pick another.' },
   bad_code: { field: 'code', text: 'A recovery code is 16 letters and numbers (groups of 4).' },
+  bad_email: { field: 'email', text: 'That doesn’t look like an email address.' },
+  no_email: { field: 'email', text: 'Add an email address first.' },
+  mail_failed: { text: 'The email could not be sent right now. Try again in a little while.' },
+  bad_token: { text: 'That link is invalid or has expired. Ask for a new one.' },
   banned: { text: 'This account has been banned. Contact staff if you think this is a mistake.' },
   invalid: { text: 'Wrong username or password.' },
   twofa_required: { text: 'Enter the code from your authenticator app.' },
@@ -365,6 +444,11 @@ export function LoginModal({
   // attempts) and a key that forces the widget to run a fresh challenge.
   const [ticket, setTicket] = useState<string | null>(null);
   const [robotKey, setRobotKey] = useState(0);
+  // "Forgot password?": swaps the form for an email field that asks the server
+  // to mail a reset link. The answer is the same for any address.
+  const [resetFlow, setResetFlow] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetSent, setResetSent] = useState<string | null>(null);
   const formId = useId();
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -377,6 +461,24 @@ export function LoginModal({
 
   const submit = async (close: () => void) => {
     if (busy) return;
+    if (resetFlow) {
+      if (resetSent) return;
+      const value = resetEmail.trim();
+      if (!/^\S+@\S+\.\S+$/.test(value)) {
+        setServerErr({ field: 'email', text: 'Enter the email on your account.' });
+        return;
+      }
+      setBusy(true);
+      setServerErr(null);
+      const failure = await auth.forgotPassword(value);
+      setBusy(false);
+      if (failure) {
+        setServerErr(ERRORS[failure] ?? { text: 'Something went wrong. Try again.' });
+        return;
+      }
+      setResetSent(value);
+      return;
+    }
     // Step 2: the password already checked out, only the code is left.
     if (twoFactor) {
       if (!/^\d{6}$/.test(otp.replace(/\s+/g, ''))) {
@@ -406,7 +508,7 @@ export function LoginModal({
       formRef.current?.querySelector<HTMLInputElement>(`[name="${bad}"]`)?.focus();
       return;
     }
-    if (mode !== 'recover' && !ticket) {
+    if (mode !== 'recover' && !resetFlow && !ticket) {
       setServerErr({ text: 'Verify that you’re not a robot first.' });
       return;
     }
@@ -459,6 +561,8 @@ export function LoginModal({
                 setServerErr(null);
                 setTouched({});
                 setTicket(null);
+                setResetFlow(false);
+                setResetSent(null);
                 setRobotKey((k) => k + 1);
               }}
             >
@@ -472,25 +576,29 @@ export function LoginModal({
           <TextButton onClick={close} sound='uiBack'>
             Stay a guest
           </TextButton>
-          <DeckButton
-            type='submit'
-            form={formId}
-            onClick={() => void submit(close)}
-            disabled={busy}
-            solid
-            accent='emerald'
-            center
-          >
-            {busy
-              ? 'Working…'
-              : twoFactor
-                ? 'Verify'
-                : mode === 'recover'
-                  ? 'Recover progress'
-                  : register
-                    ? 'Create account'
-                    : 'Log in'}
-          </DeckButton>
+          {!(resetFlow && resetSent) && (
+            <DeckButton
+              type='submit'
+              form={formId}
+              onClick={() => void submit(close)}
+              disabled={busy}
+              solid
+              accent='emerald'
+              center
+            >
+              {busy
+                ? 'Working…'
+                : resetFlow
+                  ? 'Send reset link'
+                  : twoFactor
+                    ? 'Verify'
+                    : mode === 'recover'
+                      ? 'Recover progress'
+                      : register
+                        ? 'Create account'
+                        : 'Log in'}
+            </DeckButton>
+          )}
         </>
       )}
     >
@@ -511,7 +619,43 @@ export function LoginModal({
             }
           }}
         >
-          {twoFactor ? (
+          {resetFlow ? (
+            <div className='flex flex-col gap-4'>
+              {resetSent ? (
+                <>
+                  <p className='font-sans border-b border-white/[0.07] pb-4 text-[12px] leading-relaxed text-white/65'>
+                    If an account uses <span className='text-white/85'>{resetSent}</span>, a reset link is on its
+                    way. The link works once and expires in 30 minutes. Check the spam folder too.
+                  </p>
+                  <TextButton onClick={() => setResetFlow(false)}>Back to log in</TextButton>
+                </>
+              ) : (
+                <>
+                  <p className='font-sans border-b border-white/[0.07] pb-4 text-[12px] leading-relaxed text-white/65'>
+                    Enter the email on your account. We send a link that lets you choose a new password.
+                  </p>
+                  <Field label='Email' error={serverErr?.field === 'email' ? serverErr.text : undefined}>
+                    {(p) => (
+                      <input
+                        {...p}
+                        name='email'
+                        type='email'
+                        autoFocus
+                        value={resetEmail}
+                        onChange={(e) => {
+                          setResetEmail(e.target.value);
+                          if (serverErr?.field === 'email') setServerErr(null);
+                        }}
+                        autoComplete='email'
+                        className='deck-input'
+                      />
+                    )}
+                  </Field>
+                  <TextButton onClick={() => setResetFlow(false)}>Back to log in</TextButton>
+                </>
+              )}
+            </div>
+          ) : twoFactor ? (
             <div className='flex flex-col gap-4'>
               <p className='font-sans border-b border-white/[0.07] pb-4 text-[12px] leading-relaxed text-white/65'>
                 Enter the 6-digit code from your authenticator app to finish signing in.
@@ -612,6 +756,18 @@ export function LoginModal({
                   </div>
                 )}
               </Field>
+
+              {mode === 'login' && (
+                <TextButton
+                  onClick={() => {
+                    setResetFlow(true);
+                    setResetSent(null);
+                    setServerErr(null);
+                  }}
+                >
+                  Forgot password?
+                </TextButton>
+              )}
             </>
           )}
 
@@ -656,7 +812,7 @@ export function LoginModal({
             </Field>
           )}
 
-          {!twoFactor && mode !== 'recover' && (
+          {!twoFactor && !resetFlow && mode !== 'recover' && (
             <RobotCheck key={`${mode}-${robotKey}`} onVerify={setTicket} disabled={busy} />
           )}
 
@@ -777,6 +933,310 @@ export function RecoveryCodeModal({ auth, onClose }: { auth: AuthApi; onClose: (
         <div role='alert' className='clip-deck-sm border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-200'>
           {err}
         </div>
+      )}
+    </ModalShell>
+  );
+}
+
+// The account email sheet. Two jobs:
+//   • manage — show the address, save/change it, send the confirmation link;
+//   • confirm — opened from /?verify=<token>, posts the token and reports it.
+// Confirmation needs no session (the token is the secret), so a link opened on
+// another browser still works.
+export function EmailModal({
+  auth,
+  onClose,
+  token = null,
+}: {
+  auth: AuthApi;
+  onClose: () => void;
+  token?: string | null;
+}) {
+  const [status, setStatus] = useState<{ email: string | null; verified: boolean; configured: boolean } | null>(
+    null,
+  );
+  const [email, setEmail] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<'working' | 'ok' | 'failed' | null>(token ? 'working' : null);
+  // Destructured so the effect depends on the stable callbacks, not on the
+  // fresh `auth` object literal useAuth returns on every render.
+  const { emailStatus, verifyEmail } = auth;
+
+  useEffect(() => {
+    if (token) {
+      void verifyEmail(token).then((failure) => setConfirming(failure ? 'failed' : 'ok'));
+      return;
+    }
+    let active = true;
+    void emailStatus().then((s) => {
+      if (!active) return;
+      setStatus(s);
+      if (s?.email) setEmail(s.email);
+    });
+    return () => {
+      active = false;
+    };
+  }, [token, emailStatus, verifyEmail]);
+
+  const save = async () => {
+    if (busy) return;
+    const value = email.trim();
+    if (!/^\S+@\S+\.\S+$/.test(value)) {
+      setErr('Enter an email address, like you@example.com.');
+      return;
+    }
+    setBusy(true);
+    setErr(null);
+    setNote(null);
+    const r = await auth.setEmail(value);
+    setBusy(false);
+    if (!r.ok) {
+      setErr(
+        r.error === 'rate_limited'
+          ? 'Too many requests. Wait a few minutes and try again.'
+          : 'That address was not accepted. Try another one.',
+      );
+      return;
+    }
+    setStatus({ email: value, verified: false, configured: status?.configured ?? true });
+    setNote(
+      r.error === 'mail_failed'
+        ? 'Saved, but the email could not be sent right now. Use “Send the link again” in a moment.'
+        : 'Check the inbox for that address. The link confirms it and expires in 24 hours.',
+    );
+  };
+
+  const resend = async () => {
+    if (busy) return;
+    setBusy(true);
+    setErr(null);
+    setNote(null);
+    const r = await auth.resendVerify();
+    setBusy(false);
+    if (!r.ok) {
+      setErr(r.error === 'rate_limited' ? 'Too many requests. Wait a few minutes.' : 'Could not send the link. Try again.');
+      return;
+    }
+    setNote(
+      r.error === 'mail_failed'
+        ? 'The email could not be sent right now. Try again in a moment.'
+        : 'A new link is on its way. Only the newest link works.',
+    );
+  };
+
+  return (
+    <ModalShell
+      title='Email'
+      onClose={onClose}
+      size='sm'
+      footer={({ close }) =>
+        token ? (
+          <TextButton onClick={close} sound='uiBack'>
+            Close
+          </TextButton>
+        ) : (
+          <>
+            <TextButton onClick={close} sound='uiBack'>
+              Close
+            </TextButton>
+            <DeckButton onClick={() => void save()} solid accent='emerald' center disabled={busy}>
+              {busy ? 'Sending…' : 'Save and send link'}
+            </DeckButton>
+          </>
+        )
+      }
+    >
+      {confirming ? (
+        <p className='font-sans text-[12px] leading-relaxed text-white/65'>
+          {confirming === 'working'
+            ? 'Checking your link…'
+            : confirming === 'ok'
+              ? 'Your email is confirmed. Password reset is now available for this account.'
+              : 'That link is invalid or has expired. Sign in, open Account → Email, and send a new link.'}
+        </p>
+      ) : (
+        <>
+          <p className='font-sans text-[12px] leading-relaxed text-white/65'>
+            An email address lets you reset a forgotten password. Lined sends a link to confirm it. We do not
+            send newsletters or share the address.
+          </p>
+          {status?.email && (
+            <div className='flex flex-wrap items-center justify-between gap-2 border-y border-white/[0.07] py-3'>
+              <span className='min-w-0 break-all font-mono text-[12px] text-white/85'>{status.email}</span>
+              <span
+                className={`shrink-0 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] ${
+                  status.verified ? 'text-emerald-300' : 'text-amber-200/80'
+                }`}
+              >
+                {status.verified ? 'Confirmed' : 'Not confirmed'}
+              </span>
+            </div>
+          )}
+          <Field label='Email' error={err ?? undefined} hint='Used for password reset only'>
+            {(p) => (
+              <input
+                {...p}
+                name='email'
+                type='email'
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setErr(null);
+                }}
+                maxLength={200}
+                autoComplete='email'
+                className='deck-input'
+              />
+            )}
+          </Field>
+          {note && (
+            <div
+              role='status'
+              className='clip-deck-sm border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-[12px] text-emerald-100'
+            >
+              {note}
+            </div>
+          )}
+          {status?.email && !status.verified && (
+            <TextButton onClick={() => void resend()}>
+              Send the link again
+            </TextButton>
+          )}
+          {status && !status.configured && (
+            <p className='font-sans text-[11px] leading-relaxed text-amber-200/80'>
+              Email sending is not set up on this server yet, so the link cannot be delivered.
+            </p>
+          )}
+        </>
+      )}
+    </ModalShell>
+  );
+}
+
+// Opened from /?reset=<token>. Choosing a password spends the token and signs
+// out every device (including this one), so the next step is a fresh login.
+export function ResetPasswordModal({
+  auth,
+  token,
+  onClose,
+}: {
+  auth: AuthApi;
+  token: string;
+  onClose: () => void;
+}) {
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [showPw, setShowPw] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+
+  const save = async () => {
+    if (busy) return;
+    if (password.length < 6) {
+      setErr('Use at least 6 characters.');
+      return;
+    }
+    if (password !== confirm) {
+      setErr('The two passwords do not match.');
+      return;
+    }
+    setBusy(true);
+    setErr(null);
+    const failure = await auth.resetPassword(token, password);
+    setBusy(false);
+    if (!failure) {
+      setDone(true);
+      return;
+    }
+    setErr(ERRORS[failure]?.text ?? 'That did not work. Try again.');
+  };
+
+  return (
+    <ModalShell
+      title='New password'
+      onClose={onClose}
+      size='sm'
+      footer={({ close }) => (
+        <>
+          <TextButton onClick={close} sound='uiBack'>
+            Close
+          </TextButton>
+          {!done && (
+            <DeckButton onClick={() => void save()} solid accent='emerald' center disabled={busy}>
+              {busy ? 'Saving…' : 'Set password'}
+            </DeckButton>
+          )}
+        </>
+      )}
+    >
+      {done ? (
+        <p className='font-sans text-[12px] leading-relaxed text-white/65'>
+          Your password is changed, and every device was signed out. Close this and log in with the new
+          password.
+        </p>
+      ) : (
+        <>
+          <p className='font-sans text-[12px] leading-relaxed text-white/65'>
+            Choose a new password for your account. This link works once, and setting the password signs out
+            every other device.
+          </p>
+          <Field label='New password' hint='At least 6 characters'>
+            {(p) => (
+              <div className='relative'>
+                <input
+                  {...p}
+                  name='new-password'
+                  type={showPw ? 'text' : 'password'}
+                  autoFocus
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setErr(null);
+                  }}
+                  maxLength={200}
+                  autoComplete='new-password'
+                  className='deck-input pr-16'
+                />
+                <button
+                  type='button'
+                  onClick={() => setShowPw((v) => !v)}
+                  aria-pressed={showPw}
+                  className='absolute inset-y-0 right-0 px-3 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-white/45 transition hover:text-white/85'
+                >
+                  {showPw ? 'Hide' : 'Show'}
+                </button>
+              </div>
+            )}
+          </Field>
+          <Field label='Repeat password'>
+            {(p) => (
+              <input
+                {...p}
+                name='confirm-password'
+                type={showPw ? 'text' : 'password'}
+                value={confirm}
+                onChange={(e) => {
+                  setConfirm(e.target.value);
+                  setErr(null);
+                }}
+                maxLength={200}
+                autoComplete='new-password'
+                className='deck-input'
+              />
+            )}
+          </Field>
+          {err && (
+            <div
+              role='alert'
+              className='clip-deck-sm border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-200'
+            >
+              {err}
+            </div>
+          )}
+        </>
       )}
     </ModalShell>
   );
