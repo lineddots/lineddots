@@ -196,11 +196,12 @@ the process that accepted it, so a match keeps running after an update.
   `/api/health`, then switches. A missing asset (CI still building) is retried on
 the next poll.
 
-`.github/workflows/image.yml` publishes that asset on every `master` push and
-only asks Railway to replace the container when a file that lives *only* in the
-container changes: `Dockerfile`, `toolchain.Dockerfile`, `.dockerignore`,
-`scripts/docker-entrypoint.sh`, `scripts/supervisor.mjs`. Every other push is
-picked up by the running container within one poll (five minutes by default).
+`.github/workflows/image.yml` publishes that asset on every `master` push. It
+does not deploy. Every push is picked up by the running container within one
+poll (five minutes by default), except a push that changes a file which lives
+*only* in the container: `Dockerfile`, `toolchain.Dockerfile`, `.dockerignore`,
+`scripts/docker-entrypoint.sh`, `scripts/supervisor.mjs`. Those need a new
+container, so redeploy the Railway service by hand after such a push.
 Docker builds in `docker run` (no Railway) get the same behavior, and
 `SELF_UPDATE=0` keeps the supervisor as a plain proxy.
 

@@ -15,10 +15,9 @@ name: Image
 #
 # Deploying: point the Railway service's source at
 # ghcr.io/lineddots/lineddots:latest (Railway's config-as-code cannot name an
-# image). Railway has no deploy webhook, so the last step calls its GraphQL API
-# to trigger a deployment of that service, authenticated by a Railway account
-# token in RAILWAY_API_TOKEN. The project, environment and service IDs are not
-# secrets, so they live here.
+# image). This workflow only pushes the image; it does not deploy. After a push
+# that changes a container-only file (see the comment on the release step),
+# redeploy the service in the Railway dashboard by hand.
 
 on:
   push:
@@ -84,33 +83,6 @@ jobs:
             echo "This push changes the toolchain; the app build runs from workflow_run."
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      # Only these files live in the container and nowhere else: a change to one
-      # of them needs a new container, so it still deploys through Railway. Every
-      # other push reaches the running container through the app release below.
-      - name: Detect a container change
-        id: container
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BEFORE: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-          # A non-push trigger (toolchain run, manual) always deploys: there is no
-          # before/after pair to compare, and the image itself is what changed.
-          if [ "${{ github.event_name }}" != "push" ] \
-            || [ -z "$BEFORE" ] \
-            || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          files="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --paginate --jq '.files[].filename' || true)"
-          if grep -qE '^(Dockerfile|toolchain\.Dockerfile|\.dockerignore|scripts/docker-entrypoint\.sh|scripts/supervisor\.mjs)$' <<<"$files"; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "This push changes the container itself; Railway redeploys it."
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "App-only change: the running container self-updates from the release."
           fi
 
       # No disk cleanup here: the app layers are small now that the Rust
@@ -232,41 +204,9 @@ jobs:
           gh release upload app-latest "$asset" --clobber
           echo "published $asset"
 
-      # Railway has no per-service deploy hook, so this is the documented way to
-      # roll out a prebuilt image: environmentTriggersDeploy starts a deployment
-      # of the service, which re-pulls the mutable :latest tag it is configured
-      # with and therefore picks up the digest pushed above.
-      #
-      # Skipped for app-only pushes: the running container updates itself from the
-      # release above, and replacing it would cut the matches it is hosting.
-      - name: Trigger the Railway deploy
-        if: steps.build.outcome == 'success' && steps.container.outputs.changed == 'true'
-        env:
-          RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
-          PROJECT_ID: 9a4f20d4-908d-4b3c-b71c-58c359780372
-          ENVIRONMENT_ID: 292e50d1-fcb2-4d03-a800-ff496c6a9337
-          SERVICE_ID: 24ca281c-7687-4991-a13d-46a8f9e8cbf8
-        run: |
-          set -euo pipefail
-          if [ -z "$RAILWAY_API_TOKEN" ]; then
-            echo "RAILWAY_API_TOKEN is not set; the image is pushed but Railway was not asked to redeploy."
-            exit 0
-          fi
-          # The body is built by jq so the IDs cannot break the JSON.
-          payload="$(jq -nc \
-            --arg p "$PROJECT_ID" \
-            --arg e "$ENVIRONMENT_ID" \
-            --arg s "$SERVICE_ID" \
-            '{query: "mutation($input: EnvironmentTriggersDeployInput!) { environmentTriggersDeploy(input: $input) }", variables: {input: {projectId: $p, environmentId: $e, serviceId: $s}}}')"
-          # Railway answers GraphQL errors with HTTP 200, so the body is checked
-          # as well as the status code.
-          response="$(curl -fsS https://backboard.railway.com/graphql/v2 \
-            -H "Authorization: Bearer $RAILWAY_API_TOKEN" \
-            -H 'Content-Type: application/json' \
-            --data "$payload")"
-          echo "$response"
-          if jq -e '.errors' >/dev/null 2>&1 <<<"$response"; then
-            echo "Railway rejected the deploy request."
-            exit 1
-          fi
-          echo "Railway deploy triggered."
+      # A change to a file that lives only in the container (Dockerfile,
+      # toolchain.Dockerfile, .dockerignore, scripts/docker-entrypoint.sh,
+      # scripts/supervisor.mjs) needs a new container, and the self-update release
+      # above cannot swap it: a supervisor change needs a fresh container. This
+      # workflow does not deploy, so redeploy the service in the Railway
+      # dashboard by hand after such a push.
