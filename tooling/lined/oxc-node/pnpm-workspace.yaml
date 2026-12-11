@@ -9,7 +9,7 @@ allowBuilds:
 
 catalog:
   "@napi-rs/cli": 3.10.12
-  vite-plus: 1.5.1
+  vite-plus: 1.9.0
 
 verifyDepsBeforeRun: install
 # CI installs on the host and tests foreign arch/libc targets in containers,
