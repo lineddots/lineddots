@@ -122,6 +122,16 @@ function RoomCard({
         <div className='flex min-w-0 flex-wrap items-center gap-1.5'>
           {r.state === 'voting' && <span className='deck-chip border-cyan-300/40 bg-cyan-300/15 text-cyan-200'>voting</span>}
           {r.spectators > 0 && <span className='deck-chip text-white/60'>{r.spectators} watching</span>}
+          {/* A room hosted by another region's node: joining it opens the match
+              socket there (docs/MULTI-SERVER.md). */}
+          {r.node && (
+            <span
+              className='deck-chip border-violet-300/40 bg-violet-300/15 text-violet-200'
+              title={`Hosted on the ${r.node} server`}
+            >
+              {r.node}
+            </span>
+          )}
           {old && (
             <span className='deck-chip border-amber-300/40 bg-amber-300/15 text-amber-200'>
               old server — can’t be joined

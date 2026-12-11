@@ -41,7 +41,8 @@ import { friendsRouter, setFriendPresenceSource } from './friends';
 import { mountProfilePages } from './profile-pages';
 import { adminApiTokenEnabled, adminRouter, setLiveCountsSource } from './admin';
 import { syncAdminsFromEnv } from './db';
-import { attachLinedWs } from './lined-game';
+import { attachLinedWs, createRoomForNode } from './lined-game';
+import { nodeSecretMatches, startNodeHeartbeat } from './nodes';
 import { allowedOrigin, clientIp, protectApi } from './security';
 import { attackGate, attackRouter, startAttackAutoDetector } from './attack-mode';
 import { attachChatWs, chatRouter } from './chat';
@@ -79,6 +80,19 @@ app.set('trust proxy', false);
 // images allow data:/blob: for three.js canvas textures. frame-ancestors 'none'
 // + X-Frame-Options block clickjacking. HSTS is prod-only (TLS lives at the
 // platform edge); sending it in local http dev would poison the browser.
+// Multi-region (docs/MULTI-SERVER.md): a page on one node opens its match
+// socket on a sibling node, which same-origin connect-src would block. Name
+// those origins explicitly: LINED_NETWORK_ORIGINS=https://eu.example.com,https://na.example.com
+// Unset = the same-origin socket only, exactly as before.
+const NETWORK_ORIGINS = (process.env.LINED_NETWORK_ORIGINS ?? '')
+  .split(',')
+  .map((s) => s.trim().replace(/\/+$/, ''))
+  .filter((s) => /^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(s));
+const networkSources = NETWORK_ORIGINS.flatMap((o) => {
+  const secure = o.startsWith('https:');
+  return [o, secure ? `wss://${o.slice('https://'.length)}` : `ws://${o.slice('http://'.length)}`];
+}).join(' ');
+
 const CSP = [
   "default-src 'self'",
   "base-uri 'self'",
@@ -94,7 +108,7 @@ const CSP = [
   // blob:/data: are needed by three.js: GLTFLoader decodes GLB-embedded textures
   // (e.g. the character model) by creating a blob: URL and fetch()-ing it, which
   // connect-src governs — without blob: those textures silently fail to load.
-  "connect-src 'self' blob: data: https://cloudflareinsights.com",
+  `connect-src 'self' blob: data: https://cloudflareinsights.com${networkSources ? ' ' + networkSources : ''}`,
   "worker-src 'self' blob:",
   "form-action 'self'",
 ].join('; ');
@@ -165,6 +179,29 @@ app.use('/api', economyRouter);
 app.use('/api', chatRouter);
 app.use('/api', verdictRouter);
 app.use('/api/admin', adminRouter);
+
+// Main server → game server: create a placed match (docs/MULTI-SERVER.md). Only
+// a caller holding LINED_NODE_SECRET may use it. The answer names the room the
+// browser must join; the match socket itself opens on this game server.
+app.post('/api/node/room', (req, res) => {
+  if (!nodeSecretMatches(req.headers['x-lined-node-secret'])) {
+    res.status(403).json({ error: 'forbidden' });
+    return;
+  }
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const room = createRoomForNode({
+    name: typeof body.name === 'string' ? body.name : undefined,
+    mapId: typeof body.mapId === 'string' ? body.mapId : undefined,
+    mode: typeof body.mode === 'string' ? body.mode : undefined,
+    isPublic: body.isPublic !== false,
+    capacity: typeof body.capacity === 'number' ? body.capacity : undefined,
+  });
+  if (!room) {
+    res.status(503).json({ error: 'busy' });
+    return;
+  }
+  res.json(room);
+});
 
 // Promote configured ADMIN_USERNAMES only after their accounts exist.
 // Register your account first, then configure its name on Railway and redeploy.
@@ -308,6 +345,12 @@ liveCounts = linedApi.liveCounts;
 setFriendPresenceSource(linedApi.accountPresence);
 // Let the token-gated metrics API report live concurrency too (one-call /report).
 setLiveCountsSource(liveCounts);
+// A game server (docs/MULTI-SERVER.md) reports its load so the main server can
+// place matches here. No-op on any other role.
+startNodeHeartbeat(() => {
+  const counts = linedApi.liveCounts();
+  return { players: counts.inMatch, rooms: counts.rooms };
+});
 linedWss.on('error', (err) => console.error('[ws] server error', err));
 
 // Community chat's live socket (server/chat.ts). Its own server + caps: a chat

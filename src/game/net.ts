@@ -1652,6 +1652,11 @@ export type LobbyRoom = {
   // the browser so the match does not vanish, but it cannot be joined (or
   // watched) from this process.
   oldServer?: boolean;
+  // Hosted by another machine in a multi-server deployment: a short name for
+  // the room card and the public origin to open the match socket on. Absent on
+  // local rooms.
+  node?: string;
+  nodeUrl?: string;
 };
 
 export type LobbyStatus = 'connecting' | 'open' | 'closed' | 'error';
@@ -1709,6 +1714,8 @@ export class LobbyClient {
     kind: 'created' | 'matched';
     isPublic?: boolean;
     mode?: GameMode;
+    // A match placed by the main server: the match socket opens on this node.
+    nodeUrl?: string;
   }) => void =
     () => {};
   onPresence: (p: PresenceState) => void = () => {};
@@ -1774,6 +1781,7 @@ export class LobbyClient {
         state?: string; // ranked-status
         size?: number; // ranked queue size
         since?: number; // ranked search start (server clock)
+        nodeUrl?: string; // game server that hosts a placed room
       } & Partial<ChatMessage>;
       try {
         msg = JSON.parse(typeof e.data === 'string' ? e.data : '');
@@ -1792,11 +1800,18 @@ export class LobbyClient {
               kind: 'created',
               isPublic: msg.isPublic,
               mode: msg.mode,
+              nodeUrl: typeof msg.nodeUrl === 'string' ? msg.nodeUrl : undefined,
             });
           break;
         case 'matched':
           if (msg.roomId && msg.mapId)
-            this.onResolved({ roomId: msg.roomId, mapId: msg.mapId, kind: 'matched', mode: msg.mode });
+            this.onResolved({
+              roomId: msg.roomId,
+              mapId: msg.mapId,
+              kind: 'matched',
+              mode: msg.mode,
+              nodeUrl: typeof msg.nodeUrl === 'string' ? msg.nodeUrl : undefined,
+            });
           break;
         case 'presence':
           if (typeof msg.online === 'number' && Array.isArray(msg.players))

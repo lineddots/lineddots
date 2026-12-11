@@ -1,0 +1,192 @@
+# Multi-server: a main server and game servers
+
+Lined can run as several machines:
+
+- **Main server** at `lined.win` — the site, login, lobby list, chat, ranked, and
+  the decision where each public match runs.
+- **Game servers** at `server1.lined.win`, `server2.lined.win`, … — each one runs
+  matches and reports its load.
+
+Players only ever see and use `lined.win`. The game hostnames are addresses for
+the match socket, and the app never shows them.
+
+The single-server setup ([DEPLOYMENT.md](DEPLOYMENT.md) §3) stays the default.
+Nothing here is needed until you run a second machine.
+
+---
+
+## 1. How one match works
+
+```
+player → lined.win (main) → picks a game server → browser opens the match
+                                                   socket on server1.lined.win
+```
+
+1. A player presses **Create** or **Play Now** on `lined.win`.
+2. The main server reads the node registry (which game servers are alive, their
+   players and rooms) and picks the machine with the most free slots.
+3. The main server asks it to create the match:
+   `POST https://server1.lined.win/api/node/room`, signed with
+   `LINED_NODE_SECRET`. Body: name, map, mode, capacity.
+4. The game server creates the room and answers with its id.
+5. The main server tells the browser: room `A4F2K` is on
+   `https://server1.lined.win`. The browser opens
+   `wss://server1.lined.win/ws/lined` and joins.
+6. The match runs only on that machine. The game server writes the result to the
+   shared store and its load drops, so the next match can go there.
+
+No game packet crosses the main server, so a match costs no extra hop. Delay is
+the distance from the player to the game server, as before.
+
+**Play Now** first looks for the fullest joinable room on any game server, and
+asks for a new match only when none is open. That keeps a small population in
+one room instead of several.
+
+## 2. Roles and settings
+
+| Variable | Example | Meaning |
+| --- | --- | --- |
+| `LINED_ROLE` | `main` / `game` | `main` = site + placement. `game` = runs matches and reports load. Unset = single server: this process does everything. |
+| `LINED_NODE_SECRET` | *(secret, 16+ chars)* | Shared secret for the main → game room request. The same value on every machine. Unset or short = placement off, endpoint refuses all callers. |
+| `LINED_PUBLIC_URL` | `https://server1.lined.win` | This machine's public origin, no trailing slash. **Required on a game server** (it is where the browser opens the match socket), empty on the main server. |
+| `LINED_NODE_ID` | `server1` | Registry id. Defaults to the hostname of `LINED_PUBLIC_URL`. A restart keeps its own row. |
+| `LINED_NODE_CAPACITY` | `120` | How many players in matches this machine should take. Placement only: the main server skips a machine at or above it and sends the match to the machine with the most free slots. It does not limit joins — a room's own capacity (2–8) does that. |
+| `DATABASE_URL` | `postgres://…` | **Required.** The shared store. Without it each machine has its own SQLite file and the machines cannot see each other. |
+| `COOKIE_DOMAIN` | `.lined.win` | Same on every machine, so a match joined on a game server stays signed in. |
+| `LINED_NETWORK_ORIGINS` | `https://lined.win,https://server1.lined.win` | Every machine origin. The page's connection policy and the game server's socket origin check both read it. |
+| `TUNNEL_TOKEN` | *(secret)* | Starts `cloudflared` on that machine (already wired). |
+| `TUNNEL_PORT` | `8787` | Fixed loopback origin for the tunnel. |
+
+There is no region setting. The room card shows the first part of the game
+server's hostname (`server1.lined.win` → `server1`), which needs no setup.
+
+### Where the settings go
+
+One machine = one service. Each service gets the settings for its own role.
+
+- **Each machine behind Cloudflare Tunnel:** keep one env file per machine,
+  e.g. `/etc/lined/main.env` and `/etc/lined/server1.env`, and load it:
+  Docker `docker run --env-file /etc/lined/main.env …`, Compose `env_file:`,
+  or a systemd unit with `EnvironmentFile=/etc/lined/main.env`. Every machine
+  gets `LINED_NODE_SECRET`, `DATABASE_URL`, `COOKIE_DOMAIN`,
+  `LINED_NETWORK_ORIGINS`, `TUNNEL_TOKEN`; then `LINED_ROLE`, plus
+  `LINED_PUBLIC_URL` and `LINED_NODE_CAPACITY` on a game machine. Keep those
+  files out of git and readable by the service user only (`chmod 600`).
+- **Cloudflare dashboard:** only each tunnel's token and its public hostname. No
+  game setting lives there.
+- **Docker:** `-e NAME=value` on `docker run`, or `--env-file lined.env`. The file
+  stays on the machine and out of git.
+- **Local dev:** copy `.env.example` to `.env` and edit it. `.env` is not
+  committed. `.env.example` is the list of every variable; the app never reads it.
+
+## 3. Hostnames, tunnels and DNS
+
+One domain, one hostname per machine. Cloudflare picks the machine by hostname,
+so a machine cannot share another machine's name.
+
+| Hostname | Machine | Tunnel |
+| --- | --- | --- |
+| `lined.win` | main server | tunnel `main` |
+| `server1.lined.win` | game server 1 | tunnel `server1` |
+| `server2.lined.win` | game server 2 | tunnel `server2` |
+
+Do **not** attach two machines to one tunnel. Replicas of a tunnel are failover
+only: Cloudflare picks a connector, not a machine, so a join could land where the
+room is not.
+
+Per machine:
+
+1. Cloudflare → **Networks → Tunnels → Create a tunnel** → copy the token.
+2. Set it as `TUNNEL_TOKEN` and start the container.
+3. Add a **public hostname** to that tunnel: the hostname above, service
+   `HTTP` → `localhost:8787`. Cloudflare makes the DNS record.
+4. Keep the proxy on (orange cloud). Do not add your own A/AAAA records.
+5. WebSockets pass through a proxied record with no extra setting.
+
+| Name | Type | Content | Proxy |
+| --- | --- | --- | --- |
+| `lined.win` | CNAME | `<tunnel-main>.cfargotunnel.com` | Proxied |
+| `server1.lined.win` | CNAME | `<tunnel-server1>.cfargotunnel.com` | Proxied |
+| `server2.lined.win` | CNAME | `<tunnel-server2>.cfargotunnel.com` | Proxied |
+
+A CNAME on the bare domain is fine: Cloudflare flattens it at the zone apex.
+
+## 4. Example env
+
+Main server:
+
+```
+LINED_ROLE=main
+LINED_NODE_SECRET=<the same 32+ char secret on every machine>
+DATABASE_URL=postgres://…
+COOKIE_DOMAIN=.lined.win
+LINED_NETWORK_ORIGINS=https://lined.win,https://server1.lined.win
+TUNNEL_TOKEN=<token of tunnel main>
+```
+
+Game server 1:
+
+```
+LINED_ROLE=game
+LINED_NODE_SECRET=<the same secret>
+LINED_PUBLIC_URL=https://server1.lined.win
+LINED_NODE_CAPACITY=200
+DATABASE_URL=postgres://…
+COOKIE_DOMAIN=.lined.win
+LINED_NETWORK_ORIGINS=https://lined.win,https://server1.lined.win
+TUNNEL_TOKEN=<token of tunnel server1>
+```
+
+Game server 2 is the same with `server2.lined.win` and its own region and token.
+
+Wire the machines so the main server can reach each game server's hostname. The
+public hostname works; a private network between the machines is better, because
+the room request then never leaves it.
+
+## 5. What runs where
+
+| Feature | Where it runs |
+| --- | --- |
+| Site, login, accounts, lobby list, chat, presence, friends | Main server |
+| Placement: create, Play Now | Main server |
+| Public matches | Game servers (main server only if no game server answers) |
+| Ranked duels | The node that holds the ranked queue, so the main server today |
+| Private / invite rooms | The node that made them, so the main server today |
+| Room list | Shared: every machine publishes its rooms to `lined_live_room` |
+
+## 6. Limits and known gaps
+
+- **Placement is by load only.** The main server does not know where the player
+  is, so it picks the most free slots, then the fewest players. Location-aware
+  placement needs the player's country from an edge header, as a follow-up.
+- **Ranked and private rooms are not placed.** Their handshake needs both players
+  or the invite code on one node. They stay on the main server, so it does run
+  some matches. Moving them needs a ticket: main mints a short code, game server
+  accepts it without the cookie.
+- **The main server is a fallback game server.** When no game server answers in
+  4 s, it creates the room locally. That keeps a fresh setup playable, and it
+  means a game-server outage degrades to one machine, not to a dead lobby.
+- **One account in two matches.** The "already playing" check is per node, so an
+  account can hold a slot on two machines. Fix: a `lined_playing` row per
+  account, claimed on join and cleared on leave.
+- **Chat and presence are per node.** They stay on the main server, where the
+  page lives, so this is consistent for players.
+- **No cross-node quick match after placement.** Play Now does read the game
+  servers' rooms, so it joins the fullest live one across machines.
+- **The room request is HTTP.** A game server that is up but slow is skipped
+  after 4 s, and the main server falls back to a local room.
+
+## 7. Checklist
+
+- [ ] `lined.win` active on Cloudflare (nameservers changed).
+- [ ] One tunnel and one public hostname per machine: `lined.win`,
+      `server1.lined.win`, …
+- [ ] A shared store reachable from every machine (`DATABASE_URL`).
+- [ ] The same `LINED_NODE_SECRET` (16+ chars) on every machine.
+- [ ] Main: `LINED_ROLE=main`, no `LINED_PUBLIC_URL`.
+- [ ] Each game server: `LINED_ROLE=game` plus its own `LINED_PUBLIC_URL`.
+- [ ] The same `COOKIE_DOMAIN=.lined.win` and `LINED_NETWORK_ORIGINS` everywhere.
+- [ ] One always-on machine per region, close to its players (latency is the
+      game).
+- [ ] A test run: create a match on `lined.win`, check the lobby card shows the
+      game server's name, then join it.

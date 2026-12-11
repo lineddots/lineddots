@@ -128,6 +128,14 @@ import type { IncomingMessage } from 'node:http';
 import { mapById } from '../src/game/arena-map-data';
 import { rayAabb as rayBox } from '../src/game/collision';
 import { validPlayerMove } from './game-validation';
+import {
+  canPlaceRooms,
+  liveGameNodes,
+  pickGameNode,
+  requestRoomOn,
+  type RoomReply,
+  type RoomRequest,
+} from './nodes';
 
 // Snapshot rate, paired with the client's 64Hz sim + 64Hz position upload so
 // the whole pipeline runs on one cadence. The lean-snapshot split (static
@@ -142,6 +150,22 @@ const NETCODE_DIAG = process.env.NETCODE_DIAG === '1';
 // Identifies this server process in the shared live-room directory: the
 // supervisor can run two at once (the active one plus a drained, older one).
 const SLOT_ID = `${process.pid}-${Math.random().toString(36).slice(2, 10)}`;
+// Where this host sits in a multi-region deployment (docs/MULTI-SERVER.md).
+// LINED_PUBLIC_URL is how a browser reaches this host; with it set, a room
+// published here can be joined from any other node sharing the store. Leave both
+// unset for the single-server default, where rooms are local-only.
+const NODE_URL = (process.env.LINED_PUBLIC_URL ?? '').trim().replace(/\/+$/, '');
+// Short name for the lobby card's "on another server" chip, taken from the
+// hostname (server1.lined.win → server1). A game server needs no extra setting.
+// Empty on a single server, where no other machine exists.
+const NODE_LABEL = (() => {
+  if (!NODE_URL) return '';
+  try {
+    return new URL(NODE_URL).hostname.split('.')[0] ?? '';
+  } catch {
+    return '';
+  }
+})();
 const NETCODE_DIAG_INTERVAL_MS = 5_000;
 // State snapshots are absolute, so sending another one into a backed-up TCP
 // socket only makes that viewer see older truth later. Let the queue drain and
@@ -848,6 +872,15 @@ export function kickAccount(playerId: string, reason = 'banned'): void {
   kickAccountSockets?.(playerId, reason);
 }
 
+// A public match placed by the main server (docs/MULTI-SERVER.md): the main
+// server asks this machine to create the room, then tells the browser to open
+// its match socket here. Registered by attachLinedWs; null before the socket
+// attaches (and in unit tests that only import the database/room helpers).
+let createRequestedRoom: ((request: RoomRequest) => RoomReply | null) | null = null;
+export function createRoomForNode(request: RoomRequest): RoomReply | null {
+  return createRequestedRoom?.(request) ?? null;
+}
+
 export function attachLinedWs(wss: WebSocketServer) {
   const controlHits = new RateLimiter(30, 10_000);
   const clients = new Map<ClientId, ClientRecord>();
@@ -1150,6 +1183,48 @@ export function attachLinedWs(wss: WebSocketServer) {
     rooms.set(room.id, room);
     if (room.mode === 'ctf') room.ctf = newCtfState(room);
     return room;
+  };
+
+  // The main server asks this machine to run a placed match. The room is
+  // created before any player arrives, so the lobby list shows it at once and
+  // the browser's join is a plain `join` on this node's socket.
+  createRequestedRoom = (request) => {
+    if (rooms.size >= 256) return null;
+    const mode = parseMode(request.mode);
+    const requested =
+      typeof request.name === 'string' && request.name.trim()
+        ? request.name.trim().slice(0, 48)
+        : 'Match';
+    const room = createRoom({
+      name: requested,
+      mode,
+      mapId: typeof request.mapId === 'string' ? request.mapId : DEFAULT_ARENA_ID,
+      isPublic: request.isPublic !== false,
+      capacity: clampInt(request.capacity, 2, DEFAULT_CAPACITY, DEFAULT_CAPACITY),
+      hostId: null,
+    });
+    return { roomId: room.id, mapId: room.mapId, mode: room.mode };
+  };
+
+  // Pick a game server and ask it to create a match here. `done(null)` when no
+  // game server is live or none answers in time (the caller then creates the
+  // room locally, exactly as a single-server node does).
+  const placeRoom = (
+    request: RoomRequest,
+    done: (
+      placed: { roomId: string; mapId: string; mode: GameMode; nodeUrl: string } | null,
+    ) => void,
+  ): void => {
+    const node = pickGameNode(liveGameNodes());
+    if (!node) {
+      done(null);
+      return;
+    }
+    void requestRoomOn(node, request)
+      .then((reply) => {
+        done(reply ? { ...reply, mode: parseMode(reply.mode), nodeUrl: node.url } : null);
+      })
+      .catch(() => done(null));
   };
 
   // Give a guest a random per-room display handle (e.g. SKSK199239). Held and
@@ -1957,30 +2032,52 @@ export function attachLinedWs(wss: WebSocketServer) {
         joinable: r.members.size < r.capacity,
       }));
 
-  // Rooms hosted by another server process (the supervisor keeps the previous
-  // app version alive until its last match ends). Show them so a running match
-  // does not vanish from the browser, but never as joinable: a join would land
-  // on the wrong process. Server-side rows are in the shared DB.
-  const oldServerRoomList = () => {
+  // Rooms published by another server process or another node. Two cases:
+  //
+  //  • the same host — the supervisor keeps the previous app version alive until
+  //    its last match ends. Show it so a running match does not vanish, but it
+  //    cannot be joined: a join would land on the wrong process.
+  //  • a different host — multi-region (docs/MULTI-SERVER.md). The row names
+  //    the node's public origin, so the browser opens its match socket there.
+  //    That room is joinable from here.
+  type LobbyEntry = {
+    id: string;
+    name: string;
+    mode: string;
+    mapId: string;
+    players: number;
+    capacity: number;
+    spectators: number;
+    state: string;
+    joinable: boolean;
+    oldServer: boolean;
+    node?: string;
+    nodeUrl?: string;
+  };
+  const remoteRoomList = (): LobbyEntry[] => {
     try {
-      return listOtherLiveRooms(SLOT_ID).map((r) => ({
-        id: r.id,
-        name: r.name,
-        mode: r.mode,
-        mapId: r.mapId,
-        players: r.players,
-        capacity: r.capacity,
-        spectators: r.spectators,
-        state: r.state,
-        joinable: false,
-        oldServer: true,
-      }));
+      return listOtherLiveRooms(SLOT_ID).map((r) => {
+        const remote = !!r.nodeUrl && r.nodeUrl !== NODE_URL;
+        const listed = {
+          id: r.id,
+          name: r.name,
+          mode: r.mode,
+          mapId: r.mapId,
+          players: r.players,
+          capacity: r.capacity,
+          spectators: r.spectators,
+          state: r.state,
+          joinable: remote && r.players < r.capacity,
+          oldServer: !remote,
+        };
+        return remote ? { ...listed, node: r.node || 'remote', nodeUrl: r.nodeUrl } : listed;
+      });
     } catch {
       return []; // a DB hiccup must not take the lobby list down
     }
   };
 
-  const lobbyRoomList = () => [...publicRoomList(), ...oldServerRoomList()];
+  const lobbyRoomList = () => [...publicRoomList(), ...remoteRoomList()];
 
   // Publish this process's public rooms for the other processes' lists. Runs on
   // a timer as well as on change: a process with no listers still hosts matches.
@@ -1997,6 +2094,10 @@ export function attachLinedWs(wss: WebSocketServer) {
           capacity: r.capacity,
           spectators: r.spectators,
           state: r.state,
+          // Empty on a single-server host: its rooms stay visible to itself via
+          // publicRoomList and are never offered to another node as joinable.
+          node: NODE_LABEL,
+          nodeUrl: NODE_URL,
         })),
       );
     } catch {
@@ -3701,14 +3802,44 @@ export function attachLinedWs(wss: WebSocketServer) {
           }
           const isPublic = msg.isPublic !== false; // default public
           const mode = parseMode(msg.mode);
+          const mapId = typeof msg.mapId === 'string' ? msg.mapId : DEFAULT_ARENA_ID;
+          const capacity = clampInt(msg.capacity, 2, DEFAULT_CAPACITY, DEFAULT_CAPACITY);
           const label =
             isPublic ? `${record.name}'s Lobby` : `${record.name}'s Private Match`;
+          // Multi-server (docs/MULTI-SERVER.md): a PUBLIC match is placed on a
+          // game server when one is registered, and this node tells the browser
+          // which hostname to open the match socket on. A private room stays
+          // here, because its invite code is only known to this node.
+          if (isPublic && canPlaceRooms()) {
+            placeRoom({ name: label, mode, mapId, isPublic, capacity }, (placed) => {
+              if (placed) {
+                sendRaw(socket, {
+                  type: 'created',
+                  roomId: placed.roomId,
+                  mode: placed.mode,
+                  mapId: placed.mapId,
+                  isPublic,
+                  nodeUrl: placed.nodeUrl,
+                });
+                return;
+              }
+              const local = createRoom({ name: label, mode, mapId, isPublic, capacity, hostId: record.id });
+              sendRaw(socket, {
+                type: 'created',
+                roomId: local.id,
+                mode: local.mode,
+                mapId: local.mapId,
+                isPublic: local.isPublic,
+              });
+            });
+            break;
+          }
           const room = createRoom({
             name: label,
             mode,
-            mapId: typeof msg.mapId === 'string' ? msg.mapId : DEFAULT_ARENA_ID,
+            mapId,
             isPublic,
-            capacity: clampInt(msg.capacity, 2, DEFAULT_CAPACITY, DEFAULT_CAPACITY),
+            capacity,
             hostId: record.id,
           });
           sendRaw(socket, {
@@ -3730,6 +3861,55 @@ export function attachLinedWs(wss: WebSocketServer) {
           // together instead of in two empties.
           const anyMode = msg.mode === 'any';
           const mode = anyMode ? 'ffa' : parseMode(msg.mode); // 'any' creates FFA if nothing's live
+          // Multi-server: join the fullest public room on a game server, or ask
+          // one to start a new match. Falls through to this node's own rooms and
+          // the local create path when no game server answers.
+          if (canPlaceRooms()) {
+            rankedQueue.delete(record.id);
+            const remote = remoteRoomList().find(
+              (r) => r.joinable && !!r.nodeUrl && (anyMode || r.mode === mode),
+            );
+            if (remote?.nodeUrl) {
+              sendRaw(socket, {
+                type: 'matched',
+                roomId: remote.id,
+                mapId: remote.mapId,
+                mode: parseMode(remote.mode),
+                nodeUrl: remote.nodeUrl,
+              });
+              break;
+            }
+            if (rooms.size >= 256 || !chargeRoomCreate(record, ts)) {
+              sendRaw(socket, { type: 'join-failed', reason: 'rate' });
+              break;
+            }
+            const pool = mapPoolForMode(mode);
+            const mapId = pool[Math.floor(Math.random() * pool.length)];
+            const label =
+              mode === 'duel' ? 'Quick Duel' : mode === 'tdm' ? 'Quick TDM' : 'Quick Match';
+            placeRoom({ name: label, mode, mapId, isPublic: true, capacity: modeCapacity(mode) }, (placed) => {
+              if (placed) {
+                sendRaw(socket, {
+                  type: 'matched',
+                  roomId: placed.roomId,
+                  mapId: placed.mapId,
+                  mode: placed.mode,
+                  nodeUrl: placed.nodeUrl,
+                });
+                return;
+              }
+              const local = createRoom({
+                name: label,
+                mode,
+                mapId,
+                isPublic: true,
+                capacity: modeCapacity(mode),
+                hostId: null,
+              });
+              sendRaw(socket, { type: 'matched', roomId: local.id, mapId: local.mapId, mode: local.mode });
+            });
+            break;
+          }
           let target: Room | null = null;
           for (const r of rooms.values()) {
             if (!r.isPublic) continue;

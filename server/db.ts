@@ -4,7 +4,7 @@
 
 import zlib from 'node:zlib';
 import { createHash, randomBytes } from 'node:crypto';
-import { sqlite } from './sqlite';
+import { addColumn, sqlite } from './sqlite';
 import {
   ACCURACY_MIN_SHOTS,
   creditsForXp,
@@ -141,7 +141,7 @@ function ensureColumns() {
     ),
   );
   const add = (name: string, ddl: string) => {
-    if (!cols.has(name)) sqlite.exec(`ALTER TABLE lined_stats ADD COLUMN ${ddl}`);
+    if (!cols.has(name)) addColumn('lined_stats', ddl);
   };
   add('total_xp', 'total_xp INTEGER NOT NULL DEFAULT 0');
   add('level', 'level INTEGER NOT NULL DEFAULT 1');
@@ -187,20 +187,16 @@ function ensureUserColumns() {
       (r) => r.name,
     ),
   );
-  if (!cols.has('is_admin'))
-    sqlite.exec(`ALTER TABLE lined_users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0`);
+  if (!cols.has('is_admin')) addColumn('lined_users', 'is_admin INTEGER NOT NULL DEFAULT 0');
   if (!cols.has('is_verified'))
-    sqlite.exec(`ALTER TABLE lined_users ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 0`);
-  if (!cols.has('is_banned'))
-    sqlite.exec(`ALTER TABLE lined_users ADD COLUMN is_banned INTEGER NOT NULL DEFAULT 0`);
-  if (!cols.has('ban_reason'))
-    sqlite.exec(`ALTER TABLE lined_users ADD COLUMN ban_reason TEXT NOT NULL DEFAULT ''`);
-  if (!cols.has('banned_at'))
-    sqlite.exec(`ALTER TABLE lined_users ADD COLUMN banned_at INTEGER NOT NULL DEFAULT 0`);
+    addColumn('lined_users', 'is_verified INTEGER NOT NULL DEFAULT 0');
+  if (!cols.has('is_banned')) addColumn('lined_users', 'is_banned INTEGER NOT NULL DEFAULT 0');
+  if (!cols.has('ban_reason')) addColumn('lined_users', `ban_reason TEXT NOT NULL DEFAULT ''`);
+  if (!cols.has('banned_at')) addColumn('lined_users', 'banned_at INTEGER NOT NULL DEFAULT 0');
   // Email confirmed by the owner through a link (server/mail.ts). Separate from
   // is_verified, which is the staff-granted "verified player" badge.
   if (!cols.has('email_verified'))
-    sqlite.exec(`ALTER TABLE lined_users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0`);
+    addColumn('lined_users', 'email_verified INTEGER NOT NULL DEFAULT 0');
 }
 ensureUserColumns();
 
@@ -2400,7 +2396,7 @@ function ensureMembershipColumns() {
     ),
   );
   if (!cols.has('auto_renew')) {
-    sqlite.exec(`ALTER TABLE lined_memberships ADD COLUMN auto_renew INTEGER NOT NULL DEFAULT 0`);
+    addColumn('lined_memberships', 'auto_renew INTEGER NOT NULL DEFAULT 0');
   }
 }
 ensureMembershipColumns();
@@ -3550,12 +3546,14 @@ export function getMatchReplay(id: string): MatchReplay | null {
   }
 }
 
-// ── Live room directory (across server processes) ────────────────────────────
+// ── Live room directory (across server processes and nodes) ─────────────────
 // The supervisor runs a new app version beside the one it replaces. A match on
 // the old process keeps playing, but the new process's lobby list is its own.
 // Both share this DB, so each process publishes the rooms it hosts and reads the
-// other's rows back as "old server" entries: visible, but not joinable. A row
-// stays live for LIVE_ROOM_TTL_MS after its process last refreshed it.
+// other's rows back. The same table joins a multi-region deployment: a row also
+// carries the region label and public origin of the host that owns the room, so
+// a browser on another node can be sent to the node that can actually serve it.
+// A row stays live for LIVE_ROOM_TTL_MS after its process last refreshed it.
 sqlite.exec(`
 CREATE TABLE IF NOT EXISTS lined_live_room (
   slot       TEXT NOT NULL,             -- per-process id (pid + random)
@@ -3567,20 +3565,34 @@ CREATE TABLE IF NOT EXISTS lined_live_room (
   capacity   INTEGER NOT NULL,
   spectators INTEGER NOT NULL,
   state      TEXT NOT NULL,
+  node       TEXT NOT NULL DEFAULT '',  -- region label of the owning host
+  node_url   TEXT NOT NULL DEFAULT '',  -- that host's public origin (joinable)
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (slot, room_id)
 );
 CREATE INDEX IF NOT EXISTS idx_live_room_updated ON lined_live_room(updated_at);
 `);
 
+// A database created before multi-region has no node columns (no migration
+// framework here — guard the add against the live schema, safe on every boot).
+{
+  const cols = new Set(
+    (sqlite.prepare(`PRAGMA table_info(lined_live_room)`).all() as { name: string }[]).map(
+      (r) => r.name,
+    ),
+  );
+  if (!cols.has('node')) addColumn('lined_live_room', `node TEXT NOT NULL DEFAULT ''`);
+  if (!cols.has('node_url')) addColumn('lined_live_room', `node_url TEXT NOT NULL DEFAULT ''`);
+}
+
 const lrClearStmt = sqlite.prepare(`DELETE FROM lined_live_room WHERE slot = ?`);
 const lrInsertStmt = sqlite.prepare(`
   INSERT INTO lined_live_room
-    (slot, room_id, name, mode, map_id, players, capacity, spectators, state, updated_at)
-  VALUES (@slot, @roomId, @name, @mode, @mapId, @players, @capacity, @spectators, @state, @updatedAt)`);
+    (slot, room_id, name, mode, map_id, players, capacity, spectators, state, node, node_url, updated_at)
+  VALUES (@slot, @roomId, @name, @mode, @mapId, @players, @capacity, @spectators, @state, @node, @nodeUrl, @updatedAt)`);
 const lrPruneStmt = sqlite.prepare(`DELETE FROM lined_live_room WHERE updated_at < ?`);
 const lrOthersStmt = sqlite.prepare(
-  `SELECT room_id, name, mode, map_id, players, capacity, spectators, state
+  `SELECT room_id, name, mode, map_id, players, capacity, spectators, state, node, node_url
      FROM lined_live_room
     WHERE slot <> ? AND updated_at >= ?
     ORDER BY players DESC, name ASC`,
@@ -3599,6 +3611,10 @@ export type LiveRoomRow = {
   capacity: number;
   spectators: number;
   state: string;
+  // Region label + public origin of the publishing host. Empty when the host is
+  // not configured for multi-region (single server): its rooms stay local-only.
+  node?: string;
+  nodeUrl?: string;
 };
 
 const publishLiveRoomsTx = sqlite.transaction((slot: string, rooms: LiveRoomRow[], now: number) => {
@@ -3614,6 +3630,8 @@ const publishLiveRoomsTx = sqlite.transaction((slot: string, rooms: LiveRoomRow[
       capacity: r.capacity,
       spectators: r.spectators,
       state: r.state,
+      node: r.node ?? '',
+      nodeUrl: r.nodeUrl ?? '',
       updatedAt: now,
     });
   }
@@ -3630,6 +3648,7 @@ export function listOtherLiveRooms(slot: string, now: number = Date.now()): Live
   const rows = lrOthersStmt.all(slot, now - LIVE_ROOM_TTL_MS) as {
     room_id: string; name: string; mode: string; map_id: string;
     players: number; capacity: number; spectators: number; state: string;
+    node: string | null; node_url: string | null;
   }[];
   return rows.map((r) => ({
     id: r.room_id,
@@ -3640,6 +3659,89 @@ export function listOtherLiveRooms(slot: string, now: number = Date.now()): Live
     capacity: r.capacity,
     spectators: r.spectators,
     state: r.state,
+    node: r.node ?? '',
+    nodeUrl: r.node_url ?? '',
+  }));
+}
+
+// ── Node registry (main server + game servers) ──────────────────────────────
+// A game server (`LINED_ROLE=game`, docs/MULTI-SERVER.md) reports its load here
+// every 5 s. The main server reads the live rows, places each public match on
+// the machine with the most free slots, and tells the browser which hostname to
+// open the match socket on. A row expires NODE_TTL_MS after its last beat, so a
+// machine that dies stops receiving new matches within three beats.
+sqlite.exec(`
+CREATE TABLE IF NOT EXISTS lined_node (
+  node_id    TEXT NOT NULL PRIMARY KEY, -- stable per machine (its hostname)
+  url        TEXT NOT NULL,             -- public origin, e.g. https://server1.example.com
+  players    INTEGER NOT NULL,
+  rooms      INTEGER NOT NULL,
+  capacity   INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_node_updated ON lined_node(updated_at);
+`);
+
+const nodeClearStmt = sqlite.prepare(`DELETE FROM lined_node WHERE node_id = ?`);
+const nodeInsertStmt = sqlite.prepare(`
+  INSERT INTO lined_node (node_id, url, players, rooms, capacity, updated_at)
+  VALUES (@nodeId, @url, @players, @rooms, @capacity, @updatedAt)`);
+const nodeOthersStmt = sqlite.prepare(
+  `SELECT node_id, url, players, rooms, capacity, updated_at
+     FROM lined_node
+    WHERE node_id <> ? AND updated_at >= ?
+    ORDER BY (capacity - players) DESC, players ASC`,
+);
+const nodePruneStmt = sqlite.prepare(`DELETE FROM lined_node WHERE updated_at < ?`);
+
+// Three missed beats (5 s each) and the node is offered no more matches.
+export const NODE_TTL_MS = 15_000;
+
+export type LiveNodeRow = {
+  nodeId: string;
+  url: string;
+  players: number;
+  rooms: number;
+  capacity: number;
+  updatedAt: number;
+};
+
+const heartbeatNodeTx = sqlite.transaction(
+  (node: Omit<LiveNodeRow, 'updatedAt'>, now: number) => {
+    nodeClearStmt.run(node.nodeId);
+    nodeInsertStmt.run({
+      nodeId: node.nodeId,
+      url: node.url,
+      players: node.players,
+      rooms: node.rooms,
+      capacity: node.capacity,
+      updatedAt: now,
+    });
+    nodePruneStmt.run(now - 600_000);
+  },
+);
+
+// One beat from a game server: replaces its row (a restart keeps the same id).
+export function heartbeatNode(
+  node: Omit<LiveNodeRow, 'updatedAt'>,
+  now: number = Date.now(),
+): void {
+  heartbeatNodeTx(node, now);
+}
+
+// Live game servers, emptiest first. `selfId` is skipped.
+export function listLiveNodes(selfId = '', now: number = Date.now()): LiveNodeRow[] {
+  const rows = nodeOthersStmt.all(selfId, now - NODE_TTL_MS) as {
+    node_id: string; url: string;
+    players: number; rooms: number; capacity: number; updated_at: number;
+  }[];
+  return rows.map((r) => ({
+    nodeId: r.node_id,
+    url: r.url,
+    players: r.players,
+    rooms: r.rooms,
+    capacity: r.capacity,
+    updatedAt: r.updated_at,
   }));
 }
 

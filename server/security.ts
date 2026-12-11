@@ -77,6 +77,17 @@ export function requestOrigin(req: OriginRequest): string {
   }
 }
 
+// Multi-region (docs/MULTI-SERVER.md): a page served by one node opens its match
+// socket on the node that hosts the room, so the Origin is a sibling node's
+// origin, not this request's own. Only the origins named here are accepted, and
+// only for WebSocket upgrades — never for a state-changing HTTP request.
+export const networkOrigins: ReadonlySet<string> = new Set(
+  (process.env.LINED_NETWORK_ORIGINS ?? '')
+    .split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
+    .filter((s) => /^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(s)),
+);
+
 // A state-changing request is same-origin: the Origin must be the origin this
 // request arrived on. Behind the tunnel the scheme comes from the edge's
 // X-Forwarded-Proto, so the check holds while the app sees plain HTTP.
@@ -89,6 +100,8 @@ export function allowedOrigin(origin: string | undefined, req: OriginRequest, we
     const expected = requestOrigin(req);
     if (!expected) return false;
     if (url.origin === expected) return true;
+    // A sibling region node's page joining a room hosted here.
+    if (websocket && networkOrigins.has(url.origin)) return true;
     // An ingress that sets no scheme header leaves the app on http while the
     // browser is on https: accept that one upgrade, never the downgrade.
     return url.protocol === 'https:' && url.host === new URL(expected).host;

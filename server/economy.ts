@@ -13,7 +13,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import path from 'node:path';
 import type { Statement } from 'better-sqlite3';
-import { databasePath, sqlite } from './sqlite';
+import { addColumn, databasePath, sqlite } from './sqlite';
 import { ensureRewardsSchema } from './rewards';
 import { containsProfanity } from './profanity';
 import { ALL_COSMETICS, titleGrantsFrom } from '../src/game/cosmetics';
@@ -150,7 +150,7 @@ CREATE TABLE IF NOT EXISTS lined_meta (
     (sqlite.prepare(`PRAGMA table_info(lined_stats)`).all() as { name: string }[]).map((r) => r.name),
   );
   const add = (name: string, ddl: string) => {
-    if (!cols.has(name)) sqlite.exec(`ALTER TABLE lined_stats ADD COLUMN ${ddl}`);
+    if (!cols.has(name)) addColumn('lined_stats', ddl);
   };
   add('free_rolls', 'free_rolls INTEGER NOT NULL DEFAULT 0');
   add('econ_v3', 'econ_v3 INTEGER NOT NULL DEFAULT 0');
@@ -162,14 +162,14 @@ CREATE TABLE IF NOT EXISTS lined_meta (
   // history / suggested prices are an index range, not a scan of every sale.
   const mcols = new Set((sqlite.prepare(`PRAGMA table_info(lined_market)`).all() as { name: string }[]).map((r) => r.name));
   if (!mcols.has('def')) {
-    sqlite.exec(`ALTER TABLE lined_market ADD COLUMN def TEXT NOT NULL DEFAULT ''`);
-    sqlite.exec(`ALTER TABLE lined_market ADD COLUMN quality TEXT NOT NULL DEFAULT '[]'`);
+    addColumn('lined_market', `def TEXT NOT NULL DEFAULT ''`);
+    addColumn('lined_market', `quality TEXT NOT NULL DEFAULT '[]'`);
     sqlite.exec(
       `UPDATE lined_market SET def = COALESCE((SELECT def FROM lined_items i WHERE i.uid = lined_market.uid), ''),
                                   quality = COALESCE((SELECT quality FROM lined_items i WHERE i.uid = lined_market.uid), '[]')`,
     );
   }
-  if (!mcols.has('seller_net')) sqlite.exec(`ALTER TABLE lined_market ADD COLUMN seller_net TEXT NOT NULL DEFAULT ''`);
+  if (!mcols.has('seller_net')) addColumn('lined_market', `seller_net TEXT NOT NULL DEFAULT ''`);
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_market_price_hist ON lined_market(def, quality, state, sold_at)`);
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_market_def_hist ON lined_market(def, state, sold_at)`);
 }

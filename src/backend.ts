@@ -11,10 +11,16 @@ export function apiFetch(path: string, options?: RequestInit): Promise<Response>
   });
 }
 
-export function gameServerUrl(): string {
-  const url = new URL('/ws/lined', backendOrigin || window.location.origin);
+// The game socket at a given public origin. A room listed by another node
+// carries that node's origin, and a match must join the node that hosts it.
+export function gameServerUrlAt(origin: string): string {
+  const url = new URL('/ws/lined', origin);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   return url.href;
+}
+
+export function gameServerUrl(): string {
+  return gameServerUrlAt(backendOrigin || window.location.origin);
 }
 
 // The community chat's live socket (server/chat.ts): messages, typing and who is

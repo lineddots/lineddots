@@ -47,6 +47,11 @@ const cookieOpts = {
   secure: process.env.NODE_ENV === 'production',
   maxAge: SESSION_MAX_AGE,
   path: '/',
+  // Multi-region deployments put the game nodes on sibling hostnames
+  // (eu.example.com, na.example.com). A session cookie scoped to the parent
+  // domain (COOKIE_DOMAIN=.example.com) lets a match joined on another node
+  // keep the player signed in. Unset = host-only cookie, as before.
+  ...(process.env.COOKIE_DOMAIN ? { domain: process.env.COOKIE_DOMAIN } : {}),
 };
 
 let activeHashes = 0;

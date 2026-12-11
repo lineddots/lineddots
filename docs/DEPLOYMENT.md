@@ -138,7 +138,11 @@ server's and the client's 15-second pings keep the game socket open.
 
 ---
 
-## 3. Railway (recommended PaaS)
+## 3. Railway (PaaS alternative)
+
+The current path is a machine of your own behind a Cloudflare Tunnel (§2): one
+container, one tunnel, one env file. This section is the managed-platform
+alternative.
 
 Lined is an ideal fit for Railway: one always-on container with
 WebSockets, a persistent volume, and a free HTTPS domain. The repo ships a
@@ -163,11 +167,15 @@ health-checks `/api/health`.
    and redeploy. Public registration cannot claim a configured admin name.
    Promotion happens on boot.
 
-> **Critical: run exactly ONE instance.** The game server holds all room/match
+> **Critical: one instance per host.** The game server holds all room/match
 > state in memory and stats in local SQLite, so it must not be horizontally
 > scaled. Keep replicas at **1** (the default; `railway.json` also pins
-> `numReplicas: 1`). Two+ instances would split players across isolated,
-> non-communicating servers and fork the SQLite file.
+> `numReplicas: 1`). Two+ processes behind one hostname would split players
+> across isolated servers and fork the SQLite file.
+>
+> Region nodes are the supported way to run more than one server: one host per
+> region, one Postgres store for all of them, and one Cloudflare Tunnel per
+> host. See [MULTI-SERVER.md](MULTI-SERVER.md).
 
 **Notes**
 
@@ -249,6 +257,13 @@ file.
 | `DATABASE_PATH` | `./data/lined.sqlite`   | Explicit DB file path (overrides `DATA_DIR`).                                                     |
 | `TUNNEL_TOKEN`  | _(unset)_                  | Cloudflare Tunnel token. Set it to start `cloudflared` in the container; unset runs the image as before. |
 | `TUNNEL_PORT`   | `8787`                     | Loopback port the tunnel uses as its origin. The supervisor listens here too when it differs from `PORT`. |
+| `LINED_ROLE`    | _(unset)_                  | `main` = site + match placement, `game` = runs matches for a main server. Unset = single server. See [MULTI-SERVER.md](MULTI-SERVER.md). |
+| `LINED_NODE_SECRET` | _(unset)_              | Shared secret (16+ chars) for the main → game room request. Same on every machine; unset = placement off. |
+| `LINED_NODE_ID` | hostname of `LINED_PUBLIC_URL` | Registry id for this machine. Multi-server only.                              |
+| `LINED_NODE_CAPACITY` | `200`                | Soft player limit used when the main server places a match.                   |
+| `LINED_PUBLIC_URL` | _(unset)_               | This machine's public origin, e.g. `https://server1.lined.win`. Required on a game server; empty on the main server. |
+| `COOKIE_DOMAIN` | _(unset)_                  | Domain for the session cookie, e.g. `.lined.win`, so one login works on every node hostname. Multi-server only. |
+| `LINED_NETWORK_ORIGINS` | _(unset)_          | Comma-separated node origins allowed to open the match socket on this node. Unset = same origin only. Multi-server only. |
 | `TRUST_PROXY_HOPS` | `1` on Railway, `0` elsewhere | Trusted ingress count; XFF proxies count from the right. The backend must be reachable only through those proxies. |
 | `TRUST_PROXY_HEADER` | `x-real-ip` on Railway, `x-forwarded-for` elsewhere | Railway overwrites the visitor IP in `X-Real-IP`; other proxies use the configured XFF chain. |
 | `ADMIN_USERNAMES` | _(unset)_                | Extra admin usernames (comma/space-separated, case-insensitive). Existing accounts promoted on boot; configured names cannot register. The first account on a fresh DB is already admin. |

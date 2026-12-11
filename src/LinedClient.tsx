@@ -1,4 +1,4 @@
-import { apiFetch, gameServerUrl } from './backend';
+import { apiFetch, gameServerUrl, gameServerUrlAt } from './backend';
 import { trackStep } from './telemetry';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { memo } from 'react';
@@ -3775,15 +3775,29 @@ function Lobby({
     return () => window.clearInterval(t);
   }, [account, refreshFriends]);
 
+  // `nodeUrl` is set on a room published by another node in a multi-region
+  // deployment (docs/MULTI-SERVER.md): the match socket must open on the node
+  // that actually hosts the room, not on the node serving this page.
   const startOnline = useCallback(
-    (roomId: string, mapId: string, roomMode?: GameMode) =>
-      onStart({ mode: 'multiplayer', mapId, serverUrl, roomId, roomMode }),
+    (roomId: string, mapId: string, roomMode?: GameMode, nodeUrl?: string) =>
+      onStart({
+        mode: 'multiplayer',
+        mapId,
+        roomId,
+        roomMode,
+        serverUrl: nodeUrl ? gameServerUrlAt(nodeUrl) : serverUrl,
+      }),
     [onStart, serverUrl],
   );
 
   const startSpectate = useCallback(
-    (roomId: string, mapId: string) =>
-      onStart({ mode: 'spectator', mapId, serverUrl, roomId }),
+    (roomId: string, mapId: string, nodeUrl?: string) =>
+      onStart({
+        mode: 'spectator',
+        mapId,
+        roomId,
+        serverUrl: nodeUrl ? gameServerUrlAt(nodeUrl) : serverUrl,
+      }),
     [onStart, serverUrl],
   );
 
@@ -3794,11 +3808,13 @@ function Lobby({
     lobbyRef.current = lobby;
     lobby.onRooms = setRooms;
     lobby.onStatus = setLobbyStatus;
+    // `info.nodeUrl` is set on a match placed by the main server
+    // (docs/MULTI-SERVER.md): the match socket must open on that game server.
     lobby.onResolved = (info) => {
       if (info.kind === 'matched') {
-        startOnline(info.roomId, info.mapId, info.mode);
+        startOnline(info.roomId, info.mapId, info.mode, info.nodeUrl);
       } else if (info.isPublic) {
-        startOnline(info.roomId, info.mapId, info.mode);
+        startOnline(info.roomId, info.mapId, info.mode, info.nodeUrl);
       } else {
         // Private: show the invite link; the host enters when ready.
         setInvite({ roomId: info.roomId, mapId: info.mapId });
@@ -4271,8 +4287,8 @@ function Lobby({
                     rooms={rooms}
                     online={online}
                     status={lobbyStatus}
-                    onJoin={(r) => startOnline(r.id, r.mapId, r.mode)}
-                    onSpectate={(r) => startSpectate(r.id, r.mapId)}
+                    onJoin={(r) => startOnline(r.id, r.mapId, r.mode, r.nodeUrl)}
+                    onSpectate={(r) => startSpectate(r.id, r.mapId, r.nodeUrl)}
                     onRefresh={() => lobbyRef.current?.refresh()}
                   />
                 ) : dockTab === 'friends' ? (
