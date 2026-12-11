@@ -757,6 +757,10 @@ function muzzleFlash(ctx: FxContext, at: ENG.Vector3, color: number, dir: ENG.Ve
 }
 
 const tmpColor = new ENG.Color();
+// Two separate temps: `streaks` keeps the references and reads them per spark,
+// so one shared colour would give every spark the same tint.
+const flareSparkA = new ENG.Color();
+const flareSparkB = new ENG.Color();
 
 // World impact of a rail beam at `point` on a face with unit `normal`, the beam
 // travelling along unit `dir`: a white-hot star + soft bloom off the face, a
@@ -916,6 +920,32 @@ export class EffectsManager {
   // length) orients the discharge ring; without it the ring faces the camera.
   spawnMuzzleFlash(scene: ENG.Scene, at: ENG.Vector3, color = 0x9fe8ff, dir?: ENG.Vector3, own = false) {
     muzzleFlash(getFxContext(scene), at, color, dir, own);
+  }
+
+  // A flare's burning head, drawn from the shared pools so a whole flight — or
+  // a burn that lasts seconds — allocates nothing. `size` is metres: a round in
+  // flight uses ~0.55, the burst and the burn a little more. The pool's
+  // proximity rule shrinks and dims it at point-blank range.
+  spawnFlareStar(scene: ENG.Scene, at: ENG.Vector3, color = 0xff8a34, size = 0.55, life = 0.11) {
+    const ctx = getFxContext(scene);
+    spriteC(ctx, glowTexture(), at.x, at.y, at.z, size, -0.4, life, 1.3, tmpColor.setHex(color), 2.2, true);
+    spriteC(ctx, flashTexture(), at.x, at.y, at.z, size * 0.42, 0.35, life * 0.8, 1.6, tmpColor.setHex(0xffe8bf), 2.5, true);
+  }
+
+  // The soft line behind a flare: dim, warm-grey motes that rise and thin out.
+  // Emitted on a slower beat than the star so a long burn stays cheap.
+  spawnFlareSmoke(scene: ENG.Scene, at: ENG.Vector3, color = 0x7d7469) {
+    motes(getFxContext(scene).pool, at.x, at.y, at.z, 2, 0.14, 0.18, 0.45, 0.45, 0.2, 1.4, 0.18, 0.9, tmpColor.setHex(color), 0.3);
+  }
+
+  // Sparks thrown out of a flare: while it burns on the ground and at the
+  // burst. `strength` scales the count and the speed.
+  spawnFlareSparks(scene: ENG.Scene, at: ENG.Vector3, color = 0xffb066, strength = 1) {
+    streaks(
+      getFxContext(scene).pool, at.x, at.y, at.z,
+      10 * strength, 2.4 * strength, 2.2 * strength, 0.3, 7, 1.2, 0.12, 0.4,
+      flareSparkA.setHex(color), flareSparkB.setHex(0xfff0c8), 2.0,
+    );
   }
 
   // The killer's finisher burst at `at` (the victim's body centre). `tint` =

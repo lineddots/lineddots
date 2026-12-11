@@ -61,6 +61,7 @@ import {
   FLARE_MAX_DAMAGE,
   FLARE_MIN_DAMAGE,
   FLARE_RADIUS,
+  FLARE_BURN_S,
   isLobbedGun,
   lobbedSpec,
   MEDKIT_HEAL,
@@ -519,10 +520,26 @@ export class Game {
     startMs: number;
     fuseMs: number;
     kind: 'frag' | 'flash' | 'smoke' | 'gl' | 'flare';
+    lamp: ENG.PointLight | null; // a flare carries its own light
+    nextStarMs: number; // next burning-star sprite on the flight
+    nextSmokeMs: number; // next smoke mote on the flight
   }[] = [];
   private grenadeGeo: ENG.SphereGeometry | null = null;
   private grenadeId = 0;
   private grenadeMat: ENG.MeshStandardMaterial | null = null;
+  // A flare that has landed keeps burning: a short lit stick on the floor, a
+  // lamp and the star/smoke it gives off until FLARE_BURN_S runs out.
+  private burningFlares: {
+    stick: ENG.Mesh;
+    lamp: ENG.PointLight;
+    tip: GrenadeVec;
+    untilMs: number;
+    nextStarMs: number;
+    nextSmokeMs: number;
+  }[] = [];
+  private flareStickGeo: ENG.CylinderGeometry | null = null;
+  private flareStickMat: ENG.MeshStandardMaterial | null = null;
+  private tmpFlareAt = new ENG.Vector3(); // shared point for the flare effect calls
   // RPG rockets in flight: the line they fly and when they land.
   private rockets: {
     mesh: ENG.Mesh;
@@ -3077,6 +3094,8 @@ export class Game {
     }
     for (const g of this.grenades) this.scene.remove(g.mesh);
     this.grenades.length = 0;
+    for (const f of this.burningFlares) this.scene.remove(f.stick, f.lamp);
+    this.burningFlares.length = 0;
     for (const s of this.smokeClouds) {
       this.scene.remove(s.group);
       for (const g of s.geos) g.dispose();
@@ -3095,6 +3114,10 @@ export class Game {
     this.grenadeGeo = null;
     this.grenadeMat?.dispose();
     this.grenadeMat = null;
+    this.flareStickGeo?.dispose();
+    this.flareStickGeo = null;
+    this.flareStickMat?.dispose();
+    this.flareStickMat = null;
     for (const r of this.rockets) this.scene.remove(r.mesh);
     this.rockets.length = 0;
     this.rocketGeo?.dispose();
@@ -4720,11 +4743,69 @@ export class Game {
     }
     // A flare is a light as well as a round: its lamp rides with the mesh, so it
     // is freed with it and lights the walls it passes.
+    let lamp: ENG.PointLight | null = null;
     if (kind === 'flare') {
-      const lamp = new ENG.PointLight(0xff7a2a, 7, 9, 2);
+      lamp = new ENG.PointLight(0xff7a2a, 8, 12, 2);
       mesh.add(lamp);
     }
-    this.grenades.push({ mesh, path, startMs, fuseMs: Math.max(80, fuseMs), kind });
+    this.grenades.push({
+      mesh, path, startMs, fuseMs: Math.max(80, fuseMs), kind,
+      lamp, nextStarMs: startMs, nextSmokeMs: startMs,
+    });
+  }
+
+  // The flare that stays behind: a short stick on the floor with a lit tip and
+  // a lamp, feeding the same star and smoke the flight used. Purely visual —
+  // the damage is the burst.
+  private spawnBurningFlare(pos: GrenadeVec) {
+    if (!this.flareStickGeo) {
+      this.flareStickGeo = new ENG.CylinderGeometry(0.022, 0.022, 0.26, 6, 1);
+      this.flareStickMat = new ENG.MeshStandardMaterial({
+        color: 0x2c2b2d,
+        roughness: 0.8,
+        metalness: 0.2,
+        emissive: 0xff5a1e,
+        emissiveIntensity: 0.8,
+      });
+    }
+    const stick = new ENG.Mesh(this.flareStickGeo, this.flareStickMat as ENG.Material);
+    stick.rotation.set(0.34, Math.random() * Math.PI * 2, 0.26); // landed on its side
+    stick.position.set(pos.x, pos.y + 0.06, pos.z);
+    const lamp = new ENG.PointLight(0xff7a2a, 10, 13, 2);
+    lamp.position.set(pos.x, pos.y + 0.22, pos.z);
+    this.scene.add(stick, lamp);
+    const now = performance.now();
+    this.burningFlares.push({
+      stick, lamp, tip: { x: pos.x, y: pos.y + 0.26, z: pos.z },
+      untilMs: now + FLARE_BURN_S * 1000,
+      nextStarMs: now, nextSmokeMs: now,
+    });
+  }
+
+  private updateBurningFlares(nowMs: number) {
+    for (let i = this.burningFlares.length - 1; i >= 0; i--) {
+      const f = this.burningFlares[i];
+      const left = f.untilMs - nowMs;
+      if (left <= 0) {
+        this.scene.remove(f.stick, f.lamp);
+        this.burningFlares.splice(i, 1);
+        continue;
+      }
+      // It dies down over the last 1.5 s instead of blinking off.
+      const fade = Math.min(1, left / 1500);
+      this.tmpFlareAt.set(f.tip.x, f.tip.y, f.tip.z);
+      if (nowMs >= f.nextStarMs) {
+        f.nextStarMs = nowMs + 45;
+        this.effects.spawnFlareStar(this.scene, this.tmpFlareAt, 0xff8a34, 0.5 * (0.35 + 0.65 * fade), 0.12);
+      }
+      if (nowMs >= f.nextSmokeMs) {
+        f.nextSmokeMs = nowMs + 130;
+        this.effects.spawnFlareSmoke(this.scene, this.tmpFlareAt);
+        this.effects.spawnFlareSparks(this.scene, this.tmpFlareAt, 0xffb066, 0.3 * fade);
+      }
+      const s = nowMs * 0.001;
+      f.lamp.intensity = 10 * fade * (0.78 + 0.22 * Math.sin(s * 41) * Math.sin(s * 9.3));
+    }
   }
 
   private updateGrenades(nowMs: number) {
@@ -4739,6 +4820,24 @@ export class Game {
       const idx = Math.min(g.path.length - 1, Math.round(t * (g.path.length - 1)));
       const p = g.path[idx];
       g.mesh.position.set(p.x, p.y, p.z);
+      // A flare burns the whole way: a hot star on its head, a slow smoke line
+      // behind it and a lamp that never holds steady. Star and smoke go out on
+      // their own beats — one sprite per frame would flood the shared pool.
+      if (g.kind === 'flare') {
+        this.tmpFlareAt.set(p.x, p.y, p.z);
+        if (nowMs >= g.nextStarMs) {
+          g.nextStarMs = nowMs + 33;
+          this.effects.spawnFlareStar(this.scene, this.tmpFlareAt);
+        }
+        if (nowMs >= g.nextSmokeMs) {
+          g.nextSmokeMs = nowMs + 90;
+          this.effects.spawnFlareSmoke(this.scene, this.tmpFlareAt);
+        }
+        if (g.lamp) {
+          const s = nowMs * 0.001;
+          g.lamp.intensity = 7 + 1.6 * Math.sin(s * 37) * Math.sin(s * 13.7);
+        }
+      }
       if (t < 1) continue;
       this.scene.remove(g.mesh);
       // The per-kind tint was a one-off material: give it back.
@@ -4767,8 +4866,11 @@ export class Game {
     // not the dirt-and-fire of a grenade.
     if (kind === 'flare') {
       this.effects.spawnHitFlash(this.scene, at, 0xffa451);
+      this.effects.spawnFlareStar(this.scene, at, 0xffa451, 1.5, 0.2);
+      this.effects.spawnFlareSparks(this.scene, at);
       this.audio.play('fire', 0.4);
       this.blastBots(pos, FLARE_RADIUS, FLARE_MAX_DAMAGE, FLARE_MIN_DAMAGE);
+      this.spawnBurningFlare(pos);
       return;
     }
     this.spawnKillEffect(at, false, this.killEffectStyle);
@@ -7122,6 +7224,7 @@ export class Game {
       if (localPov && !this.taunt && pose.camPitch !== 0) this.camera.rotation.x += pose.camPitch;
     }
     this.updateGrenades(performance.now());
+    this.updateBurningFlares(performance.now());
     this.updateSmoke(performance.now());
     this.updateRockets(performance.now());
     this.updateReload(performance.now());

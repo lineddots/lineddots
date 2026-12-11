@@ -208,6 +208,9 @@ export const FLARE_FUSE_S = 1.0;
 export const FLARE_RADIUS = 1.8; // m
 export const FLARE_MAX_DAMAGE = 30; // at the centre
 export const FLARE_MIN_DAMAGE = 8; // at the rim
+// How long the flare keeps burning where it lands, in seconds. The burn is
+// visual only: the damage is the burst.
+export const FLARE_BURN_S = 6;
 
 // The two guns that fire a lobbed round on the shared frag arc. One map keeps
 // the client's fire code and the server's blast resolution on the same numbers;
