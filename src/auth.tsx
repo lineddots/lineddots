@@ -530,20 +530,29 @@ export function LoginModal({
           ? await auth.login(username.trim(), password, ticket ?? '')
           : await auth.register(username.trim(), password, email.trim(), ticket ?? '');
     setBusy(false);
-    // The password was right but a second factor is required: show the code step.
-    if (failure && typeof failure === 'object') {
-      setTwoFactor(failure.ticket ?? null);
+    // The two-factor answer is an object too, so only that exact answer may take
+    // the code step below. A wrong password comes back the same way — matching
+    // on "is an object" swallowed it and left the form with no message at all.
+    if (failure && typeof failure === 'object' && failure.error === 'twofa_required') {
+      if (!failure.ticket) {
+        // No ticket to finish with: say why instead of showing a dead form.
+        setTwoFactor(null);
+        setServerErr(ERRORS.twofa_expired);
+        return;
+      }
+      setTwoFactor(failure.ticket);
       setOtp('');
       setServerErr(null);
       return;
     }
-    if (failure) {
+    const errCode: string | null = !failure ? null : typeof failure === 'string' ? failure : failure.error;
+    if (errCode) {
       // An expired or spent check can't be reused: run a fresh one.
-      if (failure.startsWith('robot_')) {
+      if (errCode.startsWith('robot_')) {
         setTicket(null);
         setRobotKey((k) => k + 1);
       }
-      const e = ERRORS[failure] ?? { text: 'Something went wrong. Try again.' };
+      const e = ERRORS[errCode] ?? { text: 'Something went wrong. Try again.' };
       setServerErr(e);
       if (e.field) formRef.current?.querySelector<HTMLInputElement>(`[name="${e.field}"]`)?.focus();
     } else close();
@@ -714,6 +723,18 @@ export function LoginModal({
             </p>
           )}
 
+          {/* Form-level errors sit at the top of the sheet, above the fields:
+              at the bottom they fell below the passkey block and out of sight
+              on a short window. */}
+          {formLevelErr && (
+            <div
+              role='alert'
+              className='clip-deck-sm border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-200'
+            >
+              {formLevelErr}
+            </div>
+          )}
+
           {mode !== 'recover' && (
             <>
               <Field label='Username' error={shown('username')} hint={register ? '3–20 letters, numbers or _' : undefined}>
@@ -849,14 +870,6 @@ export function LoginModal({
             </div>
           )}
 
-          {formLevelErr && (
-            <div
-              role='alert'
-              className='clip-deck-sm border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-200'
-            >
-              {formLevelErr}
-            </div>
-          )}
         </form>
       )}
     </ModalShell>
