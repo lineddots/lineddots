@@ -172,6 +172,23 @@ export type MatchConfig =
   // the server confirms which room/map we're spectating (Game adopts it then).
   | { mode: 'spectator'; mapId: string; serverUrl: string; roomId: string };
 
+// Where this match actually runs (docs/MULTI-SERVER.md): the game server that
+// hosts the room, e.g. server1.lined.win. A same-origin match shows the host of
+// the site the player is on.
+function serverHostLabel(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return '';
+  }
+}
+
+// "Room A4F2K · server1.lined.win" — the join screen's second line.
+function roomLine(roomId: string, serverUrl: string): string {
+  const host = serverHostLabel(serverUrl);
+  return host ? `Room ${roomId} · ${host}` : `Room ${roomId}`;
+}
+
 // Same-origin, or a separate backend configured with VITE_BACKEND_URL.
 function defaultServerUrl(): string {
   if (typeof window === 'undefined') return 'ws://localhost:8787/ws/lined';
@@ -1247,7 +1264,9 @@ function GameView({
           levelshot={loadShot}
           kicker={online && !joined ? 'Online match' : modeLine(flavor)}
           title={loadMapId ? mapNameById(loadMapId) : 'Joining'}
-          sub={config.mode === 'multiplayer' ? `Room ${config.roomId}` : undefined}
+          sub={
+            config.mode === 'multiplayer' ? roomLine(config.roomId, config.serverUrl) : undefined
+          }
           steps={loadSteps}
           complete={loadDone}
           // Offline boots in a blink — hold long enough to read; online the
@@ -1583,7 +1602,7 @@ function SpectatorView({
           levelshot={specShot}
           kicker={specMap ? `Spectating · ${modeTitle({ mode: hud.mode })}` : 'Spectating'}
           title={specMapId ? mapNameById(specMapId) : 'Joining'}
-          sub={`Room ${config.roomId}`}
+          sub={roomLine(config.roomId, config.serverUrl)}
           steps={specSteps}
           complete={specSteps.every((st) => st.done) || specAbort}
           minMs={specAbort ? 0 : 500}

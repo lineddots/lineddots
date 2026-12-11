@@ -31,7 +31,8 @@ player → lined.win (main) → picks a game server → browser opens the match
 4. The game server creates the room and answers with its id.
 5. The main server tells the browser: room `A4F2K` is on
    `https://server1.lined.win`. The browser opens
-   `wss://server1.lined.win/ws/lined` and joins.
+   `wss://server1.lined.win/ws/lined` and joins. The join screen shows the room
+   and the hostname it is on.
 6. The match runs only on that machine. The game server writes the result to the
    shared store and its load drops, so the next match can go there.
 
