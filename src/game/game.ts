@@ -3233,6 +3233,10 @@ export class Game {
             this.audio.hitConfirm(h.headshot, 0.5);
             this.emitHud();
           },
+          // Our raised guard stopped an incoming hit: the same flash, sound and
+          // shake the offline check gives, so a block reads on the defender's
+          // screen too.
+          onBlocked: () => this.onBlocked(),
           // Our own shield took a hit / broke (server-authoritative durability).
           onShield: (s) => {
             this.shieldHits = Math.max(0, Math.min(SHIELD_BREAK_HITS, s.hits));

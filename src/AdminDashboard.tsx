@@ -14,6 +14,7 @@ import { AnticheatTab } from './admin/AdminAnticheat';
 import { AnalysisTab } from './admin/AdminAnalysis';
 import { AdminBansTab } from './admin/AdminBans';
 import { AdminUpdateTab } from './admin/AdminUpdate';
+import { LiveMatchesTab } from './admin/AdminLive';
 import { AdminCodesTab } from './admin/AdminCodes';
 import { AdminGiftsTab } from './admin/AdminGifts';
 import { getJSON, type LiveCounts } from './admin/api';
@@ -30,6 +31,7 @@ type Tab =
   | 'matches'
   | 'players'
   | 'anticheat'
+  | 'live'
   | 'analysis'
   | 'items'
   | 'grant'
@@ -62,6 +64,7 @@ const GROUPS: { label: string; tabs: { id: Tab; label: string }[] }[] = [
       { id: 'staff', label: 'Staff' },
       { id: 'edge', label: 'Edge' },
       { id: 'bans', label: 'Bans' },
+      { id: 'live', label: 'Live' },
       { id: 'analysis', label: 'Analysis' },
       { id: 'codes', label: 'Codes' },
       { id: 'gifts', label: 'Gifts' },
@@ -207,6 +210,7 @@ export default function AdminDashboard() {
         {tab === 'matches' && <MatchesTab />}
         {tab === 'players' && <PlayersTab onOpen={(t, p) => go(t, p)} />}
         {tab === 'anticheat' && <AnticheatTab onOpen={(p) => go('players', p)} />}
+        {tab === 'live' && <LiveMatchesTab />}
         {tab === 'items' && <AdminItemsTab key={player ?? ''} initialPlayer={player} onGrant={(p) => go('grant', p)} />}
         {tab === 'grant' && <AdminGrantTab key={player ?? ''} initialPlayer={player} onInventory={(p) => go('items', p)} />}
         {tab === 'staff' && <AdminStaffTab key={player ?? ''} initialPlayer={player} />}

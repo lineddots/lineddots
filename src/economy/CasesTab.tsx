@@ -61,7 +61,7 @@ export function CasesTab({
   lowSpec?: boolean;
   settings: PreviewSettings; // your loadout + name, for "Preview on you"
   onEquipItem: (item: ItemInstanceWire) => void;
-  plus?: boolean; // Lined Plus: free rolls open the Vault too
+  plus?: boolean; // Lined Plus: free rolls and the daily case open the Vault too
 }) {
   const [sel, setSel] = useState<CaseId>('hat');
   // Pool hover card (mouse hover / keyboard focus on a "What's inside" tile)
@@ -167,13 +167,13 @@ export function CasesTab({
   // A Plus member's free rolls open the Vault too (server/economy.ts).
   const canRoll = ready && econ.freeRolls > 0 && (!c.premium || plus);
   const canPay = ready && econ.credits >= c.cost;
-  const canDaily = ready && loggedIn && daily.available && !c.premium;
+  const canDaily = ready && loggedIn && daily.available && (!c.premium || plus);
   const short = Math.max(0, c.cost - econ.credits);
 
   const counts = c.pool;
   const q = qualityRows(c.qualityOdds);
   const revealCase = reveal ? (cases.find((x) => x.id === reveal.caseId) ?? c) : c;
-  const againPay: CasePay | null = !revealCase.premium && econ.freeRolls > 0 ? 'roll' : econ.credits >= revealCase.cost ? 'credits' : null;
+  const againPay: CasePay | null = (!revealCase.premium || plus) && econ.freeRolls > 0 ? 'roll' : econ.credits >= revealCase.cost ? 'credits' : null;
   const dailyLeft = !daily.available && daily.nextAt > 0 ? fmtCountdown(daily.nextAt - now) : null;
 
   return (
@@ -204,7 +204,7 @@ export function CasesTab({
                 {...sfxProps('tabSwitch')}
               >
                 <span className='ec-crate' aria-hidden><CrateArt id={k.id} a={h.a} b={h.b} size={96} /></span>
-                {loggedIn && daily.available && !k.premium && <span className='ec-free-ribbon'>Free today</span>}
+                {loggedIn && daily.available && (!k.premium || plus) && <span className='ec-free-ribbon'>Free today</span>}
                 <span className='ec-case-name'>{k.name}</span>
                 <span className='ec-case-cost'>{fmtCredits(k.cost)}</span>
               </button>
@@ -241,7 +241,7 @@ export function CasesTab({
                   <TicketGlyph size={18} />{' '}
                   {c.premium && !plus ? 'Credits only' : `Free roll · ${econ.freeRolls}`}
                 </button>
-                {loggedIn && !c.premium && (
+                {loggedIn && (!c.premium || plus) && (
                   <span className={`ec-daily ${daily.available ? 'is-ready' : 'is-used'}`}>
                     <button
                       type='button'
@@ -250,7 +250,7 @@ export function CasesTab({
                       disabled={!canDaily || busy}
                       onClick={() => void open(c.id, 'daily')}
                       {...sfxProps('uiConfirm')}
-                      title='One free standard case every day (resets 00:00 UTC)'
+                      title={plus ? 'One free case every day, the Vault included (resets 00:00 UTC)' : 'One free standard case every day (resets 00:00 UTC)'}
                     >
                       {daily.available ? <GiftGlyph /> : <ClockGlyph />}
                       <span className='ec-daily-text'>
@@ -263,7 +263,7 @@ export function CasesTab({
                 {loggedIn && <Balance credits={ready ? econ.credits : null} freeRolls={null} />}
               </div>
               <p className='mt-3 font-sans text-[12.5px] text-white/50'>
-                {season} pool. Rolls are decided by the server. Your daily free case and free rolls open standard cases only. Duplicates are possible — salvage them or sell them on the market. Credits are earned in play, never bought.
+                {season} pool. Rolls are decided by the server. Your daily free case and free rolls open standard cases only{plus ? ' — as a Plus member, the Vault Case too' : ''}. Duplicates are possible — salvage them or sell them on the market. Credits are earned in play, never bought.
               </p>
             </div>
           </div>

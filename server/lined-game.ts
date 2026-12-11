@@ -881,6 +881,60 @@ export function createRoomForNode(request: RoomRequest): RoomReply | null {
   return createRequestedRoom?.(request) ?? null;
 }
 
+// ── Staff controls over live matches (admin console → Live) ─────────────────
+// The console lists the occupied rooms on this process and can drop one player
+// or end a match. Both paths go through the normal leaveRoom, so a teardown
+// records a partial loss and can never hand out a win. Registered by
+// attachLinedWs; a no-op before the socket attaches.
+export type AdminLiveMatchPlayer = {
+  clientId: string;
+  name: string;
+  playerId: string;
+  kills: number;
+  deaths: number;
+  team: number | null;
+  connected: boolean;
+};
+export type AdminLiveMatch = {
+  id: string;
+  name: string;
+  mode: GameMode;
+  mapId: string;
+  isPublic: boolean;
+  isRanked: boolean;
+  state: Room['state'];
+  capacity: number;
+  spectators: number;
+  createdAt: number;
+  matchStartAt: number;
+  players: AdminLiveMatchPlayer[];
+};
+// A staff edit to a live room. A new map restarts the match on it with fresh
+// scores (the same reset a map vote does); capacity/visibility apply at once.
+export type AdminMatchUpdate = { mapId?: string; capacity?: number; isPublic?: boolean };
+export type AdminMatchUpdateResult =
+  | { ok: true }
+  | { ok: false; error: 'not_found' | 'bad_map' | 'bad_capacity' };
+type MatchControl = {
+  list(): AdminLiveMatch[];
+  kick(roomId: string, clientId: string): 'ok' | 'not_found';
+  end(roomId: string): 'ok' | 'not_found';
+  update(roomId: string, patch: AdminMatchUpdate): AdminMatchUpdateResult;
+};
+let matchControl: MatchControl | null = null;
+export function liveAdminMatches(): AdminLiveMatch[] {
+  return matchControl?.list() ?? [];
+}
+export function adminKickFromMatch(roomId: string, clientId: string): 'ok' | 'not_found' {
+  return matchControl?.kick(roomId, clientId) ?? 'not_found';
+}
+export function adminEndMatch(roomId: string): 'ok' | 'not_found' {
+  return matchControl?.end(roomId) ?? 'not_found';
+}
+export function adminUpdateMatch(roomId: string, patch: AdminMatchUpdate): AdminMatchUpdateResult {
+  return matchControl?.update(roomId, patch) ?? { ok: false, error: 'not_found' };
+}
+
 export function attachLinedWs(wss: WebSocketServer) {
   const controlHits = new RateLimiter(30, 10_000);
   const clients = new Map<ClientId, ClientRecord>();
@@ -2669,12 +2723,17 @@ export function attachLinedWs(wss: WebSocketServer) {
       // recovery, so holding the guard keeps deflecting.
       if (now < victim.guardReadyAt) return false;
       victim.guardReadyAt = now + KATANA_PARRY_GAP_MS;
+      // The block deals no damage, so the guard's owner needs the cue: the
+      // client flashes the guard and plays the block sound (a shield also gets
+      // its `shield` counter below).
+      sendRaw(victim.socket, { type: 'blocked' });
       return true;
     }
     // Riot shield: block until the durability is spent, then it is broken for
     // the rest of the life (the HUD reads the count down from `shield`).
     if (victim.shieldHits <= 0) return false;
     victim.shieldHits -= 1;
+    sendRaw(victim.socket, { type: 'blocked' });
     sendRaw(victim.socket, { type: 'shield', hits: victim.shieldHits });
     return true;
   };
@@ -4732,6 +4791,100 @@ export function attachLinedWs(wss: WebSocketServer) {
   rankedTimer.unref?.();
   sweepTimer.unref?.();
   roomPublishTimer.unref?.();
+
+  // The admin console's live-match controls (see AdminLiveMatch above): list
+  // occupied rooms, drop one player, or end a whole match. `error` with
+  // code 'staff' tells that client to leave the match with a clear message (the
+  // game client maps it to its join-failed overlay).
+  matchControl = {
+    list() {
+      return [...rooms.values()]
+        .filter((r) => r.members.size > 0)
+        .sort((a, b) => a.createdAt - b.createdAt)
+        .map((r) => ({
+          id: r.id,
+          name: r.name,
+          mode: r.mode,
+          mapId: r.mapId,
+          isPublic: r.isPublic,
+          isRanked: r.isRanked,
+          state: r.state,
+          capacity: r.capacity,
+          spectators: r.spectators.size,
+          createdAt: r.createdAt,
+          matchStartAt: r.matchStartAt,
+          players: [...r.members].flatMap((id) => {
+            const c = clients.get(id);
+            if (!c) return [];
+            return [
+              {
+                clientId: c.id,
+                name: c.name,
+                playerId: c.playerId,
+                kills: c.frags,
+                deaths: c.deaths,
+                team: c.team,
+                connected: c.disconnectedAt === 0,
+              },
+            ];
+          }),
+        }));
+    },
+    kick(roomId, clientId) {
+      const room = rooms.get(roomId);
+      const c = room?.members.has(clientId) ? clients.get(clientId) : undefined;
+      if (!room || !c) return 'not_found';
+      sendRaw(c.socket, { type: 'error', code: 'staff', message: 'A staff member removed you from the match.' });
+      c.resumeToken = ''; // a kick must not hand the slot back on reconnect
+      leaveRoom(c);
+      return 'ok';
+    },
+    end(roomId) {
+      const room = rooms.get(roomId);
+      if (!room) return 'not_found';
+      for (const id of [...room.members]) {
+        const c = clients.get(id);
+        if (!c) {
+          room.members.delete(id);
+          continue;
+        }
+        sendRaw(c.socket, { type: 'error', code: 'staff', message: 'A staff member ended this match.' });
+        c.resumeToken = '';
+        leaveRoom(c);
+      }
+      endSpectators(room);
+      rooms.delete(room.id);
+      broadcastRoomList();
+      schedulePresence();
+      return 'ok';
+    },
+    update(roomId, patch) {
+      const room = rooms.get(roomId);
+      if (!room) return { ok: false, error: 'not_found' };
+      if (patch.capacity !== undefined) {
+        const maxCap = modeCapacity(room.mode);
+        const cap =
+          room.mode === 'duel' || room.isRanked
+            ? 2
+            : clampInt(patch.capacity, 2, maxCap, maxCap);
+        if (cap < room.members.size) return { ok: false, error: 'bad_capacity' };
+        room.capacity = cap;
+      }
+      if (patch.isPublic !== undefined) room.isPublic = patch.isPublic;
+      if (patch.mapId && patch.mapId !== room.mapId) {
+        if (!mapPoolForMode(room.mode).includes(patch.mapId)) {
+          return { ok: false, error: 'bad_map' };
+        }
+        // Reuse the vote reset: new map, cleared traps/replay, fresh scores and
+        // a per-client respawn, so nobody keeps an old-map position.
+        room.vote = { options: [patch.mapId], votes: new Map(), endsAt: 0, winnerId: null, winnerTeam: null };
+        resolveVote(room);
+      } else {
+        broadcastRoomList();
+      }
+      return { ok: true };
+    },
+  };
 
   // Live counts for the lobby/landing "N playing now" social-proof readout, plus
   // a read-only presence lookup for the friends API (which lobby an account is
