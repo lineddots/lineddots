@@ -38,7 +38,7 @@ export type HeldWeapon = ENG.Group & HeldHandle;
 
 const DEFAULT_ACCENT = 0x9ff4ff;
 
-const GUNS = new Set<string>(['rail', 'rifle', 'shotgun', 'sniper', 'rpg', 'gl', 'handgun', 'revolver']);
+const GUNS = new Set<string>(['rail', 'rifle', 'shotgun', 'sniper', 'rpg', 'gl', 'handgun', 'revolver', 'uzi', 'flare']);
 
 /** True for a held id the wire can carry (server + client agree). */
 export function isHeldWeaponId(id: string): boolean {

@@ -29,6 +29,8 @@ const ROLE: Record<GunId, string> = {
   gl: 'Lobbed blast',
   handgun: 'Fast sidearm',
   revolver: 'Heavy sidearm',
+  uzi: 'Spray sidearm',
+  flare: 'Lobbed marker',
 };
 
 function ItemRow<T extends string>({

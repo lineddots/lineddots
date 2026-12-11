@@ -259,7 +259,7 @@ type GrenadeMessage = {
   ox: number; oy: number; oz: number;
   vx: number; vy: number; vz: number;
   fuseMs: number; // milliseconds from now until it blows
-  kind?: 'frag' | 'flash' | 'smoke' | 'gl'; // what lands: damage, a blind, a cloud or a 40 mm round
+  kind?: 'frag' | 'flash' | 'smoke' | 'gl' | 'flare'; // what lands: damage, a blind, a cloud, a 40 mm round or a burning flare
 };
 // Another player fired a rocket (server-resolved origin → impact point). Every
 // client flies it along the line and blooms the explosion on arrival; the
@@ -400,7 +400,7 @@ export type NetEvents = {
     ox: number; oy: number; oz: number;
     vx: number; vy: number; vz: number;
     fuseMs: number;
-    kind: 'frag' | 'flash' | 'smoke' | 'gl';
+    kind: 'frag' | 'flash' | 'smoke' | 'gl' | 'flare';
   }) => void; // another player's throw → replay the shared arc + its effect
   onRocket?: (r: {
     id: string;

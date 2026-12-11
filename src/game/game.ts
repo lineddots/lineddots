@@ -55,11 +55,14 @@ import {
   GUARD_CONE_DEG,
   KATANA_PARRY_GAP_MS,
   SHIELD_BREAK_HITS,
-  GL_FUSE_S,
   GL_MAX_DAMAGE,
   GL_MIN_DAMAGE,
   GL_RADIUS,
-  GL_SPEED,
+  FLARE_MAX_DAMAGE,
+  FLARE_MIN_DAMAGE,
+  FLARE_RADIUS,
+  isLobbedGun,
+  lobbedSpec,
   MEDKIT_HEAL,
   MEDKIT_RECHARGE_S,
   FLASH_FUSE_S,
@@ -515,7 +518,7 @@ export class Game {
     path: GrenadeVec[];
     startMs: number;
     fuseMs: number;
-    kind: 'frag' | 'flash' | 'smoke' | 'gl';
+    kind: 'frag' | 'flash' | 'smoke' | 'gl' | 'flare';
   }[] = [];
   private grenadeGeo: ENG.SphereGeometry | null = null;
   private grenadeId = 0;
@@ -4686,7 +4689,7 @@ export class Game {
     path: GrenadeVec[],
     startMs: number,
     fuseMs: number,
-    kind: 'frag' | 'flash' | 'smoke' | 'gl' = 'frag',
+    kind: 'frag' | 'flash' | 'smoke' | 'gl' | 'flare' = 'frag',
   ) {
     if (!this.grenadeGeo) {
       this.grenadeGeo = new ENG.SphereGeometry(GRENADE_RADIUS, 10, 8);
@@ -4702,10 +4705,24 @@ export class Game {
     mesh.position.set(path[0].x, path[0].y, path[0].z);
     this.scene.add(mesh);
     // A flash reads brighter in flight, a smoke canister cooler, the 40 mm
-    // round olive with a lit tracer.
+    // round olive with a lit tracer, and the flare a hot ember that burns as it
+    // flies.
     if (kind !== 'frag') {
-      const tint = kind === 'flash' ? 0xf2f6ff : kind === 'gl' ? 0x9bb35a : 0x9aa6b2;
-      mesh.material = new ENG.MeshStandardMaterial({ color: tint, roughness: 0.5, metalness: 0.35, emissive: tint, emissiveIntensity: 0.35 });
+      const tint =
+        kind === 'flash' ? 0xf2f6ff : kind === 'gl' ? 0x9bb35a : kind === 'flare' ? 0xff6a24 : 0x9aa6b2;
+      mesh.material = new ENG.MeshStandardMaterial({
+        color: tint,
+        roughness: 0.5,
+        metalness: 0.35,
+        emissive: tint,
+        emissiveIntensity: kind === 'flare' ? 2.4 : 0.35,
+      });
+    }
+    // A flare is a light as well as a round: its lamp rides with the mesh, so it
+    // is freed with it and lights the walls it passes.
+    if (kind === 'flare') {
+      const lamp = new ENG.PointLight(0xff7a2a, 7, 9, 2);
+      mesh.add(lamp);
     }
     this.grenades.push({ mesh, path, startMs, fuseMs: Math.max(80, fuseMs), kind });
   }
@@ -4732,7 +4749,7 @@ export class Game {
     }
   }
 
-  private explodeGrenade(pos: GrenadeVec, kind: 'frag' | 'flash' | 'smoke' | 'gl' = 'frag') {
+  private explodeGrenade(pos: GrenadeVec, kind: 'frag' | 'flash' | 'smoke' | 'gl' | 'flare' = 'frag') {
     if (kind === 'smoke') {
       this.spawnSmoke(pos);
       this.audio.play('reload-ready', 0.35);
@@ -4746,6 +4763,14 @@ export class Game {
       return;
     }
     const at = new ENG.Vector3(pos.x, pos.y, pos.z);
+    // A flare bursts as a hot, small pop: a bright flash and a little damage,
+    // not the dirt-and-fire of a grenade.
+    if (kind === 'flare') {
+      this.effects.spawnHitFlash(this.scene, at, 0xffa451);
+      this.audio.play('fire', 0.4);
+      this.blastBots(pos, FLARE_RADIUS, FLARE_MAX_DAMAGE, FLARE_MIN_DAMAGE);
+      return;
+    }
     this.spawnKillEffect(at, false, this.killEffectStyle);
     this.audio.play('kill', 0.45);
     this.addShake(SHAKE_KILL * 0.7);
@@ -4967,7 +4992,7 @@ export class Game {
     ox: number; oy: number; oz: number;
     vx: number; vy: number; vz: number;
     fuseMs: number;
-    kind: 'frag' | 'flash' | 'smoke' | 'gl';
+    kind: 'frag' | 'flash' | 'smoke' | 'gl' | 'flare';
   }) {
     if (this.replay || this.disposed) return;
     const fuseS = Math.max(0.05, g.fuseMs / 1000);
@@ -5037,17 +5062,20 @@ export class Game {
     this.emitHud();
   }
 
-  // ── Grenade launcher ─────────────────────────────────────────────────────
-  // A lobbed 40 mm round: it flies the shared frag arc (game/grenade.ts) at a
-  // higher muzzle speed and bursts where the arc ends, so it clears cover and
-  // lands behind it. The local blast resolves against bots / training; online
-  // the server runs the same curve from the validated shot and owns the damage,
-  // so the client never names the blast point.
-  private fireGrenadeLauncher() {
+  // ── Lobbed guns (grenade launcher / flare gun) ───────────────────────────
+  // Both fire a round that flies the shared frag arc (game/grenade.ts) and
+  // bursts where the arc ends, so it clears cover and lands behind it. Only the
+  // flight numbers differ (lobbedSpec in constants.ts): the launcher lobs a
+  // heavy 40 mm round, the flare gun a smaller, faster one. The local blast
+  // resolves against bots / training; online the server runs the same curve from
+  // the validated shot and owns the damage, so the client never names the point.
+  private fireLobbed(weapon: 'gl' | 'flare') {
+    const spec = lobbedSpec(weapon);
+    if (!spec) return;
     if (!this.locked || this.spectator || this.killcam || this.matchOver || this.replay) return;
-    if (this.cooldownLeft('gl') > 0) return;
-    if (!this.spendRound('gl')) return;
-    const stats = WEAPONS.gl;
+    if (this.cooldownLeft(weapon) > 0) return;
+    if (!this.spendRound(weapon)) return;
+    const stats = WEAPONS[weapon];
     this.tmpEuler.set(this.player.pitch, this.player.yaw, 0, 'YXZ');
     this.tmpForward.set(0, 0, -1).applyEuler(this.tmpEuler);
     const muzzle = new ENG.Vector3(
@@ -5057,13 +5085,13 @@ export class Game {
     ).addScaledVector(this.tmpForward, 0.4);
     const o: Vec3 = { x: muzzle.x, y: muzzle.y, z: muzzle.z };
     const d: Vec3 = { x: this.tmpForward.x, y: this.tmpForward.y, z: this.tmpForward.z };
-    const vel = grenadeVelocity(d, GL_SPEED);
-    const path = grenadePath(o, vel, GL_FUSE_S, this.map.boxes);
+    const vel = grenadeVelocity(d, spec.speed);
+    const path = grenadePath(o, vel, spec.fuseS, this.map.boxes);
     const end = path[path.length - 1];
 
     this.weapon.cooldown = stats.cooldown;
     this.weapon.cooldownTotal = stats.cooldown;
-    this.setWeaponCooldown('gl', this.weapon.cooldown, this.weapon.cooldownTotal);
+    this.setWeaponCooldown(weapon, this.weapon.cooldown, this.weapon.cooldownTotal);
     this.localRespawnInvuln = 0; // firing ends your spawn grace, like any shot
     this.playerShotsFired += 1;
     this.fireWasAirborne = !this.player.onGround;
@@ -5072,11 +5100,11 @@ export class Game {
     this.addShake(SHAKE_FIRE * 1.1);
     this.audio.play('fire', 0.55);
     this.audio.chargeStart(this.weapon.cooldown);
-    this.effects.spawnMuzzleFlash(this.scene, muzzle, 0xffd27a, this.tmpForward, true);
+    this.effects.spawnMuzzleFlash(this.scene, muzzle, weapon === 'flare' ? 0xff8a3c : 0xffd27a, this.tmpForward, true);
     this.recorder.logShot({ origin: o, end, killerId: 'you' });
     this.bots?.hearShot(o, end, 'player', this.localTeam);
-    this.spawnGrenade(path, performance.now(), GL_FUSE_S * 1000, 'gl');
-    this.net?.sendShot({ x: o.x, y: o.y, z: o.z }, d, stats.range, 'gl');
+    this.spawnGrenade(path, performance.now(), spec.fuseS * 1000, weapon);
+    this.net?.sendShot({ x: o.x, y: o.y, z: o.z }, d, stats.range, weapon);
     this.emitHud();
   }
 
@@ -5280,9 +5308,9 @@ export class Game {
       this.fireRocket();
       return;
     }
-    // The launcher lobs its round on the shared frag arc.
-    if (fireWeapon === 'gl') {
-      this.fireGrenadeLauncher();
+    // The launcher and the flare gun lob their round on the shared frag arc.
+    if (isLobbedGun(fireWeapon)) {
+      this.fireLobbed(fireWeapon);
       return;
     }
     const isMelee = isMeleeWeapon(fireWeapon);

@@ -624,6 +624,74 @@ function gl(hi: boolean): GunPlan {
   return { parts: p.parts, muzzle: [0, 0.055, -0.6], accent: 0xc8ff5a };
 }
 
+// Uzi: a compact spray SMG — a slab receiver under a squared top cover, a
+// short shrouded barrel, a long straight magazine ahead of the grip and a stub
+// of a stock at the rear. Smaller and boxier than any primary, so it reads as a
+// sidearm in hand.
+function uzi(hi: boolean): GunPlan {
+  const p = new Plan();
+  p.add('body', chamferBox(0.05, 0.07, 0.3, 0.006), [0, 0.072, -0.1]);
+  p.add('metal', chamferBox(0.046, 0.016, 0.31, 0.004), [0, 0.113, -0.1]);
+  // Barrel in a slotted shroud, with a crowned muzzle.
+  p.add('metal', cylZ(0.017, 0.017, 0.1, 12), [0, 0.076, -0.275]);
+  p.add('dark', cylZ(0.026, 0.026, 0.09, 12), [0, 0.076, -0.255]);
+  p.add('steel', torusZ(0.021, 0.004, 6, 14), [0, 0.076, -0.322]);
+  // Long straight magazine ahead of the grip, plus its base plate.
+  p.add('dark', chamferBox(0.036, 0.2, 0.05, 0.006), [0, -0.045, -0.16], [0.06, 0, 0]);
+  p.add('steel', chamferBox(0.038, 0.014, 0.052, 0.003), [0, -0.142, -0.166], [0.06, 0, 0]);
+  // Grip, frame web, trigger guard, rear stock stub.
+  p.add('dark', chamferBox(0.042, 0.13, 0.06, 0.008), [0, -0.05, 0.01], [0.28, 0, 0]);
+  p.add('body', chamferBox(0.05, 0.05, 0.08, 0.006), [0, 0.03, 0.03]);
+  triggerGuard(p, { z: -0.02, len: 0.09, y: -0.02, top: 0.03, w: 0.026 });
+  triggerBlade(p, -0.02, -0.012);
+  p.add('metal', chamferBox(0.02, 0.03, 0.05, 0.004), [0, 0.08, 0.07]);
+  // Sights: a front post and a rear notch, both on the top cover.
+  p.add('metal', chamferBox(0.008, 0.014, 0.01, 0.002), [0, 0.128, -0.32]);
+  p.add('metal', chamferBox(0.03, 0.012, 0.008, 0.002), [0, 0.127, -0.02]);
+  // Slab accent stripe down each flank.
+  p.addBoth('accent', chamferBox(0.004, 0.01, 0.16, 0.001), [0.026, 0.08, -0.1]);
+  if (hi) {
+    // Ejection port, charging knob, magazine release, sling loop.
+    p.add('dark', chamferBox(0.005, 0.022, 0.06, 0.002), [0.0255, 0.084, -0.04]);
+    p.add('steel', chamferBox(0.012, 0.012, 0.014, 0.003), [-0.028, 0.115, 0.0]);
+    p.add('steel', chamferBox(0.006, 0.012, 0.03, 0.0015), [0.026, 0.05, -0.11]);
+    p.addBoth('steel', cylZ(0.005, 0.005, 0.008, 8), [0.03, 0.02, 0.06], [0, Math.PI / 2, 0]);
+  }
+  return { parts: p.parts, muzzle: [0, 0.076, -0.33], accent: 0xffb066, packageScale: 1.3 };
+}
+
+// Flare gun: a break-action flare pistol — one fat tube with a collared muzzle,
+// a hinged breech, a stubby hammer and a steep grip. The accent band at the
+// muzzle is the one hot colour on an otherwise plain gun.
+function flare(hi: boolean): GunPlan {
+  const p = new Plan();
+  p.add('metal', cylZ(0.04, 0.04, 0.26, 14), [0, 0.085, -0.14]);
+  p.add('dark', cylZ(0.047, 0.047, 0.05, 14), [0, 0.085, -0.285]);
+  p.add('metal', torusZ(0.046, 0.006, 6, 16), [0, 0.085, -0.312]);
+  // Hinged breech block with its pin across the frame.
+  p.add('body', chamferBox(0.058, 0.09, 0.09, 0.008), [0, 0.06, 0.03]);
+  p.addBoth('steel', cylZ(0.008, 0.008, 0.062, 8), [0, 0.03, 0.0], [0, Math.PI / 2, 0]);
+  // Frame web, angled grip, guard, hammer spur.
+  p.add('body', chamferBox(0.04, 0.05, 0.09, 0.006), [0, 0.02, 0.04]);
+  p.add('dark', chamferBox(0.044, 0.15, 0.062, 0.008), [0, -0.06, 0.075], [0.38, 0, 0]);
+  p.add('dark', chamferBox(0.046, 0.012, 0.06, 0.004), [0, -0.135, 0.105], [0.38, 0, 0]);
+  triggerGuard(p, { z: 0.0, len: 0.09, y: -0.02, top: 0.028, w: 0.026 });
+  triggerBlade(p, 0.0, -0.012);
+  p.add('metal', chamferBox(0.014, 0.03, 0.02, 0.003), [0, 0.115, 0.05], [-0.35, 0, 0]);
+  // Bead sight up front, accent band behind the collar.
+  p.add('metal', chamferBox(0.008, 0.012, 0.01, 0.002), [0, 0.128, -0.25]);
+  p.add('accent', torusZ(0.041, 0.005, 6, 14), [0, 0.085, -0.23]);
+  if (hi) {
+    p.add('accent', chamferBox(0.005, 0.008, 0.07, 0.001), [0, 0.128, -0.06]);
+    bolts(p, 'steel', [[0.032, 0.085, -0.2], [-0.032, 0.085, -0.2]], 0.0032, 'x');
+    for (let i = 0; i < 3; i++) {
+      const f = inFrame([0, -0.06, 0.075], [0.38, 0, 0], [0, 0.02 - i * 0.024, -0.032]);
+      p.add('dark', chamferBox(0.036, 0.006, 0.007, 0.002), f.at, f.rot);
+    }
+  }
+  return { parts: p.parts, muzzle: [0, 0.085, -0.34], accent: 0xff5a1f, packageScale: 1.25 };
+}
+
 const PLANS: Record<Exclude<GunId, 'rail'>, (hi: boolean) => GunPlan> = {
   rifle,
   shotgun,
@@ -632,6 +700,8 @@ const PLANS: Record<Exclude<GunId, 'rail'>, (hi: boolean) => GunPlan> = {
   gl,
   handgun,
   revolver,
+  uzi,
+  flare,
 };
 
 // ── Build ───────────────────────────────────────────────────────────────────

@@ -3218,6 +3218,8 @@ const WEAPON_PIP_LABEL: Record<HudState['weapon'], string> = {
   gl: 'Launch',
   handgun: 'Pistol',
   revolver: 'Revolv',
+  uzi: 'Uzi',
+  flare: 'Flare',
   blade: 'Blade',
   katana: 'Katan',
   shield: 'Shield',

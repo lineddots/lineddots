@@ -48,11 +48,8 @@ import {
   ROCKET_MIN_DAMAGE,
   ROCKET_RADIUS,
   ROCKET_SPEED,
-  GL_FUSE_S,
-  GL_MAX_DAMAGE,
-  GL_MIN_DAMAGE,
-  GL_RADIUS,
-  GL_SPEED,
+  isLobbedGun,
+  lobbedSpec,
   gunGameWeapon,
   shotgunDirections,
   modeCapacity,
@@ -654,7 +651,7 @@ const TRAP_PLANT_COOLDOWN_MS = 5_000;
 // The held-item ids the client may report for the 3rd-person model (see
 // Game.heldWeaponId). Anything else is ignored.
 const HELD_ITEM_IDS = new Set([
-  'rail', 'rifle', 'shotgun', 'sniper', 'rpg', 'gl', 'handgun', 'revolver',
+  'rail', 'rifle', 'shotgun', 'sniper', 'rpg', 'gl', 'handgun', 'revolver', 'uzi', 'flare',
   'blade', 'katana', 'shield', 'frag', 'medkit', 'flash', 'smoke',
 ]);
 
@@ -2769,7 +2766,13 @@ export function attachLinedWs(wss: WebSocketServer) {
     // client's per-slot cooldowns).
     const cooldownMs = stats.cooldown * 1000;
     const sinceShotMs = now - (shooter.lastShotMs.get(weapon) ?? 0);
-    if (sinceShotMs < cooldownMs - FIRE_RATE_TOLERANCE_MS) {
+    // The jitter slack must never eat a fast weapon's whole cooldown, or the gate
+    // stops policing it (an Uzi at 75 ms would let a modified client stream).
+    // Every gun with a cooldown of 100 ms or more keeps the full 80 ms slack, so
+    // no existing weapon's feel changes; only a very fast one (the 75 ms Uzi)
+    // loses some, and still keeps a few ms for network jitter.
+    const toleranceMs = Math.min(FIRE_RATE_TOLERANCE_MS, Math.max(0, cooldownMs - 20));
+    if (sinceShotMs < cooldownMs - toleranceMs) {
       if (now - shooter.fireGraceMs >= FIRE_GRACE_MS) {
         shooter.fireGraceMs = now;
       } else {
@@ -2951,14 +2954,17 @@ export function attachLinedWs(wss: WebSocketServer) {
       return;
     }
 
-    // The grenade launcher lobs its round on the shared frag arc. The server
-    // runs the same simulation from the validated origin + aim, so the burst
-    // point is the server's; the room is told the arc to draw. Like the frag,
-    // the round has no self-damage, and cover still eats the blast below.
-    if (weapon === 'gl') {
-      const velocity = grenadeVelocity(direction, GL_SPEED);
-      const burst = grenadeBlast(origin, velocity, GL_FUSE_S, boxes);
-      const fuseMs = Math.max(40, Math.round(GL_FUSE_S * 1000));
+    // The lobbed guns (grenade launcher, flare gun) fire their round on the
+    // shared frag arc. The server runs the same simulation from the validated
+    // origin + aim, so the burst point is the server's; the room is told the arc
+    // to draw. Like the frag, the round has no self-damage, and cover still eats
+    // the blast below.
+    if (isLobbedGun(weapon)) {
+      const lob = lobbedSpec(weapon);
+      if (!lob) return;
+      const velocity = grenadeVelocity(direction, lob.speed);
+      const burst = grenadeBlast(origin, velocity, lob.fuseS, boxes);
+      const fuseMs = Math.max(40, Math.round(lob.fuseS * 1000));
       broadcastRoom(
         room,
         {
@@ -2971,7 +2977,7 @@ export function attachLinedWs(wss: WebSocketServer) {
           vy: velocity.y,
           vz: velocity.z,
           fuseMs,
-          kind: 'gl',
+          kind: weapon, // the client draws a 40 mm round or a burning flare
         },
         shooter.id,
       );
@@ -2999,7 +3005,7 @@ export function attachLinedWs(wss: WebSocketServer) {
           const oy = cy - burst.y;
           const oz = cz - burst.z;
           const d = Math.hypot(ox, oy, oz);
-          if (d > GL_RADIUS) continue;
+          if (d > lob.radius) continue;
 
           // Cover eats the blast: a wall between the burst and the body blocks it.
           let blocked = false;
@@ -3015,8 +3021,8 @@ export function attachLinedWs(wss: WebSocketServer) {
           }
           if (blocked) continue;
 
-          const falloff = 1 - d / GL_RADIUS;
-          const damage = Math.round(GL_MIN_DAMAGE + (GL_MAX_DAMAGE - GL_MIN_DAMAGE) * falloff);
+          const falloff = 1 - d / lob.radius;
+          const damage = Math.round(lob.minDamage + (lob.maxDamage - lob.minDamage) * falloff);
           victim.hp = Math.max(0, victim.hp - damage);
           sendRaw(victim.socket, {
             type: 'damage',

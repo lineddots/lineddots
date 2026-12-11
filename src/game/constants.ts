@@ -135,7 +135,7 @@ export const PLAYER_MAX_HP = 100;
 // secondary is always a sidearm. Keeping the pools apart means a loadout is
 // always legal, with no duplicate-swap juggling.
 export type PrimaryGunId = 'rail' | 'rifle' | 'shotgun' | 'sniper' | 'rpg' | 'gl';
-export type SecondaryGunId = 'handgun' | 'revolver';
+export type SecondaryGunId = 'handgun' | 'revolver' | 'uzi' | 'flare';
 export type GunId = PrimaryGunId | SecondaryGunId;
 // Slot 3 is a melee weapon: the blade (balanced), the katana (a timed parry
 // that deflects a frontal shot) or the riot shield (a held block that breaks).
@@ -197,8 +197,43 @@ export const GL_FUSE_S = 1.1;
 export const GL_RADIUS = 3.6; // m
 export const GL_MAX_DAMAGE = 100; // at the centre
 export const GL_MIN_DAMAGE = 30; // at the rim
+
+// ── Flare gun ───────────────────────────────────────────────────────────────
+// A sidearm that lobs a bright, slow-burning flare on the SAME arc simulation
+// the launcher uses (game/grenade.ts). It marks and chips rather than kills: a
+// small burst with low damage. The server derives the burst point from the
+// validated shot, exactly as it does for a launcher round.
+export const FLARE_SPEED = 30; // m/s along the aim
+export const FLARE_FUSE_S = 1.0;
+export const FLARE_RADIUS = 1.8; // m
+export const FLARE_MAX_DAMAGE = 30; // at the centre
+export const FLARE_MIN_DAMAGE = 8; // at the rim
+
+// The two guns that fire a lobbed round on the shared frag arc. One map keeps
+// the client's fire code and the server's blast resolution on the same numbers;
+// the stats table's `damage` is the burst's centre value.
+export type LobbedGunId = 'gl' | 'flare';
+export type LobbedSpec = {
+  speed: number; // muzzle speed along the aim (m/s)
+  fuseS: number; // seconds from the shot to the burst
+  radius: number; // burst radius (m)
+  maxDamage: number; // at the centre
+  minDamage: number; // at the rim
+};
+export function lobbedSpec(w: WeaponId): LobbedSpec | null {
+  if (w === 'gl') {
+    return { speed: GL_SPEED, fuseS: GL_FUSE_S, radius: GL_RADIUS, maxDamage: GL_MAX_DAMAGE, minDamage: GL_MIN_DAMAGE };
+  }
+  if (w === 'flare') {
+    return { speed: FLARE_SPEED, fuseS: FLARE_FUSE_S, radius: FLARE_RADIUS, maxDamage: FLARE_MAX_DAMAGE, minDamage: FLARE_MIN_DAMAGE };
+  }
+  return null;
+}
+export function isLobbedGun(w: WeaponId): w is LobbedGunId {
+  return w === 'gl' || w === 'flare';
+}
 export const PRIMARY_GUNS: readonly PrimaryGunId[] = ['rail', 'rifle', 'shotgun', 'sniper', 'rpg', 'gl'];
-export const SECONDARY_GUNS: readonly SecondaryGunId[] = ['handgun', 'revolver'];
+export const SECONDARY_GUNS: readonly SecondaryGunId[] = ['handgun', 'revolver', 'uzi', 'flare'];
 export const GUN_ORDER: readonly GunId[] = [...PRIMARY_GUNS, ...SECONDARY_GUNS];
 export const MELEE_IDS: readonly MeleeId[] = ['blade', 'katana', 'shield'];
 export const UTILITY_IDS: readonly UtilityId[] = ['frag', 'medkit', 'flash', 'smoke'];
@@ -239,6 +274,12 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
   // Sidearms: the handgun is fast and forgiving, the revolver hits like a truck.
   handgun: { id: 'handgun', name: 'Handgun', damage: 26, headshotDamage: 40, cooldown: 0.26, range: 90, mag: 12, reload: 1.2 },
   revolver: { id: 'revolver', name: 'Revolver', damage: 55, headshotDamage: 95, cooldown: 0.8, range: 110, mag: 6, reload: 1.8 },
+  // Uzi: the spray sidearm. A weak, fast stream that wins a close fight and
+  // loses one past mid; 32 rounds is a whole engagement, then a reload.
+  uzi: { id: 'uzi', name: 'Uzi', damage: 12, headshotDamage: 18, cooldown: 0.075, range: 60, auto: true, mag: 32, reload: 1.6 },
+  // Flare gun: a lobbed burning marker (see FLARE_* above). The table's damage
+  // is the burst's centre value; the server applies the falloff.
+  flare: { id: 'flare', name: 'Flare Gun', damage: FLARE_MAX_DAMAGE, headshotDamage: FLARE_MAX_DAMAGE, cooldown: 1.0, range: 70, mag: 3, reload: 2.0 },
   // Melee: a short, hard-hitting swing. Range is eye-to-hitbox, so you have to
   // close the distance; a hit is a hit (no headshot bonus).
   // The blade has no magazine (the fields are unused; melee never spends a round).
@@ -297,11 +338,11 @@ export function primaryGunById(v: unknown): PrimaryGunId {
 }
 
 export function secondaryGunById(v: unknown): SecondaryGunId {
-  return v === 'revolver' ? 'revolver' : 'handgun';
+  return v === 'revolver' || v === 'uzi' || v === 'flare' ? v : 'handgun';
 }
 
 export function gunById(v: unknown): GunId {
-  if (v === 'handgun' || v === 'revolver') return v;
+  if (v === 'handgun' || v === 'revolver' || v === 'uzi' || v === 'flare') return v;
   return primaryGunById(v);
 }
 
