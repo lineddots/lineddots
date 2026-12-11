@@ -39,18 +39,18 @@ catalog:
   bingo: ^0.16.0
   cac: ^7.1.0
   consola: ^3.4.2
-  cross-spawn: ^7.0.5
+  cross-spawn: ^7.1.1
   detect-indent: ^7.0.2
   detect-newline: ^4.0.1
   emnapi: 2.0.0-beta.2
   execa: ^9.2.0
   fresh-import: ^0.2.1
-  glob: ^14.0.0
+  glob: ^14.0.7
   jsonc-parser: ^3.3.1
   # Kept in lockstep with the bundled @tsdown/css by .github/scripts/upgrade-deps.ts
   lightningcss: ^1.33.0
   lint-staged: ^17.6.3
-  minimatch: ^11.0.0
+  minimatch: ^11.0.10
   nanotar: ^0.3.0
   oxc-parser: =0.161.0
   oxfmt: =0.81.0
