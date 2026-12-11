@@ -53,7 +53,7 @@ import {
   searchPlayers,
   startConcurrencySampler,
 } from './admin-metrics';
-import { adminEndMatch, adminKickFromMatch, kickAccount, liveAdminMatches } from './lined-game';
+import { adminEndMatch, adminKickFromMatch, adminUpdateMatch, kickAccount, liveAdminMatches } from './lined-game';
 import { anticheatSnapshot } from './anticheat';
 import { enforcementDefault, enforcementSnapshot, setEnforcementEnabled } from './anticheat-enforce';
 import { analysePlayer } from './player-analysis';
@@ -567,6 +567,34 @@ adminRouter.post('/matches/:id/kick', (req, res) => {
     actorName: admin.username,
     targetId: clientId,
     detail: { roomId: String(req.params.id) },
+    ip: clientIp(req),
+  });
+  res.json({ ok: true });
+});
+
+adminRouter.post('/matches/:id/update', (req, res) => {
+  if (denyToken(req, res)) return;
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  const patch: { mapId?: string; capacity?: number; isPublic?: boolean } = {};
+  if (typeof b.mapId === 'string' && b.mapId) patch.mapId = b.mapId.slice(0, 40);
+  if (typeof b.capacity === 'number' && Number.isFinite(b.capacity)) patch.capacity = b.capacity;
+  if (typeof b.isPublic === 'boolean') patch.isPublic = b.isPublic;
+  if (Object.keys(patch).length === 0) {
+    res.status(400).json({ error: 'nothing_to_update' });
+    return;
+  }
+  const r = adminUpdateMatch(String(req.params.id), patch);
+  if (!r.ok) {
+    res.status(r.error === 'not_found' ? 404 : 400).json(r);
+    return;
+  }
+  const admin = (req as unknown as AdminRequest).admin;
+  logEvent({
+    event: 'admin.match_update',
+    actorId: admin.id,
+    actorName: admin.username,
+    targetId: String(req.params.id),
+    detail: patch,
     ip: clientIp(req),
   });
   res.json({ ok: true });

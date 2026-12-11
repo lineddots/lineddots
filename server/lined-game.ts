@@ -876,10 +876,17 @@ export type AdminLiveMatch = {
   matchStartAt: number;
   players: AdminLiveMatchPlayer[];
 };
+// A staff edit to a live room. A new map restarts the match on it with fresh
+// scores (the same reset a map vote does); capacity/visibility apply at once.
+export type AdminMatchUpdate = { mapId?: string; capacity?: number; isPublic?: boolean };
+export type AdminMatchUpdateResult =
+  | { ok: true }
+  | { ok: false; error: 'not_found' | 'bad_map' | 'bad_capacity' };
 type MatchControl = {
   list(): AdminLiveMatch[];
   kick(roomId: string, clientId: string): 'ok' | 'not_found';
   end(roomId: string): 'ok' | 'not_found';
+  update(roomId: string, patch: AdminMatchUpdate): AdminMatchUpdateResult;
 };
 let matchControl: MatchControl | null = null;
 export function liveAdminMatches(): AdminLiveMatch[] {
@@ -890,6 +897,9 @@ export function adminKickFromMatch(roomId: string, clientId: string): 'ok' | 'no
 }
 export function adminEndMatch(roomId: string): 'ok' | 'not_found' {
   return matchControl?.end(roomId) ?? 'not_found';
+}
+export function adminUpdateMatch(roomId: string, patch: AdminMatchUpdate): AdminMatchUpdateResult {
+  return matchControl?.update(roomId, patch) ?? { ok: false, error: 'not_found' };
 }
 
 export function attachLinedWs(wss: WebSocketServer) {
@@ -4667,6 +4677,32 @@ export function attachLinedWs(wss: WebSocketServer) {
       broadcastRoomList();
       schedulePresence();
       return 'ok';
+    },
+    update(roomId, patch) {
+      const room = rooms.get(roomId);
+      if (!room) return { ok: false, error: 'not_found' };
+      if (patch.capacity !== undefined) {
+        const maxCap = modeCapacity(room.mode);
+        const cap =
+          room.mode === 'duel' || room.isRanked
+            ? 2
+            : clampInt(patch.capacity, 2, maxCap, maxCap);
+        if (cap < room.members.size) return { ok: false, error: 'bad_capacity' };
+        room.capacity = cap;
+      }
+      if (patch.isPublic !== undefined) room.isPublic = patch.isPublic;
+      if (patch.mapId && patch.mapId !== room.mapId) {
+        if (!mapPoolForMode(room.mode).includes(patch.mapId)) {
+          return { ok: false, error: 'bad_map' };
+        }
+        // Reuse the vote reset: new map, cleared traps/replay, fresh scores and
+        // a per-client respawn, so nobody keeps an old-map position.
+        room.vote = { options: [patch.mapId], votes: new Map(), endsAt: 0, winnerId: null, winnerTeam: null };
+        resolveVote(room);
+      } else {
+        broadcastRoomList();
+      }
+      return { ok: true };
     },
   };
 
