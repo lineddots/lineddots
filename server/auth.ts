@@ -41,18 +41,91 @@ export function adminUsernamesFromEnv(): string[] {
 const SESSION_COOKIE = 'igsession';
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,20}$/;
 
-const cookieOpts = {
+// Session cookie shape. `secure` follows NODE_ENV: a Secure cookie on a plain
+// http origin is dropped by the browser, which looks like "login works, a
+// refresh logs me out", so production must be served over https.
+const cookieBase = {
   httpOnly: true,
   sameSite: 'lax' as const,
   secure: process.env.NODE_ENV === 'production',
   maxAge: SESSION_MAX_AGE,
   path: '/',
-  // Multi-region deployments put the game nodes on sibling hostnames
-  // (eu.example.com, na.example.com). A session cookie scoped to the parent
-  // domain (COOKIE_DOMAIN=.example.com) lets a match joined on another node
-  // keep the player signed in. Unset = host-only cookie, as before.
-  ...(process.env.COOKIE_DOMAIN ? { domain: process.env.COOKIE_DOMAIN } : {}),
 };
+
+// COOKIE_DOMAIN shares one login across sibling hostnames (docs/MULTI-SERVER.md):
+// the main server at lined.win and a match server at server1.lined.win. It is
+// applied only when the request's own host is inside that domain. A value left
+// over from an older host, or `localhost`/an IP, then falls back to a host-only
+// cookie instead of one the browser rejects — a rejected cookie is a login that
+// does not survive a refresh.
+const COOKIE_DOMAIN = (process.env.COOKIE_DOMAIN ?? '').trim().replace(/^\.+/, '').toLowerCase();
+let cookieDomainWarned = false;
+
+function cookieDomainFor(req: Request): string | undefined {
+  if (!COOKIE_DOMAIN) return undefined;
+  const host = String(req.headers.host ?? '').toLowerCase().split(':')[0];
+  if (host && (host === COOKIE_DOMAIN || host.endsWith(`.${COOKIE_DOMAIN}`))) {
+    return `.${COOKIE_DOMAIN}`;
+  }
+  if (!cookieDomainWarned) {
+    cookieDomainWarned = true;
+    console.warn(
+      `[auth] COOKIE_DOMAIN=${COOKIE_DOMAIN} does not cover the host ${host || '(unknown)'}; using a host-only session cookie`,
+    );
+  }
+  return undefined;
+}
+
+let secureOnPlainHttpWarned = false;
+
+function cookieOptsFor(req: Request): {
+  httpOnly: boolean;
+  sameSite: 'lax';
+  secure: boolean;
+  maxAge: number;
+  path: string;
+  domain?: string;
+} {
+  const domain = cookieDomainFor(req);
+  // A Secure cookie is dropped on a plain http origin: the session would never
+  // be stored, so a login would not survive a refresh. Say it once instead of
+  // leaving it a mystery.
+  if (cookieBase.secure && !secureOnPlainHttpWarned) {
+    const origin = requestOrigin(req);
+    if (origin.startsWith('http://')) {
+      secureOnPlainHttpWarned = true;
+      console.warn(
+        `[auth] serving the session cookie as Secure over ${origin}; the browser drops it. Put https in front of the server.`,
+      );
+    }
+  }
+  return domain ? { ...cookieBase, domain } : { ...cookieBase };
+}
+
+// Every value of the session cookie on this request. A browser keeps more than
+// one when COOKIE_DOMAIN changed (an old host-only cookie plus the new shared
+// one), and the live session can be in either, so all are tried.
+function sessionTokensFromHeader(header: string | undefined): string[] {
+  if (!header) return [];
+  const out: string[] = [];
+  for (const part of header.split(';')) {
+    const i = part.indexOf('=');
+    if (i < 0) continue;
+    if (part.slice(0, i).trim() !== SESSION_COOKIE) continue;
+    let value = part.slice(i + 1).trim();
+    try {
+      value = decodeURIComponent(value);
+    } catch {
+      // keep the raw value
+    }
+    if (value && !out.includes(value)) out.push(value);
+  }
+  return out;
+}
+
+function sessionTokens(req: Request): string[] {
+  return sessionTokensFromHeader(req.headers.cookie);
+}
 
 let activeHashes = 0;
 async function hashPw(password: string, salt: string): Promise<Buffer> {
@@ -75,24 +148,19 @@ function genToken(): string {
 // The account id behind a request's session cookie ('' = guest). This IS the
 // progression identity used by the stats API.
 export function accountId(req: Request): string {
-  const token = req.cookies?.[SESSION_COOKIE];
-  return typeof token === 'string' ? userIdFromSession(token) : '';
+  for (const token of sessionTokens(req)) {
+    const id = userIdFromSession(token);
+    if (id) return id;
+  }
+  return '';
 }
 
 // Same, but from a raw `Cookie:` header — for the game WebSocket upgrade, which
 // doesn't go through Express's cookie parser.
 export function accountIdFromCookieHeader(header: string | undefined): string {
-  if (!header) return '';
-  for (const part of header.split(';')) {
-    const i = part.indexOf('=');
-    if (i < 0) continue;
-    if (part.slice(0, i).trim() === SESSION_COOKIE) {
-      try {
-        return userIdFromSession(decodeURIComponent(part.slice(i + 1).trim()));
-      } catch {
-        return '';
-      }
-    }
+  for (const token of sessionTokensFromHeader(header)) {
+    const id = userIdFromSession(token);
+    if (id) return id;
   }
   return '';
 }
@@ -143,10 +211,10 @@ export const publicUser = (
 
 // Start a session for an account and hand the browser its cookie. Shared by the
 // password path, the TOTP second step and passkey logins (server/auth-factors).
-export function mintSession(res: Response, userId: string): void {
+export function mintSession(req: Request, res: Response, userId: string): void {
   const token = genToken();
   createSession(token, userId, Date.now());
-  res.cookie(SESSION_COOKIE, token, cookieOpts);
+  res.cookie(SESSION_COOKIE, token, cookieOptsFor(req));
 }
 
 // Replace a forgotten password from an email reset link. A fresh salt is used
@@ -188,8 +256,7 @@ authRouter.get('/auth/me', (req, res) => {
   // A banned account has no usable session. Revocation happens when the ban is
   // applied; this is the defense-in-depth check for a session minted concurrently.
   if (user?.isBanned) {
-    const token = req.cookies?.[SESSION_COOKIE];
-    if (typeof token === 'string') deleteSession(token);
+    for (const token of sessionTokens(req)) deleteSession(token);
     res.json({ user: null });
     return;
   }
@@ -257,7 +324,7 @@ authRouter.post('/auth/recovery/redeem', (req, res) => {
   }
   const token = genToken();
   createSession(token, user.id, Date.now());
-  res.cookie(SESSION_COOKIE, token, cookieOpts);
+  res.cookie(SESSION_COOKIE, token, cookieOptsFor(req));
   logEvent({
     event: 'recovery.redeem',
     actorId: user.id,
@@ -340,7 +407,7 @@ authRouter.post('/auth/register', async (req, res, next) => {
     consumeRobotTicket(robot);
     const token = genToken();
     createSession(token, id, Date.now());
-    res.cookie(SESSION_COOKIE, token, cookieOpts);
+    res.cookie(SESSION_COOKIE, token, cookieOptsFor(req));
     logEvent({ event: 'register', actorId: id, actorName: username, ip: clientIp(req) });
     // The first account on a fresh DB is promoted to admin by createUser, so
     // report the stored flags rather than assuming a fresh account is a player.
@@ -395,7 +462,7 @@ authRouter.post('/auth/password', async (req, res, next) => {
       res.status(503).json({ error: 'auth_busy' });
       return;
     }
-    mintSession(res, id);
+    mintSession(req, res, id);
     logEvent({
       event: 'password.change',
       actorId: id,
@@ -461,7 +528,7 @@ authRouter.post('/auth/login', async (req, res, next) => {
       res.json({ twoFactor: 'totp', ticket });
       return;
     }
-    mintSession(res, user!.id);
+    mintSession(req, res, user!.id);
     logEvent({ event: 'login', actorId: user!.id, actorName: user!.username, ip: clientIp(req) });
     res.json({
       user: publicUser(
@@ -480,9 +547,13 @@ authRouter.post('/auth/login', async (req, res, next) => {
 });
 
 authRouter.post('/auth/logout', (req, res) => {
-  const token = req.cookies?.[SESSION_COOKIE];
-  if (typeof token === 'string') deleteSession(token);
-  const { maxAge: _maxAge, ...clearOptions } = cookieOpts;
-  res.clearCookie(SESSION_COOKIE, clearOptions);
+  for (const token of sessionTokens(req)) deleteSession(token);
+  // Drop the cookie in both scopes: the one this request would get, and the
+  // host-only one an earlier COOKIE_DOMAIN setting may have left behind. No
+  // maxAge here — with it Express sends Max-Age, which outranks the expiry that
+  // deletes a cookie.
+  const { maxAge: _maxAge, domain, ...hostOnly } = cookieOptsFor(req);
+  res.clearCookie(SESSION_COOKIE, domain ? { ...hostOnly, domain } : hostOnly);
+  res.clearCookie(SESSION_COOKIE, hostOnly);
   res.json({ ok: true });
 });

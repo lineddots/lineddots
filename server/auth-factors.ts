@@ -735,7 +735,7 @@ authFactorsRouter.post('/auth/passkeys/login', (req, res) => {
     return;
   }
   touchPasskey(record.id, checked.counter);
-  mintSession(res, user.id);
+  mintSession(req, res, user.id);
   logEvent({ event: 'passkey.login', actorId: user.id, actorName: user.username, ip: clientIp(req) });
   res.json({ user: userJson(publicUser(user, isPlus(user.id))) });
 });
@@ -774,7 +774,7 @@ authFactorsRouter.post('/auth/login/totp', (req, res) => {
   if (!totp?.enabled) {
     // The factor was turned off between the two steps: finish the login.
     consumeLoginTicket(hash);
-    mintSession(res, user.id);
+    mintSession(req, res, user.id);
     res.json({ user: userJson(publicUser(user, isPlus(user.id))) });
     return;
   }
@@ -795,7 +795,7 @@ authFactorsRouter.post('/auth/login/totp', (req, res) => {
     return;
   }
   consumeLoginTicket(hash);
-  mintSession(res, user.id);
+  mintSession(req, res, user.id);
   logEvent({ event: 'login', actorId: user.id, actorName: user.username, ip: clientIp(req), detail: { twoFactor: 'totp' } });
   res.json({ user: userJson(publicUser(user, isPlus(user.id))) });
 });
