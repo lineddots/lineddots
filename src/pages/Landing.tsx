@@ -82,6 +82,14 @@ export default function Landing() {
   // Launcher convention: Enter deploys straight into the menu. Never hijack the
   // key while a dialog is open (explicit state guard — don't rely on focus
   // location alone) or while focus sits on a link/button/field.
+  // Mail links carry ?reset= or ?verify=, and only the lobby (/play) reads
+  // them. New links point there already; this forwards the ones sent before.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (!q.has('reset') && !q.has('verify')) return;
+    navigate({ pathname: '/play', search: window.location.search }, { replace: true });
+  }, [navigate]);
+
   useEffect(() => {
     if (coarse || showFeedback) return;
     const onKey = (e: KeyboardEvent) => {

@@ -8,8 +8,8 @@
 // and RESEND_API_KEY must be a key with sending access. Without either, the
 // message is logged and dropped, so local dev needs no account.
 //
-// Links point at the SPA with a token in the query string (/?verify=… ,
-// /?reset=…). The page posts the token back, so a link scanner that fetches the
+// Links point at the SPA with a token in the query string (/play/?verify=… ,
+// /play/?reset=…). The page posts the token back, so a link scanner that fetches the
 // URL cannot spend it and the token never leaks in a Referer header.
 
 import { createHash, randomBytes } from 'node:crypto';
@@ -132,7 +132,8 @@ export async function sendVerifyEmail(
     console.error('[mail] could not store the verification token', err);
     return false;
   }
-  const url = `${base.replace(/\/+$/, '')}/?verify=${encodeURIComponent(token)}`;
+  // The lobby at /play is what reads the token; / is the landing page.
+  const url = `${base.replace(/\/+$/, '')}/play/?verify=${encodeURIComponent(token)}`;
   const safe = esc(username);
   const r = await sendMail({
     to: email,
@@ -160,7 +161,7 @@ export async function sendResetEmail(
     console.error('[mail] could not store the reset token', err);
     return false;
   }
-  const url = `${base.replace(/\/+$/, '')}/?reset=${encodeURIComponent(token)}`;
+  const url = `${base.replace(/\/+$/, '')}/play/?reset=${encodeURIComponent(token)}`;
   const safe = esc(username);
   const r = await sendMail({
     to: email,
