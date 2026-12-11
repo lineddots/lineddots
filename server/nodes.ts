@@ -68,19 +68,25 @@ export function liveGameNodes(now: number = Date.now()): LiveNodeRow[] {
   }
 }
 
+// The capacity the main server may fill on a machine: a console override wins
+// over what the machine reports about itself (LINED_NODE_CAPACITY).
+export function nodeCapacity(node: Pick<LiveNodeRow, 'capacity' | 'capacityOverride'>): number {
+  return node.capacityOverride ?? node.capacity;
+}
+
 // Most free slots first, then the fewest players.
 export function pickGameNode(nodes: LiveNodeRow[]): LiveNodeRow | null {
   let best: LiveNodeRow | null = null;
   for (const node of nodes) {
     // A drained machine keeps its live matches; new ones go elsewhere.
     if (node.draining) continue;
-    if (node.capacity - node.players <= 0) continue;
+    if (nodeCapacity(node) - node.players <= 0) continue;
     if (!best) {
       best = node;
       continue;
     }
-    const free = node.capacity - node.players;
-    const bestFree = best.capacity - best.players;
+    const free = nodeCapacity(node) - node.players;
+    const bestFree = nodeCapacity(best) - best.players;
     if (free > bestFree || (free === bestFree && node.players < best.players)) best = node;
   }
   return best;

@@ -176,10 +176,23 @@ its players, matches, and the time of its last beat.
 the main server places no new match there. That is how to empty a machine
 before an update.
 - **Allow matches** puts it back into placement.
-- A machine with an old beat shows as **Offline**, and its button is disabled.
-- Both actions are audit-logged (`admin.node_drain` / `admin.node_resume`).
-- A drain clears if the machine stays away for 10 minutes (its row is dropped),
-so a returning machine starts fresh.
+- **Capacity cap** (`POST /api/admin/servers/:id/capacity`, body
+`{ "capacity": 40 }` or `{ "capacity": null }`) makes placement use that number
+instead of the machine's own `LINED_NODE_CAPACITY`. It survives heartbeats, so it
+is a way to keep a machine half-empty for an hour without a restart. `null`, or
+**Use its own**, clears it.
+- **Stop all** / **Allow all** (`POST /api/admin/servers/drain`, body
+`{ "draining": true }`) drains or resumes every machine at once, for a
+fleet-wide update.
+- **Forget** (`DELETE /api/admin/servers/:id`) removes a row whose beat is older
+than 15 s. A machine that still reports is refused with 409: it would come back
+on its next beat.
+- A machine with an old beat shows as **Offline**, and its drain button is
+disabled.
+- Every action is audit-logged: `admin.node_drain` / `admin.node_resume`,
+`admin.node_capacity`, `admin.node_forget`.
+- A drain or cap clears if the machine stays away for 10 minutes (its row is
+dropped), so a returning machine starts fresh.
 
 ## 6. Limits and known gaps
 

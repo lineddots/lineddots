@@ -34,6 +34,16 @@ export async function postJSON<T>(url: string, body: object): Promise<T | null> 
   }
 }
 
+// DELETE with the same session cookie. True only on a 2xx answer.
+export async function delJSON(url: string): Promise<boolean> {
+  try {
+    const r = await apiFetch(url, { method: 'DELETE', credentials: 'same-origin' });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
 // Fetch-on-change with a retry handle. `key` changes refetch; stale responses are dropped.
 export function useLoad<T>(url: string | null, pick: (raw: unknown) => T): Load<T> & { retry: () => void } {
   const [res, setRes] = useState<{ url: string | null; n: number; load: Load<T> }>({ url, n: 0, load: { state: 'loading' } });
@@ -137,12 +147,15 @@ export type LiveMatch = {
   players: LiveMatchPlayer[];
 };
 // A game machine from the shared node registry (docs/MULTI-SERVER.md).
+// `capacity` is what the machine reports; `capacityOverride` is the staff cap
+// from the console (null = none) and is the number placement uses.
 export type GameServer = {
   nodeId: string;
   url: string;
   players: number;
   rooms: number;
   capacity: number;
+  capacityOverride: number | null;
   updatedAt: number;
   draining: boolean;
   online: boolean;

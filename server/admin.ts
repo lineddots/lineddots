@@ -27,6 +27,9 @@ import {
   getRetention,
   getWeeklyChallengeStats,
   listAllNodes,
+  forgetNode,
+  setAllNodesDraining,
+  setNodeCapacity,
   listBannedAccounts,
   listFeedback,
   adminCount,
@@ -624,8 +627,10 @@ adminRouter.post('/matches/:id/end', (req, res) => {
 // ── Game servers (docs/MULTI-SERVER.md) ────────────────────────────────────
 // The machines that run matches, from the shared node registry. A drain keeps
 // the matches already running on a machine and stops the main server placing
-// new ones there, which is how a machine is emptied before an update. A machine
-// whose beat is old is shown as offline. Session-only and audit-logged.
+// new ones there, which is how a machine is emptied before an update. A capacity
+// override caps a machine below what it reports about itself. A row that stopped
+// reporting can be forgotten. A machine whose beat is old is shown as offline.
+// Session-only and audit-logged.
 adminRouter.get('/servers', (_req, res) => {
   const now = Date.now();
   res.json({
@@ -634,6 +639,87 @@ adminRouter.get('/servers', (_req, res) => {
       online: now - n.updatedAt <= NODE_TTL_MS,
     })),
   });
+});
+
+// The largest override accepted: well above any real deployment's capacity, low
+// enough that a typo cannot make one machine the target for every match.
+const MAX_NODE_CAPACITY = 100_000;
+
+// Stop or allow new matches everywhere in one click (a fleet-wide update).
+adminRouter.post('/servers/drain', (req, res) => {
+  if (denyToken(req, res)) return;
+  const draining = ((req.body ?? {}) as Record<string, unknown>).draining;
+  if (typeof draining !== 'boolean') {
+    res.status(400).json({ error: 'draining_required' });
+    return;
+  }
+  const nodes = setAllNodesDraining(draining);
+  const admin = (req as unknown as AdminRequest).admin;
+  logEvent({
+    event: draining ? 'admin.node_drain' : 'admin.node_resume',
+    actorId: admin.id,
+    actorName: admin.username,
+    detail: { all: true, nodes },
+    ip: clientIp(req),
+  });
+  res.json({ ok: true, draining, nodes });
+});
+
+// Cap a machine below its own LINED_NODE_CAPACITY (null clears the cap). The
+// main server decides placement from this number, so it is how staff take a
+// machine out of rotation for the afternoon without touching its config.
+adminRouter.post('/servers/:id/capacity', (req, res) => {
+  if (denyToken(req, res)) return;
+  const raw = ((req.body ?? {}) as Record<string, unknown>).capacity;
+  let capacity: number | null = null;
+  if (raw !== null) {
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+      res.status(400).json({ error: 'capacity_required' });
+      return;
+    }
+    capacity = Math.round(raw);
+    if (capacity < 1 || capacity > MAX_NODE_CAPACITY) {
+      res.status(400).json({ error: 'bad_capacity', max: MAX_NODE_CAPACITY });
+      return;
+    }
+  }
+  const nodeId = String(req.params.id).slice(0, 64);
+  if (!setNodeCapacity(nodeId, capacity)) {
+    res.status(404).json({ error: 'not_found' });
+    return;
+  }
+  const admin = (req as unknown as AdminRequest).admin;
+  logEvent({
+    event: 'admin.node_capacity',
+    actorId: admin.id,
+    actorName: admin.username,
+    targetId: nodeId,
+    detail: { capacity },
+    ip: clientIp(req),
+  });
+  res.json({ ok: true, nodeId, capacityOverride: capacity });
+});
+
+// Forget a machine that stopped reporting (it was removed from the fleet). A
+// machine that is still beating is refused: it would show up again in 5 s
+// anyway, and the console would look broken.
+adminRouter.delete('/servers/:id', (req, res) => {
+  if (denyToken(req, res)) return;
+  const nodeId = String(req.params.id).slice(0, 64);
+  const r = forgetNode(nodeId);
+  if (r !== 'ok') {
+    res.status(r === 'not_found' ? 404 : 409).json({ error: r === 'not_found' ? 'not_found' : 'live' });
+    return;
+  }
+  const admin = (req as unknown as AdminRequest).admin;
+  logEvent({
+    event: 'admin.node_forget',
+    actorId: admin.id,
+    actorName: admin.username,
+    targetId: nodeId,
+    ip: clientIp(req),
+  });
+  res.json({ ok: true, nodeId });
 });
 
 adminRouter.post('/servers/:id/draining', (req, res) => {
