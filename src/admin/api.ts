@@ -136,6 +136,17 @@ export type LiveMatch = {
   matchStartAt: number;
   players: LiveMatchPlayer[];
 };
+// A game machine from the shared node registry (docs/MULTI-SERVER.md).
+export type GameServer = {
+  nodeId: string;
+  url: string;
+  players: number;
+  rooms: number;
+  capacity: number;
+  updatedAt: number;
+  draining: boolean;
+  online: boolean;
+};
 export type PlayerRow = {
   id: string;
   userName: string;

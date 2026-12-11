@@ -137,11 +137,24 @@ LINED_NETWORK_ORIGINS=https://lined.win,https://server1.lined.win
 TUNNEL_TOKEN=<token of tunnel server1>
 ```
 
-Game server 2 is the same with `server2.lined.win` and its own region and token.
+Game server 2 is the same with `server2.lined.win` and its own token.
 
 Wire the machines so the main server can reach each game server's hostname. The
 public hostname works; a private network between the machines is better, because
 the room request then never leaves it.
+
+### Login does not survive a refresh
+
+- `COOKIE_DOMAIN` must cover the address bar. `.lined.win` with the site on
+  `localhost`, an IP, or another domain makes the browser drop the cookie. A
+  value that does not cover the request host now falls back to a host-only
+  cookie, and the server logs `COOKIE_DOMAIN=… does not cover the host …` once.
+- The site must be https. A `Secure` cookie on `http://` is dropped. The server
+  logs `serving the session cookie as Secure over http://…` once.
+- An old cookie can sit beside the new one. The server tries every `igsession`
+  value it receives, and logout clears both the domain and host-only cookie.
+- To check: read the `Set-Cookie` header of the login response, and the
+  `igsession` cookie in the browser's storage.
 
 ## 5. What runs where
 
@@ -153,6 +166,20 @@ the room request then never leaves it.
 | Ranked duels | The node that holds the ranked queue, so the main server today |
 | Private / invite rooms | The node that made them, so the main server today |
 | Room list | Shared: every machine publishes its rooms to `lined_live_room` |
+
+### Managing game servers from the console
+
+**/admin → Operate → Servers** lists every machine in the node registry with
+its players, matches, and the time of its last beat.
+
+- **Stop new matches** drains a machine: the matches running there finish, and
+the main server places no new match there. That is how to empty a machine
+before an update.
+- **Allow matches** puts it back into placement.
+- A machine with an old beat shows as **Offline**, and its button is disabled.
+- Both actions are audit-logged (`admin.node_drain` / `admin.node_resume`).
+- A drain clears if the machine stays away for 10 minutes (its row is dropped),
+so a returning machine starts fresh.
 
 ## 6. Limits and known gaps
 

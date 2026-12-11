@@ -3677,20 +3677,41 @@ CREATE TABLE IF NOT EXISTS lined_node (
   players    INTEGER NOT NULL,
   rooms      INTEGER NOT NULL,
   capacity   INTEGER NOT NULL,
+  draining   INTEGER NOT NULL DEFAULT 0, -- 1 = keep its matches, place no new ones
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_node_updated ON lined_node(updated_at);
 `);
 
+// The drain flag arrived with the console's Servers tab; a store created before
+// it gets the column on boot.
+{
+  const cols = new Set(
+    (sqlite.prepare(`PRAGMA table_info(lined_node)`).all() as { name: string }[]).map(
+      (r) => r.name,
+    ),
+  );
+  if (!cols.has('draining')) addColumn('lined_node', 'draining INTEGER NOT NULL DEFAULT 0');
+}
+
 const nodeClearStmt = sqlite.prepare(`DELETE FROM lined_node WHERE node_id = ?`);
 const nodeInsertStmt = sqlite.prepare(`
-  INSERT INTO lined_node (node_id, url, players, rooms, capacity, updated_at)
-  VALUES (@nodeId, @url, @players, @rooms, @capacity, @updatedAt)`);
+  INSERT INTO lined_node (node_id, url, players, rooms, capacity, draining, updated_at)
+  VALUES (@nodeId, @url, @players, @rooms, @capacity, @draining, @updatedAt)`);
 const nodeOthersStmt = sqlite.prepare(
-  `SELECT node_id, url, players, rooms, capacity, updated_at
+  `SELECT node_id, url, players, rooms, capacity, draining, updated_at
      FROM lined_node
     WHERE node_id <> ? AND updated_at >= ?
     ORDER BY (capacity - players) DESC, players ASC`,
+);
+const nodeAllStmt = sqlite.prepare(
+  `SELECT node_id, url, players, rooms, capacity, draining, updated_at
+     FROM lined_node
+    ORDER BY updated_at DESC, node_id ASC`,
+);
+const nodeDrainingReadStmt = sqlite.prepare(`SELECT draining FROM lined_node WHERE node_id = ?`);
+const nodeSetDrainingStmt = sqlite.prepare(
+  `UPDATE lined_node SET draining = ? WHERE node_id = ?`,
 );
 const nodePruneStmt = sqlite.prepare(`DELETE FROM lined_node WHERE updated_at < ?`);
 
@@ -3703,11 +3724,17 @@ export type LiveNodeRow = {
   players: number;
   rooms: number;
   capacity: number;
+  // Stopped from the admin console: its live matches run on, but the main
+  // server places no new match there.
+  draining: boolean;
   updatedAt: number;
 };
 
 const heartbeatNodeTx = sqlite.transaction(
-  (node: Omit<LiveNodeRow, 'updatedAt'>, now: number) => {
+  (node: Omit<LiveNodeRow, 'updatedAt' | 'draining'>, now: number) => {
+    // A console drain outlives every beat: carry the stored flag across the
+    // replace, or the machine would take new matches again within 5 s.
+    const previous = nodeDrainingReadStmt.get(node.nodeId) as { draining: number } | undefined;
     nodeClearStmt.run(node.nodeId);
     nodeInsertStmt.run({
       nodeId: node.nodeId,
@@ -3715,6 +3742,7 @@ const heartbeatNodeTx = sqlite.transaction(
       players: node.players,
       rooms: node.rooms,
       capacity: node.capacity,
+      draining: previous?.draining ?? 0,
       updatedAt: now,
     });
     nodePruneStmt.run(now - 600_000);
@@ -3723,7 +3751,7 @@ const heartbeatNodeTx = sqlite.transaction(
 
 // One beat from a game server: replaces its row (a restart keeps the same id).
 export function heartbeatNode(
-  node: Omit<LiveNodeRow, 'updatedAt'>,
+  node: Omit<LiveNodeRow, 'updatedAt' | 'draining'>,
   now: number = Date.now(),
 ): void {
   heartbeatNodeTx(node, now);
@@ -3733,7 +3761,8 @@ export function heartbeatNode(
 export function listLiveNodes(selfId = '', now: number = Date.now()): LiveNodeRow[] {
   const rows = nodeOthersStmt.all(selfId, now - NODE_TTL_MS) as {
     node_id: string; url: string;
-    players: number; rooms: number; capacity: number; updated_at: number;
+    players: number; rooms: number; capacity: number;
+    draining: number | string | null; updated_at: number;
   }[];
   return rows.map((r) => ({
     nodeId: r.node_id,
@@ -3741,8 +3770,35 @@ export function listLiveNodes(selfId = '', now: number = Date.now()): LiveNodeRo
     players: r.players,
     rooms: r.rooms,
     capacity: r.capacity,
+    draining: !!Number(r.draining ?? 0),
     updatedAt: r.updated_at,
   }));
+}
+
+// Every machine in the registry, newest beat first, draining or not. The admin
+// console lists these; a row whose beat is old is a machine that stopped
+// reporting (the API marks it offline).
+export function listAllNodes(): LiveNodeRow[] {
+  const rows = nodeAllStmt.all() as {
+    node_id: string; url: string;
+    players: number; rooms: number; capacity: number;
+    draining: number | string | null; updated_at: number;
+  }[];
+  return rows.map((r) => ({
+    nodeId: r.node_id,
+    url: r.url,
+    players: r.players,
+    rooms: r.rooms,
+    capacity: r.capacity,
+    draining: !!Number(r.draining ?? 0),
+    updatedAt: r.updated_at,
+  }));
+}
+
+// Stop or allow new matches on a machine. Its live matches are untouched.
+// False when the machine has no row yet (it never reported).
+export function setNodeDraining(nodeId: string, draining: boolean): boolean {
+  return nodeSetDrainingStmt.run(draining ? 1 : 0, nodeId).changes > 0;
 }
 
 // Player ids with a stored replay this week (for the leaderboard's Watch flag).

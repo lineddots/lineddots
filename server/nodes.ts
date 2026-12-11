@@ -72,6 +72,8 @@ export function liveGameNodes(now: number = Date.now()): LiveNodeRow[] {
 export function pickGameNode(nodes: LiveNodeRow[]): LiveNodeRow | null {
   let best: LiveNodeRow | null = null;
   for (const node of nodes) {
+    // A drained machine keeps its live matches; new ones go elsewhere.
+    if (node.draining) continue;
     if (node.capacity - node.players <= 0) continue;
     if (!best) {
       best = node;

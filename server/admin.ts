@@ -26,10 +26,13 @@ import {
   getRecentMatches,
   getRetention,
   getWeeklyChallengeStats,
+  listAllNodes,
   listBannedAccounts,
   listFeedback,
   adminCount,
   logEvent,
+  NODE_TTL_MS,
+  setNodeDraining,
   setAdmin,
   setBanned,
   setFeedbackStatus,
@@ -613,6 +616,44 @@ adminRouter.post('/matches/:id/end', (req, res) => {
     actorId: admin.id,
     actorName: admin.username,
     targetId: String(req.params.id),
+    ip: clientIp(req),
+  });
+  res.json({ ok: true });
+});
+
+// ── Game servers (docs/MULTI-SERVER.md) ────────────────────────────────────
+// The machines that run matches, from the shared node registry. A drain keeps
+// the matches already running on a machine and stops the main server placing
+// new ones there, which is how a machine is emptied before an update. A machine
+// whose beat is old is shown as offline. Session-only and audit-logged.
+adminRouter.get('/servers', (_req, res) => {
+  const now = Date.now();
+  res.json({
+    servers: listAllNodes().map((n) => ({
+      ...n,
+      online: now - n.updatedAt <= NODE_TTL_MS,
+    })),
+  });
+});
+
+adminRouter.post('/servers/:id/draining', (req, res) => {
+  if (denyToken(req, res)) return;
+  const draining = ((req.body ?? {}) as Record<string, unknown>).draining;
+  if (typeof draining !== 'boolean') {
+    res.status(400).json({ error: 'draining_required' });
+    return;
+  }
+  const nodeId = String(req.params.id).slice(0, 64);
+  if (!setNodeDraining(nodeId, draining)) {
+    res.status(404).json({ error: 'not_found' });
+    return;
+  }
+  const admin = (req as unknown as AdminRequest).admin;
+  logEvent({
+    event: draining ? 'admin.node_drain' : 'admin.node_resume',
+    actorId: admin.id,
+    actorName: admin.username,
+    targetId: nodeId,
     ip: clientIp(req),
   });
   res.json({ ok: true });
