@@ -3258,6 +3258,12 @@ export class Game {
         },
       });
       if (this.localUidsKey) this.net.setLocalLoadout(this.localTokens);
+      // The server resolves the slot-3 guard and the shield break from the melee
+      // pick. The loadout is applied before the socket exists, and setLoadout
+      // returns early when nothing changed, so prime the kit here — otherwise the
+      // server keeps its 'blade' default and no katana parry or shield block ever
+      // lands online. NetClient re-sends it on every welcome.
+      this.net.setLocalKit({ melee: this.localLoadout.melee, utility: this.localLoadout.utility });
       this.net.connect();
     } else if (!this.wantMultiplayer && this.net) {
       // Leaving online play also closes the mic + the voice mesh.
