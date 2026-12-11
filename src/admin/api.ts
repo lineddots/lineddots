@@ -113,6 +113,29 @@ export type MatchDetail = {
   matchMs: number | null;
   players: MatchPlayerRow[];
 };
+export type LiveMatchPlayer = {
+  clientId: string;
+  name: string;
+  playerId: string;
+  kills: number;
+  deaths: number;
+  team: number | null;
+  connected: boolean;
+};
+export type LiveMatch = {
+  id: string;
+  name: string;
+  mode: string;
+  mapId: string;
+  isPublic: boolean;
+  isRanked: boolean;
+  state: 'active' | 'voting';
+  capacity: number;
+  spectators: number;
+  createdAt: number;
+  matchStartAt: number;
+  players: LiveMatchPlayer[];
+};
 export type PlayerRow = {
   id: string;
   userName: string;

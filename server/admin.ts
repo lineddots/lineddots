@@ -53,7 +53,7 @@ import {
   searchPlayers,
   startConcurrencySampler,
 } from './admin-metrics';
-import { kickAccount } from './lined-game';
+import { adminEndMatch, adminKickFromMatch, kickAccount, liveAdminMatches } from './lined-game';
 import { anticheatSnapshot } from './anticheat';
 import { enforcementDefault, enforcementSnapshot, setEnforcementEnabled } from './anticheat-enforce';
 import { analysePlayer } from './player-analysis';
@@ -537,6 +537,57 @@ adminRouter.post('/tickets/:id/status', (req, res) => {
     ip: clientIp(req),
   });
   res.json({ ok: true, ticket });
+});
+
+// ── Live matches ────────────────────────────────────────────────────────────
+// The rooms running on THIS game process (a supervisor-updated sibling process
+// keeps its own matches). Both actions go through the game server's normal
+// leave path, so a staff teardown records a partial loss and grants no win.
+// Session-only and audit-logged.
+adminRouter.get('/matches/live', (_req, res) => {
+  res.json({ matches: liveAdminMatches() });
+});
+
+adminRouter.post('/matches/:id/kick', (req, res) => {
+  if (denyToken(req, res)) return;
+  const clientId = cleanUsername(((req.body ?? {}) as Record<string, unknown>).clientId);
+  if (!clientId) {
+    res.status(400).json({ error: 'client_required' });
+    return;
+  }
+  const r = adminKickFromMatch(String(req.params.id), clientId);
+  if (r !== 'ok') {
+    res.status(404).json({ error: 'not_found' });
+    return;
+  }
+  const admin = (req as unknown as AdminRequest).admin;
+  logEvent({
+    event: 'admin.match_kick',
+    actorId: admin.id,
+    actorName: admin.username,
+    targetId: clientId,
+    detail: { roomId: String(req.params.id) },
+    ip: clientIp(req),
+  });
+  res.json({ ok: true });
+});
+
+adminRouter.post('/matches/:id/end', (req, res) => {
+  if (denyToken(req, res)) return;
+  const r = adminEndMatch(String(req.params.id));
+  if (r !== 'ok') {
+    res.status(404).json({ error: 'not_found' });
+    return;
+  }
+  const admin = (req as unknown as AdminRequest).admin;
+  logEvent({
+    event: 'admin.match_end',
+    actorId: admin.id,
+    actorName: admin.username,
+    targetId: String(req.params.id),
+    ip: clientIp(req),
+  });
+  res.json({ ok: true });
 });
 
 // Recent audit events for moderation review / the future metrics dashboard.

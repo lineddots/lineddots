@@ -789,6 +789,8 @@ function GameView({
                 ? 'The anti-cheat removed you from that match. Repeated invalid input is not allowed.'
                 : ev.reason === 'banned'
                   ? 'This account has been banned.'
+                  : ev.reason === 'staff'
+                    ? 'A staff member ended your match.'
                   : ev.reason === 'duplicate'
                     ? "You're already in this match in another tab."
                     : 'That lobby no longer exists.',
@@ -1325,6 +1327,8 @@ function SpectatorView({
             ? 'This account has been banned.'
             : ev.reason === 'anticheat'
               ? 'The anti-cheat removed you from that match. Repeated invalid input is not allowed.'
+              : ev.reason === 'staff'
+                ? 'A staff member ended that match.'
               : ev.reason === 'full'
                 ? 'That match is no longer available.'
                 : 'That match no longer exists.',

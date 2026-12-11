@@ -848,6 +848,50 @@ export function kickAccount(playerId: string, reason = 'banned'): void {
   kickAccountSockets?.(playerId, reason);
 }
 
+// ── Staff controls over live matches (admin console → Live) ─────────────────
+// The console lists the occupied rooms on this process and can drop one player
+// or end a match. Both paths go through the normal leaveRoom, so a teardown
+// records a partial loss and can never hand out a win. Registered by
+// attachLinedWs; a no-op before the socket attaches.
+export type AdminLiveMatchPlayer = {
+  clientId: string;
+  name: string;
+  playerId: string;
+  kills: number;
+  deaths: number;
+  team: number | null;
+  connected: boolean;
+};
+export type AdminLiveMatch = {
+  id: string;
+  name: string;
+  mode: GameMode;
+  mapId: string;
+  isPublic: boolean;
+  isRanked: boolean;
+  state: Room['state'];
+  capacity: number;
+  spectators: number;
+  createdAt: number;
+  matchStartAt: number;
+  players: AdminLiveMatchPlayer[];
+};
+type MatchControl = {
+  list(): AdminLiveMatch[];
+  kick(roomId: string, clientId: string): 'ok' | 'not_found';
+  end(roomId: string): 'ok' | 'not_found';
+};
+let matchControl: MatchControl | null = null;
+export function liveAdminMatches(): AdminLiveMatch[] {
+  return matchControl?.list() ?? [];
+}
+export function adminKickFromMatch(roomId: string, clientId: string): 'ok' | 'not_found' {
+  return matchControl?.kick(roomId, clientId) ?? 'not_found';
+}
+export function adminEndMatch(roomId: string): 'ok' | 'not_found' {
+  return matchControl?.end(roomId) ?? 'not_found';
+}
+
 export function attachLinedWs(wss: WebSocketServer) {
   const controlHits = new RateLimiter(30, 10_000);
   const clients = new Map<ClientId, ClientRecord>();
@@ -4557,6 +4601,74 @@ export function attachLinedWs(wss: WebSocketServer) {
   rankedTimer.unref?.();
   sweepTimer.unref?.();
   roomPublishTimer.unref?.();
+
+  // The admin console's live-match controls (see AdminLiveMatch above): list
+  // occupied rooms, drop one player, or end a whole match. `error` with
+  // code 'staff' tells that client to leave the match with a clear message (the
+  // game client maps it to its join-failed overlay).
+  matchControl = {
+    list() {
+      return [...rooms.values()]
+        .filter((r) => r.members.size > 0)
+        .sort((a, b) => a.createdAt - b.createdAt)
+        .map((r) => ({
+          id: r.id,
+          name: r.name,
+          mode: r.mode,
+          mapId: r.mapId,
+          isPublic: r.isPublic,
+          isRanked: r.isRanked,
+          state: r.state,
+          capacity: r.capacity,
+          spectators: r.spectators.size,
+          createdAt: r.createdAt,
+          matchStartAt: r.matchStartAt,
+          players: [...r.members].flatMap((id) => {
+            const c = clients.get(id);
+            if (!c) return [];
+            return [
+              {
+                clientId: c.id,
+                name: c.name,
+                playerId: c.playerId,
+                kills: c.frags,
+                deaths: c.deaths,
+                team: c.team,
+                connected: c.disconnectedAt === 0,
+              },
+            ];
+          }),
+        }));
+    },
+    kick(roomId, clientId) {
+      const room = rooms.get(roomId);
+      const c = room?.members.has(clientId) ? clients.get(clientId) : undefined;
+      if (!room || !c) return 'not_found';
+      sendRaw(c.socket, { type: 'error', code: 'staff', message: 'A staff member removed you from the match.' });
+      c.resumeToken = ''; // a kick must not hand the slot back on reconnect
+      leaveRoom(c);
+      return 'ok';
+    },
+    end(roomId) {
+      const room = rooms.get(roomId);
+      if (!room) return 'not_found';
+      for (const id of [...room.members]) {
+        const c = clients.get(id);
+        if (!c) {
+          room.members.delete(id);
+          continue;
+        }
+        sendRaw(c.socket, { type: 'error', code: 'staff', message: 'A staff member ended this match.' });
+        c.resumeToken = '';
+        leaveRoom(c);
+      }
+      endSpectators(room);
+      rooms.delete(room.id);
+      broadcastRoomList();
+      schedulePresence();
+      return 'ok';
+    },
+  };
 
   // Live counts for the lobby/landing "N playing now" social-proof readout, plus
   // a read-only presence lookup for the friends API (which lobby an account is

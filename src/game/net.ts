@@ -1435,6 +1435,10 @@ export class NetClient {
       if (msg.code === 'anticheat') {
         this.noReconnect = true;
         this.events.onJoinFailed?.('anticheat');
+      } else if (msg.code === 'staff') {
+        // Staff ended or left the match. The socket stays up: the client shows
+        // the message and can join a fresh room from the lobby.
+        this.events.onJoinFailed?.('staff');
       } else if (/inactivity/i.test(msg.message ?? '')) {
         this.noReconnect = true;
         this.events.onJoinFailed?.('afk');
