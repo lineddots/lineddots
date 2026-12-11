@@ -291,11 +291,10 @@ movement, damage or visibility.
 
 - **Price.** `PLUS_COST_CREDITS` = **1,000 credits** for `PLUS_PERIOD_DAYS` = **30 days**. Buying again
   while active stacks: the new period starts when the current one ends.
-- **Benefits.** A gold Plus badge (`isPlus` in `/api/auth/me`) and `PLUS_ROLLS_PER_PERIOD` = **4 free case
-  rolls** per period. While a member is active, a free roll also opens the **Vault Case** — `openCase`
-  gates a premium case on `pay === 'credits'` unless the caller is Plus (the daily free case stays
-  standard-only). That is where the value is: a Vault open costs 600 credits, four roll-opens are worth
-  2,400, and the period costs 1,000.
+- **Benefits.** A gold Plus badge (`isPlus` in `/api/auth/me`) and `PLUS_ROLLS_PER_PERIOD` = **8 free case
+  rolls** per period. While a member is active, a free roll and the daily free case also open the **Vault
+  Case** — `openCase` gates a premium case on `pay === 'credits'` unless the caller is Plus. That is where
+  the value is: a Vault open costs 600 credits, eight roll-opens are worth 4,800, and the period costs 1,000.
 - **Renewal.** `auto_renew` is on after a purchase. A sweep (`renewDuePlus`, on every status read and every
   30 minutes) charges the same price when a period ends: enough credits → the period moves forward and the
   rolls are granted; not enough → the membership is marked `expired` and the balance is never overdrawn. A

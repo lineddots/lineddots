@@ -813,8 +813,8 @@ export function openCase(
     if (pay === 'roll' || pay === 'daily') {
       // Free opens (a banked roll or the daily case) are for STANDARD cases; the
       // Vault needs credits — except for a Lined Plus member, whose free rolls
-      // open it too (server/subscription.ts). The daily case stays standard-only.
-      if (c.premium && (pay === 'daily' || !plus)) return { ok: false, error: 'roll_not_allowed' };
+      // and daily free case open it too (server/subscription.ts).
+      if (c.premium && !plus) return { ok: false, error: 'roll_not_allowed' };
       if (pay === 'roll' && st.freeRolls < 1) return { ok: false, error: 'no_rolls' };
       if (pay === 'daily' && lastDailyCase(playerId) === utcDayKey(now)) return { ok: false, error: 'daily_used', nextDailyAt: nextUtcMidnight(now) };
     } else if (st.credits < c.cost) return { ok: false, error: 'insufficient' };

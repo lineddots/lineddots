@@ -131,8 +131,8 @@ export function PlusTab({ loggedIn }: { loggedIn: boolean }) {
                 -day period
               </li>
               <li>
-                Free rolls open the <span className='text-amber-200'>Vault Case</span> too, not just the
-                standard cases
+                Free rolls and your daily free case open the{' '}
+                <span className='text-amber-200'>Vault Case</span> too, not just the standard cases
               </li>
               <li>A gold Plus badge next to your name</li>
               <li>Renews by itself from your credits while this is on</li>
