@@ -83,6 +83,17 @@ jobs:
         run: |
           $env:LIBCLANG_PATH = "$env:ProgramFiles\LLVM\bin"
           $out = "$env:RUNNER_TEMP\build"
+
+          # The build rule that makes the Rust library hides cargo's message, so
+          # that rule runs on its own here, where its output can be read.
+          cmake --build $out --config Release --target clamav_rust_target 2>&1 |
+            Tee-Object -FilePath rust-build.log
+          if ($LASTEXITCODE -ne 0) {
+            Get-Content rust-build.log | Select-Object -Last 40 |
+              ForEach-Object { Write-Host "::error::rust: $($_ -replace '%', '%25')" }
+            throw 'The Rust library did not build.'
+          }
+
           cmake --build $out --config Release --parallel 2>&1 | Tee-Object -FilePath build.log
           if ($LASTEXITCODE -ne 0) {
             $lines = Get-Content build.log
