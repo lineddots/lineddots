@@ -79,6 +79,7 @@ The app shows what the engine said, and it keeps the words of both programs in
 | `guardd.out.log` | what the engine printed while it started |
 | `guardd.log` | the engine log, `guardd.conf` sends it here |
 | `guard-update.log` | the signature download log |
+| `guard-update.out.log` | everything the updater printed |
 | `guardd.conf`, `guard-update.conf` | the settings the app wrote |
 
 ## Folders

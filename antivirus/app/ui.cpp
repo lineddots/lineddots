@@ -99,6 +99,29 @@ void set_message(const std::wstring& text) {
   SetWindowTextW(g.statusText, text.c_str());
 }
 
+// The last lines of a program's output: a failure says what went wrong at the
+// end, and the whole of a fresh clam database log is too long to show.
+std::wstring short_output(const std::wstring& text) {
+  std::vector<std::wstring> lines;
+  size_t start = 0;
+  while (start < text.size()) {
+    size_t end = text.find(L'\n', start);
+    if (end == std::wstring::npos) end = text.size();
+    std::wstring line = text.substr(start, end - start);
+    while (!line.empty() && (line.back() == L'\r' || line.back() == L' ')) line.pop_back();
+    if (!line.empty()) lines.push_back(line);
+    start = end + 1;
+  }
+  size_t first = lines.size() > 4 ? lines.size() - 4 : 0;
+  std::wstring joined;
+  for (size_t i = first; i < lines.size(); ++i) {
+    if (!joined.empty()) joined += L"\n";
+    joined += lines[i];
+  }
+  if (joined.size() > 1200) joined = joined.substr(joined.size() - 1200);
+  return joined;
+}
+
 void set_engine_line() {
   std::wstring line;
   if (g.engine.running) {
@@ -316,10 +339,8 @@ DWORD WINAPI start_engine_thread(LPVOID parameter) {
                  (LPARAM)new std::wstring(L"Downloading the virus database, this can take a while..."));
     std::wstring output;
     if (!guard::engine_update(output)) {
-      size_t end = output.find(L'\n');
-      if (end != std::wstring::npos) output = output.substr(0, end);
-      std::wstring text = L"No virus database was downloaded.";
-      if (!output.empty()) text += L" " + output;
+      std::wstring text = L"The virus database could not be downloaded.";
+      if (!output.empty()) text += L"\n\n" + short_output(output);
       PostMessageW(g.window, WM_ENGINE_READY, 0, (LPARAM)new std::wstring(text));
       return 0;
     }
@@ -358,8 +379,8 @@ void begin_start_engine(bool update_first) {
 
 DWORD WINAPI update_thread(LPVOID) {
   std::wstring output;
-  guard::engine_update(output);
-  PostMessageW(g.window, WM_UPDATE_DONE, 0, (LPARAM)new std::wstring(output));
+  bool ok = guard::engine_update(output);
+  PostMessageW(g.window, WM_UPDATE_DONE, ok ? 1 : 0, (LPARAM)new std::wstring(output));
   return 0;
 }
 
@@ -772,6 +793,13 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
       g.engine = guard::engine_status();
       set_engine_line();
       update_buttons();
+      if (wparam == 0) {
+        std::wstring shortText = short_output(text);
+        if (shortText.empty()) shortText = L"The updater gave no reason.";
+        set_message(L"Update failed: " + shortText);
+        MessageBoxW(g.window, shortText.c_str(), L"Lined Guard: the update failed", MB_ICONWARNING);
+        return 0;
+      }
       size_t line_end = text.find(L'\n');
       if (line_end != std::wstring::npos) text = text.substr(0, line_end);
       if (text.empty()) text = L"Update finished.";

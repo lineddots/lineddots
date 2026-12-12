@@ -164,7 +164,9 @@ void parse_version(const std::wstring& reply, EngineStatus& status) {
   }
 }
 
-bool run_tool(const std::wstring& exe, const std::wstring& args, DWORD timeout_ms, std::string& output) {
+bool run_tool(const std::wstring& exe, const std::wstring& args, DWORD timeout_ms, std::string& output,
+              DWORD& exit_code) {
+  exit_code = 0;
   SECURITY_ATTRIBUTES inherit{};
   inherit.nLength = sizeof inherit;
   inherit.bInheritHandle = TRUE;
@@ -235,6 +237,7 @@ bool run_tool(const std::wstring& exe, const std::wstring& args, DWORD timeout_m
 
   CloseHandle(read_end);
   CloseHandle(process.hThread);
+  if (!timed_out) GetExitCodeProcess(process.hProcess, &exit_code);
   CloseHandle(process.hProcess);
   return !timed_out;
 }
@@ -697,11 +700,31 @@ bool engine_update(std::wstring& output) {
   fclose(file);
 
   std::string text;
-  bool ok = run_tool(program, L"--config-file \"" + conf + L"\" --foreground", 1800000, text);
+  DWORD code = 0;
+  bool ran = run_tool(program, L"--config-file \"" + conf + L"\" --foreground", 1800000, text, code);
+  // The whole of it stays on disk, so nothing is lost when the window has to
+  // cut it short.
+  write_lines(join_path(data_dir(), L"guard-update.out.log"), text);
   output = trim(utf8_to_wide(text));
   if (output.empty()) output = tail_of(join_path(data_dir(), L"guard-update.log"));
-  if (!ok && output.empty()) output = L"The updater did not finish.";
-  return ok;
+  if (!ran) {
+    if (output.empty()) output = L"The updater did not finish in time.";
+    return false;
+  }
+
+  // A program that exits with zero can still have written nothing: trust the
+  // folder, not the exit code alone.
+  bool have_database = engine_has_database();
+  if (code != 0 || !have_database) {
+    wchar_t line[128] = {0};
+    swprintf_s(line, L"The updater stopped with code %lu.", code);
+    std::wstring reason = line;
+    if (!output.empty()) reason += L"\n" + output;
+    if (!have_database) reason += L"\nThe database folder is still empty: " + db_dir();
+    output = reason;
+    return false;
+  }
+  return true;
 }
 
 // ---------------------------------------------------------------- the store
