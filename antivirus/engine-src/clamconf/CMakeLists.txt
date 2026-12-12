@@ -34,8 +34,8 @@ endif()
 
 target_link_libraries( clamconf
     PRIVATE
-        Lined Guard::libclamav
-        Lined Guard::common )
+        LinedGuard::libclamav
+        LinedGuard::common )
 if(WIN32)
     install(TARGETS clamconf DESTINATION . COMPONENT programs)
     install(FILES $<TARGET_PDB_FILE:clamconf> DESTINATION . OPTIONAL COMPONENT programs)

@@ -113,7 +113,7 @@
 #       SOURCE_DIRECTORY "${CMAKE_SOURCE_DIR}/yourlib"
 #       BINARY_DIRECTORY "${CMAKE_BINARY_DIR}"
 #       PRECOMPILE_TESTS TRUE
-#       PRECOMPILE_DEPENDS Lined Guard::libclamav
+#       PRECOMPILE_DEPENDS LinedGuard::libclamav
 #       PRECOMPILE_ENVIRONMENT "${ENVIRONMENT}"
 #   )
 #   set_property(TEST yourlib PROPERTY ENVIRONMENT ${ENVIRONMENT})

@@ -51,4 +51,4 @@ target_link_libraries( win32_compat
         win32_compat_obj )
 set_target_properties( win32_compat PROPERTIES COMPILE_FLAGS "${WARNCFLAGS}" )
 
-add_library( Lined Guard::win32_compat ALIAS win32_compat )
+add_library( LinedGuard::win32_compat ALIAS win32_compat )

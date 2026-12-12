@@ -5,7 +5,7 @@ include_directories(
     ${OPENSSL_INCLUDE_DIR}
     ${ZLIB_INCLUDE_DIR}
     ${CMAKE_CURRENT_BINARY_DIR}
-    $<TARGET_PROPERTY:Lined Guard::libunrar_iface_iface,INTERFACE_INCLUDE_DIRECTORIES>
+    $<TARGET_PROPERTY:LinedGuard::libunrar_iface_iface,INTERFACE_INCLUDE_DIRECTORIES>
     ${CMAKE_CURRENT_SOURCE_DIR}/..
 )
 
@@ -428,8 +428,8 @@ if(ENABLE_SHARED_LIB)
             yara
             bytecode_runtime
             ${LIBMSPACK}
-            Lined Guard::libclamav_rust
-            Lined Guard::libunrar_iface_iface
+            LinedGuard::libclamav_rust
+            LinedGuard::libunrar_iface_iface
             OpenSSL::SSL
             OpenSSL::Crypto
             ZLIB::ZLIB
@@ -442,7 +442,7 @@ if(ENABLE_SHARED_LIB)
         target_link_libraries( clamav
             PUBLIC
                 PThreadW32::pthreadw32
-                Lined Guard::win32_compat
+                LinedGuard::win32_compat
                 wsock32 ws2_32 bcrypt )
     else()
         target_link_libraries( clamav
@@ -489,7 +489,7 @@ if(ENABLE_SHARED_LIB)
         install( CODE [[
             file(GET_RUNTIME_DEPENDENCIES
                 LIBRARIES
-                    $<TARGET_FILE:Lined Guard::libclamav>
+                    $<TARGET_FILE:LinedGuard::libclamav>
                 RESOLVED_DEPENDENCIES_VAR _r_deps
                 UNRESOLVED_DEPENDENCIES_VAR _u_deps
                 DIRECTORIES
@@ -526,7 +526,7 @@ if(ENABLE_SHARED_LIB)
         target_link_libraries( clamav PUBLIC ${LLVM_LIBRARIES} )
     endif()
 
-    add_library( Lined Guard::libclamav ALIAS clamav )
+    add_library( LinedGuard::libclamav ALIAS clamav )
 endif()
 
 if(ENABLE_STATIC_LIB)
@@ -553,7 +553,7 @@ if(ENABLE_STATIC_LIB)
             yara
             bytecode_runtime
             ${LIBMSPACK}
-            Lined Guard::libclamav_rust
+            LinedGuard::libclamav_rust
             OpenSSL::SSL
             OpenSSL::Crypto
             ZLIB::ZLIB
@@ -562,14 +562,14 @@ if(ENABLE_STATIC_LIB)
             LibXml2::LibXml2
             JSONC::jsonc )
         if (ENABLE_UNRAR)
-            target_link_libraries( clamav_static PUBLIC Lined Guard::libunrar_iface_static Lined Guard::libunrar_iface_iface)
+            target_link_libraries( clamav_static PUBLIC LinedGuard::libunrar_iface_static LinedGuard::libunrar_iface_iface)
         endif()
 
     if (WIN32)
         target_link_libraries( clamav_static
             PUBLIC
                 PThreadW32::pthreadw32
-                Lined Guard::win32_compat
+                LinedGuard::win32_compat
                 wsock32 ws2_32 bcrypt )
     else()
         target_link_libraries( clamav_static
@@ -597,9 +597,9 @@ if(ENABLE_STATIC_LIB)
         install( TARGETS clamav_static DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT libraries )
     endif()
 
-    add_library( Lined Guard::libclamav_static ALIAS clamav_static )
+    add_library( LinedGuard::libclamav_static ALIAS clamav_static )
     if(NOT ENABLE_SHARED_LIB)
-        add_library( Lined Guard::libclamav ALIAS clamav_static )
+        add_library( LinedGuard::libclamav ALIAS clamav_static )
     endif()
 endif()
 

@@ -50,8 +50,8 @@ endif()
 
 target_link_libraries( guardd
     PRIVATE
-        Lined Guard::libclamav
-        Lined Guard::common )
+        LinedGuard::libclamav
+        LinedGuard::common )
 if(WIN32)
     install(TARGETS guardd DESTINATION . COMPONENT programs)
     install(FILES $<TARGET_PDB_FILE:guardd> DESTINATION . OPTIONAL COMPONENT programs)

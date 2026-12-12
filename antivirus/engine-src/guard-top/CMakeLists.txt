@@ -34,8 +34,8 @@ endif()
 
 target_link_libraries( guard-top
     PRIVATE
-        Lined Guard::libclamav
-        Lined Guard::common
+        LinedGuard::libclamav
+        LinedGuard::common
         Curses::curses )
 if(WIN32)
     install(TARGETS guard-top DESTINATION . COMPONENT programs)

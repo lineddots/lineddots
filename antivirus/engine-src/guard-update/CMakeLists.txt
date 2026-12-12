@@ -36,9 +36,9 @@ endif()
 
 target_link_libraries(guard-update-bin
     PRIVATE
-        Lined Guard::libfreshclam
-        Lined Guard::libclamav
-        Lined Guard::common )
+        LinedGuard::libfreshclam
+        LinedGuard::libclamav
+        LinedGuard::common )
 if(WIN32)
     install(TARGETS guard-update-bin DESTINATION . COMPONENT programs)
     install(FILES $<TARGET_PDB_FILE:guard-update-bin> DESTINATION . OPTIONAL COMPONENT programs)

@@ -38,7 +38,7 @@ if(ENABLE_SHARED_LIB)
 
     target_link_libraries( guard-update
         PUBLIC
-            Lined Guard::common
+            LinedGuard::common
             CURL::libcurl
             OpenSSL::SSL
             OpenSSL::Crypto )
@@ -80,7 +80,7 @@ if(ENABLE_SHARED_LIB)
         install(CODE [[
             file(GET_RUNTIME_DEPENDENCIES
                 LIBRARIES
-                    $<TARGET_FILE:Lined Guard::libfreshclam>
+                    $<TARGET_FILE:LinedGuard::libfreshclam>
                 RESOLVED_DEPENDENCIES_VAR _r_deps
                 UNRESOLVED_DEPENDENCIES_VAR _u_deps
                 DIRECTORIES
@@ -108,7 +108,7 @@ if(ENABLE_SHARED_LIB)
         install(TARGETS guard-update DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT libraries)
     endif()
 
-    add_library( Lined Guard::libfreshclam ALIAS guard-update )
+    add_library( LinedGuard::libfreshclam ALIAS guard-update )
 endif()
 
 if(ENABLE_STATIC_LIB)
@@ -129,7 +129,7 @@ if(ENABLE_STATIC_LIB)
 
     target_link_libraries( freshclam_static
         PUBLIC
-            Lined Guard::common
+            LinedGuard::common
             CURL::libcurl
             OpenSSL::SSL
             OpenSSL::Crypto )
@@ -162,9 +162,9 @@ if(ENABLE_STATIC_LIB)
         install(TARGETS freshclam_static DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT libraries)
     endif()
 
-    add_library( Lined Guard::libfreshclam_static ALIAS freshclam_static )
+    add_library( LinedGuard::libfreshclam_static ALIAS freshclam_static )
     if(NOT ENABLE_SHARED_LIB)
-        add_library( Lined Guard::libfreshclam ALIAS freshclam_static )
+        add_library( LinedGuard::libfreshclam ALIAS freshclam_static )
     endif()
 endif()
 

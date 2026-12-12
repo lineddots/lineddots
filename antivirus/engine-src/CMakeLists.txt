@@ -18,7 +18,7 @@ cmake_policy(SET CMP0087 NEW) # support generator expressions in install(CODE) a
 string(TIMESTAMP TODAY "%Y%m%d")
 set(VERSION_SUFFIX "")
 
-project( Lined Guard
+project( LinedGuard
          VERSION "1.5.5"
          DESCRIPTION "Lined Guard open source email, web, and end-point anti-virus toolkit." )
 
@@ -347,7 +347,7 @@ if (WIN32)
     SET(CPACK_WIX_PRODUCT_ICON           ${CMAKE_CURRENT_SOURCE_DIR}/win32/res/clam.ico)
     SET(CPACK_WIX_UI_BANNER              ${CMAKE_CURRENT_SOURCE_DIR}/win32/wix_ui_banner.bmp)
     SET(CPACK_WIX_UI_DIALOG              ${CMAKE_CURRENT_SOURCE_DIR}/win32/wix_ui_dialog.bmp)
-    SET(CPACK_WIX_CMAKE_PACKAGE_REGISTRY Lined Guard)
+    SET(CPACK_WIX_CMAKE_PACKAGE_REGISTRY "Lined Guard")
     set(CPACK_PACKAGE_INSTALL_DIRECTORY  "Lined Guard")
 
     install(
@@ -357,7 +357,7 @@ if (WIN32)
         DESTINATION ".")
 
 elseif(APPLE)
-    set(CPACK_PACKAGE_NAME      Lined Guard)
+    set(CPACK_PACKAGE_NAME      "Lined Guard")
     set(CPACK_GENERATOR         productbuild)
     set(CPACK_PACKAGE_FILE_NAME ${CPACK_PACKAGE_FILE_NAME}.macos.universal)
     set(CPACK_PACKAGE_VENDOR    "cisco")  # For Apple, creates short name com.cisco.clamav.xxx in pkgutil
@@ -1030,7 +1030,7 @@ add_subdirectory( libclamunrar_iface )
 
 if(NOT ENABLE_EXTERNAL_MSPACK)
     add_subdirectory( libclammspack )
-    set(LIBMSPACK "Lined Guard::libmspack")
+    set(LIBMSPACK "LinedGuard::libmspack")
 else()
     find_package(MSPack REQUIRED)
     set(LIBMSPACK "MSPack::mspack")

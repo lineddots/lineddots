@@ -58,7 +58,7 @@ endif()
 
 target_link_libraries( common
     PUBLIC
-        Lined Guard::libclamav
+        LinedGuard::libclamav
         ZLIB::ZLIB
         CURL::libcurl
         OpenSSL::SSL
@@ -81,4 +81,4 @@ if(WIN32)
     set_target_properties(common PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 endif()
 
-add_library( Lined Guard::common ALIAS common )
+add_library( LinedGuard::common ALIAS common )

@@ -21,7 +21,7 @@ target_include_directories( clamunrar_iface_iface
     INTERFACE
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}> )
 
-add_library( Lined Guard::libunrar_iface_iface ALIAS clamunrar_iface_iface )
+add_library( LinedGuard::libunrar_iface_iface ALIAS clamunrar_iface_iface )
 
 if(ENABLE_UNRAR)
     # not using an object library for the sake of Xcode compatibility
@@ -49,8 +49,8 @@ if(ENABLE_UNRAR)
         target_include_directories( clamunrar_iface
             PRIVATE
                 ${CMAKE_BINARY_DIR} # For clamav-config.h
-                $<TARGET_PROPERTY:Lined Guard::libunrar,INTERFACE_INCLUDE_DIRECTORIES>
-                $<TARGET_PROPERTY:Lined Guard::libclamav,INTERFACE_INCLUDE_DIRECTORIES> )
+                $<TARGET_PROPERTY:LinedGuard::libunrar,INTERFACE_INCLUDE_DIRECTORIES>
+                $<TARGET_PROPERTY:LinedGuard::libclamav,INTERFACE_INCLUDE_DIRECTORIES> )
 
         set_target_properties( clamunrar_iface PROPERTIES
             COMPILE_FLAGS "${WARNCXXFLAGS} ${CXX1XCXXFLAGS}" )
@@ -75,9 +75,9 @@ if(ENABLE_UNRAR)
         # Private (internal-only) dependencies.
         target_link_libraries( clamunrar_iface
             PRIVATE
-                Lined Guard::libunrar
+                LinedGuard::libunrar
             PUBLIC
-                Lined Guard::libunrar_iface_iface)
+                LinedGuard::libunrar_iface_iface)
 
         if(WIN32)
             install(TARGETS clamunrar_iface DESTINATION . COMPONENT libraries)
@@ -86,7 +86,7 @@ if(ENABLE_UNRAR)
             install(TARGETS clamunrar_iface DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT libraries)
         endif()
 
-        add_library( Lined Guard::libunrar_iface ALIAS clamunrar_iface )
+        add_library( LinedGuard::libunrar_iface ALIAS clamunrar_iface )
     endif()
 
     if(ENABLE_STATIC_LIB)
@@ -105,13 +105,13 @@ if(ENABLE_UNRAR)
         target_include_directories( clamunrar_iface_static
             PRIVATE
                 ${CMAKE_BINARY_DIR} # For clamav-config.h
-                $<TARGET_PROPERTY:Lined Guard::libunrar,INTERFACE_INCLUDE_DIRECTORIES>
-                $<TARGET_PROPERTY:Lined Guard::libclamav,INTERFACE_INCLUDE_DIRECTORIES> )
+                $<TARGET_PROPERTY:LinedGuard::libunrar,INTERFACE_INCLUDE_DIRECTORIES>
+                $<TARGET_PROPERTY:LinedGuard::libclamav,INTERFACE_INCLUDE_DIRECTORIES> )
 
         # Public (forwarded) dependencies.
         target_link_libraries( clamunrar_iface_static
             PRIVATE
-                Lined Guard::libunrar_static )
+                LinedGuard::libunrar_static )
 
         if(WIN32)
             install(TARGETS clamunrar_iface_static DESTINATION . COMPONENT libraries)
@@ -119,9 +119,9 @@ if(ENABLE_UNRAR)
             install(TARGETS clamunrar_iface_static DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT libraries)
         endif()
 
-        add_library( Lined Guard::libunrar_iface_static ALIAS clamunrar_iface_static )
+        add_library( LinedGuard::libunrar_iface_static ALIAS clamunrar_iface_static )
         if(NOT ENABLE_SHARED_LIB)
-            add_library( Lined Guard::libunrar_iface ALIAS clamunrar_iface_static )
+            add_library( LinedGuard::libunrar_iface ALIAS clamunrar_iface_static )
         endif()
     endif()
 endif()

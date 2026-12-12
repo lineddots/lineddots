@@ -44,7 +44,7 @@ add_rust_library(TARGET clamav_rust
     SOURCE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     BINARY_DIRECTORY "${CMAKE_BINARY_DIR}"
     ENVIRONMENT "${ENVIRONMENT}"
-    INCLUDE_DIRECTORIES "$<TARGET_PROPERTY:Lined Guard::libclamav,INCLUDE_DIRECTORIES>"
+    INCLUDE_DIRECTORIES "$<TARGET_PROPERTY:LinedGuard::libclamav,INCLUDE_DIRECTORIES>"
     # Tests cannot be pre-compiled here, because there are circular dependencies
     # between libclamav_rust and libclamav to include calls like `cli_getdsig()`
     # as well as the logging functions.
@@ -60,4 +60,4 @@ else()
     install(FILES $<TARGET_FILE:clamav_rust> DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT libraries)
 endif()
 
-add_library(Lined Guard::libclamav_rust ALIAS clamav_rust)
+add_library(LinedGuard::libclamav_rust ALIAS clamav_rust)
