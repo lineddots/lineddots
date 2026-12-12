@@ -37,6 +37,14 @@ jobs:
           cmake --version
           & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" version
 
+      - name: Cache the C libraries
+        uses: actions/cache@v4
+        with:
+          path: |
+            C:\vcpkg\installed
+            C:\vcpkg\packages
+          key: vcpkg-x64-windows-curl-openssl-json-c-libxml2-pcre2-pthreads-zlib-pdcurses-bzip2
+
       - name: Install the C libraries (vcpkg)
         shell: pwsh
         run: |
@@ -58,14 +66,16 @@ jobs:
             -D ENABLE_MILTER=OFF `
             -D ENABLE_FUZZ=OFF 2>&1 | Tee-Object -FilePath configure.log
           if ($LASTEXITCODE -ne 0) {
-            "### cmake configure log" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
-            Get-Content configure.log | Select-Object -Last 60 |
-              ForEach-Object { "    $_" } |
-              Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
-            Get-Content configure.log |
-              Select-String -Pattern 'CMake Error' |
-              Select-Object -First 9 |
-              ForEach-Object { Write-Host "::error::$($_.Line -replace '%', '%25')" }
+            # One annotation per error, with the lines that follow it, because
+            # the message body sits on the next lines.
+            $lines = Get-Content configure.log
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+              if ($lines[$i] -match 'CMake Error') {
+                $end = [Math]::Min($i + 8, $lines.Count - 1)
+                $block = (($lines[$i..$end]) -join ' | ') -replace '%', '%25'
+                Write-Host "::error::$block"
+              }
+            }
             throw 'cmake configure failed.'
           }
 
@@ -74,14 +84,14 @@ jobs:
         run: |
           cmake --build "$env:RUNNER_TEMP\build" --config Release --parallel 2>&1 | Tee-Object -FilePath build.log
           if ($LASTEXITCODE -ne 0) {
-            "### build log" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
-            Get-Content build.log | Select-Object -Last 60 |
-              ForEach-Object { "    $_" } |
-              Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
-            Get-Content build.log |
-              Select-String -Pattern 'error' |
-              Select-Object -First 9 |
-              ForEach-Object { Write-Host "::error::$($_.Line -replace '%', '%25')" }
+            $lines = Get-Content build.log
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+              if ($lines[$i] -match 'error') {
+                $end = [Math]::Min($i + 3, $lines.Count - 1)
+                $block = (($lines[$i..$end]) -join ' | ') -replace '%', '%25'
+                Write-Host "::error::$block"
+              }
+            }
             throw 'The build failed.'
           }
 
