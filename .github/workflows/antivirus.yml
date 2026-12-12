@@ -122,18 +122,24 @@ jobs:
             throw 'The install failed.'
           }
 
+      # One download holds the engine and the console: the engine programs go
+      # in "engine\", the console files sit at the top of the folder.
       - name: Pack
         shell: pwsh
         run: |
-          $engine = "$env:RUNNER_TEMP\engine"
-          "Lined Guard $env:GITHUB_SHA" | Set-Content -Path (Join-Path $engine 'VERSION.txt')
-          Get-ChildItem $engine -Recurse -File | Select-Object Name, Length | Format-Table -AutoSize
-          Compress-Archive -Path "$engine\*" -DestinationPath 'lined-guard-engine-windows-x64.zip' -Force
+          $app = Join-Path $env:RUNNER_TEMP 'Lined Guard'
+          New-Item -ItemType Directory -Force -Path (Join-Path $app 'engine') | Out-Null
+          Copy-Item -Path "$env:RUNNER_TEMP\engine\*" -Destination (Join-Path $app 'engine') -Recurse -Force
+          Copy-Item -Path 'antivirus\guard.mjs', 'antivirus\engine.mjs', 'antivirus\README.md' -Destination $app -Force
+          Copy-Item -Path 'antivirus\ui', 'antivirus\windows' -Destination $app -Recurse -Force
+          "Lined Guard $env:GITHUB_SHA" | Set-Content -Path (Join-Path $app 'VERSION.txt')
+          Get-ChildItem $app -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize
+          Compress-Archive -Path $app -DestinationPath 'lined-guard-windows-x64.zip' -Force
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: lined-guard-engine-windows-x64
-          path: lined-guard-engine-windows-x64.zip
+          name: lined-guard-windows-x64
+          path: lined-guard-windows-x64.zip
           if-no-files-found: error
 
       - name: Attach the zip to the release
@@ -144,7 +150,7 @@ jobs:
         run: |
           gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 ||
             gh release create "${GITHUB_REF_NAME}" --title "Lined Guard ${GITHUB_REF_NAME}" --generate-notes
-          gh release upload "${GITHUB_REF_NAME}" lined-guard-engine-windows-x64.zip --clobber
+          gh release upload "${GITHUB_REF_NAME}" lined-guard-windows-x64.zip --clobber
 
   console:
     name: Console (Windows app files)
@@ -161,14 +167,3 @@ jobs:
           node --check antivirus/engine.mjs
           node --check antivirus/ui/app.js
 
-      - name: Pack
-        run: |
-          cd antivirus
-          zip -r ../lined-guard-console.zip guard.mjs engine.mjs ui windows README.md \
-            -x '*/build/*' -x '*/engine/*' -x '*/data/*'
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: lined-guard-console
-          path: lined-guard-console.zip
-          if-no-files-found: error

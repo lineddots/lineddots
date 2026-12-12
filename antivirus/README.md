@@ -20,14 +20,16 @@ GitHub Actions builds it. There is no build step on your PC.
   also packs the console.
 - Open the **Actions** tab, pick **Lined Guard (Windows)**, then
   **Run workflow**.
-- Download `lined-guard-engine-windows-x64` and `lined-guard-console` from
-  **Artifacts** at the bottom of the run.
-- Push a tag like `av-1.0.0` and the engine zip is also attached to a release.
+- Download `lined-guard-windows-x64` from **Artifacts** at the bottom of the
+  run. That one file holds the engine and the console.
+- Push a tag like `av-1.0.0` and the zip is also attached to a release.
 
 ## Start it
 
 1. Install Node.js from <https://nodejs.org> (version 20 or newer).
-2. Unzip `lined-guard-console.zip` somewhere permanent.
+2. Unzip `lined-guard-windows-x64.zip` somewhere permanent. You get one folder
+   named `Lined Guard` with the console at the top and the engine in
+   `engine\`.
 3. Double-click `windows\Lined Guard.cmd`.
 4. To close it, double-click `windows\Stop Lined Guard.cmd`.
 
@@ -45,12 +47,14 @@ can move and delete files.
 The console speaks the engine socket protocol over TCP, which is how the
 daemon works on Windows. With no engine, a scan stops and says so.
 
-**Option 1: our build**
+**Option 1: our build (already in the folder)**
 
-1. Unzip `lined-guard-engine-windows-x64.zip` into `antivirus\engine\`.
-2. Fetch virus definitions: `guard-update.exe --datadir="<folder>\db"`.
+1. The `engine\` folder holds `guardd.exe`, `guard-scan.exe` and
+   `guard-update.exe`. The console looks in that folder by itself.
+2. Fetch virus definitions:
+   `engine\guard-update.exe --datadir="<folder>\db"`.
 3. In the engine config set `TCPSocket 3310` and `TCPAddr 127.0.0.1`.
-4. Start `guardd.exe`, then start the console.
+4. Start `engine\guardd.exe`, then start the console.
 
 The console looks at `127.0.0.1:3310` by default.
 
@@ -87,7 +91,7 @@ Set these before you start the service. The launcher uses the defaults.
 | `GUARD_DATA` | `%LOCALAPPDATA%\LinedGuard` | findings, quarantine and history |
 | `GUARD_ENGINE_HOST` | `127.0.0.1` | engine host |
 | `GUARD_ENGINE_PORT` | `3310` | engine port |
-| `GUARD_BIN_DIR` | — | folder with `guard-scan.exe` and `guard-update.exe` |
+| `GUARD_BIN_DIR` | `engine\` next to `guard.mjs` | folder with `guard-scan.exe` and `guard-update.exe` |
 | `GUARD_DB_DIR` | — | virus database folder |
 | `GUARD_UPDATE_ARGS` | `--foreground` | extra arguments for the updater |
 
@@ -104,6 +108,7 @@ The console, the engine protocol, scanning, quarantine, history and the screen
 layout were run and checked on a Linux machine against a stand-in engine
 socket, not against this engine source.
 
-Not checked: the engine source has never been compiled here, and the workflow
-has never run, because there is no Windows compiler in this build environment.
-The first Actions run will show if a build file needs a change.
+The engine now builds and packs on Windows in GitHub Actions; the last run of
+the workflow passed and made `lined-guard-windows-x64.zip`. The built programs
+and the launcher have not been started on a Windows machine yet, so a first
+start there is still to do.

@@ -9,6 +9,12 @@ import net from 'node:net';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+// The download that holds both parts keeps the engine programs in "engine",
+// next to this file.
+const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_BIN_DIR = path.join(APP_DIR, 'engine');
 
 const CHUNK_SIZE = 64 * 1024;
 const CONNECT_TIMEOUT_MS = 2000;
@@ -28,7 +34,7 @@ export function readEngineConfig(env = process.env) {
     host: env.GUARD_ENGINE_HOST || '',
     port: Number(env.GUARD_ENGINE_PORT || 0) || 3310,
     dbDir: env.GUARD_DB_DIR || '',
-    binDir: env.GUARD_BIN_DIR || '',
+    binDir: env.GUARD_BIN_DIR || DEFAULT_BIN_DIR,
     updateArgs: (env.GUARD_UPDATE_ARGS || '').split(/\s+/).filter(Boolean),
   };
 }
