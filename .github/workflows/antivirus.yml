@@ -85,14 +85,13 @@ jobs:
           $out = "$env:RUNNER_TEMP\build"
 
           # The build rule that makes the Rust library fails inside the full
-          # build and hides what cargo says. It runs alone here, with detailed
-          # output, so its message can be read.
-          cmake --build $out --config Release --target clamav_rust_target -- /verbosity:detailed 2>&1 |
+          # build and hides what cargo says, so it runs on its own first.
+          cmake --build $out --config Release --target clamav_rust_target 2>&1 |
             Tee-Object -FilePath rust-build.log
           if ($LASTEXITCODE -ne 0) {
             Get-Content rust-build.log |
               Where-Object { $_ -notmatch 'Environment:' } |
-              Select-Object -Last 60 |
+              Select-Object -Last 40 |
               ForEach-Object { Write-Host "::error::rust: $($_ -replace '%', '%25')" }
             throw 'The Rust library did not build.'
           }
