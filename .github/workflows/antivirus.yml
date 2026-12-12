@@ -55,27 +55,6 @@ jobs:
       # A failed step prints its error lines as annotations. The job log needs
       # admin access, annotations do not, so a failure can be read from the
       # checks API.
-      - name: Build the Rust part
-        shell: pwsh
-        run: |
-          # CMake runs cargo from a build rule, which hides cargo's message, so
-          # the Rust part is built here first where its errors are visible.
-          $vcpkg = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows"
-          $env:LIBCLANG_PATH = "$env:ProgramFiles\LLVM\bin"
-          $env:OPENSSL_DIR = $vcpkg
-          $env:OPENSSL_INCLUDE_DIR = "$vcpkg\include"
-          $env:OPENSSL_LIB_DIR = "$vcpkg\lib"
-          Push-Location antivirus/engine-src/libclamav_rust
-          cargo build --release --verbose 2>&1 | Tee-Object -FilePath rust.log
-          $code = $LASTEXITCODE
-          Pop-Location
-          if ($code -ne 0) {
-            $lines = Get-Content rust.log | Where-Object { $_ -match 'error' } | Select-Object -First 8
-            foreach ($line in $lines) { Write-Host "::error::$($line -replace '%', '%25')" }
-            Get-Content rust.log | Select-Object -Last 12 | ForEach-Object { Write-Host "::error::$($_ -replace '%', '%25')" }
-            throw 'The Rust part did not build.'
-          }
-
       - name: Configure
         shell: pwsh
         run: |
@@ -102,12 +81,16 @@ jobs:
       - name: Build
         shell: pwsh
         run: |
-          cmake --build "$env:RUNNER_TEMP\build" --config Release --parallel 2>&1 | Tee-Object -FilePath build.log
+          $env:LIBCLANG_PATH = "$env:ProgramFiles\LLVM\bin"
+          # Detailed verbosity, so the output of the cargo build rule shows up
+          # when that rule fails.
+          cmake --build "$env:RUNNER_TEMP\build" --config Release --parallel -- /verbosity:detailed 2>&1 |
+            Tee-Object -FilePath build.log
           if ($LASTEXITCODE -ne 0) {
             $lines = Get-Content build.log
             for ($i = 0; $i -lt $lines.Count; $i++) {
-              if ($lines[$i] -match 'error') {
-                $end = [Math]::Min($i + 3, $lines.Count - 1)
+              if ($lines[$i] -match 'error|error\[|cargo|Cargo') {
+                $end = [Math]::Min($i + 4, $lines.Count - 1)
                 $block = (($lines[$i..$end]) -join ' | ') -replace '%', '%25'
                 Write-Host "::error::$block"
               }
