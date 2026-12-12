@@ -55,6 +55,27 @@ jobs:
       # A failed step prints its error lines as annotations. The job log needs
       # admin access, annotations do not, so a failure can be read from the
       # checks API.
+      - name: Build the Rust part
+        shell: pwsh
+        run: |
+          # CMake runs cargo from a build rule, which hides cargo's message, so
+          # the Rust part is built here first where its errors are visible.
+          $vcpkg = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows"
+          $env:LIBCLANG_PATH = "$env:ProgramFiles\LLVM\bin"
+          $env:OPENSSL_DIR = $vcpkg
+          $env:OPENSSL_INCLUDE_DIR = "$vcpkg\include"
+          $env:OPENSSL_LIB_DIR = "$vcpkg\lib"
+          Push-Location antivirus/engine-src/libclamav_rust
+          cargo build --release --verbose 2>&1 | Tee-Object -FilePath rust.log
+          $code = $LASTEXITCODE
+          Pop-Location
+          if ($code -ne 0) {
+            $lines = Get-Content rust.log | Where-Object { $_ -match 'error' } | Select-Object -First 8
+            foreach ($line in $lines) { Write-Host "::error::$($line -replace '%', '%25')" }
+            Get-Content rust.log | Select-Object -Last 12 | ForEach-Object { Write-Host "::error::$($_ -replace '%', '%25')" }
+            throw 'The Rust part did not build.'
+          }
+
       - name: Configure
         shell: pwsh
         run: |
