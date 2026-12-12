@@ -72,7 +72,7 @@ struct App {
 
   HFONT font = nullptr;
   HFONT bold = nullptr;
-  HFONT small = nullptr;
+  HFONT smallFont = nullptr;
 
   guard::Store store;
   guard::EngineStatus engine;
@@ -206,7 +206,8 @@ const wchar_t* threat_state(int state) {
 }
 
 void refresh_list() {
-  SendMessageW(g.list, LVM_DELETEALLCOLUMNS, 0, 0);
+  while (SendMessageW(g.list, LVM_DELETECOLUMN, 0, 0) != 0) {
+  }
   SendMessageW(g.list, LVM_DELETEALLITEMS, 0, 0);
 
   if (g.page == 0) {
@@ -511,7 +512,7 @@ void create_controls(HWND window) {
                        CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
   g.bold = CreateFontW(-26, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
                        CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-  g.small = CreateFontW(-13, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+  g.smallFont = CreateFontW(-13, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
                         CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
 
   g.title = CreateWindowExW(0, L"STATIC", L"Lined Guard", WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 0, 10, 10,
@@ -520,12 +521,12 @@ void create_controls(HWND window) {
 
   g.subtitle = CreateWindowExW(0, L"STATIC", L"Antivirus for Windows", WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 0,
                                10, 10, window, (HMENU)(INT_PTR)IDC_SUBTITLE, instance, nullptr);
-  set_font(g.subtitle, g.small);
+  set_font(g.subtitle, g.smallFont);
 
   g.engineText = CreateWindowExW(0, L"STATIC", L"Engine: checking...",
                                  WS_CHILD | WS_VISIBLE | SS_RIGHT, 0, 0, 10, 10, window,
                                  (HMENU)(INT_PTR)IDC_STATUS, instance, nullptr);
-  set_font(g.engineText, g.small);
+  set_font(g.engineText, g.smallFont);
 
   g.nav[0] = make_button(window, L"Scan results", IDC_PAGE_RESULTS);
   g.nav[1] = make_button(window, L"Quarantine", IDC_PAGE_QUARANTINE);
@@ -555,7 +556,7 @@ void create_controls(HWND window) {
 
   g.statusText = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT | SS_ENDELLIPSIS, 0, 0,
                                  10, 10, window, nullptr, instance, nullptr);
-  set_font(g.statusText, g.small);
+  set_font(g.statusText, g.smallFont);
 }
 
 LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
