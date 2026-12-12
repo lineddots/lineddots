@@ -61,7 +61,6 @@ jobs:
           cmake -S antivirus/engine-src -B "$env:RUNNER_TEMP\build" -A x64 `
             -D CMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake" `
             -D CMAKE_INSTALL_PREFIX="$env:RUNNER_TEMP\engine" `
-            -D ENABLE_JSON_SHARED=OFF `
             -D ENABLE_TESTS=OFF `
             -D ENABLE_MILTER=OFF `
             -D ENABLE_FUZZ=OFF 2>&1 | Tee-Object -FilePath configure.log
