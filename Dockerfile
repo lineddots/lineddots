@@ -25,7 +25,10 @@ FROM toolchain AS build
 ENV CI=1
 WORKDIR /app
 # Dependencies first so this layer is cached across source-only changes.
-COPY package.json package-lock.json ./
+# `.npmrc` comes along because it carries `legacy-peer-deps` (see the file):
+# typescript-eslint 8 refuses the TypeScript 7 this project uses, and npm
+# stops with ERESOLVE without it.
+COPY package.json package-lock.json .npmrc ./
 COPY tooling/vite ./tooling/vite
 RUN lined install --frozen-lockfile
 COPY . .
@@ -46,7 +49,7 @@ RUN lined build --config lined.config.ts
 # Its own directory and install: `--prod` over the full install in /app would
 # keep the devDependencies (including the toolchain) in the tree.
 WORKDIR /prod
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
 RUN lined install --frozen-lockfile --prod
 
 # --- stage 3: runtime -------------------------------------------------------
