@@ -149,7 +149,7 @@ void LLVMInitializePowerPCAsmPrinter();
 
 #include "dconf.h"
 #include "clamav.h"
-#include "clambc.h"
+#include "guard-bc.h"
 #include "bytecode.h"
 #include "bytecode_priv.h"
 #include "type_desc.h"
