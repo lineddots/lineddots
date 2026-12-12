@@ -114,8 +114,13 @@ jobs:
       - name: Install
         shell: pwsh
         run: |
-          cmake --install "$env:RUNNER_TEMP\build" --config Release
-          if ($LASTEXITCODE -ne 0) { throw 'The install failed.' }
+          cmake --install "$env:RUNNER_TEMP\build" --config Release 2>&1 |
+            Tee-Object -FilePath install.log
+          if ($LASTEXITCODE -ne 0) {
+            Get-Content install.log | Select-Object -Last 30 |
+              ForEach-Object { Write-Host "::error::install: $($_ -replace '%', '%25')" }
+            throw 'The install failed.'
+          }
 
       - name: Pack
         shell: pwsh
