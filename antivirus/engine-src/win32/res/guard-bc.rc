@@ -1,0 +1,6 @@
+#define RES_FNAME "guard-bc.exe"
+#define RES_NAME "guard-bc"
+#define RES_FDESC "Lined Guard - guard-bc"
+#include "common.rc"
+
+1337 ICON "clam.ico"

@@ -1,0 +1,109 @@
+# Lined Guard (Windows)
+
+An antivirus for Windows: our console, our engine source, our name.
+
+- `guard.mjs` — a small local service (Node, no dependencies). It finds the
+  engine, sends it files, and keeps findings, quarantine and history.
+- `ui/` — the console: scan a folder, read findings, quarantine a file,
+  restore it, delete it, update signatures, read past scans.
+- `windows/` — the launcher that opens the console in its own window.
+- `engine-src/` — the engine source, already ours. It started as ClamAV 1.5.5:
+  the docs, tests, fuzzing and examples are gone, the programs are renamed, and
+  the name on them is ours.
+
+## Build
+
+GitHub Actions builds it. There is no build step on your PC.
+
+- [`.github/workflows/antivirus.yml`](../.github/workflows/antivirus.yml)
+  builds `engine-src` on `windows-latest` with Visual Studio and vcpkg, and
+  also packs the console.
+- Open the **Actions** tab, pick **Lined Guard (Windows)**, then
+  **Run workflow**.
+- Download `lined-guard-engine-windows-x64` and `lined-guard-console` from
+  **Artifacts** at the bottom of the run.
+- Push a tag like `av-1.0.0` and the engine zip is also attached to a release.
+
+## Start it
+
+1. Install Node.js from <https://nodejs.org> (version 20 or newer).
+2. Unzip `lined-guard-console.zip` somewhere permanent.
+3. Double-click `windows\Lined Guard.cmd`.
+4. To close it, double-click `windows\Stop Lined Guard.cmd`.
+
+The launcher starts the service without a console window, then opens the
+console as an app window in Edge or Chrome. That window has no tabs and no
+address bar, but the taskbar shows the browser icon, not a Lined Guard icon.
+A true `.exe` needs a native shell (for example Electron), which adds a large
+dependency; this route adds nothing.
+
+The service listens on `127.0.0.1:7712` and nothing else, because the console
+can move and delete files.
+
+## Give it an engine
+
+The console speaks the engine socket protocol over TCP, which is how the
+daemon works on Windows. With no engine, a scan stops and says so.
+
+**Option 1: our build**
+
+1. Unzip `lined-guard-engine-windows-x64.zip` into `antivirus\engine\`.
+2. Fetch virus definitions: `guard-update.exe --datadir="<folder>\db"`.
+3. In the engine config set `TCPSocket 3310` and `TCPAddr 127.0.0.1`.
+4. Start `guardd.exe`, then start the console.
+
+The console looks at `127.0.0.1:3310` by default.
+
+**Option 2: an installed ClamAV**
+
+1. Install ClamAV from <https://www.clamav.net/downloads>.
+2. In `clamd.conf` set `TCPSocket 3310` and `TCPAddr 127.0.0.1`.
+3. Run `clamd.exe`, then start the console.
+
+With no daemon, the console falls back to `clamscan.exe` or `freshclam.exe` on
+`PATH`. With neither, scans stop and say so.
+
+## What the engine source changed
+
+- deleted: docs, tests, fuzzing, examples, CI files, the Jenkinsfile, the
+  upstream logo, the formatting helper, the mail filter, the Linux on-access
+  daemon and the sample upload tool;
+- renamed the programs and their folders: `guardd`, `guard-scan`, `guard-cli`,
+  `guard-update`, `guard-sigtool`, `guard-bc`, `guard-top`, `guard-onacc`;
+- replaced the product name and site in the sources and in the sample configs.
+
+The shared library keeps the name `libclamav`, and the C symbols keep their
+`cl_` names. Those are the interface that signatures and tools expect, and
+other code in the tree includes `clamav.h`.
+
+## Settings
+
+Set these before you start the service. The launcher uses the defaults.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `GUARD_PORT` | `7712` | port the console serves on |
+| `GUARD_HOST` | `127.0.0.1` | address to bind |
+| `GUARD_DATA` | `%LOCALAPPDATA%\LinedGuard` | findings, quarantine and history |
+| `GUARD_ENGINE_HOST` | `127.0.0.1` | engine host |
+| `GUARD_ENGINE_PORT` | `3310` | engine port |
+| `GUARD_BIN_DIR` | — | folder with `guard-scan.exe` and `guard-update.exe` |
+| `GUARD_DB_DIR` | — | virus database folder |
+| `GUARD_UPDATE_ARGS` | `--foreground` | extra arguments for the updater |
+
+## Licence
+
+The engine is ClamAV, which is GPL-2.0, and its licence files are kept in
+`engine-src/` (`COPYING`, `COPYING.txt`). The console is our own code and talks
+to the engine over a socket. If you give the built engine to anyone else, you
+must keep its licence and source available.
+
+## What was checked
+
+The console, the engine protocol, scanning, quarantine, history and the screen
+layout were run and checked on a Linux machine against a stand-in engine
+socket, not against this engine source.
+
+Not checked: the engine source has never been compiled here, and the workflow
+has never run, because there is no Windows compiler in this build environment.
+The first Actions run will show if a build file needs a change.

@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lined Guard</title>
+    <meta name="description" content="Lined Guard checks your files for malware on this machine." />
+    <link rel="stylesheet" href="/app.css" />
+    <link rel="icon" href="/mark.svg" />
+  </head>
+  <body>
+    <div class="shell">
+      <nav class="rail" aria-label="Sections">
+        <a class="wordmark" href="#overview">
+          <svg class="wordmark-mark" viewBox="0 0 28 28" aria-hidden="true">
+            <path d="M14 3 24 8v9.5c0 4-4.2 6.8-10 8-5.8-1.2-10-4-10-8V8Z" fill="none" stroke="currentColor" stroke-width="1.6" />
+            <path d="M14 8v13" stroke="currentColor" stroke-width="1.6" />
+            <path d="M9.5 11.5 14 15l4.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" />
+          </svg>
+          <span class="wordmark-text">Lined<em>Guard</em></span>
+        </a>
+
+        <ul class="rail-list">
+          <li><a href="#overview" data-view="overview" aria-current="page">Overview</a></li>
+          <li><a href="#findings" data-view="findings">Findings <span class="count" id="nav-findings">0</span></a></li>
+          <li><a href="#quarantine" data-view="quarantine">Quarantine <span class="count" id="nav-quarantine">0</span></a></li>
+          <li><a href="#history" data-view="history">History</a></li>
+          <li><a href="#settings" data-view="settings">Settings</a></li>
+        </ul>
+
+        <div class="rail-status">
+          <p class="rail-status-title">Engine</p>
+          <p class="rail-status-value" id="rail-engine">Checking…</p>
+          <p class="rail-status-note" id="rail-db">—</p>
+        </div>
+      </nav>
+
+      <main class="content">
+        <header class="topbar">
+          <div>
+            <h1 id="view-title">Overview</h1>
+            <p class="sub" id="view-sub">Check this machine for malware.</p>
+          </div>
+          <p class="engine-chip" id="engine-chip">Engine: checking…</p>
+        </header>
+
+        <!-- ---------------------------------------------------------- overview -->
+        <section class="view" id="view-overview">
+          <div class="stage" id="stage">
+            <form class="target-form" id="scan-form" autocomplete="off">
+              <label class="field-label" for="target">Folder or file to check</label>
+              <div class="target-row">
+                <input id="target" name="target" type="text" spellcheck="false" placeholder="/home/you/Downloads" />
+                <button class="btn btn-primary" id="scan-btn" type="submit">Scan now</button>
+                <button class="btn btn-quiet" id="stop-btn" type="button" hidden>Stop</button>
+              </div>
+              <ul class="quick" id="quick-targets"></ul>
+            </form>
+
+            <div class="stage-readout">
+              <div class="stat">
+                <span class="stat-value" id="stat-files">0</span>
+                <span class="stat-label">Files checked</span>
+              </div>
+              <div class="stat">
+                <span class="stat-value" id="stat-threats">0</span>
+                <span class="stat-label">Threats found</span>
+              </div>
+              <div class="stat">
+                <span class="stat-value" id="stat-rate">0</span>
+                <span class="stat-label">Files a second</span>
+              </div>
+              <div class="stat">
+                <span class="stat-value" id="stat-time">0s</span>
+                <span class="stat-label">Time running</span>
+              </div>
+            </div>
+
+            <div class="progress" id="progress" role="progressbar" aria-label="Scan progress" data-running="false">
+              <div class="progress-sweep"></div>
+            </div>
+            <p class="current" id="current-path">Ready to scan.</p>
+          </div>
+
+          <div class="columns">
+            <section class="panel">
+              <div class="panel-head">
+                <h2>Latest findings</h2>
+                <a class="panel-link" href="#findings">All findings</a>
+              </div>
+              <div id="overview-findings" class="finding-list">
+                <p class="empty">No findings yet. A clean scan puts nothing here.</p>
+              </div>
+            </section>
+
+            <aside class="panel panel-tight">
+              <div class="panel-head">
+                <h2>Protection</h2>
+              </div>
+              <dl class="facts">
+                <div><dt>Engine</dt><dd id="fact-engine">—</dd></div>
+                <div><dt>Version</dt><dd id="fact-version">—</dd></div>
+                <div><dt>Signatures</dt><dd id="fact-signatures">—</dd></div>
+                <div><dt>Database</dt><dd id="fact-dbdate">—</dd></div>
+                <div><dt>Endpoint</dt><dd id="fact-endpoint" class="mono">—</dd></div>
+              </dl>
+              <button class="btn btn-outline btn-block" id="update-btn" type="button">Update definitions</button>
+              <p class="hint" id="update-hint"></p>
+            </aside>
+          </div>
+        </section>
+
+        <!-- ---------------------------------------------------------- findings -->
+        <section class="view" id="view-findings" hidden>
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Threats from the last scan</h2>
+              <button class="btn btn-quiet" id="quarantine-all" type="button">Quarantine all</button>
+            </div>
+            <div id="findings-table"></div>
+          </div>
+        </section>
+
+        <!-- -------------------------------------------------------- quarantine -->
+        <section class="view" id="view-quarantine" hidden>
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Files held in quarantine</h2>
+              <span class="panel-note" id="quarantine-note"></span>
+            </div>
+            <div id="quarantine-table"></div>
+          </div>
+        </section>
+
+        <!-- ----------------------------------------------------------- history -->
+        <section class="view" id="view-history" hidden>
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Past scans</h2>
+            </div>
+            <div id="history-table"></div>
+          </div>
+        </section>
+
+        <!-- ---------------------------------------------------------- settings -->
+        <section class="view" id="view-settings" hidden>
+          <div class="panel">
+            <div class="panel-head">
+              <h2>How this console finds the engine</h2>
+            </div>
+            <p class="prose">
+              The console sends each file to the engine over a TCP socket and shows the answer.
+              The engine is clamd, or the guardd we build ourselves. Set these variables before you start the console:
+            </p>
+            <dl class="facts facts-wide">
+              <div><dt>GUARD_ENGINE_HOST</dt><dd class="mono">127.0.0.1</dd></div>
+              <div><dt>GUARD_ENGINE_PORT</dt><dd class="mono">3310</dd></div>
+              <div><dt>GUARD_BIN_DIR</dt><dd class="mono">C:\Program Files\ClamAV</dd></div>
+              <div><dt>GUARD_DATA</dt><dd class="mono">%LOCALAPPDATA%\LinedGuard</dd></div>
+              <div><dt>GUARD_PORT</dt><dd class="mono">7712</dd></div>
+            </dl>
+            <p class="prose">
+              In the engine config set TCPSocket 3310 and TCPAddr 127.0.0.1. With the daemon running the console is
+              fast. Without it the console falls back to the command line scanner, which starts a process for each
+              file. Without either, scans stop and say so.
+            </p>
+            <p class="prose mono small" id="settings-paths"></p>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

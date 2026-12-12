@@ -18,6 +18,10 @@ data/
 .env.local
 .env.*.local
 
+# antivirus engine build output (.github/workflows/antivirus.yml)
+antivirus/build/
+antivirus/engine/
+
 # logs / os
 *.log
 npm-debug.log*

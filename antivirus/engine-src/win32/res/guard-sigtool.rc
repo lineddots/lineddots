@@ -1,0 +1,6 @@
+#define RES_FNAME "guard-sigtool.exe"
+#define RES_NAME "guard-sigtool"
+#define RES_FDESC "Lined Guard - guard-sigtool"
+#include "common.rc"
+
+1337 ICON "clam.ico"
