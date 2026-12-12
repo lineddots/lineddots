@@ -1,0 +1,757 @@
+// The Lined Guard window: status, scan, quarantine and history, in one plain
+// Win32 window. No browser, no script runtime.
+#include "core.h"
+
+#include <objbase.h>
+#include <commctrl.h>
+#include <commdlg.h>
+#include <shlobj.h>
+#include <shlwapi.h>
+#include <shellapi.h>
+
+#include <cstdio>
+#include <string>
+#include <vector>
+
+#pragma comment(lib, "comctl32.lib")
+#pragma comment(lib, "comdlg32.lib")
+#pragma comment(lib, "shell32.lib")
+#pragma comment(lib, "shlwapi.lib")
+
+namespace {
+
+enum : int {
+  IDC_TITLE = 100,
+  IDC_SUBTITLE,
+  IDC_STATUS,
+  IDC_PROGRESS,
+  IDC_LIST,
+  IDC_SCANFILE = 200,
+  IDC_SCANFOLDER,
+  IDC_UPDATE,
+  IDC_STARTENGINE,
+  IDC_STOP,
+  IDC_QUARANTINE = 210,
+  IDC_RESTORE,
+  IDC_REMOVE,
+  IDC_OPENFOLDER,
+  IDC_PAGE_RESULTS = 220,
+  IDC_PAGE_QUARANTINE,
+  IDC_PAGE_HISTORY
+};
+
+enum : UINT {
+  WM_SCAN_PROGRESS = WM_APP + 1,
+  WM_SCAN_THREAT,
+  WM_SCAN_ERROR,
+  WM_SCAN_DONE,
+  WM_ENGINE_READY,
+  WM_UPDATE_DONE
+};
+
+const wchar_t kClassName[] = L"LinedGuardWindow";
+
+struct App {
+  HWND window = nullptr;
+  HWND list = nullptr;
+  HWND title = nullptr;
+  HWND subtitle = nullptr;
+  HWND engineText = nullptr;
+  HWND progress = nullptr;
+  HWND statusText = nullptr;
+  HWND nav[3] = {nullptr, nullptr, nullptr};
+  HWND scanFile = nullptr;
+  HWND scanFolder = nullptr;
+  HWND update = nullptr;
+  HWND startEngine = nullptr;
+  HWND stopButton = nullptr;
+  HWND quarantineButton = nullptr;
+  HWND restoreButton = nullptr;
+  HWND removeButton = nullptr;
+  HWND openFolderButton = nullptr;
+
+  HFONT font = nullptr;
+  HFONT bold = nullptr;
+  HFONT small = nullptr;
+
+  guard::Store store;
+  guard::EngineStatus engine;
+
+  int page = 0;  // 0 results, 1 quarantine, 2 history
+  bool scanning = false;
+  volatile LONG cancel = 0;
+  long long scanStart = 0;
+  int scanFiles = 0;
+  int scanThreats = 0;
+  int scanErrors = 0;
+  std::wstring firstError;
+  std::wstring message;  // the line at the bottom
+};
+
+App g;
+
+// ---------------------------------------------------------------- helpers
+
+void set_message(const std::wstring& text) {
+  g.message = text;
+  SetWindowTextW(g.statusText, text.c_str());
+}
+
+void set_engine_line() {
+  std::wstring line;
+  if (g.engine.running) {
+    line = L"Engine running: " + g.engine.product + L" " + g.engine.version;
+    if (!g.engine.signatures.empty()) line += L", " + g.engine.signatures + L" signatures";
+    if (!g.engine.databaseDate.empty()) line += L", " + g.engine.databaseDate;
+  } else {
+    line = g.engine.error.empty() ? L"Engine not running" : L"Engine not running: " + g.engine.error;
+  }
+  SetWindowTextW(g.engineText, line.c_str());
+}
+
+void layout_controls(HWND window) {
+  RECT client{};
+  GetClientRect(window, &client);
+  int width = client.right - client.left;
+  int height = client.bottom - client.top;
+  const int margin = 16;
+  const int button = 132;
+  const int gap = 8;
+
+  MoveWindow(g.title, margin, 10, width - margin * 2 - 360, 30, TRUE);
+  MoveWindow(g.subtitle, margin, 40, width - margin * 2 - 360, 20, TRUE);
+  MoveWindow(g.engineText, width - margin - 350, 16, 350, 44, TRUE);
+
+  int nav_y = 72;
+  for (int i = 0; i < 3; ++i) {
+    MoveWindow(g.nav[i], margin + i * (button + gap), nav_y, button, 28, TRUE);
+  }
+  MoveWindow(g.progress, margin, nav_y + 40, width - margin * 2, 8, TRUE);
+
+  int list_y = nav_y + 56;
+  int list_height = height - list_y - 120;
+  if (list_height < 120) list_height = 120;
+  MoveWindow(g.list, margin, list_y, width - margin * 2, list_height, TRUE);
+
+  int row2 = height - margin - 30;
+  int row1 = row2 - 38;
+  HWND first[5] = {g.scanFile, g.scanFolder, g.update, g.startEngine, g.stopButton};
+  for (int i = 0; i < 5; ++i) {
+    MoveWindow(first[i], margin + i * (button + gap), row1, button, 30, TRUE);
+  }
+  HWND second[4] = {g.quarantineButton, g.restoreButton, g.removeButton, g.openFolderButton};
+  for (int i = 0; i < 4; ++i) {
+    MoveWindow(second[i], margin + i * (button + gap), row2, button, 30, TRUE);
+  }
+  MoveWindow(g.statusText, margin, height - 22, width - margin * 2, 18, TRUE);
+}
+
+void set_font(HWND control, HFONT font) {
+  SendMessageW(control, WM_SETFONT, (WPARAM)font, TRUE);
+}
+
+HWND make_button(HWND parent, const wchar_t* text, int id) {
+  HWND button = CreateWindowExW(0, L"BUTTON", text, WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0,
+                                0, 10, 10, parent, (HMENU)(INT_PTR)id, nullptr, nullptr);
+  set_font(button, g.font);
+  return button;
+}
+
+void update_buttons() {
+  bool results = g.page == 0;
+  bool quarantined = g.page == 1;
+  bool can_act = !g.scanning;
+
+  EnableWindow(g.scanFile, can_act);
+  EnableWindow(g.scanFolder, can_act);
+  EnableWindow(g.update, can_act);
+  EnableWindow(g.startEngine, can_act && !g.engine.running);
+  EnableWindow(g.stopButton, g.scanning);
+  EnableWindow(g.quarantineButton, can_act && results);
+  EnableWindow(g.restoreButton, can_act && quarantined);
+  EnableWindow(g.removeButton, can_act && (results || quarantined));
+  EnableWindow(g.openFolderButton, can_act && (results || quarantined));
+}
+
+void add_row(const std::wstring& a, const std::wstring& b, const std::wstring& c, const std::wstring& d,
+             const std::wstring& e) {
+  int index = (int)SendMessageW(g.list, LVM_GETITEMCOUNT, 0, 0);
+  LVITEMW item{};
+  item.mask = LVIF_TEXT;
+  item.iItem = index;
+  item.iSubItem = 0;
+  item.pszText = (LPWSTR)a.c_str();
+  SendMessageW(g.list, LVM_INSERTITEMW, 0, (LPARAM)&item);
+  const std::wstring* rest[4] = {&b, &c, &d, &e};
+  for (int i = 0; i < 4; ++i) {
+    LVITEMW sub{};
+    sub.iSubItem = i + 1;
+    sub.pszText = (LPWSTR)rest[i]->c_str();
+    SendMessageW(g.list, LVM_SETITEMTEXTW, (WPARAM)index, (LPARAM)&sub);
+  }
+}
+
+void add_column(const wchar_t* text, int width) {
+  LVCOLUMNW column{};
+  column.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
+  column.pszText = (LPWSTR)text;
+  column.cx = width;
+  SendMessageW(g.list, LVM_INSERTCOLUMNW, 0, (LPARAM)&column);
+}
+
+const wchar_t* threat_state(int state) {
+  if (state == 1) return L"In quarantine";
+  if (state == 2) return L"Removed";
+  return L"Found";
+}
+
+void refresh_list() {
+  SendMessageW(g.list, LVM_DELETEALLCOLUMNS, 0, 0);
+  SendMessageW(g.list, LVM_DELETEALLITEMS, 0, 0);
+
+  if (g.page == 0) {
+    add_column(L"File", 300);
+    add_column(L"Threat", 260);
+    add_column(L"Size", 90);
+    add_column(L"When", 130);
+    add_column(L"State", 110);
+    for (const guard::Threat& item : g.store.threats) {
+      add_row(guard::file_name(item.path), item.signature, guard::format_size(item.size),
+              guard::format_time(item.at), threat_state(item.state));
+    }
+  } else if (g.page == 1) {
+    add_column(L"File", 300);
+    add_column(L"Threat", 260);
+    add_column(L"Size", 90);
+    add_column(L"Quarantined", 180);
+    for (const guard::QuarantineItem& item : g.store.quarantine) {
+      add_row(guard::file_name(item.original), item.signature, guard::format_size(item.size),
+              guard::format_time(item.at), L"");
+    }
+  } else {
+    add_column(L"Target", 330);
+    add_column(L"Files", 70);
+    add_column(L"Threats", 70);
+    add_column(L"Errors", 70);
+    add_column(L"Started", 140);
+  }
+  if (g.page == 2) {
+    for (const guard::HistoryItem& item : g.store.history) {
+      std::wstring result = item.cancelled ? L"Stopped" : L"Finished";
+      add_row(item.target, std::to_wstring(item.files), std::to_wstring(item.threats),
+              std::to_wstring(item.errors), guard::format_time(item.startedAt) + L" " + result);
+    }
+  }
+
+  for (int i = 0; i < 3; ++i) {
+    EnableWindow(g.nav[i], i != g.page);
+  }
+  update_buttons();
+}
+
+void show_page(int page) {
+  g.page = page;
+  refresh_list();
+}
+
+int selected_row() {
+  return (int)SendMessageW(g.list, LVM_GETNEXTITEM, (WPARAM)-1, LVNI_SELECTED);
+}
+
+// ---------------------------------------------------------------- work
+
+struct ScanJob {
+  std::wstring root;
+};
+
+DWORD WINAPI scan_thread(LPVOID parameter) {
+  ScanJob* job = (ScanJob*)parameter;
+  std::wstring root = job->root;
+  delete job;
+
+  std::vector<std::wstring> files = guard::list_files(root, &g.cancel);
+  for (const std::wstring& file : files) {
+    if (InterlockedCompareExchange(&g.cancel, 0, 0) != 0) break;
+    PostMessageW(g.window, WM_SCAN_PROGRESS, 0, (LPARAM)new std::wstring(file));
+
+    std::wstring signature;
+    std::wstring error;
+    guard::ScanOutcome outcome = guard::engine_scan(file, signature, error);
+    if (outcome == guard::ScanOutcome::Infected) {
+      guard::Threat* threat = new guard::Threat();
+      threat->path = file;
+      threat->signature = signature;
+      threat->at = guard::now_ticks();
+      WIN32_FILE_ATTRIBUTE_DATA data{};
+      if (GetFileAttributesExW(file.c_str(), GetFileExInfoStandard, &data)) {
+        threat->size = ((unsigned long long)data.nFileSizeHigh << 32) | data.nFileSizeLow;
+      }
+      PostMessageW(g.window, WM_SCAN_THREAT, 0, (LPARAM)threat);
+    } else if (outcome == guard::ScanOutcome::Error) {
+      PostMessageW(g.window, WM_SCAN_ERROR, 0, (LPARAM)new std::wstring(error));
+    }
+  }
+
+  bool cancelled = InterlockedCompareExchange(&g.cancel, 0, 0) != 0;
+  PostMessageW(g.window, WM_SCAN_DONE, cancelled ? 1 : 0, (LPARAM)new std::wstring(root));
+  return 0;
+}
+
+DWORD WINAPI engine_watch_thread(LPVOID) {
+  guard::engine_wait_ready(20);
+  PostMessageW(g.window, WM_ENGINE_READY, 0, 0);
+  return 0;
+}
+
+DWORD WINAPI update_thread(LPVOID) {
+  std::wstring output;
+  guard::engine_update(output);
+  PostMessageW(g.window, WM_UPDATE_DONE, 0, (LPARAM)new std::wstring(output));
+  return 0;
+}
+
+void start_scan(const std::wstring& root) {
+  if (g.scanning) {
+    set_message(L"A scan is already running.");
+    return;
+  }
+  if (!guard::file_exists(root)) {
+    MessageBoxW(g.window, L"That file or folder is not there any more.", L"Lined Guard", MB_ICONINFORMATION);
+    return;
+  }
+  if (!g.engine.running) {
+    int answer = MessageBoxW(g.window, L"The engine is not running. Start it now?", L"Lined Guard",
+                             MB_ICONQUESTION | MB_YESNO);
+    if (answer != IDYES) return;
+    std::wstring error;
+    if (!guard::engine_start(error)) {
+      MessageBoxW(g.window, error.c_str(), L"Lined Guard", MB_ICONWARNING);
+      return;
+    }
+    set_message(L"Starting the engine...");
+    CreateThread(nullptr, 0, engine_watch_thread, nullptr, 0, nullptr);
+    return;
+  }
+
+  g.scanning = true;
+  InterlockedExchange(&g.cancel, 0);
+  g.scanStart = guard::now_ticks();
+  g.scanFiles = 0;
+  g.scanThreats = 0;
+  g.scanErrors = 0;
+  g.firstError.clear();
+  ShowWindow(g.progress, SW_SHOW);
+  SendMessageW(g.progress, PBM_SETMARQUEE, TRUE, 30);
+  set_message(L"Scanning " + root);
+  update_buttons();
+
+  ScanJob* job = new ScanJob();
+  job->root = root;
+  CloseHandle(CreateThread(nullptr, 0, scan_thread, job, 0, nullptr));
+}
+
+void quarantine_selected() {
+  int index = selected_row();
+  if (index < 0 || index >= (int)g.store.threats.size()) {
+    set_message(L"Pick a file in the list first.");
+    return;
+  }
+  guard::Threat& threat = g.store.threats[(size_t)index];
+  if (threat.state == 1) {
+    set_message(L"That file is already in quarantine.");
+    return;
+  }
+  guard::QuarantineItem item;
+  item.id = guard::new_id();
+  item.original = threat.path;
+  item.signature = threat.signature;
+  item.size = threat.size;
+  item.at = guard::now_ticks();
+  if (!guard::move_file(threat.path, g.store.payload_path(item.id))) {
+    MessageBoxW(g.window, L"The file could not be moved. It may be in use.", L"Lined Guard",
+                MB_ICONWARNING);
+    return;
+  }
+  threat.state = 1;
+  g.store.quarantine.insert(g.store.quarantine.begin(), item);
+  g.store.save_threats();
+  g.store.save_quarantine();
+  refresh_list();
+  set_message(L"Moved to quarantine: " + guard::file_name(item.original));
+}
+
+void restore_selected() {
+  int index = selected_row();
+  if (index < 0 || index >= (int)g.store.quarantine.size()) {
+    set_message(L"Pick a file in the list first.");
+    return;
+  }
+  guard::QuarantineItem item = g.store.quarantine[(size_t)index];
+  if (!guard::move_file(g.store.payload_path(item.id), item.original)) {
+    MessageBoxW(g.window, L"The file could not be put back. It may be in use.", L"Lined Guard",
+                MB_ICONWARNING);
+    return;
+  }
+  g.store.quarantine.erase(g.store.quarantine.begin() + index);
+  for (guard::Threat& threat : g.store.threats) {
+    if (threat.path == item.original && threat.state == 1) threat.state = 0;
+  }
+  g.store.save_threats();
+  g.store.save_quarantine();
+  refresh_list();
+  set_message(L"Put back: " + item.original);
+}
+
+void remove_selected() {
+  int index = selected_row();
+  if (index < 0) {
+    set_message(L"Pick a file in the list first.");
+    return;
+  }
+  if (g.page == 1) {
+    if (index >= (int)g.store.quarantine.size()) return;
+    guard::QuarantineItem item = g.store.quarantine[(size_t)index];
+    DeleteFileW(g.store.payload_path(item.id).c_str());
+    g.store.quarantine.erase(g.store.quarantine.begin() + index);
+    g.store.save_quarantine();
+    refresh_list();
+    set_message(L"Deleted from quarantine: " + guard::file_name(item.original));
+    return;
+  }
+  if (g.page != 0 || index >= (int)g.store.threats.size()) return;
+  guard::Threat& threat = g.store.threats[(size_t)index];
+  if (threat.state == 1) {
+    set_message(L"That file is in quarantine. Delete it from the quarantine list.");
+    return;
+  }
+  int answer = MessageBoxW(g.window, (L"Delete " + threat.path + L"?").c_str(), L"Lined Guard",
+                           MB_ICONWARNING | MB_YESNO);
+  if (answer != IDYES) return;
+  if (!DeleteFileW(threat.path.c_str())) {
+    MessageBoxW(g.window, L"The file could not be deleted. It may be in use.", L"Lined Guard",
+                MB_ICONWARNING);
+    return;
+  }
+  threat.state = 2;
+  g.store.save_threats();
+  refresh_list();
+  set_message(L"Deleted: " + threat.path);
+}
+
+void open_containing_folder() {
+  int index = selected_row();
+  if (index < 0) return;
+  std::wstring path;
+  if (g.page == 0 && index < (int)g.store.threats.size()) {
+    path = g.store.threats[(size_t)index].path;
+  } else if (g.page == 1 && index < (int)g.store.quarantine.size()) {
+    path = g.store.quarantine[(size_t)index].original;
+  }
+  if (path.empty()) return;
+  std::wstring args = L"/select,\"" + path + L"\"";
+  if (!guard::file_exists(path)) {
+    size_t slash = path.find_last_of(L'\\');
+    path = slash == std::wstring::npos ? path : path.substr(0, slash);
+    args = L"\"" + path + L"\"";
+  }
+  ShellExecuteW(nullptr, L"open", L"explorer.exe", args.c_str(), nullptr, SW_SHOWNORMAL);
+}
+
+void choose_file() {
+  wchar_t file[MAX_PATH] = {0};
+  OPENFILENAMEW dialog{};
+  dialog.lStructSize = sizeof dialog;
+  dialog.hwndOwner = g.window;
+  dialog.lpstrFilter = L"All files\0*.*\0";
+  dialog.lpstrFile = file;
+  dialog.nMaxFile = MAX_PATH;
+  dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
+  dialog.lpstrTitle = L"Choose a file to scan";
+  if (GetOpenFileNameW(&dialog)) start_scan(file);
+}
+
+void choose_folder() {
+  wchar_t folder[MAX_PATH] = {0};
+  BROWSEINFOW browse{};
+  browse.hwndOwner = g.window;
+  browse.lpszTitle = L"Choose a folder to scan";
+  browse.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+  LPITEMIDLIST id = SHBrowseForFolderW(&browse);
+  if (!id) return;
+  if (SHGetPathFromIDListW(id, folder)) start_scan(folder);
+  CoTaskMemFree(id);
+}
+
+void start_engine_now() {
+  if (g.engine.running) {
+    set_message(L"The engine is already running.");
+    return;
+  }
+  std::wstring error;
+  if (!guard::engine_start(error)) {
+    MessageBoxW(g.window, error.c_str(), L"Lined Guard", MB_ICONWARNING);
+    return;
+  }
+  set_message(L"Starting the engine...");
+  CreateThread(nullptr, 0, engine_watch_thread, nullptr, 0, nullptr);
+}
+
+void update_signatures() {
+  if (g.scanning) return;
+  set_message(L"Downloading signatures...");
+  EnableWindow(g.update, FALSE);
+  CloseHandle(CreateThread(nullptr, 0, update_thread, nullptr, 0, nullptr));
+}
+
+// ---------------------------------------------------------------- window
+
+void create_controls(HWND window) {
+  HINSTANCE instance = (HINSTANCE)GetWindowLongPtrW(window, GWLP_HINSTANCE);
+  g.font = CreateFontW(-15, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                       CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+  g.bold = CreateFontW(-26, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                       CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+  g.small = CreateFontW(-13, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                        CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+
+  g.title = CreateWindowExW(0, L"STATIC", L"Lined Guard", WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 0, 10, 10,
+                            window, (HMENU)(INT_PTR)IDC_TITLE, instance, nullptr);
+  set_font(g.title, g.bold);
+
+  g.subtitle = CreateWindowExW(0, L"STATIC", L"Antivirus for Windows", WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 0,
+                               10, 10, window, (HMENU)(INT_PTR)IDC_SUBTITLE, instance, nullptr);
+  set_font(g.subtitle, g.small);
+
+  g.engineText = CreateWindowExW(0, L"STATIC", L"Engine: checking...",
+                                 WS_CHILD | WS_VISIBLE | SS_RIGHT, 0, 0, 10, 10, window,
+                                 (HMENU)(INT_PTR)IDC_STATUS, instance, nullptr);
+  set_font(g.engineText, g.small);
+
+  g.nav[0] = make_button(window, L"Scan results", IDC_PAGE_RESULTS);
+  g.nav[1] = make_button(window, L"Quarantine", IDC_PAGE_QUARANTINE);
+  g.nav[2] = make_button(window, L"History", IDC_PAGE_HISTORY);
+
+  g.progress = CreateWindowExW(0, PROGRESS_CLASSW, L"", WS_CHILD | PBS_MARQUEE, 0, 0, 10, 10, window,
+                               (HMENU)(INT_PTR)IDC_PROGRESS, instance, nullptr);
+
+  g.list = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
+                           WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL |
+                               LVS_SHOWSELALWAYS,
+                           0, 0, 10, 10, window, (HMENU)(INT_PTR)IDC_LIST, instance, nullptr);
+  SendMessageW(g.list, LVM_SETEXTENDEDLISTVIEWSTYLE, 0,
+               LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_GRIDLINES);
+  set_font(g.list, g.font);
+
+  g.scanFile = make_button(window, L"Scan a file...", IDC_SCANFILE);
+  g.scanFolder = make_button(window, L"Scan a folder...", IDC_SCANFOLDER);
+  g.update = make_button(window, L"Update signatures", IDC_UPDATE);
+  g.startEngine = make_button(window, L"Start engine", IDC_STARTENGINE);
+  g.stopButton = make_button(window, L"Stop", IDC_STOP);
+
+  g.quarantineButton = make_button(window, L"Quarantine", IDC_QUARANTINE);
+  g.restoreButton = make_button(window, L"Put back", IDC_RESTORE);
+  g.removeButton = make_button(window, L"Delete", IDC_REMOVE);
+  g.openFolderButton = make_button(window, L"Show in folder", IDC_OPENFOLDER);
+
+  g.statusText = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT | SS_ENDELLIPSIS, 0, 0,
+                                 10, 10, window, nullptr, instance, nullptr);
+  set_font(g.statusText, g.small);
+}
+
+LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
+  switch (message) {
+    case WM_CREATE: {
+      g.window = window;
+      create_controls(window);
+      g.store.load();
+      show_page(0);
+      set_message(L"Ready. The engine answers on 127.0.0.1:3310.");
+      CloseHandle(CreateThread(nullptr, 0, engine_watch_thread, nullptr, 0, nullptr));
+      return 0;
+    }
+    case WM_SIZE:
+      layout_controls(window);
+      return 0;
+    case WM_GETMINMAXINFO: {
+      MINMAXINFO* info = (MINMAXINFO*)lparam;
+      info->ptMinTrackSize.x = 900;
+      info->ptMinTrackSize.y = 620;
+      return 0;
+    }
+    case WM_COMMAND: {
+      switch (LOWORD(wparam)) {
+        case IDC_PAGE_RESULTS:
+          show_page(0);
+          return 0;
+        case IDC_PAGE_QUARANTINE:
+          show_page(1);
+          return 0;
+        case IDC_PAGE_HISTORY:
+          show_page(2);
+          return 0;
+        case IDC_SCANFILE:
+          choose_file();
+          return 0;
+        case IDC_SCANFOLDER:
+          choose_folder();
+          return 0;
+        case IDC_UPDATE:
+          update_signatures();
+          return 0;
+        case IDC_STARTENGINE:
+          start_engine_now();
+          return 0;
+        case IDC_STOP:
+          if (g.scanning) {
+            InterlockedExchange(&g.cancel, 1);
+            set_message(L"Stopping...");
+          }
+          return 0;
+        case IDC_QUARANTINE:
+          quarantine_selected();
+          return 0;
+        case IDC_RESTORE:
+          restore_selected();
+          return 0;
+        case IDC_REMOVE:
+          remove_selected();
+          return 0;
+        case IDC_OPENFOLDER:
+          open_containing_folder();
+          return 0;
+        default:
+          break;
+      }
+      break;
+    }
+    case WM_NOTIFY: {
+      NMHDR* header = (NMHDR*)lparam;
+      if (header->idFrom == IDC_LIST && header->code == NM_DBLCLK) {
+        open_containing_folder();
+        return 0;
+      }
+      break;
+    }
+    case WM_SCAN_PROGRESS: {
+      std::wstring* file = (std::wstring*)lparam;
+      g.scanFiles += 1;
+      set_message(L"Scanning " + std::to_wstring(g.scanFiles) + L" files, " +
+                  std::to_wstring(g.scanThreats) + L" threats: " + guard::file_name(*file));
+      delete file;
+      return 0;
+    }
+    case WM_SCAN_THREAT: {
+      guard::Threat* threat = (guard::Threat*)lparam;
+      g.scanThreats += 1;
+      g.store.threats.insert(g.store.threats.begin(), *threat);
+      delete threat;
+      g.store.save_threats();
+      if (g.page == 0) refresh_list();
+      return 0;
+    }
+    case WM_SCAN_ERROR: {
+      std::wstring* error = (std::wstring*)lparam;
+      g.scanErrors += 1;
+      if (g.firstError.empty()) g.firstError = *error;
+      delete error;
+      return 0;
+    }
+    case WM_SCAN_DONE: {
+      std::wstring* target = (std::wstring*)lparam;
+      bool cancelled = wparam != 0;
+
+      guard::HistoryItem item;
+      item.target = *target;
+      item.startedAt = g.scanStart;
+      item.finishedAt = guard::now_ticks();
+      item.files = g.scanFiles;
+      item.threats = g.scanThreats;
+      item.errors = g.scanErrors;
+      item.cancelled = cancelled;
+      g.store.history.insert(g.store.history.begin(), item);
+      g.store.save_history();
+
+      g.scanning = false;
+      SendMessageW(g.progress, PBM_SETMARQUEE, FALSE, 0);
+      ShowWindow(g.progress, SW_HIDE);
+
+      std::wstring line = (cancelled ? L"Stopped after " : L"Finished: ") +
+                          std::to_wstring(g.scanFiles) + L" files, " +
+                          std::to_wstring(g.scanThreats) + L" threats, " +
+                          std::to_wstring(g.scanErrors) + L" problems";
+      if (!g.firstError.empty()) line += L". First problem: " + g.firstError;
+      set_message(line);
+      refresh_list();
+      delete target;
+      return 0;
+    }
+    case WM_ENGINE_READY: {
+      g.engine = guard::engine_status();
+      set_engine_line();
+      update_buttons();
+      if (g.engine.running) set_message(L"The engine is running.");
+      return 0;
+    }
+    case WM_UPDATE_DONE: {
+      std::wstring* output = (std::wstring*)lparam;
+      std::wstring text = *output;
+      delete output;
+      g.engine = guard::engine_status();
+      set_engine_line();
+      update_buttons();
+      size_t line_end = text.find(L'\n');
+      if (line_end != std::wstring::npos) text = text.substr(0, line_end);
+      if (text.empty()) text = L"Update finished.";
+      set_message(L"Signatures: " + text);
+      return 0;
+    }
+    case WM_CLOSE:
+      DestroyWindow(window);
+      return 0;
+    case WM_DESTROY:
+      PostQuitMessage(0);
+      return 0;
+    default:
+      break;
+  }
+  return DefWindowProcW(window, message, wparam, lparam);
+}
+
+}  // namespace
+
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
+  CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  INITCOMMONCONTROLSEX controls{};
+  controls.dwSize = sizeof controls;
+  controls.dwICC = ICC_STANDARD_CLASSES | ICC_LISTVIEW_CLASSES | ICC_PROGRESS_CLASS;
+  InitCommonControlsEx(&controls);
+
+  WSADATA winsock{};
+  WSAStartup(MAKEWORD(2, 2), &winsock);
+
+  WNDCLASSEXW window_class{};
+  window_class.cbSize = sizeof window_class;
+  window_class.lpfnWndProc = window_proc;
+  window_class.hInstance = instance;
+  window_class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+  window_class.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
+  window_class.lpszClassName = kClassName;
+  if (!RegisterClassExW(&window_class)) return 1;
+
+  HWND window = CreateWindowExW(0, kClassName, L"Lined Guard", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
+                                CW_USEDEFAULT, 1020, 700, nullptr, nullptr, instance, nullptr);
+  if (!window) return 1;
+
+  ShowWindow(window, show);
+  UpdateWindow(window);
+
+  MSG message{};
+  while (GetMessageW(&message, nullptr, 0, 0) > 0) {
+    TranslateMessage(&message);
+    DispatchMessageW(&message);
+  }
+
+  WSACleanup();
+  CoUninitialize();
+  return 0;
+}

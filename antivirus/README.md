@@ -1,12 +1,12 @@
 # Lined Guard (Windows)
 
-An antivirus for Windows: our console, our engine source, our name.
+An antivirus for Windows: our app, our engine source, our name.
 
-- `guard.mjs` — a small local service (Node, no dependencies). It finds the
-  engine, sends it files, and keeps findings, quarantine and history.
-- `ui/` — the console: scan a folder, read findings, quarantine a file,
-  restore it, delete it, update signatures, read past scans.
-- `windows/` — the launcher that opens the console in its own window.
+- `Lined Guard.exe` — the app window: engine status, scan a file or a folder,
+  the findings list, quarantine, history and a signature update. It is one
+  native program (C++ and Win32), so it needs no runtime, no browser and no
+  script engine.
+- `app/` — the source of that program.
 - `engine-src/` — the engine source, already ours. It started as ClamAV 1.5.5:
   the docs, tests, fuzzing and examples are gone, the programs are renamed, and
   the name on them is ours.
@@ -15,60 +15,67 @@ An antivirus for Windows: our console, our engine source, our name.
 
 GitHub Actions builds it. There is no build step on your PC.
 
-- [`.github/workflows/antivirus.yml`](../.github/workflows/antivirus.yml)
-  builds `engine-src` on `windows-latest` with Visual Studio and vcpkg, checks
-  the console code, and packs both parts into one zip. It is one job.
+- [`.github/workflows/antivirus.yml`](../.github/workflows/antivirus.yml) is one
+  job on `windows-latest`: it builds `engine-src` with Visual Studio and vcpkg,
+  builds `app` with the same compiler, and packs both into one zip.
 - Open the **Actions** tab, pick **Lined Guard (Windows)**, then
   **Run workflow**.
 - Download `lined-guard-windows-x64` from **Artifacts** at the bottom of the
-  run. That one file holds the engine and the console.
+  run. That one file holds the app and the engine.
 - Push a tag like `av-1.0.0` and the zip is also attached to a release.
 
 ## Start it
 
 1. Unzip `lined-guard-windows-x64.zip` somewhere permanent. You get one folder
-   named `Lined Guard` with the console at the top and the engine in
-   `engine\`.
-2. Double-click `windows\Lined Guard.cmd`.
-3. To close it, double-click `windows\Stop Lined Guard.cmd`.
+   named `Lined Guard`: the program at the top and the engine in `engine\`.
+2. Double-click `Lined Guard.exe`.
 
-You install nothing else. The folder carries its own `node.exe`, the runtime the
-console runs on, and the launcher uses that copy first.
+You install nothing else. The program carries its own C runtime and uses only
+what Windows itself has.
 
-The launcher starts the service without a console window, then opens the
-console as an app window in Edge or Chrome. That window has no tabs and no
-address bar, but the taskbar shows the browser icon, not a Lined Guard icon.
-A true `.exe` needs a native shell with a browser inside (for example Electron),
-which is a second copy of a browser; this route uses the Edge or Chrome that
-Windows already has.
+## The window
 
-The service listens on `127.0.0.1:7712` and nothing else, because the console
-can move and delete files.
+- The top line shows the engine: its version, its signature count and the date
+  of the database, or that it is not running.
+- **Scan results** lists what the engine found: the file, the threat name, its
+  size and when it was found.
+- **Quarantine** lists the files that were moved away. **Put back** returns a
+  file to its old folder; **Delete** removes it for good.
+- **History** lists past scans: files, threats, problems and how the scan ended.
+- **Show in folder** (or a double-click on a row) opens the file in Explorer.
+- **Scan a file...** and **Scan a folder...** start a scan. The scan runs in
+  the background, so the window stays usable; **Stop** ends it early.
 
 ## Give it an engine
 
-The console speaks the engine socket protocol over TCP, which is how the
-daemon works on Windows. With no engine, a scan stops and says so.
+The app talks to the engine on `127.0.0.1:3310`, the daemon socket, which is how
+the engine works on Windows. With no engine, the app says so and offers to start
+one.
 
 **Option 1: our build (already in the folder)**
 
-1. The `engine\` folder holds `guardd.exe`, `guard-scan.exe` and
-   `guard-update.exe`. The console looks in that folder by itself.
-2. Fetch virus definitions:
-   `engine\guard-update.exe --datadir="<folder>\db"`.
-3. In the engine config set `TCPSocket 3310` and `TCPAddr 127.0.0.1`.
-4. Start `engine\guardd.exe`, then start the console.
-
-The console looks at `127.0.0.1:3310` by default.
+1. `engine\` holds `guardd.exe`, `guard-scan.exe` and `guard-update.exe`.
+2. Press **Update signatures** to fetch the virus database into
+   `%LOCALAPPDATA%\LinedGuard\db`.
+3. Press **Start engine**. The app writes
+   `%LOCALAPPDATA%\LinedGuard\guardd.conf` (socket 3310, address 127.0.0.1,
+   database folder, log file) on the first start and runs `engine\guardd.exe`
+   with it.
 
 **Option 2: an installed ClamAV**
 
 1. Install ClamAV from <https://www.clamav.net/downloads>.
 2. In `clamd.conf` set `TCPSocket 3310` and `TCPAddr 127.0.0.1`.
-3. Run `clamd.exe`, then start the console.
+3. Run `clamd.exe`, then start the app.
 
-With no daemon, the console falls back to `clamscan.exe` or `freshclam.exe` on
-`PATH`. With neither, scans stop and say so.
+## Folders
+
+| Path | Holds |
+| --- | --- |
+| `%LOCALAPPDATA%\LinedGuard` | the settings, the findings, the history |
+| `%LOCALAPPDATA%\LinedGuard\db` | the virus database |
+| `%LOCALAPPDATA%\LinedGuard\quarantine` | the files moved out of their folders |
+| `engine\` | the engine programs, next to `Lined Guard.exe` |
 
 ## What the engine source changed
 
@@ -83,35 +90,9 @@ The shared library keeps the name `libclamav`, and the C symbols keep their
 `cl_` names. Those are the interface that signatures and tools expect, and
 other code in the tree includes `clamav.h`.
 
-## Settings
-
-Set these before you start the service. The launcher uses the defaults.
-
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `GUARD_PORT` | `7712` | port the console serves on |
-| `GUARD_HOST` | `127.0.0.1` | address to bind |
-| `GUARD_DATA` | `%LOCALAPPDATA%\LinedGuard` | findings, quarantine and history |
-| `GUARD_ENGINE_HOST` | `127.0.0.1` | engine host |
-| `GUARD_ENGINE_PORT` | `3310` | engine port |
-| `GUARD_BIN_DIR` | `engine\` next to `guard.mjs` | folder with `guard-scan.exe` and `guard-update.exe` |
-| `GUARD_DB_DIR` | — | virus database folder |
-| `GUARD_UPDATE_ARGS` | `--foreground` | extra arguments for the updater |
-
 ## Licence
 
 The engine is ClamAV, which is GPL-2.0, and its licence files are kept in
-`engine-src/` (`COPYING`, `COPYING.txt`). The console is our own code and talks
-to the engine over a socket. If you give the built engine to anyone else, you
-must keep its licence and source available.
-
-## What was checked
-
-The console, the engine protocol, scanning, quarantine, history and the screen
-layout were run and checked on a Linux machine against a stand-in engine
-socket, not against this engine source.
-
-The engine now builds and packs on Windows in GitHub Actions; the last run of
-the workflow passed and made `lined-guard-windows-x64.zip`. The built programs
-and the launcher have not been started on a Windows machine yet, so a first
-start there is still to do.
+`engine-src/` (`COPYING`, `COPYING.txt`). The app is our own code and talks to
+the engine over a socket. If you give the built engine to anyone else, you must
+keep its licence and source available.
