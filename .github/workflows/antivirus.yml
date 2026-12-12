@@ -83,17 +83,6 @@ jobs:
         run: |
           $env:LIBCLANG_PATH = "$env:ProgramFiles\LLVM\bin"
           $out = "$env:RUNNER_TEMP\build"
-
-          # Build the Rust library on its own first: the build rule that CMake
-          # uses hides cargo's message, and it must not run next to the C++
-          # compile.
-          cmake --build $out --config Release --target clamav_rust 2>&1 | Tee-Object -FilePath rust-build.log
-          if ($LASTEXITCODE -ne 0) {
-            Get-Content rust-build.log | Select-Object -Last 30 |
-              ForEach-Object { Write-Host "::error::rust: $($_ -replace '%', '%25')" }
-            throw 'The Rust library did not build.'
-          }
-
           cmake --build $out --config Release --parallel 2>&1 | Tee-Object -FilePath build.log
           if ($LASTEXITCODE -ne 0) {
             $lines = Get-Content build.log
