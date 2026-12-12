@@ -16,8 +16,8 @@ An antivirus for Windows: our console, our engine source, our name.
 GitHub Actions builds it. There is no build step on your PC.
 
 - [`.github/workflows/antivirus.yml`](../.github/workflows/antivirus.yml)
-  builds `engine-src` on `windows-latest` with Visual Studio and vcpkg, and
-  also packs the console.
+  builds `engine-src` on `windows-latest` with Visual Studio and vcpkg, checks
+  the console code, and packs both parts into one zip. It is one job.
 - Open the **Actions** tab, pick **Lined Guard (Windows)**, then
   **Run workflow**.
 - Download `lined-guard-windows-x64` from **Artifacts** at the bottom of the

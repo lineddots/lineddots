@@ -30,6 +30,13 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check the console code
+        shell: pwsh
+        run: |
+          node --check antivirus/guard.mjs
+          node --check antivirus/engine.mjs
+          node --check antivirus/ui/app.js
+
       - name: Show the tools
         shell: pwsh
         run: |
@@ -151,19 +158,4 @@ jobs:
           gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 ||
             gh release create "${GITHUB_REF_NAME}" --title "Lined Guard ${GITHUB_REF_NAME}" --generate-notes
           gh release upload "${GITHUB_REF_NAME}" lined-guard-windows-x64.zip --clobber
-
-  console:
-    name: Console (Windows app files)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Check the console code
-        run: |
-          node --check antivirus/guard.mjs
-          node --check antivirus/engine.mjs
-          node --check antivirus/ui/app.js
 
