@@ -153,11 +153,51 @@ jobs:
         shell: pwsh
         run: |
           $app = Join-Path $env:RUNNER_TEMP 'Lined Guard'
-          New-Item -ItemType Directory -Force -Path (Join-Path $app 'engine') | Out-Null
-          Copy-Item -Path "$env:RUNNER_TEMP\engine\*" -Destination (Join-Path $app 'engine') -Recurse -Force
+          $engine = Join-Path $app 'engine'
+          New-Item -ItemType Directory -Force -Path $engine | Out-Null
+          Copy-Item -Path "$env:RUNNER_TEMP\engine\*" -Destination $engine -Recurse -Force
+
+          # The engine programs use the C libraries from vcpkg and the C runtime
+          # from Visual Studio. Put both next to the programs, so the folder runs
+          # on a PC that has neither installed.
+          $libraries = Join-Path $env:VCPKG_INSTALLATION_ROOT 'installed\x64-windows\bin'
+          if (Test-Path $libraries) {
+            Copy-Item -Path (Join-Path $libraries '*.dll') -Destination $engine -Force
+          }
+          $redist = $env:VCToolsRedistDir
+          if (-not $redist -or -not (Test-Path $redist)) {
+            $redist = @("$env:ProgramFiles\Microsoft Visual Studio", "${env:ProgramFiles(x86)}\Microsoft Visual Studio") |
+              Where-Object { Test-Path $_ } |
+              ForEach-Object { Get-ChildItem -Path $_ -Filter 'Microsoft.VC*.CRT' -Recurse -ErrorAction SilentlyContinue } |
+              Where-Object { $_.FullName -match '\\x64\\' } |
+              Select-Object -First 1 -ExpandProperty FullName
+          }
+          if ($redist) {
+            foreach ($name in @('msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll', 'vcruntime140.dll', 'vcruntime140_1.dll', 'concrt140.dll')) {
+              $found = Get-ChildItem -Path $redist -Filter $name -Recurse -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -match '\\x64\\' } |
+                Select-Object -First 1
+              if ($found) { Copy-Item $found.FullName -Destination $engine -Force }
+              else { Write-Host "not found: $name" }
+            }
+          } else {
+            Write-Host 'No Visual Studio redistributable folder found.'
+          }
+
           Copy-Item -Path "$env:RUNNER_TEMP\app\Release\LinedGuard.exe" -Destination (Join-Path $app 'Lined Guard.exe') -Force
           Copy-Item -Path 'antivirus\README.md' -Destination $app -Force
           "Lined Guard $env:GITHUB_SHA" | Set-Content -Path (Join-Path $app 'VERSION.txt')
+          # A program that cannot load its libraries stops at once with these
+          # codes, so the package is rejected here and not on a PC.
+          $blank = Join-Path $env:RUNNER_TEMP 'blank.conf'
+          Set-Content -Path $blank -Value '# nothing to set'
+          & (Join-Path $engine 'guardd.exe') -c $blank --version | Out-Host
+          $code = $LASTEXITCODE
+          Write-Host "guardd --version exit: $code"
+          if ($code -eq -1073741515 -or $code -eq -1073741701) {
+            throw "guardd.exe cannot load its libraries (exit $code)."
+          }
+
           Get-ChildItem $app -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize
           Compress-Archive -Path $app -DestinationPath 'lined-guard-windows-x64.zip' -Force
 

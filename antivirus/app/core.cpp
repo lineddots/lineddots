@@ -1,5 +1,8 @@
 // Files on disk, the virus database folder, and the socket the engine answers
 // on. Nothing here needs a runtime: plain Win32 and the C library.
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0601  // the start call keeps its output, which needs Vista or later
+#endif
 #include "core.h"
 
 #include <shlobj.h>
@@ -7,6 +10,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <cwchar>
+#include <cwctype>
 
 namespace guard {
 namespace {
@@ -259,6 +263,24 @@ void walk_into(const std::wstring& dir, std::vector<std::wstring>& out, volatile
   FindClose(search);
 }
 
+// The last lines of a log file, on one line, so it fits in the status bar.
+std::wstring last_lines(const std::wstring& path, int count) {
+  std::vector<std::string> lines = read_lines(path);
+  if (lines.empty()) return std::wstring();
+  size_t start = lines.size() > (size_t)count ? lines.size() - (size_t)count : 0;
+  std::string joined;
+  for (size_t i = start; i < lines.size(); ++i) {
+    if (!joined.empty()) joined += " | ";
+    joined += lines[i];
+  }
+  return trim(utf8_to_wide(joined));
+}
+
+std::wstring tail_of(const std::wstring& path) {
+  std::wstring text = last_lines(path, 4);
+  return text;
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------- paths
@@ -480,6 +502,40 @@ ScanOutcome engine_scan(const std::wstring& file, std::wstring& signature, std::
   return ScanOutcome::Error;
 }
 
+bool engine_has_database() {
+  static const wchar_t* kSignatures[] = {L".cvd", L".cld", L".cud", L".cdb", L".hdb", L".hsb",
+                                         L".mdb", L".msb", L".ndb", L".ldb", L".sdb", L".idb",
+                                         L".pdb", L".wdb", L".crb"};
+  WIN32_FIND_DATAW found{};
+  std::wstring pattern = join_path(db_dir(), L"*");
+  HANDLE search = FindFirstFileW(pattern.c_str(), &found);
+  if (search == INVALID_HANDLE_VALUE) return false;
+  bool any = false;
+  do {
+    if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) continue;
+    std::wstring name = found.cFileName;
+    for (wchar_t& letter : name) letter = (wchar_t)towlower(letter);
+    for (const wchar_t* tail : kSignatures) {
+      if (ends_with(name, tail)) {
+        any = true;
+        break;
+      }
+    }
+  } while (!any && FindNextFileW(search, &found));
+  FindClose(search);
+  return any;
+}
+
+std::wstring engine_log_tail() {
+  std::wstring text = tail_of(join_path(data_dir(), L"guardd.out.log"));
+  std::wstring log = tail_of(join_path(data_dir(), L"guardd.log"));
+  if (!log.empty()) {
+    if (!text.empty()) text += L" | ";
+    text += log;
+  }
+  return text;
+}
+
 bool engine_start(std::wstring& error) {
   std::wstring program = join_path(engine_dir(), L"guardd.exe");
   if (!file_exists(program)) {
@@ -489,36 +545,116 @@ bool engine_start(std::wstring& error) {
   make_dirs(data_dir());
   make_dirs(db_dir());
 
+  // Written on every start, so an old or half-written file is never reused.
+  // The paths are quoted: the engine splits a line at the first space, and a
+  // user name can hold one.
   std::wstring conf = config_path();
-  if (!file_exists(conf)) {
-    std::wstring text = L"TCPSocket 3310\nTCPAddr 127.0.0.1\nDatabaseDirectory " + db_dir() +
-                        L"\nLogFile " + join_path(data_dir(), L"guardd.log") + L"\nPidFile " +
-                        join_path(data_dir(), L"guardd.pid") + L"\n";
-    std::string utf8 = wide_to_utf8(text);
-    FILE* file = nullptr;
-    if (_wfopen_s(&file, conf.c_str(), L"wb") == 0 && file) {
-      fwrite(utf8.data(), 1, utf8.size(), file);
-      fclose(file);
-    }
+  std::wstring settings = L"TCPSocket 3310\nTCPAddr 127.0.0.1\n"
+                          L"DatabaseDirectory \"" +
+                          db_dir() + L"\"\nLogFile \"" + join_path(data_dir(), L"guardd.log") +
+                          L"\"\nPidFile \"" + join_path(data_dir(), L"guardd.pid") + L"\"\n";
+  std::string settings_utf8 = wide_to_utf8(settings);
+  FILE* file = nullptr;
+  if (_wfopen_s(&file, conf.c_str(), L"wb") != 0 || !file) {
+    error = L"The engine settings could not be written to " + conf + L".";
+    return false;
+  }
+  fwrite(settings_utf8.data(), 1, settings_utf8.size(), file);
+  fclose(file);
+
+  // Whatever the engine prints while it loads goes into a file. A start that
+  // fails leaves its reason there, and the window shows it.
+  std::wstring output_path = join_path(data_dir(), L"guardd.out.log");
+  SECURITY_ATTRIBUTES inherit{};
+  inherit.nLength = sizeof inherit;
+  inherit.bInheritHandle = TRUE;
+  HANDLE log_file = CreateFileW(output_path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &inherit,
+                                CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (log_file == INVALID_HANDLE_VALUE) log_file = nullptr;
+
+  HANDLE quiet_input = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit,
+                                   OPEN_EXISTING, 0, nullptr);
+  if (quiet_input == INVALID_HANDLE_VALUE) quiet_input = nullptr;
+
+  // Only the output file goes to the engine; the app's own sockets stay here.
+  STARTUPINFOEXW startup{};
+  startup.StartupInfo.cb = sizeof startup;
+  startup.StartupInfo.dwFlags = STARTF_USESHOWWINDOW;
+  startup.StartupInfo.wShowWindow = SW_HIDE;
+  if (log_file != nullptr) {
+    startup.StartupInfo.dwFlags |= STARTF_USESTDHANDLES;
+    startup.StartupInfo.hStdInput = quiet_input != nullptr ? quiet_input : log_file;
+    startup.StartupInfo.hStdOutput = log_file;
+    startup.StartupInfo.hStdError = log_file;
   }
 
+  HANDLE handed_over[1] = {log_file};
+  SIZE_T size = 0;
+  InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+  std::vector<char> storage(size > 0 ? size : 1);
+  LPPROC_THREAD_ATTRIBUTE_LIST attributes = (LPPROC_THREAD_ATTRIBUTE_LIST)storage.data();
+  bool attributes_ok =
+      log_file != nullptr && InitializeProcThreadAttributeList(attributes, 1, 0, &size) != FALSE &&
+      UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handed_over,
+                                sizeof handed_over, nullptr, nullptr) != FALSE;
+
+  DWORD flags = CREATE_NO_WINDOW;
   std::wstring command = L"\"" + program + L"\" -c \"" + conf + L"\"";
   std::vector<wchar_t> mutable_command(command.begin(), command.end());
   mutable_command.push_back(L'\0');
 
-  STARTUPINFOW startup{};
-  startup.cb = sizeof startup;
-  startup.dwFlags = STARTF_USESHOWWINDOW;
-  startup.wShowWindow = SW_HIDE;
   PROCESS_INFORMATION process{};
-  if (!CreateProcessW(nullptr, mutable_command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
-                      nullptr, &startup, &process)) {
-    error = L"The engine did not start.";
+  BOOL started = FALSE;
+  if (attributes_ok) {
+    startup.lpAttributeList = attributes;
+    started = CreateProcessW(nullptr, mutable_command.data(), nullptr, nullptr, TRUE,
+                             flags | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr,
+                             &startup.StartupInfo, &process);
+  }
+  if (attributes_ok) DeleteProcThreadAttributeList(attributes);
+  if (!started) {
+    // No handle list, so no output file: the engine runs the same, it just has
+    // nowhere to write. This path is rare.
+    startup.StartupInfo.dwFlags &= ~STARTF_USESTDHANDLES;
+    startup.StartupInfo.hStdInput = nullptr;
+    startup.StartupInfo.hStdOutput = nullptr;
+    startup.StartupInfo.hStdError = nullptr;
+    started = CreateProcessW(nullptr, mutable_command.data(), nullptr, nullptr, FALSE, flags, nullptr,
+                             nullptr, &startup.StartupInfo, &process);
+  }
+  if (log_file != nullptr) CloseHandle(log_file);
+  if (quiet_input != nullptr) CloseHandle(quiet_input);
+
+  if (!started) {
+    DWORD code = GetLastError();
+    wchar_t text[96] = {0};
+    swprintf_s(text, L"Windows did not run engine\\guardd.exe (code %lu).", code);
+    error = text;
     return false;
+  }
+
+  // A program that dies at once has a reason, and it is now in the log.
+  bool ok = true;
+  if (WaitForSingleObject(process.hProcess, 2000) == WAIT_OBJECT_0) {
+    DWORD code = 0;
+    GetExitCodeProcess(process.hProcess, &code);
+    wchar_t text[128] = {0};
+    swprintf_s(text, L"The engine stopped at once (code 0x%08X).", code);
+    error = text;
+    std::wstring detail = engine_log_tail();
+    if (!detail.empty()) {
+      error += L" " + detail;
+    } else if (code == 0xC0000135u || code == 0xC000007Bu) {
+      error += L" A library that the engine needs is missing from engine\\.";
+    }
+    if (detail.empty() && !engine_has_database()) {
+      error += L" The virus database folder is empty. Press Update signatures.";
+    }
+    ok = false;
   }
   CloseHandle(process.hThread);
   CloseHandle(process.hProcess);
-  return true;
+  return ok;
 }
 
 bool engine_wait_ready(int seconds) {
@@ -539,10 +675,31 @@ bool engine_update(std::wstring& output) {
     output = L"engine\\guard-update.exe is missing. Unzip the Lined Guard package again.";
     return false;
   }
+  make_dirs(data_dir());
   make_dirs(db_dir());
+
+  // The updater stops when it cannot read its settings file, and the file next
+  // to the program is not ours, so the app writes one of its own.
+  // --config-file is long only: -c means something else to this program.
+  std::wstring conf = join_path(data_dir(), L"guard-update.conf");
+  std::wstring settings = L"DatabaseDirectory \"" + db_dir() + L"\"\n" +
+                          L"DatabaseMirror database.clamav.net\n"
+                          L"LogFile \"" +
+                          join_path(data_dir(), L"guard-update.log") + L"\"\n"
+                          L"LogFileMaxSize 2M\n";
+  std::string settings_utf8 = wide_to_utf8(settings);
+  FILE* file = nullptr;
+  if (_wfopen_s(&file, conf.c_str(), L"wb") != 0 || !file) {
+    output = L"The updater settings could not be written to " + conf + L".";
+    return false;
+  }
+  fwrite(settings_utf8.data(), 1, settings_utf8.size(), file);
+  fclose(file);
+
   std::string text;
-  bool ok = run_tool(program, L"--datadir=\"" + db_dir() + L"\" --foreground", 600000, text);
+  bool ok = run_tool(program, L"--config-file \"" + conf + L"\" --foreground", 1800000, text);
   output = trim(utf8_to_wide(text));
+  if (output.empty()) output = tail_of(join_path(data_dir(), L"guard-update.log"));
   if (!ok && output.empty()) output = L"The updater did not finish.";
   return ok;
 }

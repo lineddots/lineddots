@@ -54,19 +54,32 @@ one.
 
 **Option 1: our build (already in the folder)**
 
-1. `engine\` holds `guardd.exe`, `guard-scan.exe` and `guard-update.exe`.
-2. Press **Update signatures** to fetch the virus database into
-   `%LOCALAPPDATA%\LinedGuard\db`.
-3. Press **Start engine**. The app writes
-   `%LOCALAPPDATA%\LinedGuard\guardd.conf` (socket 3310, address 127.0.0.1,
-   database folder, log file) on the first start and runs `engine\guardd.exe`
-   with it.
+1. `engine\` holds `guardd.exe`, `guard-scan.exe`, `guard-update.exe` and every
+   library they need, so the folder runs on a PC with no C runtime installed.
+2. Press **Start engine**. On a PC with no virus database yet, the app first
+   downloads the database into `%LOCALAPPDATA%\LinedGuard\db` (a few minutes),
+   then starts the engine. **Update signatures** downloads it later, alone.
+3. The app writes `%LOCALAPPDATA%\LinedGuard\guardd.conf` (socket 3310, address
+   127.0.0.1, database folder, log file) on every start and runs
+   `engine\guardd.exe` with it.
 
 **Option 2: an installed ClamAV**
 
 1. Install ClamAV from <https://www.clamav.net/downloads>.
 2. In `clamd.conf` set `TCPSocket 3310` and `TCPAddr 127.0.0.1`.
 3. Run `clamd.exe`, then start the app.
+
+## When the engine does not start
+
+The app shows what the engine said, and it keeps the words of both programs in
+`%LOCALAPPDATA%\LinedGuard`:
+
+| File | Holds |
+| --- | --- |
+| `guardd.out.log` | what the engine printed while it started |
+| `guardd.log` | the engine log, `guardd.conf` sends it here |
+| `guard-update.log` | the signature download log |
+| `guardd.conf`, `guard-update.conf` | the settings the app wrote |
 
 ## Folders
 

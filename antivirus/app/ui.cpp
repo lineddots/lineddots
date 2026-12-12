@@ -46,6 +46,7 @@ enum : UINT {
   WM_SCAN_ERROR,
   WM_SCAN_DONE,
   WM_ENGINE_READY,
+  WM_ENGINE_STEP,
   WM_UPDATE_DONE
 };
 
@@ -79,6 +80,7 @@ struct App {
 
   int page = 0;  // 0 results, 1 quarantine, 2 history
   bool scanning = false;
+  bool starting = false;  // the engine start runs in the background
   volatile LONG cancel = 0;
   long long scanStart = 0;
   int scanFiles = 0;
@@ -165,7 +167,7 @@ void update_buttons() {
   EnableWindow(g.scanFile, can_act);
   EnableWindow(g.scanFolder, can_act);
   EnableWindow(g.update, can_act);
-  EnableWindow(g.startEngine, can_act && !g.engine.running);
+  EnableWindow(g.startEngine, can_act && !g.engine.running && !g.starting);
   EnableWindow(g.stopButton, g.scanning);
   EnableWindow(g.quarantineButton, can_act && results);
   EnableWindow(g.restoreButton, can_act && quarantined);
@@ -299,9 +301,59 @@ DWORD WINAPI scan_thread(LPVOID parameter) {
 }
 
 DWORD WINAPI engine_watch_thread(LPVOID) {
-  guard::engine_wait_ready(20);
+  // A short wait: the answer is either "there is an engine" or "there is not".
+  guard::engine_wait_ready(2);
   PostMessageW(g.window, WM_ENGINE_READY, 0, 0);
   return 0;
+}
+
+// Starts the engine on a worker thread: a first start downloads the database,
+// which takes minutes, and then the engine needs time to load it.
+DWORD WINAPI start_engine_thread(LPVOID parameter) {
+  bool update_first = parameter != nullptr;
+  if (update_first) {
+    PostMessageW(g.window, WM_ENGINE_STEP, 0,
+                 (LPARAM)new std::wstring(L"Downloading the virus database, this can take a while..."));
+    std::wstring output;
+    if (!guard::engine_update(output)) {
+      size_t end = output.find(L'\n');
+      if (end != std::wstring::npos) output = output.substr(0, end);
+      std::wstring text = L"No virus database was downloaded.";
+      if (!output.empty()) text += L" " + output;
+      PostMessageW(g.window, WM_ENGINE_READY, 0, (LPARAM)new std::wstring(text));
+      return 0;
+    }
+  }
+
+  PostMessageW(g.window, WM_ENGINE_STEP, 0, (LPARAM)new std::wstring(L"Starting the engine..."));
+  std::wstring error;
+  if (!guard::engine_start(error)) {
+    PostMessageW(g.window, WM_ENGINE_READY, 0, (LPARAM)new std::wstring(error));
+    return 0;
+  }
+
+  // The engine loads the database first, then opens the port.
+  if (!guard::engine_wait_ready(120)) {
+    std::wstring text = L"The engine opened no answer on 127.0.0.1:3310 after two minutes.";
+    std::wstring detail = guard::engine_log_tail();
+    if (!detail.empty()) text += L" " + detail;
+    PostMessageW(g.window, WM_ENGINE_READY, 0, (LPARAM)new std::wstring(text));
+    return 0;
+  }
+  PostMessageW(g.window, WM_ENGINE_READY, 0, 0);
+  return 0;
+}
+
+void begin_start_engine(bool update_first) {
+  if (g.starting) {
+    set_message(L"The engine is starting...");
+    return;
+  }
+  g.starting = true;
+  update_buttons();
+  set_message(L"Starting the engine...");
+  CloseHandle(CreateThread(nullptr, 0, start_engine_thread, update_first ? (LPVOID)1 : nullptr, 0,
+                           nullptr));
 }
 
 DWORD WINAPI update_thread(LPVOID) {
@@ -324,13 +376,7 @@ void start_scan(const std::wstring& root) {
     int answer = MessageBoxW(g.window, L"The engine is not running. Start it now?", L"Lined Guard",
                              MB_ICONQUESTION | MB_YESNO);
     if (answer != IDYES) return;
-    std::wstring error;
-    if (!guard::engine_start(error)) {
-      MessageBoxW(g.window, error.c_str(), L"Lined Guard", MB_ICONWARNING);
-      return;
-    }
-    set_message(L"Starting the engine...");
-    CreateThread(nullptr, 0, engine_watch_thread, nullptr, 0, nullptr);
+    begin_start_engine(!guard::engine_has_database());
     return;
   }
 
@@ -488,13 +534,23 @@ void start_engine_now() {
     set_message(L"The engine is already running.");
     return;
   }
-  std::wstring error;
-  if (!guard::engine_start(error)) {
-    MessageBoxW(g.window, error.c_str(), L"Lined Guard", MB_ICONWARNING);
+  if (g.starting) {
+    set_message(L"The engine is starting...");
     return;
   }
-  set_message(L"Starting the engine...");
-  CreateThread(nullptr, 0, engine_watch_thread, nullptr, 0, nullptr);
+  bool first_time = !guard::engine_has_database();
+  if (first_time) {
+    int answer = MessageBoxW(
+        g.window,
+        L"There is no virus database on this PC yet, and the engine cannot start without one.\n\n"
+        L"Download it now? It needs internet and takes a few minutes.",
+        L"Lined Guard", MB_ICONQUESTION | MB_YESNO);
+    if (answer != IDYES) {
+      set_message(L"The engine needs a virus database. Press Update signatures first.");
+      return;
+    }
+  }
+  begin_start_engine(first_time);
 }
 
 void update_signatures() {
@@ -687,10 +743,26 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
       return 0;
     }
     case WM_ENGINE_READY: {
+      std::wstring* failure = (std::wstring*)lparam;
+      g.starting = false;
       g.engine = guard::engine_status();
       set_engine_line();
       update_buttons();
+      if (failure != nullptr) {
+        std::wstring text = *failure;
+        delete failure;
+        if (text.empty()) text = L"The engine did not start, and it said nothing about why.";
+        set_message(L"Engine start failed: " + text);
+        MessageBoxW(g.window, text.c_str(), L"Lined Guard: the engine did not start", MB_ICONWARNING);
+        return 0;
+      }
       if (g.engine.running) set_message(L"The engine is running.");
+      return 0;
+    }
+    case WM_ENGINE_STEP: {
+      std::wstring* step = (std::wstring*)lparam;
+      set_message(*step);
+      delete step;
       return 0;
     }
     case WM_UPDATE_DONE: {
