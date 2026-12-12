@@ -26,18 +26,21 @@ GitHub Actions builds it. There is no build step on your PC.
 
 ## Start it
 
-1. Install Node.js from <https://nodejs.org> (version 20 or newer).
-2. Unzip `lined-guard-windows-x64.zip` somewhere permanent. You get one folder
+1. Unzip `lined-guard-windows-x64.zip` somewhere permanent. You get one folder
    named `Lined Guard` with the console at the top and the engine in
    `engine\`.
-3. Double-click `windows\Lined Guard.cmd`.
-4. To close it, double-click `windows\Stop Lined Guard.cmd`.
+2. Double-click `windows\Lined Guard.cmd`.
+3. To close it, double-click `windows\Stop Lined Guard.cmd`.
+
+You install nothing else. The folder carries its own `node.exe`, the runtime the
+console runs on, and the launcher uses that copy first.
 
 The launcher starts the service without a console window, then opens the
 console as an app window in Edge or Chrome. That window has no tabs and no
 address bar, but the taskbar shows the browser icon, not a Lined Guard icon.
-A true `.exe` needs a native shell (for example Electron), which adds a large
-dependency; this route adds nothing.
+A true `.exe` needs a native shell with a browser inside (for example Electron),
+which is a second copy of a browser; this route uses the Edge or Chrome that
+Windows already has.
 
 The service listens on `127.0.0.1:7712` and nothing else, because the console
 can move and delete files.

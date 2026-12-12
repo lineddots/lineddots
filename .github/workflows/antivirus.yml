@@ -129,6 +129,24 @@ jobs:
             throw 'The install failed.'
           }
 
+      # The console runs on Node.js. The package carries its own node.exe, so
+      # the user installs nothing. The published hash is checked: the zip is
+      # downloaded here, not taken from a cache.
+      - name: Add the Node.js runtime
+        shell: pwsh
+        run: |
+          $ver = '26.15.0'
+          $tmp = $env:RUNNER_TEMP
+          $zip = Join-Path $tmp 'node.zip'
+          Invoke-WebRequest "https://nodejs.org/dist/v$ver/node-v$ver-win-x64.zip" -OutFile $zip
+          $sums = (Invoke-WebRequest "https://nodejs.org/dist/v$ver/SHASUMS256.txt").Content
+          $want = ((($sums -split "`r?`n") | Where-Object { $_ -match "node-v$ver-win-x64\.zip$" }) -split '\s+')[0]
+          $got = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if (-not $want -or $got -ne $want.ToLower()) { throw 'The Node.js zip does not match its published hash.' }
+          Expand-Archive -Path $zip -DestinationPath (Join-Path $tmp 'node') -Force
+          Copy-Item (Join-Path $tmp "node\node-v$ver-win-x64\node.exe") (Join-Path $tmp 'node.exe') -Force
+          & (Join-Path $tmp 'node.exe') --version
+
       # One download holds the engine and the console: the engine programs go
       # in "engine\", the console files sit at the top of the folder.
       - name: Pack
@@ -139,6 +157,7 @@ jobs:
           Copy-Item -Path "$env:RUNNER_TEMP\engine\*" -Destination (Join-Path $app 'engine') -Recurse -Force
           Copy-Item -Path 'antivirus\guard.mjs', 'antivirus\engine.mjs', 'antivirus\README.md' -Destination $app -Force
           Copy-Item -Path 'antivirus\ui', 'antivirus\windows' -Destination $app -Recurse -Force
+          Copy-Item -Path "$env:RUNNER_TEMP\node.exe" -Destination $app -Force
           "Lined Guard $env:GITHUB_SHA" | Set-Content -Path (Join-Path $app 'VERSION.txt')
           Get-ChildItem $app -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize
           Compress-Archive -Path $app -DestinationPath 'lined-guard-windows-x64.zip' -Force

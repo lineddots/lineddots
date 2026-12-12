@@ -43,14 +43,19 @@ if ($Stop) {
   exit 0
 }
 
-if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-  Write-Host 'Node.js is not installed. Get it from https://nodejs.org and run this again.'
+# The package carries its own node.exe. Fall back to a Node.js on PATH so a
+# copy without it still runs.
+$node = Join-Path $root 'node.exe'
+if (-not (Test-Path $node)) { $node = 'node' }
+
+if (-not (Get-Command $node -ErrorAction SilentlyContinue)) {
+  Write-Host 'node.exe is missing from this folder. Unzip the Lined Guard package again.'
   Read-Host 'Press Enter to close'
   exit 1
 }
 
 if (-not (Test-Port 7712)) {
-  Start-Process -FilePath 'node' `
+  Start-Process -FilePath $node `
     -ArgumentList "`"$guard`"" `
     -WorkingDirectory $root `
     -WindowStyle Hidden
@@ -63,7 +68,7 @@ for ($i = 0; $i -lt 40; $i++) {
 
 if (-not (Test-Port 7712)) {
   Write-Host 'The console did not start. Run this to see the error:'
-  Write-Host "  node `"$guard`""
+  Write-Host "  `"$node`" `"$guard`""
   Read-Host 'Press Enter to close'
   exit 1
 }
