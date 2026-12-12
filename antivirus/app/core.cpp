@@ -444,7 +444,7 @@ ScanOutcome engine_scan(const std::wstring& file, std::wstring& signature, std::
   if (handle == INVALID_HANDLE_VALUE) {
     // The engine can still read it under its own rights for some files, but a
     // plain "cannot open" is the honest answer for the app.
-    if (!send_all(sock, "zINSTREAM\0", 10)) {
+    if (!send_all(sock, "INSTREAM\0", 9)) {
       closesocket(sock);
       error = L"The engine closed the connection.";
       return ScanOutcome::Error;
@@ -461,7 +461,7 @@ ScanOutcome engine_scan(const std::wstring& file, std::wstring& signature, std::
     return ScanOutcome::Error;
   }
 
-  if (!send_all(sock, "zINSTREAM\0", 10)) {
+  if (!send_all(sock, "INSTREAM\0", 9)) {
     CloseHandle(handle);
     closesocket(sock);
     error = L"The engine closed the connection.";
