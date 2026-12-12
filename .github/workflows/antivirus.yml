@@ -85,10 +85,21 @@ jobs:
           $out = "$env:RUNNER_TEMP\build"
 
           # The build rule that makes the Rust library hides cargo's message, so
-          # that rule runs on its own here, where its output can be read.
-          cmake --build $out --config Release --target clamav_rust_target 2>&1 |
+          # the same command runs here, where every line can be read. It writes
+          # the library where the build rule expects it.
+          $vcpkg = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows"
+          $env:OPENSSL_DIR = $vcpkg
+          $env:OPENSSL_INCLUDE_DIR = "$vcpkg\include"
+          $env:OPENSSL_LIB_DIR = "$vcpkg\lib"
+          $env:CARGO_CMD = 'build'
+          $env:CARGO_TARGET_DIR = $out
+          $env:MAINTAINER_MODE = 'OFF'
+          Push-Location antivirus/engine-src/libclamav_rust
+          cargo build --target x86_64-pc-windows-msvc --target-dir $out 2>&1 |
             Tee-Object -FilePath rust-build.log
-          if ($LASTEXITCODE -ne 0) {
+          $rustExit = $LASTEXITCODE
+          Pop-Location
+          if ($rustExit -ne 0) {
             Get-Content rust-build.log | Select-Object -Last 40 |
               ForEach-Object { Write-Host "::error::rust: $($_ -replace '%', '%25')" }
             throw 'The Rust library did not build.'
