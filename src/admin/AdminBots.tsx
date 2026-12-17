@@ -3,9 +3,9 @@
 // so a bot joins a public match even when no players are online. Routes:
 // GET /api/admin/bots, POST /api/admin/bots { username, difficulty },
 // POST .../:id/start, .../:id/stop, DELETE .../:id. Session-only.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../backend';
-import { useLoad } from './api';
+import { getJSON } from './api';
 import { fmt } from './format';
 import { Banner, Empty, ErrorState, Field, Loading, Plate, inputCls, type Msg } from './ui';
 
@@ -81,28 +81,41 @@ function errText(code?: string): string {
 }
 
 export function AdminBotsTab() {
-  const [tick, setTick] = useState(0);
+  const [data, setData] = useState<BotsReply | null>(null);
+  const [loadErr, setLoadErr] = useState('');
   const [username, setUsername] = useState('');
   const [difficulty, setDifficulty] = useState<Difficulty>('medium');
   const [busy, setBusy] = useState('');
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
-  const load = useLoad(`/api/admin/bots?n=${tick}`, (r) => r as BotsReply);
 
-  useEffect(() => {
-    const t = setInterval(() => setTick((x) => x + 1), 4000);
-    return () => clearInterval(t);
+  // Poll in place: keep the last list on screen while the next fetch runs, so
+  // the tab (and the create form) never flashes back to a loading state.
+  const refresh = useCallback(async () => {
+    const r = await getJSON<BotsReply>(`/api/admin/bots?t=${Date.now()}`);
+    if (r.ok) {
+      setData(r.data);
+      setLoadErr('');
+    } else {
+      setLoadErr(r.message);
+    }
   }, []);
 
-  if (load.state !== 'ok') {
-    return load.state === 'error' ? (
-      <ErrorState message={load.message} onRetry={load.retry} />
+  useEffect(() => {
+    void refresh();
+    const t = setInterval(() => void refresh(), 4000);
+    return () => clearInterval(t);
+  }, [refresh]);
+
+  if (!data) {
+    return loadErr ? (
+      <ErrorState message={loadErr} onRetry={() => void refresh()} />
     ) : (
       <Loading rows={3} />
     );
   }
 
-  const { bots, ready, max } = load.data;
+  const { bots, ready, max } = data;
   const bot = (b: AdminBot) => `/api/admin/bots/${encodeURIComponent(b.userId)}`;
 
   const create = async () => {
@@ -114,7 +127,7 @@ export function AdminBotsTab() {
     setBusy('create');
     const r = await send('/api/admin/bots', 'POST', { username: name, difficulty });
     setBusy('');
-    load.retry();
+    void refresh();
     if (!r.ok) {
       setMsg({ tone: 'err', text: errText(r.error) });
       return;
@@ -136,7 +149,7 @@ export function AdminBotsTab() {
     const r = await send(url, method, method === 'POST' ? {} : undefined);
     setBusy('');
     setConfirmDelete(null);
-    load.retry();
+    void refresh();
     if (!r.ok) {
       setMsg({ tone: 'err', text: errText(r.error) });
       return;
@@ -150,7 +163,12 @@ export function AdminBotsTab() {
         title='Bots'
         sub={`${fmt(bots.length)}/${fmt(max)} bot accounts · the server plays each bot on its own account · refreshes every 4 s`}
         right={
-          <button type='button' className='adm-btn sm' onClick={load.retry} disabled={busy !== ''}>
+          <button
+            type='button'
+            className='adm-btn sm'
+            onClick={() => void refresh()}
+            disabled={busy !== ''}
+          >
             Refresh
           </button>
         }
