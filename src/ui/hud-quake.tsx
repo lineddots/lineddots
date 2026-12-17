@@ -564,7 +564,7 @@ export const MiniLeaderboard = memo(function MiniLeaderboard({ scores }: { score
     <div
       key={s.id}
       className={`hud-panel flex items-center gap-2 px-2.5 py-[3px] ${
-        s.isLocal ? '!border-cyan-300/40 !bg-cyan-400/15 shadow-[inset_3px_0_0_#67e8f9]' : ''
+        s.isLocal ? '!border-cyan-300/40 !bg-cyan-400/15 shadow-[inset_3px_0_0_var(--ui-accent-soft)]' : ''
       }`}
     >
       <span className='w-4 shrink-0 text-right tabular-nums text-white/40'>{rank}</span>

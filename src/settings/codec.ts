@@ -32,7 +32,7 @@ import {
 import { clampTouchSensitivity, DEFAULT_TOUCH_SENSITIVITY } from '../game/touch-input';
 import { prefersReducedMotion } from '../deck-core';
 import { defaultHudLayout, sanitizeHudLayout } from '../hud-config';
-import type { CrosshairConfig, Settings } from '../app-types';
+import type { CrosshairConfig, Settings, UiStyle } from '../app-types';
 
 export const DEFAULT_CROSSHAIR: CrosshairConfig = {
   style: 'cross',
@@ -86,6 +86,7 @@ export const DEFAULT_SETTINGS: Settings = {
   antialias: true,
   vignette: true,
   uiScale: 1,
+  uiStyle: 'deck',
   hudLayout: defaultHudLayout(),
   botsEnabled: true,
   multiplayer: false,
@@ -128,6 +129,12 @@ export function clampOutlineWidth(v: unknown): number {
   const n = Number(v);
   if (!Number.isFinite(n)) return DEFAULT_SETTINGS.enemyOutlineWidth;
   return Math.max(ENEMY_OUTLINE_MIN, Math.min(ENEMY_OUTLINE_MAX, Math.round(n * 2) / 2));
+}
+
+const UI_STYLE_IDS: ReadonlyArray<UiStyle> = ['deck', 'neon', 'glow', 'clean', 'flat'];
+
+export function isUiStyle(v: unknown): v is UiStyle {
+  return typeof v === 'string' && (UI_STYLE_IDS as ReadonlyArray<string>).includes(v);
 }
 
 export function sanitizeHex(v: unknown, fallback: string): string {
@@ -222,6 +229,7 @@ export function decodeSettings(code: string): Settings | null {
       enemyOutline: !!(parsed.enemyOutline ?? DEFAULT_SETTINGS.enemyOutline),
       enemyOutlineColor: sanitizeHex(parsed.enemyOutlineColor, DEFAULT_SETTINGS.enemyOutlineColor),
       enemyOutlineWidth: clampOutlineWidth(parsed.enemyOutlineWidth ?? DEFAULT_SETTINGS.enemyOutlineWidth),
+      uiStyle: isUiStyle(parsed.uiStyle) ? parsed.uiStyle : DEFAULT_SETTINGS.uiStyle,
       touchControls: !!(parsed.touchControls ?? DEFAULT_SETTINGS.touchControls),
       touchSensitivity: clampTouchSensitivity(parsed.touchSensitivity ?? DEFAULT_SETTINGS.touchSensitivity),
       onlineFeatures: parsed.onlineFeatures !== false,

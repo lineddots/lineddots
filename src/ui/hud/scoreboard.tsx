@@ -62,7 +62,7 @@ function PingBars({ ping }: { ping: number | undefined }) {
 // Monogram tile standing in for a player-card strip: tinted by name colour or
 // team, so a row is recognisable at a glance without any image decode.
 function Avatar({ s, color, size = 'md' }: { s: PlayerScore; color?: string; size?: 'md' | 'lg' }) {
-  const c = color ?? (s.isLocal ? '#67e8f9' : '#94a3b8');
+  const c = color ?? (s.isLocal ? 'var(--ui-accent-soft)' : '#94a3b8');
   return (
     <span
       className={`hud-sb-av${size === 'lg' ? ' hud-sb-av-lg' : ''}`}
@@ -305,7 +305,7 @@ function DuelFaceOff({
   const me = scores.find((s) => s.isLocal) ?? scores[0];
   const foe = scores.find((s) => s !== me) ?? scores[1];
   const side = (s: PlayerScore, self: boolean) => {
-    const color = nameColorOf(s) ?? (self ? '#a5f3fc' : '#ffb4bd');
+    const color = nameColorOf(s) ?? (self ? 'var(--ui-accent-pale)' : '#ffb4bd');
     const leading = s.frags > (self ? foe : me).frags;
     const bot = !online && !s.isLocal;
     return (

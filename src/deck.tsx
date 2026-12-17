@@ -46,7 +46,7 @@ const MODAL_SIZE: Record<ModalSize, string> = {
 // Tone drives the ONE accent each dialog carries: the hairline rule along the
 // top edge, the border tint, and the title color. Everything else is quiet.
 const MODAL_TONE: Record<ModalTone, { border: string; title: string; rule: string; glow: string }> = {
-  cyan: { border: 'border-cyan-400/30', title: 'text-cyan-100', rule: 'from-cyan-300/80', glow: 'rgba(34,211,238,0.32)' },
+  cyan: { border: 'border-cyan-400/30', title: 'text-cyan-100', rule: 'from-cyan-300/80', glow: 'rgba(var(--ui-accent-rgb,34,211,238),0.32)' },
   emerald: { border: 'border-emerald-400/30', title: 'text-emerald-100', rule: 'from-emerald-300/80', glow: 'rgba(52,211,153,0.28)' },
   amber: { border: 'border-amber-400/30', title: 'text-amber-100', rule: 'from-amber-300/80', glow: 'rgba(251,191,36,0.26)' },
   rose: { border: 'border-rose-400/30', title: 'text-rose-100', rule: 'from-rose-300/80', glow: 'rgba(251,113,133,0.28)' },
@@ -245,7 +245,7 @@ export function ModalShell({
         } ${panelClassName}`}
         style={{ boxShadow: `0 0 60px -12px ${t.glow}` }}
       >
-        <div className={`clip-deck flex min-h-0 flex-1 flex-col border bg-[#0b0c0f] ${t.border} ${className}`}>
+        <div className={`clip-deck flex min-h-0 flex-1 flex-col border bg-[var(--ui-panel-solid,#0b0c0f)] ${t.border} ${className}`}>
           {/* The one accent: a hairline in the dialog's tone along the top edge. */}
           <div aria-hidden='true' className={`deck-rule-draw h-px w-full shrink-0 bg-gradient-to-r ${t.rule} via-white/10 to-transparent`} />
           {hasTitleRow && (

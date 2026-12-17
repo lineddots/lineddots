@@ -147,7 +147,7 @@ import { SettingsModal, type SettingsTab } from './settings/SettingsModal';
 import { TouchControls } from './ui/TouchControls';
 import { clampTouchSensitivity } from './game/touch-input';
 import { keyLabel } from './settings/keys';
-import { DEFAULT_CROSSHAIR, DEFAULT_SETTINGS, clampOutlineWidth, decodeCrosshair, encodeCrosshair, sanitizeHex } from './settings/codec';
+import { DEFAULT_CROSSHAIR, DEFAULT_SETTINGS, clampOutlineWidth, decodeCrosshair, encodeCrosshair, isUiStyle, sanitizeHex } from './settings/codec';
 
 // (The reduced-effects toggle defaults to the OS "reduce motion" preference —
 // prefersReducedMotion() is shared with the deck chrome in src/deck-core.ts.)
@@ -229,6 +229,7 @@ function loadSettings(): Settings {
       viewmodelOffset: { ...DEFAULT_VIEWMODEL_OFFSET, ...(parsed.viewmodelOffset ?? {}) },
       // Older saves have no character; unknown ids fall back to the default.
       character: characterById(parsed.character),
+      uiStyle: isUiStyle(parsed.uiStyle) ? parsed.uiStyle : DEFAULT_SETTINGS.uiStyle,
       // A hand-edited save must not leave the pad uncontrollably fast/slow.
       touchSensitivity: clampTouchSensitivity(
         parsed.touchSensitivity ?? DEFAULT_SETTINGS.touchSensitivity,
@@ -516,6 +517,17 @@ export default function LinedClient() {
     setDyeCalm(settings.reducedEffects);
     setFxQuality(settings.lowSpec ? 0.5 : 1);
   }, [settings.reducedEffects, settings.lowSpec]);
+
+  // UI style theme: menus, panels and the HUD follow Settings → Video → UI style.
+  useEffect(() => {
+    document.documentElement.dataset.uiStyle = settings.uiStyle ?? 'deck';
+  }, [settings.uiStyle]);
+  useEffect(
+    () => () => {
+      delete document.documentElement.dataset.uiStyle;
+    },
+    [],
+  );
 
   // Telemetry follows the online-features choice (welcome card / Settings) and
   // waits until the first-run welcome is done, so a Decline never counts.
@@ -2414,7 +2426,7 @@ const InvulnPill = memo(function InvulnPill({ secs }: { secs: string }) {
         className='absolute inset-0 pointer-events-none'
         style={{
           background:
-            'radial-gradient(circle at center, transparent 55%, rgba(103,232,249,0.18) 100%)',
+            'radial-gradient(circle at center, transparent 55%, rgba(var(--ui-accent-rgb),0.18) 100%)',
         }}
       />
       {/* Under the score boxes (top-centre belongs to them). */}
@@ -2582,12 +2594,12 @@ const BoostRing = memo(function BoostRing({ active }: { active: boolean }) {
           cy='26'
           r='21'
           fill='none'
-          stroke={active ? '#67e8f9' : 'rgba(255,255,255,0.16)'}
+          stroke={active ? 'var(--ui-accent-soft)' : 'rgba(255,255,255,0.16)'}
           strokeWidth={active ? 2 : 1.25}
           strokeDasharray={active ? undefined : '2 6'}
           style={{
             transition: 'stroke 90ms linear, stroke-width 90ms linear',
-            filter: active ? 'drop-shadow(0 0 5px rgba(103,232,249,0.9))' : 'none',
+            filter: active ? 'drop-shadow(0 0 5px rgba(var(--ui-accent-rgb),0.9))' : 'none',
           }}
         />
       </svg>
@@ -2704,7 +2716,7 @@ const ReloadBar = memo(function ReloadBar({
       <div className='relative h-1 w-16 overflow-hidden rounded-full bg-white/15'>
         <div
           key={fireId}
-          className='hud-fill-x absolute left-0 top-0 h-full w-full rounded-full bg-cyan-300/85 shadow-[0_0_6px_rgba(103,232,249,0.6)]'
+          className='hud-fill-x absolute left-0 top-0 h-full w-full rounded-full bg-cyan-300/85 shadow-[0_0_6px_rgba(var(--ui-accent-rgb),0.6)]'
           style={cssVars({
             '--cd-total': `${total}s`,
             '--cd-elapsed': `${Math.max(0, Math.round(elapsedMs))}ms`,
@@ -3323,7 +3335,7 @@ function HudRailPip() {
       text={text}
       total={total}
       elapsedMs={elapsedMs}
-      accent='#67e8f9'
+      accent='var(--ui-accent-soft)'
     />
   );
 }

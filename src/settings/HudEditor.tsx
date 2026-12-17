@@ -59,7 +59,7 @@ const SAMPLE_RAIL = {
   text: '0.0',
   total: RAIL_COOLDOWN,
   elapsedMs: RAIL_COOLDOWN * 1000,
-  accent: '#67e8f9',
+  accent: 'var(--ui-accent-soft)',
 };
 
 const SAMPLE_DASH = {

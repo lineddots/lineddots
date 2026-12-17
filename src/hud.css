@@ -255,14 +255,14 @@
   font-size: 1.45rem;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  color: #a5f3fc;
+  color: var(--ui-accent-pale);
 }
 .hud-xp-unit {
   margin-left: 0.2rem;
   font-family: var(--font-display);
   font-weight: 700;
   font-size: 0.8rem;
-  color: rgba(165, 243, 252, 0.75);
+  color: rgba(var(--ui-accent-rgb), 0.75);
 }
 .hud-xp-tag {
   margin-top: 0.15rem;
@@ -461,7 +461,7 @@
 /* Solid FPS plate for the vitals and training readouts: hard clipped corners
    (clip-deck-sm), no glass blur. Matches the deck panels. */
 .hud-plate {
-  background: rgba(9, 10, 12, 0.86);
+  background: var(--ui-panel, rgba(9, 10, 12, 0.86));
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 }
@@ -487,11 +487,11 @@
   border-radius: 6px;
 }
 .hud-sbox-self {
-  background: linear-gradient(180deg, rgba(8, 62, 74, 0.8), rgba(5, 30, 38, 0.8));
-  border-top-color: #67e8f9;
+  background: linear-gradient(180deg, rgba(var(--ui-accent-rgb), 0.24), rgba(5, 10, 14, 0.82));
+  border-top-color: var(--ui-accent-soft);
   box-shadow:
     0 2px 10px rgba(0, 0, 0, 0.35),
-    0 0 18px rgba(103, 232, 249, 0.14);
+    0 0 18px rgba(var(--ui-accent-rgb), 0.14);
 }
 .hud-sbox-red {
   background: linear-gradient(180deg, rgba(96, 16, 20, 0.8), rgba(46, 8, 10, 0.8));
@@ -524,7 +524,7 @@
   color: rgba(255, 255, 255, 0.6);
 }
 .hud-sbox-self .hud-sbox-label {
-  color: #a5f3fc;
+  color: var(--ui-accent-pale);
 }
 .hud-sbox-limit {
   margin-top: 4px;
@@ -571,14 +571,14 @@
   color: #d7e6f5;
 }
 .hud-kf-glyph {
-  color: #22d3ee;
+  color: var(--ui-accent);
 }
 .hud-kf-you {
   background: linear-gradient(90deg, rgba(8, 74, 88, 0.88), rgba(6, 34, 42, 0.86));
-  border-color: rgba(103, 232, 249, 0.5);
+  border-color: rgba(var(--ui-accent-rgb), 0.5);
   box-shadow:
-    0 0 14px rgba(103, 232, 249, 0.22),
-    inset 3px 0 0 #67e8f9;
+    0 0 14px rgba(var(--ui-accent-rgb), 0.22),
+    inset 3px 0 0 var(--ui-accent-soft);
 }
 .hud-kf-died {
   background: linear-gradient(90deg, rgba(88, 14, 26, 0.86), rgba(40, 8, 14, 0.84));
@@ -602,7 +602,7 @@
   color: rgba(255, 255, 255, 0.66);
 }
 .hud-kf-self {
-  color: #a5f3fc;
+  color: var(--ui-accent-pale);
 }
 .hud-kf-self-dead {
   color: #fecdd3;
@@ -624,7 +624,7 @@
   color: #1c1003;
 }
 .hud-kf-tag-air {
-  background: #67e8f9;
+  background: var(--ui-accent-soft);
   color: #03181c;
 }
 
@@ -670,10 +670,10 @@
   font-size: 5rem;
   line-height: 0.9;
   font-variant-numeric: tabular-nums;
-  color: #ecfeff;
+  color: var(--ui-accent-white);
   text-shadow:
     0 4px 0 rgba(0, 0, 0, 0.45),
-    0 0 30px rgba(103, 232, 249, 0.45);
+    0 0 30px rgba(var(--ui-accent-rgb), 0.45);
 }
 
 /* "Fight!": stamps in, holds, fades — once. */
@@ -739,7 +739,7 @@
   position: absolute;
   inset: 0 0 auto 0;
   height: 2px;
-  background: linear-gradient(90deg, transparent, #22d3ee 20%, #67e8f9 50%, #22d3ee 80%, transparent);
+  background: linear-gradient(90deg, transparent, var(--ui-accent) 20%, var(--ui-accent-soft) 50%, var(--ui-accent) 80%, transparent);
   opacity: 0.85;
 }
 
@@ -753,7 +753,7 @@
   gap: 1.5rem;
   padding: 1.35rem 1.75rem 1rem;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  background: linear-gradient(180deg, rgba(34, 211, 238, 0.06), transparent);
+  background: linear-gradient(180deg, rgba(var(--ui-accent-rgb), 0.06), transparent);
 }
 .hud-sb-kicker {
   display: flex;
@@ -764,7 +764,7 @@
   font-weight: 600;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: #67e8f9;
+  color: var(--ui-accent-soft);
 }
 .hud-sb-kicker-sm {
   font-family: var(--font-mono);
@@ -777,7 +777,7 @@
 .hud-sb-modechip {
   padding: 1px 7px;
   border-radius: 4px;
-  background: #22d3ee;
+  background: var(--ui-accent);
   color: #03181c;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -812,7 +812,7 @@
   height: 100%;
   transform-origin: 0% 50%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #22d3ee, #a5f3fc);
+  background: linear-gradient(90deg, var(--ui-accent), var(--ui-accent-pale));
 }
 .hud-sb-legend {
   position: absolute;
@@ -907,13 +907,13 @@
   position: absolute;
   inset: 0;
   transform-origin: 0% 50%;
-  background: #67e8f9;
+  background: var(--ui-accent-soft);
   opacity: 0.09;
   pointer-events: none;
 }
 .hud-sb-self {
-  background: linear-gradient(90deg, rgba(34, 211, 238, 0.16), rgba(34, 211, 238, 0.05));
-  box-shadow: inset 3px 0 0 #67e8f9;
+  background: linear-gradient(90deg, rgba(var(--ui-accent-rgb), 0.16), rgba(var(--ui-accent-rgb), 0.05));
+  box-shadow: inset 3px 0 0 var(--ui-accent-soft);
 }
 .hud-sb-self .hud-sb-fill {
   opacity: 0.12;
@@ -986,9 +986,9 @@
   white-space: nowrap;
 }
 .hud-sb-tag-you {
-  background: rgba(103, 232, 249, 0.2);
-  color: #a5f3fc;
-  border: 1px solid rgba(103, 232, 249, 0.45);
+  background: rgba(var(--ui-accent-rgb), 0.2);
+  color: var(--ui-accent-pale);
+  border: 1px solid rgba(var(--ui-accent-rgb), 0.45);
 }
 .hud-sb-tag-bot {
   background: rgba(255, 255, 255, 0.08);
@@ -1070,8 +1070,8 @@
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.01));
 }
 .hud-sb-duel-me {
-  background: linear-gradient(180deg, rgba(34, 211, 238, 0.14), rgba(34, 211, 238, 0.02));
-  border-color: rgba(103, 232, 249, 0.35);
+  background: linear-gradient(180deg, rgba(var(--ui-accent-rgb), 0.14), rgba(var(--ui-accent-rgb), 0.02));
+  border-color: rgba(var(--ui-accent-rgb), 0.35);
 }
 .hud-sb-duel-foe {
   background: linear-gradient(180deg, rgba(251, 113, 133, 0.12), rgba(251, 113, 133, 0.02));
@@ -1582,10 +1582,10 @@
    a beat, fades. It sits under the frag centre-print lane so the two never
    fight for the eye. */
 .hud-blocked {
-  color: #a5f3fc;
+  color: var(--ui-accent-pale);
   text-shadow:
     0 2px 0 rgba(0, 0, 0, 0.55),
-    0 0 16px rgba(34, 211, 238, 0.45);
+    0 0 16px rgba(var(--ui-accent-rgb), 0.45);
   animation: hud-blocked 600ms ease-out both;
 }
 @keyframes hud-blocked {

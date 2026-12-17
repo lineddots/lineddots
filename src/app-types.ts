@@ -9,6 +9,8 @@ import type { RewardExtras, RoadStep } from './game/progression';
 import type { ItemInstanceWire, ItemSlot, Loadout } from './game/items/types';
 import type { HudLayout } from './hud-config';
 
+export type UiStyle = 'deck' | 'neon' | 'glow' | 'clean' | 'flat';
+
 export type CrosshairConfig = {
   style: 'cross' | 'cross-dot' | 'dot' | 'circle';
   color: string; // hex
@@ -65,6 +67,7 @@ export type Settings = {
   antialias: boolean; // SMAA
   vignette: boolean;
   uiScale: number; // HUD scale multiplier
+  uiStyle: UiStyle; // menu + HUD theme (Settings → Video → UI style)
   hudLayout: HudLayout; // per-piece HUD positions, scale and visibility (HUD editor)
   botsEnabled: boolean;
   multiplayer: boolean;

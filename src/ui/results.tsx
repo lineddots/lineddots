@@ -424,7 +424,7 @@ function ResultsPanel({
       ? { text: 'text-emerald-300', glow: 'rgba(52,211,153,0.6)', line: '#6ee7b7', wash: 'rgba(16,185,129,0.16)' }
       : head.tone === 'loss'
         ? { text: 'text-rose-300', glow: 'rgba(244,63,94,0.6)', line: '#fda4af', wash: 'rgba(225,29,72,0.16)' }
-        : { text: 'text-cyan-100', glow: 'rgba(34,211,238,0.45)', line: '#a5f3fc', wash: 'rgba(34,211,238,0.12)' };
+        : { text: 'text-cyan-100', glow: 'rgba(var(--ui-accent-rgb),0.45)', line: 'var(--ui-accent-pale)', wash: 'rgba(var(--ui-accent-rgb),0.12)' };
 
   return (
     <ModalShell

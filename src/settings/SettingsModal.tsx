@@ -44,6 +44,7 @@ import {
 import { IconAccess, IconAudio, IconClear, IconControls, IconCrosshair, IconHud, IconProfile, IconSearch, IconVideo } from './icons';
 import { KeybindGrid } from './Keybinds';
 import { LookStylePicker } from './look-styles';
+import { UiStylePicker } from './ui-styles';
 import './settings.css';
 
 export type SettingsTab = 'controls' | 'crosshair' | 'hud' | 'video' | 'audio' | 'accessibility' | 'profile';
@@ -52,7 +53,7 @@ const TABS: ReadonlyArray<{ id: SettingsTab; label: string; blurb: string; icon:
   { id: 'controls', label: 'Controls', blurb: 'Mouse, field of view and key bindings.', icon: <IconControls /> },
   { id: 'crosshair', label: 'Crosshair', blurb: 'Shape, color and outline, with a live preview.', icon: <IconCrosshair /> },
   { id: 'hud', label: 'HUD', blurb: 'Move, resize or hide the in-match HUD pieces.', icon: <IconHud /> },
-  { id: 'video', label: 'Video', blurb: 'Frame rate, quality, post-processing and the weapon viewmodel.', icon: <IconVideo /> },
+  { id: 'video', label: 'Video', blurb: 'Frame rate, quality, interface, post-processing and the weapon viewmodel.', icon: <IconVideo /> },
   { id: 'audio', label: 'Audio', blurb: 'Volumes, UI sounds and the announcer.', icon: <IconAudio /> },
   { id: 'accessibility', label: 'Accessibility', blurb: 'Reduce motion, hide chat and make enemies easier to see.', icon: <IconAccess /> },
   { id: 'profile', label: 'Profile', blurb: 'Your name, server and settings backup.', icon: <IconProfile /> },
@@ -67,7 +68,7 @@ const TAB_KEYS: Record<SettingsTab, ReadonlyArray<keyof Settings>> = {
   crosshair: ['crosshair'],
   hud: ['hudLayout'],
   video: [
-    'showFps', 'showPing', 'fpsLimit', 'resolutionScale', 'lowSpec', 'uiScale', 'bloom', 'bloomIntensity',
+    'showFps', 'showPing', 'fpsLimit', 'resolutionScale', 'lowSpec', 'uiScale', 'uiStyle', 'bloom', 'bloomIntensity',
     'shadows', 'antialias', 'vignette', 'hideViewmodel', 'viewmodelMotion', 'viewmodelOffset', 'worldColor',
     'worldBrightness',
   ],
@@ -404,6 +405,19 @@ export function SettingsModal({
           />,
         ),
         row('ui', 'ui scale hud size', <SliderRow label='UI scale' hint='Resizes the in-match HUD.' value={settings.uiScale} min={0.7} max={1.5} step={0.05} def={D.uiScale} format={pct} onChange={(v) => set({ uiScale: v })} />),
+      ],
+    },
+    {
+      id: 'uistyle',
+      tab: 'video',
+      title: 'UI style',
+      note: 'Changes the look of menus and the HUD: accent color, glow and panels.',
+      rows: [
+        row(
+          'uistyle',
+          'ui style theme interface menu hud colors glow panels deck neon glow clean flat',
+          <UiStylePicker value={settings.uiStyle} onPick={(id) => set({ uiStyle: id })} />,
+        ),
       ],
     },
     {

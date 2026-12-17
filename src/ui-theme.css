@@ -1,0 +1,159 @@
+/* ── UI styles ────────────────────────────────────────────────────────────
+   Settings → Video → UI style. LinedClient sets data-ui-style on <html>.
+   Each theme remaps the accent variables and Tailwind's cyan palette, so
+   menus, panels and the HUD follow the chosen look. Deck is the default. */
+:root {
+  --ui-accent: #22d3ee;
+  --ui-accent-soft: #67e8f9;
+  --ui-accent-pale: #a5f3fc;
+  --ui-accent-ghost: #cffafe;
+  --ui-accent-deep: #0e7490;
+  --ui-accent-white: #ecfeff;
+  --ui-accent-rgb: 34, 211, 238;
+  --ui-glow: 1;
+  --ui-bg: #070708;
+  --ui-panel: rgba(9, 10, 12, 0.94);
+  --ui-panel-solid: #0b0c0f;
+  --ui-panel-soft: rgba(6, 8, 11, 0.78);
+  --ui-grid: rgba(148, 163, 184, 0.05);
+  --ui-grid-size: 46px;
+  --ui-bg-glow-1: rgba(34, 211, 238, 0.16);
+  --ui-bg-glow-2: rgba(251, 191, 36, 0.07);
+}
+
+html[data-ui-style='neon'] {
+  --ui-accent: #e879f9;
+  --ui-accent-soft: #f0abfc;
+  --ui-accent-pale: #f5d0fe;
+  --ui-accent-ghost: #fae8ff;
+  --ui-accent-deep: #a21caf;
+  --ui-accent-white: #fdf4ff;
+  --ui-accent-rgb: 232, 121, 249;
+  --ui-glow: 1.5;
+  --ui-bg: #0a0612;
+  --ui-panel: rgba(18, 8, 26, 0.94);
+  --ui-panel-solid: #12081a;
+  --ui-panel-soft: rgba(14, 6, 20, 0.8);
+  --ui-grid: rgba(192, 132, 252, 0.06);
+  --ui-bg-glow-1: rgba(232, 121, 249, 0.22);
+  --ui-bg-glow-2: rgba(99, 102, 241, 0.12);
+  --color-cyan-50: #fdf4ff;
+  --color-cyan-100: #fae8ff;
+  --color-cyan-200: #f5d0fe;
+  --color-cyan-300: #f0abfc;
+  --color-cyan-400: #e879f9;
+  --color-cyan-500: #d946ef;
+  --color-cyan-600: #c026d3;
+  --color-cyan-700: #a21caf;
+  --color-cyan-800: #86198f;
+  --color-cyan-900: #701a75;
+  --color-cyan-950: #4a044e;
+}
+
+html[data-ui-style='glow'] {
+  --ui-accent: #34d399;
+  --ui-accent-soft: #6ee7b7;
+  --ui-accent-pale: #a7f3d0;
+  --ui-accent-ghost: #d1fae5;
+  --ui-accent-deep: #047857;
+  --ui-accent-white: #ecfdf5;
+  --ui-accent-rgb: 52, 211, 153;
+  --ui-glow: 1.25;
+  --ui-bg: #050b09;
+  --ui-panel: rgba(6, 16, 13, 0.94);
+  --ui-panel-solid: #07110e;
+  --ui-panel-soft: rgba(5, 12, 10, 0.8);
+  --ui-grid: rgba(110, 231, 183, 0.05);
+  --ui-bg-glow-1: rgba(52, 211, 153, 0.18);
+  --ui-bg-glow-2: rgba(34, 211, 238, 0.08);
+  --color-cyan-50: #ecfdf5;
+  --color-cyan-100: #d1fae5;
+  --color-cyan-200: #a7f3d0;
+  --color-cyan-300: #6ee7b7;
+  --color-cyan-400: #34d399;
+  --color-cyan-500: #10b981;
+  --color-cyan-600: #059669;
+  --color-cyan-700: #047857;
+  --color-cyan-800: #065f46;
+  --color-cyan-900: #064e3b;
+  --color-cyan-950: #022c22;
+}
+
+html[data-ui-style='clean'] {
+  --ui-accent: #cbd5e1;
+  --ui-accent-soft: #e2e8f0;
+  --ui-accent-pale: #f1f5f9;
+  --ui-accent-ghost: #f8fafc;
+  --ui-accent-deep: #475569;
+  --ui-accent-white: #ffffff;
+  --ui-accent-rgb: 203, 213, 225;
+  --ui-glow: 0;
+  --ui-bg: #08090b;
+  --ui-panel: rgba(14, 16, 20, 0.96);
+  --ui-panel-solid: #0e1014;
+  --ui-panel-soft: rgba(12, 14, 18, 0.82);
+  --ui-grid: rgba(148, 163, 184, 0.04);
+  --ui-bg-glow-1: rgba(226, 232, 240, 0.06);
+  --ui-bg-glow-2: rgba(148, 163, 184, 0.04);
+  --color-cyan-50: #f8fafc;
+  --color-cyan-100: #f1f5f9;
+  --color-cyan-200: #e2e8f0;
+  --color-cyan-300: #cbd5e1;
+  --color-cyan-400: #94a3b8;
+  --color-cyan-500: #64748b;
+  --color-cyan-600: #475569;
+  --color-cyan-700: #334155;
+  --color-cyan-800: #1e293b;
+  --color-cyan-900: #0f172a;
+  --color-cyan-950: #020617;
+}
+
+html[data-ui-style='flat'] {
+  --ui-accent: #60a5fa;
+  --ui-accent-soft: #93c5fd;
+  --ui-accent-pale: #bfdbfe;
+  --ui-accent-ghost: #dbeafe;
+  --ui-accent-deep: #1d4ed8;
+  --ui-accent-white: #eff6ff;
+  --ui-accent-rgb: 96, 165, 250;
+  --ui-glow: 0;
+  --ui-bg: #07080b;
+  --ui-panel: #0b0d12;
+  --ui-panel-solid: #0b0d12;
+  --ui-panel-soft: #0b0d12;
+  --ui-grid: transparent;
+  --ui-bg-glow-1: transparent;
+  --ui-bg-glow-2: transparent;
+  --color-cyan-50: #eff6ff;
+  --color-cyan-100: #dbeafe;
+  --color-cyan-200: #bfdbfe;
+  --color-cyan-300: #93c5fd;
+  --color-cyan-400: #60a5fa;
+  --color-cyan-500: #3b82f6;
+  --color-cyan-600: #2563eb;
+  --color-cyan-700: #1d4ed8;
+  --color-cyan-800: #1e40af;
+  --color-cyan-900: #1e3a8a;
+  --color-cyan-950: #172554;
+}
+
+/* Flat: no grid drift and no glow. */
+html[data-ui-style='flat'] .deck-bg {
+  animation: none;
+}
+html[data-ui-style='clean'] .menu-beam,
+html[data-ui-style='flat'] .menu-beam,
+html[data-ui-style='clean'] .menu-item::before,
+html[data-ui-style='flat'] .menu-item::before {
+  box-shadow: none;
+}
+/* Neon: stronger glow on the wordmark beam and the main panels. */
+html[data-ui-style='neon'] .menu-beam {
+  box-shadow:
+    0 0 14px rgba(var(--ui-accent-rgb), 0.95),
+    0 0 34px rgba(var(--ui-accent-rgb), 0.55);
+}
+html[data-ui-style='neon'] .deck-panel,
+html[data-ui-style='neon'] .hud-plate {
+  box-shadow: 0 0 18px rgba(var(--ui-accent-rgb), 0.12);
+}
