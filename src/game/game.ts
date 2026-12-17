@@ -5114,9 +5114,26 @@ export class Game {
     else this.blastBots(pos);
   }
 
-  // Flashbang: you are blinded when you LOOK at the pop, whatever the distance
-  // (3D view angle, pitch included). Looking away leaves you unblinded. The
-  // same pop blinds offline bots that are facing it.
+  // Does a solid wall sit between two points? (flashbang line of sight)
+  private wallBetween(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const dz = bz - az;
+    const len = Math.hypot(dx, dy, dz);
+    if (len <= 1e-4) return false;
+    const d = { x: dx / len, y: dy / len, z: dz / len };
+    const o = { x: ax, y: ay, z: az };
+    for (const wall of this.map.boxes) {
+      const t = rayAabb(o, d, wall);
+      if (t !== null && t > 0.05 && t < len - 0.05) return true;
+    }
+    return false;
+  }
+
+  // Flashbang: you are blinded when you can SEE the pop (no wall in the way)
+  // and you LOOK at it, whatever the distance (3D view angle, pitch included).
+  // Looking away or standing behind cover leaves you unblinded. The same pop
+  // blinds offline bots that can see it and are facing it.
   private blindAt(pos: GrenadeVec) {
     const now = performance.now();
     const px = this.player.pos.x;
@@ -5126,7 +5143,8 @@ export class Game {
     const dy = pos.y - py;
     const dz = pos.z - pz;
     const len = Math.hypot(dx, dy, dz);
-    if (!this.spectator && len > 1e-4) {
+    const playerSees = !this.wallBetween(px, py, pz, pos.x, pos.y, pos.z);
+    if (!this.spectator && playerSees && len > 1e-4) {
       const nx = dx / len;
       const ny = dy / len;
       const nz = dz / len;
@@ -5146,6 +5164,7 @@ export class Game {
     }
     for (const b of this.bots?.bots ?? []) {
       if (!b.state.alive) continue;
+      if (this.wallBetween(b.state.pos.x, b.state.pos.y + BOT_HEIGHT * 0.8, b.state.pos.z, pos.x, pos.y, pos.z)) continue;
       const bx = pos.x - b.state.pos.x;
       const by = pos.y - (b.state.pos.y + BOT_HEIGHT * 0.8);
       const bz = pos.z - b.state.pos.z;
