@@ -1119,27 +1119,3 @@ canvas {
 .ls-reduced .ls-shot {
   animation: deck-fade-in 0.3s ease-out both;
 }
-
-/* ── Landing: the same grammar as the menu, one size up ───────────────── */
-.landing-wordmark .menu-wordmark-main {
-  font-size: clamp(4.2rem, 10vw, 9.5rem);
-}
-.landing-wordmark .menu-wordmark-sub {
-  margin-top: 1.1rem;
-  font-size: clamp(1rem, 1.6vw, 1.4rem);
-}
-.landing-wordmark .menu-beam {
-  width: clamp(3.5rem, 9vw, 8.5rem);
-}
-.landing-cta-label {
-  font-size: clamp(1.3rem, 2.1vw, 1.7rem);
-  letter-spacing: 0.1em;
-  white-space: nowrap;
-}
-.landing-cta {
-  max-width: 26rem;
-}
-.landing-panel {
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(6, 8, 11, 0.84);
-}
