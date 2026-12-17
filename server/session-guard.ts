@@ -20,7 +20,7 @@
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Router, type Request, type Response, type RequestHandler } from 'express';
-import { accountId } from './auth';
+import { cookieAccountId, sessionTokens } from './auth';
 import { findUserById } from './db';
 import { recordDetection } from './anticheat';
 import { powSatisfied } from './pow';
@@ -45,6 +45,9 @@ const MAX_CHALLENGES = 20_000;
 const CHALLENGE_TTL = 2 * 60_000;
 const PASS_TTL = 30 * 60_000;
 const BEACON_WINDOW_MS = 12_000; // keep in sync with src/session-guard.ts
+// Resolve a cookie account at most once per session (or every 5 min for a stale
+// cookie) — Postgres queries block the shared event loop in production.
+const IDENTITY_RECHECK_MS = 5 * 60_000;
 
 const POW_BITS = (() => {
   const raw = process.env.SESSION_GUARD_POW_BITS;
@@ -85,6 +88,7 @@ type GuardSession = {
   flaggedAt: number;
   passedUntil: number;
   detectionLogged: boolean;
+  identityCheckedAt: number;
   page: string;
   windows: Record<SignalKey, number>;
   lastSignals: SignalKey[];
@@ -171,6 +175,7 @@ function getOrCreateSession(id: string, now: number): GuardSession {
       flaggedAt: 0,
       passedUntil: 0,
       detectionLogged: false,
+      identityCheckedAt: 0,
       page: '',
       windows: { webdriver: 0, synthetic: 0, 'robotic-pointer': 0, 'robotic-keyboard': 0, passive: 0 },
       lastSignals: [],
@@ -368,11 +373,24 @@ sessionGuardRouter.post('/api/session-guard/beacon', (req, res) => {
     setCookie(res, COOKIE, signedValue('session', session.id, ip, now + SESSION_TTL_MS), SESSION_TTL_MS);
   }
 
-  const uid = accountId(req);
-  const account = uid ? findUserById(uid) : undefined;
-  if (account) {
-    session.accountId = account.id;
-    session.name = account.username;
+  // Attach the signed-in account without touching the database on every
+  // beacon: the Postgres bridge blocks the game loop for each query. Guests
+  // (no session cookie) cost nothing; a cookie identity is resolved once and
+  // kept on the session, and cleared without a query when the cookie is gone.
+  if (sessionTokens(req).length === 0) {
+    session.accountId = null;
+    session.name = 'visitor';
+  } else if (
+    !session.accountId &&
+    (session.identityCheckedAt === 0 || now - session.identityCheckedAt > IDENTITY_RECHECK_MS)
+  ) {
+    session.identityCheckedAt = now;
+    const uid = cookieAccountId(req);
+    const account = uid ? findUserById(uid) : undefined;
+    if (account) {
+      session.accountId = account.id;
+      session.name = account.username;
+    }
   }
 
   const win = readWindow(body as Record<string, unknown>);
