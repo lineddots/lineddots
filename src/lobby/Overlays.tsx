@@ -4,6 +4,7 @@ import { sfxProps } from '../deck-core';
 import { InviteFriendsInline } from '../panels/Friends';
 import { inviteLink, copyInviteLink } from './helpers';
 import { BrandMark, Icon, IconAlert, IconCheck, IconCopy, IconRadar, IconWifiOff } from './shared';
+import { LOOK_STYLES, StylePreview, lookIdFor, type LookStyle } from '../settings/look-styles';
 import './lobby.css';
 
 // Centred state header: an icon tile, a status eyebrow, a title and a message.
@@ -53,116 +54,6 @@ const IconLowSpec = ({ size = 18 }: { size?: number }) => (
     <path d='M8 20h8M12 16v4' />
   </Icon>
 );
-
-type LookStyle = 'deck' | 'neon' | 'glow' | 'clean' | 'flat' | 'low';
-
-type LookDef = {
-  id: LookStyle;
-  name: string;
-  desc: string;
-  patch: {
-    lowSpec: boolean;
-    bloom?: boolean;
-    bloomIntensity?: number;
-    vignette?: boolean;
-    shadows?: boolean;
-    antialias?: boolean;
-  };
-};
-
-// The visual-style cards on page 3. Each one sets real Video settings, so
-// picking it changes the arena glow, shadows and corners right away.
-const LOOK_STYLES: ReadonlyArray<LookDef> = [
-  {
-    id: 'deck',
-    name: 'Deck',
-    desc: 'Full effects: bloom, shadows and vignette.',
-    patch: { lowSpec: false, bloom: true, bloomIntensity: 0.8, vignette: true, shadows: true, antialias: true },
-  },
-  {
-    id: 'neon',
-    name: 'Neon',
-    desc: 'Strong bloom and dark corners: vivid lighting.',
-    patch: { lowSpec: false, bloom: true, bloomIntensity: 1.4, vignette: true, shadows: true, antialias: true },
-  },
-  {
-    id: 'glow',
-    name: 'Glow',
-    desc: 'Soft bloom with open edges: no vignette.',
-    patch: { lowSpec: false, bloom: true, bloomIntensity: 0.8, vignette: false, shadows: true, antialias: true },
-  },
-  {
-    id: 'clean',
-    name: 'Clean',
-    desc: 'No bloom or vignette: a clear view.',
-    patch: { lowSpec: false, bloom: false, vignette: false, shadows: true, antialias: true },
-  },
-  {
-    id: 'flat',
-    name: 'Flat',
-    desc: 'No glow, corners or shadows: even light.',
-    patch: { lowSpec: false, bloom: false, vignette: false, shadows: false, antialias: true },
-  },
-  {
-    id: 'low',
-    name: 'Low-spec',
-    desc: 'Lighter rendering for slower machines.',
-    patch: { lowSpec: true },
-  },
-];
-
-// Mini mock screen for the visual-style cards on page 3. Glow, dark corners
-// and floor shadows show what each preset changes.
-function StylePreview({ look }: { look: LookDef }) {
-  const p = look.patch;
-  const low = p.lowSpec;
-  const glow = !low && p.bloom ? (p.bloomIntensity ?? 0.8) : 0;
-  const vignette = !low && !!p.vignette;
-  const shadows = !low && !!p.shadows;
-  const bg = low
-    ? 'bg-[linear-gradient(180deg,#0b0d11,#161a21)]'
-    : glow > 0
-      ? 'bg-[linear-gradient(135deg,#1a2a47,#080f1c)]'
-      : 'bg-[linear-gradient(135deg,#22314d,#0c1525)]';
-  return (
-    <div className={`relative mb-2 h-[70px] overflow-hidden border border-white/10 ${bg}`} aria-hidden='true'>
-      {glow > 0 && (
-        <span
-          className='absolute -left-3 top-1 h-9 w-2/3 rounded-full bg-cyan-300/45 blur-md'
-          style={{ opacity: Math.min(1, glow * 0.7) }}
-        />
-      )}
-      {vignette && (
-        <span className='absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_40%,rgba(0,0,0,0.7)_100%)]' />
-      )}
-      <div className='absolute inset-0 flex gap-1.5 p-2'>
-        <div className='flex w-[32%] flex-col gap-1'>
-          <span className='h-1.5 w-3/4 bg-white/80' />
-          <span className='h-1 w-full bg-white/25' />
-          <span className='h-1 w-5/6 bg-white/20' />
-          <span
-            className={`mt-auto h-3.5 w-full border ${
-              low ? 'border-white/25 bg-white/10' : 'border-cyan-300/40 bg-cyan-400/15'
-            }`}
-          />
-        </div>
-        <div className='relative flex-1 border border-white/10 bg-[#060a11]/70'>
-          {low ? (
-            <span className='absolute left-2 top-2 h-2 w-1/2 bg-white/50' />
-          ) : (
-            <span
-              className={`absolute left-2 top-2 h-1.5 w-2/3 ${
-                glow >= 1.2 ? 'bg-white shadow-[0_0_12px_3px_rgba(103,232,249,0.9)]' : 'bg-cyan-300/70'
-              }`}
-            />
-          )}
-          {shadows && <span className='absolute bottom-2 left-3 h-1 w-1/3 rounded-full bg-black/70 blur-[2px]' />}
-          <span className='absolute bottom-2 right-2 h-1.5 w-1/3 bg-emerald-300/60' />
-        </div>
-      </div>
-    </div>
-  );
-}
 
 // First-run welcome: a three-page deck card over the live play scene, shown
 // once (guarded by the `lined-onboarded` localStorage flag). Page 1 sets the
@@ -215,14 +106,7 @@ export function OnboardingModal({
   const [antialias, setAntialias] = useState(antialiasInit);
   const [uiScale, setUiScale] = useState(uiScaleInit);
   const [worldBrightness, setWorldBrightness] = useState(worldBrightnessInit);
-  const matchesLook = (s: LookDef) =>
-    s.id !== 'low' &&
-    s.patch.bloom === bloom &&
-    (s.patch.bloomIntensity === undefined || Math.abs(s.patch.bloomIntensity - bloomIntensity) < 0.03) &&
-    s.patch.vignette === vignette &&
-    s.patch.shadows === shadows &&
-    s.patch.antialias === antialias;
-  const lookId: LookStyle | null = low ? 'low' : (LOOK_STYLES.find(matchesLook)?.id ?? null);
+  const lookId = lookIdFor({ lowSpec: low, bloom, bloomIntensity, vignette, shadows, antialias });
   const pickLook = (id: LookStyle) => {
     const style = LOOK_STYLES.find((s) => s.id === id);
     if (!style) return;

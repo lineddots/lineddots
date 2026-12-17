@@ -43,6 +43,7 @@ import {
 } from './fields';
 import { IconAccess, IconAudio, IconClear, IconControls, IconCrosshair, IconHud, IconProfile, IconSearch, IconVideo } from './icons';
 import { KeybindGrid } from './Keybinds';
+import { LookStylePicker } from './look-styles';
 import './settings.css';
 
 export type SettingsTab = 'controls' | 'crosshair' | 'hud' | 'video' | 'audio' | 'accessibility' | 'profile';
@@ -403,6 +404,19 @@ export function SettingsModal({
           />,
         ),
         row('ui', 'ui scale hud size', <SliderRow label='UI scale' hint='Resizes the in-match HUD.' value={settings.uiScale} min={0.7} max={1.5} step={0.05} def={D.uiScale} format={pct} onChange={(v) => set({ uiScale: v })} />),
+      ],
+    },
+    {
+      id: 'look',
+      tab: 'video',
+      title: 'Visual style',
+      note: 'One-click presets for the effects below. You can still tune each one after.',
+      rows: [
+        row(
+          'lookstyle',
+          'visual style preset look theme deck neon glow clean flat low-spec bloom glow shadows vignette corners',
+          <LookStylePicker settings={settings} onPick={(patch) => set(patch)} />,
+        ),
       ],
     },
     {
