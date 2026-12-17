@@ -1,7 +1,8 @@
 // A small Markdown renderer for the docs pages. No dependency: it covers what
 // the docs actually use — headings, paragraphs, bold, italics, inline code,
 // links, images, ordered and unordered lists (with nesting and task boxes),
-// tables, blockquotes, fenced code blocks and horizontal rules.
+// tables, blockquotes, fenced code blocks, `diagram` blocks and horizontal
+// rules.
 //
 // Links are rewritten for the site: Markdown links to doc files become
 // /docs/<slug> routes, and links to repo files open on GitHub. Raw HTML is
@@ -9,6 +10,7 @@
 
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import Diagram from './Diagram';
 
 export type TocEntry = { id: string; text: string; level: number };
 
@@ -269,6 +271,7 @@ function parseBlocks(lines: string[], keyBase: string, ctx: ParseContext): React
 
     const fence = /^```(\S*)\s*$/.exec(line);
     if (fence) {
+      const lang = fence[1].toLowerCase();
       const code: string[] = [];
       i++;
       while (i < lines.length && !/^```/.test(lines[i])) {
@@ -276,11 +279,15 @@ function parseBlocks(lines: string[], keyBase: string, ctx: ParseContext): React
         i++;
       }
       if (i < lines.length) i++;
-      nodes.push(
-        <pre key={key} className="dc-pre">
-          <code>{code.join('\n')}</code>
-        </pre>,
-      );
+      if (lang === 'diagram') {
+        nodes.push(<Diagram key={key} source={code.join('\n')} />);
+      } else {
+        nodes.push(
+          <pre key={key} className="dc-pre">
+            <code>{code.join('\n')}</code>
+          </pre>,
+        );
+      }
       continue;
     }
 

@@ -518,6 +518,132 @@
   height: auto;
 }
 
+/* Diagrams (```diagram blocks) */
+.dc-diagram {
+  margin: 24px 0 26px;
+  padding: 18px;
+  border: 1px solid var(--dc-line);
+  background:
+    radial-gradient(90% 70% at 50% 0%, rgba(94, 224, 245, 0.07), transparent 70%),
+    #080c11;
+}
+.dc-diagram-caption {
+  margin: 0 0 14px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #6f7c8b;
+}
+.dc-diagram-box {
+  padding: 14px 16px 16px;
+  border: 1px solid rgba(94, 224, 245, 0.28);
+  background: linear-gradient(180deg, #0e151d, #0b1016);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
+}
+.dc-diagram-box-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--dc-line);
+}
+.dc-diagram-box-title {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fff;
+}
+.dc-diagram .dc-diagram-box-sub {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dc-cyan);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.dc-diagram-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.dc-diagram-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1px solid var(--dc-line);
+  border-left: 2px solid var(--dc-mint);
+  background: rgba(255, 255, 255, 0.02);
+}
+.dc-diagram-item-label {
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.dc-diagram-item-detail {
+  color: var(--dc-muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.dc-diagram-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 64px;
+  padding: 18px 0;
+}
+.dc-diagram-rail {
+  position: absolute;
+  left: 50%;
+  top: -1px;
+  bottom: -1px;
+  width: 2px;
+  transform: translateX(-1px);
+  background: linear-gradient(180deg, var(--dc-mint), var(--dc-cyan));
+  opacity: 0.7;
+}
+.dc-diagram-arrow {
+  position: absolute;
+  left: 50%;
+  width: 0;
+  height: 0;
+  transform: translateX(-50%);
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+}
+.dc-diagram-arrow.up {
+  top: 0;
+  border-bottom: 8px solid var(--dc-mint);
+}
+.dc-diagram-arrow.down {
+  bottom: 0;
+  border-top: 8px solid var(--dc-cyan);
+}
+.dc-diagram-chips {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.dc-diagram-chip {
+  padding: 4px 11px;
+  border: 1px solid rgba(94, 224, 245, 0.35);
+  background: #090e14;
+  color: #d9f4fb;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
 /* On this page */
 .dc-toc {
   display: none;
