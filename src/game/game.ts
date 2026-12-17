@@ -5550,17 +5550,21 @@ export class Game {
       (this.locked || !!this.replay || (this.spectator && !!this.spectatedId));
     const melee = this.activeSlot === 'melee';
     const utility = this.activeSlot === 'utility';
-    const shieldOut = melee && this.localLoadout.melee === 'shield';
+    const meleeKind = this.localLoadout.melee;
+    const shieldOut = melee && meleeKind === 'shield';
     iv.group.visible = inFirstPerson && (melee || utility);
-    iv.blade.visible = melee && !shieldOut && this.localLoadout.melee !== 'fists';
-    // Slot 4 shows the item it will use: the frag shell for the throwables,
-    // its own case for the med kit, and the tool device for freeze / horn.
+    // Every melee item shows its own prop; fists show nothing (bare hands).
+    iv.blade.visible = melee && (meleeKind === 'blade' || meleeKind === 'katana');
+    iv.chainsaw.visible = melee && meleeKind === 'chainsaw';
+    iv.spear.visible = melee && meleeKind === 'spear';
+    // Slot 4 shows the item it will use: each throwable and tool has its own prop.
     const utilityId = this.localLoadout.utility;
-    const kitOut = utility && utilityId === 'medkit';
-    const toolOut = utility && (utilityId === 'freeze' || utilityId === 'horn');
-    iv.frag.visible = utility && !kitOut && !toolOut;
-    iv.medkit.visible = kitOut;
-    iv.tool.visible = toolOut;
+    iv.frag.visible = utility && (utilityId === 'frag' || utilityId === 'flash' || utilityId === 'smoke');
+    iv.medkit.visible = utility && utilityId === 'medkit';
+    iv.molotov.visible = utility && utilityId === 'molotov';
+    iv.satchel.visible = utility && utilityId === 'satchel';
+    iv.freeze.visible = utility && utilityId === 'freeze';
+    iv.horn.visible = utility && utilityId === 'horn';
     this.syncShieldProp(shieldOut, iv.group, dt);
     if (!iv.group.visible) return;
     iv.group.position.set(this.viewmodelOffset.x, this.viewmodelOffset.y, this.viewmodelOffset.z);
@@ -5569,15 +5573,30 @@ export class Game {
     const arc = Math.sin((1 - this.meleeSwing) * Math.PI) * this.meleeSwing;
     // Guarding raises the weapon across the view; the shield already fills it.
     const lift = this.guardOn ? 0.55 : 0;
-    iv.blade.rotation.set(0.06 - arc * 1.2 + lift, -0.22 + arc * 0.9, -0.1 - arc * 0.5);
-    iv.blade.position.set(0.22 - lift * 0.2, -0.17 + lift * 0.08, -0.48 + lift * 0.06);
-    iv.frag.position.set(0.17, -0.17 + this.throwPose * 0.03, -0.45 - this.throwPose * 0.24);
-    iv.frag.rotation.set(-0.2 - this.throwPose * 0.9, 0.5, 0.1);
-    // The med kit lifts toward the view when used, instead of flying out.
-    iv.medkit.position.set(0.17 - this.throwPose * 0.05, -0.17 + this.throwPose * 0.07, -0.45 + this.throwPose * 0.05);
-    iv.medkit.rotation.set(-0.06 - this.throwPose * 0.25, -0.32 + this.throwPose * 0.18, 0.05 + this.throwPose * 0.12);
-    iv.tool.position.set(0.17 - this.throwPose * 0.05, -0.17 + this.throwPose * 0.07, -0.45 + this.throwPose * 0.05);
-    iv.tool.rotation.set(-0.06 - this.throwPose * 0.25, -0.32 + this.throwPose * 0.18, 0.05 + this.throwPose * 0.12);
+    const meleePose = (g: ENG.Group) => {
+      g.rotation.set(0.06 - arc * 1.2 + lift, -0.22 + arc * 0.9, -0.1 - arc * 0.5);
+      g.position.set(0.22 - lift * 0.2, -0.17 + lift * 0.08, -0.48 + lift * 0.06);
+    };
+    if (iv.blade.visible) meleePose(iv.blade);
+    if (iv.chainsaw.visible) meleePose(iv.chainsaw);
+    if (iv.spear.visible) meleePose(iv.spear);
+    // Throwables wind back and fly forward; the held-use tools lift to the view.
+    const windup = (g: ENG.Group, rx: number, ry: number, rz: number, out: number) => {
+      const t = this.throwPose;
+      g.position.set(0.17, -0.17 + t * 0.03, -0.45 - t * out);
+      g.rotation.set(rx - t * 0.9, ry, rz);
+    };
+    if (iv.frag.visible) windup(iv.frag, -0.2, 0.5, 0.1, 0.24);
+    if (iv.molotov.visible) windup(iv.molotov, -0.12, 0.45, 0.08, 0.22);
+    if (iv.satchel.visible) windup(iv.satchel, -0.12, 0.4, 0.08, 0.24);
+    const liftOut = (g: ENG.Group, rx: number, ry: number, rz: number) => {
+      const t = this.throwPose;
+      g.position.set(0.17 - t * 0.05, -0.17 + t * 0.07, -0.45 + t * 0.05);
+      g.rotation.set(rx - t * 0.25, ry + t * 0.18, rz + t * 0.12);
+    };
+    if (iv.medkit.visible) liftOut(iv.medkit, -0.06, -0.32, 0.05);
+    if (iv.freeze.visible) liftOut(iv.freeze, -0.06, -0.32, 0.05);
+    if (iv.horn.visible) liftOut(iv.horn, -0.06, -0.32, 0.05);
   }
 
   // The riot shield's first-person plate (built once, shared for the match).

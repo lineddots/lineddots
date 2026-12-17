@@ -8,13 +8,19 @@
 // real hand would. The resting pose lives on the inner `sword` group, which
 // keeps `blade` free to be nothing but the animated pivot.
 import * as ENG from '@lined/engine';
+import { taperTube } from './gun/custom/kit';
 
 export type ItemViewmodel = {
   group: ENG.Group;
   blade: ENG.Group;
   frag: ENG.Group;
   medkit: ENG.Group;
-  tool: ENG.Group;
+  chainsaw: ENG.Group;
+  spear: ENG.Group;
+  molotov: ENG.Group;
+  satchel: ENG.Group;
+  freeze: ENG.Group;
+  horn: ENG.Group;
   dispose: () => void;
 };
 
@@ -191,6 +197,29 @@ export function buildItemViewmodel(): ItemViewmodel {
     emissive: 0x3c0703,
     emissiveIntensity: 1,
   });
+  // New-item surfaces: wood (spear / horn), bottle glass, paper label, fire,
+  // canvas pack and horn bone.
+  const wood = new ENG.MeshStandardMaterial({ color: 0x6b4426, roughness: 0.62, metalness: 0.08 });
+  const bottle = new ENG.MeshStandardMaterial({
+    color: 0x4f7a4a,
+    roughness: 0.15,
+    metalness: 0.05,
+    transparent: true,
+    opacity: 0.58,
+    emissive: 0x0e1a0d,
+    emissiveIntensity: 0.5,
+  });
+  const paper = new ENG.MeshStandardMaterial({ color: 0xe9dcc0, roughness: 0.85, metalness: 0.0 });
+  const fire = new ENG.MeshBasicMaterial({ color: 0xffb14a, toneMapped: false });
+  const canvas = new ENG.MeshStandardMaterial({ color: 0x4a4f3a, roughness: 0.92, metalness: 0.05 });
+  const bone = new ENG.MeshStandardMaterial({
+    color: 0xd8c9a8,
+    roughness: 0.5,
+    metalness: 0.15,
+    side: ENG.DoubleSide,
+    emissive: 0x1a1610,
+    emissiveIntensity: 0.6,
+  });
 
   // ── Blade: grip → guard → collar → lofted blade, seen from the hand ──────
   const blade = new ENG.Group(); // animated pivot (Game rotates this)
@@ -309,25 +338,182 @@ export function buildItemViewmodel(): ItemViewmodel {
   medkit.position.set(0.17, -0.17, -0.45);
   medkit.rotation.set(-0.06, -0.32, 0.05);
 
-  // Freeze ray / war horn: a small signed device in hand (cyan lens + dark
-  // body), so the non-thrown utilities are never mistaken for the frag.
-  const tool = new ENG.Group();
-  const toolBody = new ENG.Mesh(new ENG.BoxGeometry(0.12, 0.075, 0.26), darkSteel);
-  const toolLens = new ENG.Mesh(new ENG.CylinderGeometry(0.042, 0.042, 0.03, 14), glow);
-  toolLens.rotation.x = Math.PI / 2;
-  toolLens.position.set(0, 0.01, -0.15);
-  const toolGrip = new ENG.Mesh(new ENG.BoxGeometry(0.045, 0.12, 0.055), wrap);
-  toolGrip.position.set(0, -0.075, 0.06);
-  toolGrip.rotation.x = 0.22;
-  const toolRing = new ENG.Mesh(new ENG.TorusGeometry(0.05, 0.008, 6, 16), band);
-  toolRing.rotation.x = Math.PI / 2;
-  toolRing.position.set(0, 0.01, -0.02);
-  tool.add(toolBody, toolLens, toolGrip, toolRing);
-  tool.scale.setScalar(0.85);
-  tool.position.set(0.17, -0.17, -0.45);
-  tool.rotation.set(-0.06, -0.32, 0.05);
+  // ── Chainsaw: engine housing, top loop handle, bar with chain + teeth ────
+  const chainsaw = new ENG.Group();
+  const saw = new ENG.Group();
+  const sawCase = new ENG.Mesh(new ENG.BoxGeometry(0.11, 0.13, 0.2), darkSteel);
+  sawCase.position.set(0, 0.0, 0.02);
+  const sawCover = new ENG.Mesh(new ENG.BoxGeometry(0.09, 0.03, 0.14), machined);
+  sawCover.position.set(0, 0.07, 0.02);
+  const sawHandle = new ENG.Mesh(new ENG.BoxGeometry(0.036, 0.028, 0.16), wrap);
+  sawHandle.position.set(0, 0.115, 0.04);
+  for (const z of [0.11, -0.03]) {
+    const post = new ENG.Mesh(new ENG.BoxGeometry(0.036, 0.06, 0.028), wrap);
+    post.position.set(0, 0.08, z);
+    saw.add(post);
+  }
+  const sawBar = new ENG.Mesh(new ENG.BoxGeometry(0.016, 0.1, 0.52), steel);
+  sawBar.position.set(0, -0.005, -0.36);
+  for (const y of [0.045, -0.055]) {
+    const rail = new ENG.Mesh(new ENG.BoxGeometry(0.028, 0.016, 0.5), darkSteel);
+    rail.position.set(0, y, -0.36);
+    saw.add(rail);
+  }
+  const sawTip = new ENG.Mesh(new ENG.CylinderGeometry(0.05, 0.05, 0.028, 16), darkSteel);
+  sawTip.rotation.z = Math.PI / 2;
+  sawTip.position.set(0, -0.005, -0.61);
+  for (let i = 0; i < 9; i++) {
+    for (const y of [0.058, -0.068]) {
+      const tooth = new ENG.Mesh(new ENG.BoxGeometry(0.03, 0.012, 0.018), machined);
+      tooth.position.set(0, y, -0.14 - i * 0.05);
+      saw.add(tooth);
+    }
+  }
+  for (const sx of [1, -1]) {
+    const strip = new ENG.Mesh(new ENG.BoxGeometry(0.004, 0.014, 0.44), glow);
+    strip.position.set(sx * 0.0105, -0.005, -0.36);
+    saw.add(strip);
+  }
+  const sawVent = new ENG.Mesh(new ENG.BoxGeometry(0.114, 0.014, 0.1), band);
+  sawVent.position.set(0, -0.02, 0.04);
+  saw.add(sawCase, sawCover, sawHandle, sawBar, sawTip, sawVent);
+  saw.rotation.set(0.12, -0.12, -0.55);
+  chainsaw.add(saw);
+  chainsaw.scale.setScalar(0.62);
+  chainsaw.position.set(0.22, -0.17, -0.48);
 
-  group.add(blade, frag, medkit, tool);
+  // ── Spear: long wooden shaft, wrapped grip, steel leaf head ──────────────
+  const spear = new ENG.Group();
+  const pike = new ENG.Group();
+  const shaft = new ENG.Mesh(new ENG.CylinderGeometry(0.013, 0.015, 1.4, 10), wood);
+  shaft.rotation.x = Math.PI / 2;
+  shaft.position.set(0, 0, -0.26);
+  const shaftWrap = new ENG.Mesh(new ENG.CylinderGeometry(0.018, 0.018, 0.16, 10), wrap);
+  shaftWrap.rotation.x = Math.PI / 2;
+  shaftWrap.position.set(0, 0, 0.06);
+  const buttCap = new ENG.Mesh(new ENG.CylinderGeometry(0.019, 0.016, 0.04, 10), machined);
+  buttCap.rotation.x = Math.PI / 2;
+  buttCap.position.set(0, 0, 0.45);
+  const spearCollar = new ENG.Mesh(new ENG.CylinderGeometry(0.022, 0.016, 0.08, 10), machined);
+  spearCollar.rotation.x = Math.PI / 2;
+  spearCollar.position.set(0, 0, -0.98);
+  const spearHead = new ENG.Mesh(new ENG.ConeGeometry(0.046, 0.24, 4), steel);
+  spearHead.rotation.x = -Math.PI / 2;
+  spearHead.position.set(0, 0, -1.13);
+  const spearRing = new ENG.Mesh(new ENG.TorusGeometry(0.026, 0.004, 6, 14), glow);
+  spearRing.position.set(0, 0, -0.9);
+  const spearGlow = new ENG.Mesh(new ENG.BoxGeometry(0.006, 0.014, 0.14), glow);
+  spearGlow.position.set(0, 0.0, -1.13);
+  pike.add(shaft, shaftWrap, buttCap, spearCollar, spearHead, spearRing, spearGlow);
+  pike.rotation.set(0.14, -0.08, -0.55);
+  spear.add(pike);
+  spear.scale.setScalar(0.62);
+  spear.position.set(0.22, -0.17, -0.48);
+
+  // ── Molotov: glass bottle, paper label, rag wick and flame ───────────────
+  const molotov = new ENG.Group();
+  const bottleBody = new ENG.Mesh(new ENG.CylinderGeometry(0.047, 0.052, 0.17, 14), bottle);
+  bottleBody.position.y = -0.02;
+  const bottleShoulder = new ENG.Mesh(new ENG.CylinderGeometry(0.019, 0.047, 0.06, 14), bottle);
+  bottleShoulder.position.y = 0.095;
+  const bottleNeck = new ENG.Mesh(new ENG.CylinderGeometry(0.017, 0.018, 0.07, 10), bottle);
+  bottleNeck.position.y = 0.16;
+  const bottleLabel = new ENG.Mesh(new ENG.CylinderGeometry(0.0505, 0.0535, 0.06, 14, 1, true), paper);
+  bottleLabel.position.y = -0.03;
+  const bottleBase = new ENG.Mesh(new ENG.CylinderGeometry(0.045, 0.045, 0.02, 14), darkSteel);
+  bottleBase.position.y = -0.115;
+  const bottleRag = new ENG.Mesh(new ENG.CylinderGeometry(0.011, 0.017, 0.06, 8), wrap);
+  bottleRag.position.set(0.006, 0.215, 0);
+  bottleRag.rotation.z = 0.25;
+  const bottleFlame = new ENG.Mesh(new ENG.ConeGeometry(0.022, 0.075, 8), fire);
+  bottleFlame.position.set(0.016, 0.27, 0);
+  const bottleCore = new ENG.Mesh(new ENG.ConeGeometry(0.011, 0.045, 8), glowCore);
+  bottleCore.position.set(0.016, 0.258, 0);
+  molotov.add(bottleBody, bottleShoulder, bottleNeck, bottleLabel, bottleBase, bottleRag, bottleFlame, bottleCore);
+  molotov.scale.setScalar(0.8);
+  molotov.position.set(0.17, -0.17, -0.45);
+  molotov.rotation.set(-0.12, 0.45, 0.08);
+
+  // ── Satchel: canvas charge pack with two blocks, straps and a timer ──────
+  const satchel = new ENG.Group();
+  const packBody = new ENG.Mesh(new ENG.BoxGeometry(0.17, 0.12, 0.085), canvas);
+  const packFlap = new ENG.Mesh(new ENG.BoxGeometry(0.172, 0.05, 0.092), wrap);
+  packFlap.position.y = 0.04;
+  satchel.add(packBody, packFlap);
+  for (const sx of [-1, 1]) {
+    const strap = new ENG.Mesh(new ENG.BoxGeometry(0.014, 0.125, 0.09), wrap);
+    strap.position.x = sx * 0.045;
+    const block = new ENG.Mesh(new ENG.BoxGeometry(0.05, 0.08, 0.02), kitEdge);
+    block.position.set(sx * 0.04, -0.005, 0.05);
+    const blockBand = new ENG.Mesh(new ENG.BoxGeometry(0.054, 0.014, 0.024), wrap);
+    blockBand.position.set(sx * 0.04, 0.01, 0.05);
+    satchel.add(strap, block, blockBand);
+  }
+  const timer = new ENG.Mesh(new ENG.BoxGeometry(0.055, 0.038, 0.012), darkSteel);
+  timer.position.set(0.045, 0.035, 0.047);
+  const timerScreen = new ENG.Mesh(new ENG.BoxGeometry(0.04, 0.018, 0.004), band);
+  timerScreen.position.set(0.045, 0.035, 0.055);
+  const antenna = new ENG.Mesh(new ENG.CylinderGeometry(0.004, 0.004, 0.09, 6), steel);
+  antenna.position.set(0.066, 0.085, 0.045);
+  satchel.add(timer, timerScreen, antenna);
+  satchel.scale.setScalar(0.78);
+  satchel.position.set(0.17, -0.17, -0.45);
+  satchel.rotation.set(-0.12, 0.4, 0.08);
+
+  // ── Freeze ray: body, flared cryo barrel with rings, glowing emitter,
+  // coolant tank and grip ─────────────────────────────────────────────────
+  const freeze = new ENG.Group();
+  const frBody = new ENG.Mesh(new ENG.BoxGeometry(0.1, 0.08, 0.22), darkSteel);
+  frBody.position.set(0, 0, -0.02);
+  const frShell = new ENG.Mesh(new ENG.BoxGeometry(0.08, 0.03, 0.16), machined);
+  frShell.position.set(0, 0.052, -0.02);
+  const frBarrel = new ENG.Mesh(new ENG.CylinderGeometry(0.03, 0.034, 0.14, 14), machined);
+  frBarrel.rotation.x = Math.PI / 2;
+  frBarrel.position.set(0, 0.005, -0.2);
+  const frRingA = new ENG.Mesh(new ENG.TorusGeometry(0.036, 0.006, 6, 14), glow);
+  frRingA.position.set(0, 0.005, -0.16);
+  const frRingB = new ENG.Mesh(new ENG.TorusGeometry(0.036, 0.006, 6, 14), glow);
+  frRingB.position.set(0, 0.005, -0.24);
+  const frTip = new ENG.Mesh(new ENG.CylinderGeometry(0.042, 0.028, 0.055, 14), steel);
+  frTip.rotation.x = Math.PI / 2;
+  frTip.position.set(0, 0.005, -0.3);
+  const frEmitter = new ENG.Mesh(new ENG.IcosahedronGeometry(0.03, 1), glowCore);
+  frEmitter.position.set(0, 0.005, -0.33);
+  const frTank = new ENG.Mesh(new ENG.CylinderGeometry(0.032, 0.032, 0.18, 12), glow);
+  frTank.rotation.x = Math.PI / 2;
+  frTank.position.set(0, -0.062, -0.04);
+  const frGrip = new ENG.Mesh(new ENG.BoxGeometry(0.045, 0.12, 0.055), wrap);
+  frGrip.position.set(0, -0.085, 0.065);
+  frGrip.rotation.x = 0.25;
+  const frFin = new ENG.Mesh(new ENG.BoxGeometry(0.03, 0.03, 0.08), machined);
+  frFin.position.set(0.02, 0.08, -0.04);
+  freeze.add(frBody, frShell, frBarrel, frRingA, frRingB, frTip, frEmitter, frTank, frGrip, frFin);
+  freeze.scale.setScalar(0.85);
+  freeze.position.set(0.17, -0.17, -0.45);
+  freeze.rotation.set(-0.06, -0.32, 0.05);
+
+  // ── War horn: a curved horn with a mouthpiece, grip and bright bell ──────
+  const horn = new ENG.Group();
+  const hornBody = new ENG.Mesh(
+    taperTube([[0, 0.01, 0.12], [0.012, 0.015, 0.0], [0.035, 0.03, -0.14], [0.07, 0.05, -0.3], [0.09, 0.065, -0.42]], 0.02, 0.085, 26, 12),
+    bone,
+  );
+  const hornMouth = new ENG.Mesh(new ENG.CylinderGeometry(0.014, 0.02, 0.05, 10), machined);
+  hornMouth.rotation.x = Math.PI / 2;
+  hornMouth.position.set(0, 0.012, 0.14);
+  const hornBand = new ENG.Mesh(new ENG.TorusGeometry(0.03, 0.005, 6, 12), machined);
+  hornBand.position.set(0.006, 0.014, 0.05);
+  const hornBell = new ENG.Mesh(new ENG.TorusGeometry(0.08, 0.007, 6, 16), band);
+  hornBell.position.set(0.088, 0.064, -0.42);
+  const hornGrip = new ENG.Mesh(new ENG.BoxGeometry(0.042, 0.125, 0.05), wrap);
+  hornGrip.position.set(0.018, -0.055, -0.05);
+  hornGrip.rotation.x = 0.15;
+  horn.add(hornBody, hornMouth, hornBand, hornBell, hornGrip);
+  horn.scale.setScalar(0.85);
+  horn.position.set(0.17, -0.17, -0.45);
+  horn.rotation.set(-0.06, -0.32, 0.05);
+
+  group.add(blade, frag, medkit, chainsaw, spear, molotov, satchel, freeze, horn);
 
   const geometries = new Set<ENG.BufferGeometry>();
   const materials = new Set<ENG.Material>();
@@ -344,7 +530,12 @@ export function buildItemViewmodel(): ItemViewmodel {
     blade,
     frag,
     medkit,
-    tool,
+    chainsaw,
+    spear,
+    molotov,
+    satchel,
+    freeze,
+    horn,
     dispose: () => {
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());

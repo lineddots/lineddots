@@ -692,6 +692,302 @@ function flare(hi: boolean): GunPlan {
   return { parts: p.parts, muzzle: [0, 0.085, -0.34], accent: 0xff5a1f, packageScale: 1.25 };
 }
 
+// Burst Rifle: a bullpup three-shot rifle — a long receiver with the magazine
+// behind the grip, a compact barrel under a short shroud, a triple-port muzzle
+// brake (one port per shot of the volley), a low optic and a foregrip.
+function burst(hi: boolean): GunPlan {
+  const p = new Plan();
+  // Bullpup body: one long slab from the barrel shroud to the butt pad.
+  p.add('body', chamferBox(0.076, 0.092, 0.46, 0.009), [0, 0.052, 0.1]);
+  p.add('body', chamferBox(0.062, 0.068, 0.2, 0.008), [0, 0.056, -0.24]);
+  for (let i = 0; i < 3; i++) {
+    p.addBoth('dark', chamferBox(0.004, 0.028, 0.05, 0.001), [0.032, 0.056, -0.17 - i * 0.06]);
+  }
+  // Barrel + three-chamber muzzle brake.
+  p.add('metal', cylZ(0.014, 0.014, 0.2, 12), [0, 0.056, -0.42]);
+  p.add('metal', chamferBox(0.058, 0.05, 0.13, 0.008), [0, 0.056, -0.55]);
+  for (let i = 0; i < 3; i++) {
+    p.add('dark', chamferBox(0.062, 0.012, 0.026, 0.002), [0, 0.056, -0.5 - i * 0.036]);
+  }
+  p.add('steel', torusZ(0.021, 0.004, 6, 14), [0, 0.056, -0.615]);
+  // Magazine behind the grip (bullpup): well, straight body, floor plate.
+  p.add('dark', chamferBox(0.05, 0.06, 0.1, 0.005), [0, -0.012, 0.2]);
+  p.add('dark', chamferBox(0.046, 0.13, 0.086, 0.006), [0, -0.085, 0.215], [0.14, 0, 0]);
+  p.add('steel', chamferBox(0.05, 0.014, 0.09, 0.003), [0, -0.152, 0.228], [0.14, 0, 0]);
+  // Grip, trigger guard, blade, butt pad.
+  p.add('dark', chamferBox(0.042, 0.12, 0.052, 0.006), [0, -0.07, 0.06], [0.3, 0, 0]);
+  triggerGuard(p, { z: 0.025, len: 0.1, y: -0.024, top: 0.006 });
+  triggerBlade(p, 0.022, -0.018);
+  p.add('dark', chamferBox(0.082, 0.13, 0.026, 0.006), [0, 0.03, 0.335]);
+  // Angled foregrip under the shroud.
+  p.add('dark', chamferBox(0.038, 0.1, 0.046, 0.007), [0, -0.012, -0.28], [-0.2, 0, 0]);
+  // Low optic: rail, hood, rear lens, two posts.
+  p.add('metal', chamferBox(0.036, 0.014, 0.24, 0.003), [0, 0.104, 0.06]);
+  p.add('dark', chamferBox(0.044, 0.05, 0.07, 0.006), [0, 0.136, 0.04]);
+  p.add('glass', chamferBox(0.032, 0.03, 0.006, 0.001), [0, 0.138, 0.078]);
+  p.add('accent', chamferBox(0.006, 0.006, 0.004, 0.001), [0, 0.138, 0.005]);
+  p.addBoth('metal', chamferBox(0.008, 0.026, 0.014, 0.002), [0.015, 0.118, 0.09]);
+  // Ejection port + round on the right flank; flank status strips.
+  p.add('dark', chamferBox(0.005, 0.026, 0.075, 0.002), [0.0385, 0.062, 0.19]);
+  p.add('shell', chamferBox(0.008, 0.015, 0.024, 0.002), [0.0405, 0.062, 0.18]);
+  p.addBoth('accent', chamferBox(0.005, 0.01, 0.1, 0.001), [0.039, 0.07, 0.05]);
+  p.add('accent', chamferBox(0.02, 0.005, 0.03, 0.001), [0, 0.101, -0.08]);
+  if (hi) {
+    // Rail teeth, receiver screws, charging handle on the left, mag ribs.
+    for (let i = 0; i < 7; i++) p.add('dark', chamferBox(0.036, 0.005, 0.008, 0.0012), [0, 0.109, 0.16 - i * 0.035]);
+    bolts(p, 'steel', [[0.0385, 0.08, 0.05], [0.0385, 0.028, 0.05], [0.0385, 0.08, 0.16]], 0.0034, 'x');
+    bolts(p, 'steel', [[-0.0385, 0.08, 0.05], [-0.0385, 0.028, 0.05], [-0.0385, 0.08, -0.06]], 0.0034, '-x');
+    p.add('steel', cylZ(0.008, 0.008, 0.05, 8), [-0.05, 0.08, 0.1], [0, Math.PI / 2, 0]);
+    p.add('dark', chamferBox(0.004, 0.012, 0.11, 0.0012), [-0.0392, 0.08, 0.07]);
+    for (let i = 0; i < 3; i++) {
+      const f = inFrame([0, -0.085, 0.215], [0.14, 0, 0], [0, -0.03 + i * 0.03, 0.024]);
+      p.add('steel', chamferBox(0.03, 0.0045, 0.006, 0.001), f.at, f.rot);
+    }
+    // Grip grooves + sling loop.
+    for (let i = 0; i < 3; i++) {
+      const f = inFrame([0, -0.07, 0.06], [0.3, 0, 0], [0, 0.026 - i * 0.026, 0.028]);
+      p.add('dark', chamferBox(0.034, 0.006, 0.009, 0.002), f.at, f.rot);
+    }
+    p.add('steel', torusZ(0.01, 0.003, 5, 12), [0, -0.02, 0.32], [0, Math.PI / 2, 0]);
+  }
+  return { parts: p.parts, muzzle: [0, 0.056, -0.63], accent: 0xffd84a };
+}
+
+// Wildcat: a light, fast-firing carbine — a slim receiver, a perforated barrel
+// shroud, a helical magazine under the barrel, a wire stock and a reflex sight.
+function wildcat(hi: boolean): GunPlan {
+  const p = new Plan();
+  p.add('body', chamferBox(0.062, 0.076, 0.34, 0.008), [0, 0.052, 0.02]);
+  // Top cover with vent slots.
+  p.add('metal', chamferBox(0.05, 0.018, 0.28, 0.004), [0, 0.094, 0.0]);
+  for (let i = 0; i < (hi ? 5 : 3); i++) p.add('dark', chamferBox(0.03, 0.006, 0.02, 0.002), [0, 0.103, 0.1 - i * 0.05]);
+  // Perforated shroud around the short barrel.
+  p.add('body', cylZ(0.03, 0.028, 0.26, 14), [0, 0.056, -0.28]);
+  for (let i = 0; i < (hi ? 4 : 3); i++) {
+    for (let j = 0; j < (hi ? 2 : 1); j++) {
+      p.addBoth('dark', cylZ(0.0065, 0.0065, 0.01, 8), [0.027, 0.042 + j * 0.028, -0.2 - i * 0.052], [0, Math.PI / 2, 0]);
+    }
+  }
+  p.add('metal', cylZ(0.011, 0.011, 0.14, 12), [0, 0.056, -0.46]);
+  p.add('steel', torusZ(0.015, 0.004, 6, 12), [0, 0.056, -0.525]);
+  p.add('accent', torusZ(0.019, 0.003, 6, 14), [0, 0.056, -0.4]);
+  // Helical magazine under the barrel: fat drum + end rings + hot ring.
+  p.add('dark', cylZ(0.044, 0.044, 0.2, 14), [0, -0.002, -0.14]);
+  p.add('metal', torusZ(0.045, 0.005, 6, 16), [0, -0.002, -0.24]);
+  p.add('metal', torusZ(0.045, 0.005, 6, 16), [0, -0.002, -0.04]);
+  p.add('accent', torusZ(0.033, 0.003, 6, 14), [0, -0.002, -0.245]);
+  // Grip, guard, trigger.
+  p.add('dark', chamferBox(0.042, 0.12, 0.054, 0.006), [0, -0.07, 0.08], [0.3, 0, 0]);
+  triggerGuard(p, { z: 0.04, len: 0.1, y: -0.024, top: 0.006 });
+  triggerBlade(p, 0.037, -0.018);
+  // Wire stock: two rods and a butt plate.
+  p.addBoth('steel', cylZ(0.005, 0.005, 0.24, 8), [0.026, 0.05, 0.29]);
+  p.add('dark', chamferBox(0.07, 0.1, 0.02, 0.005), [0, 0.026, 0.41]);
+  // Reflex sight: base, hood, lens, dot.
+  p.add('metal', chamferBox(0.036, 0.012, 0.1, 0.003), [0, 0.108, -0.02]);
+  p.add('dark', chamferBox(0.04, 0.04, 0.036, 0.005), [0, 0.134, -0.02]);
+  p.add('glass', chamferBox(0.03, 0.028, 0.004, 0.001), [0, 0.136, 0.0]);
+  p.add('accent', chamferBox(0.006, 0.006, 0.004, 0.001), [0, 0.136, -0.039]);
+  // Flank accent strips + angled foregrip.
+  p.addBoth('accent', chamferBox(0.005, 0.009, 0.12, 0.001), [0.032, 0.062, 0.02]);
+  p.add('dark', chamferBox(0.036, 0.085, 0.044, 0.007), [0, -0.02, -0.33], [-0.2, 0, 0]);
+  // Ejection port + round; mag release.
+  p.add('dark', chamferBox(0.005, 0.022, 0.065, 0.002), [0.0315, 0.06, 0.07]);
+  p.add('shell', chamferBox(0.008, 0.014, 0.022, 0.002), [0.0335, 0.06, 0.06]);
+  p.add('steel', chamferBox(0.008, 0.016, 0.03, 0.002), [0.026, 0.038, -0.01]);
+  if (hi) {
+    bolts(p, 'steel', [[0.0315, 0.08, 0.14], [0.0315, 0.03, 0.14], [0.0315, 0.08, -0.06]], 0.0032, 'x');
+    bolts(p, 'steel', [[-0.0315, 0.08, 0.14], [-0.0315, 0.03, 0.14], [-0.0315, 0.08, -0.06]], 0.0032, '-x');
+    // Drum face bolts + cooling fins on the stock.
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI / 4 + (i * Math.PI) / 2;
+      p.add('steel', cylZ(0.005, 0.005, 0.012, 6), [Math.cos(a) * 0.032, -0.002 + Math.sin(a) * 0.032, -0.255]);
+    }
+    for (let i = 0; i < 3; i++) p.add('dark', chamferBox(0.03, 0.012, 0.02, 0.002), [0, 0.035 + i * 0.026, 0.42]);
+  }
+  return { parts: p.parts, muzzle: [0, 0.056, -0.54], accent: 0x7dff8a };
+}
+
+// Flamethrower: twin fuel tanks under a short receiver frame, a long insulated
+// wand with a flared nozzle and pilot ring, a hose from each tank valve and a
+// rear shoulder brace.
+function flame(hi: boolean): GunPlan {
+  const p = new Plan();
+  // Twin fuel tanks.
+  p.addBoth('body', cylZ(0.06, 0.06, 0.46, 16), [0.07, -0.005, 0.08]);
+  for (const z of [-0.05, 0.21]) p.addBoth('metal', torusZ(0.062, 0.006, 6, 16), [0.07, -0.005, z]);
+  p.addBoth('dark', cylZ(0.062, 0.062, 0.03, 16), [0.07, -0.005, 0.32]);
+  p.addBoth('steel', cylZ(0.016, 0.024, 0.06, 10), [0.07, -0.005, -0.17]);
+  // Tank straps and central frame.
+  for (const z of [0.02, 0.16]) p.add('metal', chamferBox(0.2, 0.02, 0.028, 0.005), [0, 0.03, z]);
+  p.add('body', chamferBox(0.082, 0.09, 0.3, 0.008), [0, 0.06, 0.06]);
+  // Fuel level strips on the outer flanks.
+  p.addBoth('accent', chamferBox(0.006, 0.014, 0.16, 0.001), [0.131, -0.005, 0.08]);
+  // Insulated wand: collar, tube, rings, flared nozzle with lip and pilot ring.
+  p.add('metal', chamferBox(0.05, 0.055, 0.07, 0.006), [0, 0.04, -0.13]);
+  p.add('metal', cylZ(0.016, 0.016, 0.5, 12), [0, 0.02, -0.46]);
+  for (let i = 0; i < (hi ? 4 : 2); i++) p.add('steel', torusZ(0.022, 0.004, 6, 12), [0, 0.02, -0.28 - i * 0.11]);
+  p.add('metal', cylZ(0.028, 0.05, 0.1, 16), [0, 0.02, -0.76]);
+  p.add('dark', torusZ(0.05, 0.006, 6, 16), [0, 0.02, -0.81]);
+  p.add('accent', torusZ(0.026, 0.005, 6, 14), [0, 0.02, -0.705]);
+  // Grip, trigger guard, blade, foregrip under the wand, shoulder brace.
+  p.add('dark', chamferBox(0.042, 0.12, 0.054, 0.006), [0, -0.07, 0.085], [0.3, 0, 0]);
+  triggerGuard(p, { z: 0.045, len: 0.1, y: -0.024, top: 0.008 });
+  triggerBlade(p, 0.042, -0.018);
+  p.add('dark', chamferBox(0.036, 0.09, 0.046, 0.007), [0, -0.02, -0.34], [-0.18, 0, 0]);
+  p.add('dark', chamferBox(0.07, 0.09, 0.022, 0.006), [0, 0.02, 0.375]);
+  // Hoses from the tank valves back to the collar.
+  cable(p, 'dark', [[0.07, -0.045, -0.2], [0.075, -0.05, -0.27], [0.04, -0.02, -0.3], [0.02, 0.02, -0.17]], 0.011);
+  cable(p, 'dark', [[-0.07, -0.045, -0.2], [-0.075, -0.05, -0.27], [-0.04, -0.02, -0.3], [-0.02, 0.02, -0.17]], 0.011);
+  // Sights: rail, rear notch, front post.
+  p.add('metal', chamferBox(0.03, 0.012, 0.22, 0.003), [0, 0.11, 0.06]);
+  p.addBoth('metal', chamferBox(0.008, 0.026, 0.014, 0.002), [0.014, 0.122, 0.13]);
+  p.add('metal', chamferBox(0.008, 0.03, 0.012, 0.002), [0, 0.118, -0.1]);
+  if (hi) {
+    bolts(p, 'steel', [[0.141, -0.04, 0.26], [0.141, -0.04, -0.08]], 0.0036, 'x');
+    bolts(p, 'steel', [[-0.141, -0.04, 0.26], [-0.141, -0.04, -0.08]], 0.0036, '-x');
+    p.addBoth('steel', torusZ(0.02, 0.004, 5, 12), [0.07, -0.005, -0.21]);
+    // Igniter box on the frame flank + a short pilot line to the nozzle.
+    p.add('dark', chamferBox(0.018, 0.036, 0.06, 0.004), [0.046, 0.06, 0.06]);
+    p.add('accent', chamferBox(0.004, 0.01, 0.03, 0.001), [0.056, 0.062, 0.06]);
+    cable(p, 'steel', [[0.046, 0.045, -0.02], [0.04, 0.02, -0.12], [0.022, 0.02, -0.25]], 0.003);
+  }
+  return { parts: p.parts, muzzle: [0, 0.02, -0.83], accent: 0xff6a2a };
+}
+
+// Minigun: a heavy six-barrel rotary gun — a cylindrical receiver drum, a
+// barrel cluster held by two clamp rings, an ammo box with a feed chute, a
+// carry handle and a motor cap at the rear.
+function minigun(hi: boolean): GunPlan {
+  const p = new Plan();
+  // Receiver drum + band rings + motor cap.
+  p.add('body', cylZ(0.085, 0.085, 0.34, 18), [0, 0.06, 0.06]);
+  p.add('metal', torusZ(0.088, 0.008, 6, 18), [0, 0.06, -0.06]);
+  p.add('metal', torusZ(0.088, 0.008, 6, 18), [0, 0.06, 0.18]);
+  p.add('dark', cylZ(0.07, 0.088, 0.07, 18), [0, 0.06, 0.265]);
+  p.add('accent', torusZ(0.072, 0.006, 6, 18), [0, 0.06, 0.233]);
+  // Gearbox nose.
+  p.add('metal', cylZ(0.08, 0.06, 0.1, 18), [0, 0.06, -0.16]);
+  // Six barrels around the spindle.
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    p.add('metal', cylZ(0.011, 0.011, 0.56, 8), [Math.cos(a) * 0.042, 0.06 + Math.sin(a) * 0.042, -0.5]);
+  }
+  p.add('dark', cylZ(0.016, 0.016, 0.5, 10), [0, 0.06, -0.48]);
+  // Clamp rings, front plate, hot ring.
+  p.add('metal', torusZ(0.058, 0.007, 6, 18), [0, 0.06, -0.38]);
+  p.add('metal', torusZ(0.058, 0.007, 6, 18), [0, 0.06, -0.72]);
+  p.add('dark', cylZ(0.056, 0.056, 0.014, 16), [0, 0.06, -0.765]);
+  p.add('accent', torusZ(0.05, 0.004, 6, 16), [0, 0.06, -0.735]);
+  // Ammo box on the left flank + feed chute + brass rounds.
+  p.add('dark', chamferBox(0.09, 0.16, 0.2, 0.01), [-0.135, 0.0, 0.04]);
+  p.add('steel', chamferBox(0.06, 0.012, 0.03, 0.003), [-0.135, -0.085, 0.04]);
+  p.add('metal', chamferBox(0.024, 0.07, 0.12, 0.005), [-0.085, 0.055, 0.03]);
+  for (let i = 0; i < (hi ? 5 : 3); i++) p.add('steel', chamferBox(0.014, 0.016, 0.022, 0.003), [-0.07, 0.055, 0.08 - i * 0.03]);
+  // Grip, guard, trigger.
+  p.add('dark', chamferBox(0.044, 0.12, 0.056, 0.006), [0, -0.07, 0.09], [0.28, 0, 0]);
+  triggerGuard(p, { z: 0.05, len: 0.11, y: -0.026, top: 0.004, w: 0.03 });
+  triggerBlade(p, 0.047, -0.02);
+  // Carry handle on top.
+  p.add('metal', chamferBox(0.026, 0.06, 0.02, 0.004), [0, 0.16, 0.0]);
+  p.add('metal', chamferBox(0.026, 0.06, 0.02, 0.004), [0, 0.16, 0.15]);
+  p.add('dark', chamferBox(0.032, 0.02, 0.18, 0.005), [0, 0.195, 0.075]);
+  // Flank status strips on the drum + support arm under the barrels.
+  p.addBoth('accent', chamferBox(0.005, 0.01, 0.1, 0.001), [0.086, 0.06, 0.06]);
+  p.add('metal', chamferBox(0.01, 0.03, 0.016, 0.002), [0, 0.15, -0.14]);
+  p.add('dark', chamferBox(0.03, 0.04, 0.36, 0.006), [0, -0.005, -0.46]);
+  if (hi) {
+    bolts(p, 'steel', [[0.089, 0.02, 0.14], [0.089, 0.1, 0.14], [0.089, 0.02, -0.02], [0.089, 0.1, -0.02]], 0.0036, 'x');
+    bolts(p, 'steel', [[-0.089, 0.11, 0.06], [-0.089, 0.11, 0.16]], 0.0036, '-x');
+    for (let i = 0; i < 4; i++) p.add('dark', chamferBox(0.12, 0.012, 0.006, 0.001), [0, 0.02 + i * 0.028, 0.302]);
+    // Ammo box latches + carry-handle ribs.
+    for (const y of [-0.05, 0.05]) p.add('steel', chamferBox(0.012, 0.02, 0.03, 0.002), [-0.182, y, 0.1]);
+    for (let i = 0; i < 4; i++) p.add('dark', chamferBox(0.034, 0.006, 0.014, 0.002), [0, 0.203, 0.02 + i * 0.036]);
+  }
+  return { parts: p.parts, muzzle: [0, 0.06, -0.79], accent: 0xff4a5a };
+}
+
+// Spray: a stubby fast-auto SMG — a round receiver, a pepper-pot barrel jacket,
+// a fat canister magazine slung under it, a flared nozzle lip and a short rear
+// stub.
+function spray(hi: boolean): GunPlan {
+  const p = new Plan();
+  p.add('body', cylZ(0.044, 0.044, 0.3, 14), [0, 0.072, -0.06]);
+  p.add('metal', chamferBox(0.05, 0.014, 0.24, 0.003), [0, 0.116, -0.06]);
+  // Pepper-pot barrel jacket.
+  p.add('metal', cylZ(0.022, 0.022, 0.16, 12), [0, 0.076, -0.26]);
+  for (let i = 0; i < (hi ? 4 : 3); i++) p.add('dark', chamferBox(0.05, 0.01, 0.014, 0.002), [0, 0.076, -0.22 - i * 0.032]);
+  p.add('steel', torusZ(0.024, 0.005, 6, 14), [0, 0.076, -0.345]);
+  p.add('accent', torusZ(0.019, 0.003, 6, 14), [0, 0.076, -0.19]);
+  // Canister magazine under the receiver.
+  p.add('dark', cylZ(0.048, 0.048, 0.18, 14), [0, -0.004, -0.07]);
+  p.add('metal', torusZ(0.05, 0.005, 6, 16), [0, -0.004, -0.15]);
+  p.add('metal', torusZ(0.05, 0.005, 6, 16), [0, -0.004, 0.01]);
+  p.add('accent', torusZ(0.036, 0.003, 6, 14), [0, -0.004, -0.158]);
+  // Rear cap + stub stock.
+  p.add('metal', cylZ(0.038, 0.05, 0.05, 14), [0, 0.072, 0.11]);
+  p.add('dark', chamferBox(0.05, 0.06, 0.09, 0.008), [0, 0.06, 0.17]);
+  // Grip, guard, trigger.
+  p.add('dark', chamferBox(0.042, 0.11, 0.052, 0.006), [0, -0.06, 0.085], [0.3, 0, 0]);
+  triggerGuard(p, { z: 0.05, len: 0.09, y: -0.02, top: 0.02, w: 0.026 });
+  triggerBlade(p, 0.047, -0.014);
+  // Sights.
+  p.add('metal', chamferBox(0.008, 0.016, 0.01, 0.002), [0, 0.134, -0.31]);
+  p.add('metal', chamferBox(0.03, 0.012, 0.008, 0.002), [0, 0.132, 0.02]);
+  // Flank stripes.
+  p.addBoth('accent', chamferBox(0.005, 0.009, 0.12, 0.001), [0.045, 0.085, -0.06]);
+  if (hi) {
+    bolts(p, 'steel', [[0.045, 0.1, 0.09], [0.045, 0.1, 0.0]], 0.0032, 'x');
+    bolts(p, 'steel', [[-0.045, 0.1, 0.09], [-0.045, 0.1, 0.0]], 0.0032, '-x');
+    // Canister ribs + top cover vents.
+    for (let i = 0; i < 3; i++) p.add('dark', torusZ(0.049, 0.004, 5, 14), [0, -0.004, -0.11 + i * 0.05]);
+    for (let i = 0; i < 3; i++) p.add('dark', chamferBox(0.026, 0.006, 0.018, 0.002), [0, 0.124, 0.02 - i * 0.05]);
+  }
+  return { parts: p.parts, muzzle: [0, 0.076, -0.37], accent: 0x5ad8ff, packageScale: 1.35 };
+}
+
+// Shorty: a sawn-off side-by-side shotgun — two stubby barrels, a breech
+// block with twin exposed hammers, a wooden fore-end and a raked wooden grip.
+function shorty(hi: boolean): GunPlan {
+  const p = new Plan();
+  // Side-by-side barrels + muzzle rims + top rib + barrel band.
+  p.addBoth('metal', cylZ(0.024, 0.024, 0.36, 14), [0.023, 0.068, -0.19]);
+  p.addBoth('steel', torusZ(0.024, 0.004, 6, 14), [0.023, 0.068, -0.36]);
+  p.add('dark', chamferBox(0.01, 0.012, 0.34, 0.002), [0, 0.092, -0.19]);
+  p.add('metal', chamferBox(0.1, 0.014, 0.03, 0.004), [0, 0.068, -0.32]);
+  // Breech block + receiver frame + hinge pin + top lever.
+  p.add('metal', chamferBox(0.108, 0.088, 0.12, 0.009), [0, 0.066, 0.035]);
+  p.add('body', chamferBox(0.088, 0.06, 0.16, 0.007), [0, 0.025, 0.055]);
+  p.add('steel', cylZ(0.009, 0.009, 0.116, 8), [0, 0.025, -0.025], [0, Math.PI / 2, 0]);
+  p.add('steel', chamferBox(0.042, 0.008, 0.07, 0.002), [0, 0.113, 0.045]);
+  // Twin exposed hammers.
+  for (const sx of [-1, 1]) p.add('steel', chamferBox(0.014, 0.042, 0.022, 0.004), [sx * 0.029, 0.118, 0.092], [-0.45, 0, 0]);
+  // Wooden fore-end under the barrels.
+  p.add('wood', chamferBox(0.09, 0.046, 0.15, 0.012), [0, 0.024, -0.2]);
+  for (let i = 0; i < (hi ? 4 : 2); i++) p.add('dark', chamferBox(0.092, 0.006, 0.008, 0.001), [0, 0.024, -0.14 - i * 0.035]);
+  // Raked wooden grip + butt plate.
+  p.add('wood', chamferBox(0.046, 0.135, 0.062, 0.01), [0, -0.065, 0.14], [0.45, 0, 0]);
+  p.add('dark', chamferBox(0.048, 0.016, 0.064, 0.004), [0, -0.125, 0.172], [0.45, 0, 0]);
+  // Trigger guard + twin trigger blades.
+  triggerGuard(p, { z: 0.085, len: 0.095, y: -0.024, top: 0.004, w: 0.028 });
+  triggerBlade(p, 0.075, -0.016);
+  p.add('dark', chamferBox(0.007, 0.018, 0.005, 0.002), [0, -0.02, 0.095], [0.22, 0, 0]);
+  // Bead sight at the muzzle + flank heat strips.
+  p.add('accent', chamferBox(0.008, 0.008, 0.008, 0.001), [0, 0.098, -0.3]);
+  p.addBoth('accent', chamferBox(0.004, 0.006, 0.06, 0.001), [0.054, 0.066, 0.03]);
+  if (hi) {
+    // Grip grooves, breech screws, extractor groove.
+    for (let i = 0; i < 3; i++) {
+      const f = inFrame([0, -0.065, 0.14], [0.45, 0, 0], [0, 0.03 - i * 0.03, 0.034]);
+      p.add('dark', chamferBox(0.034, 0.005, 0.006, 0.0015), f.at, f.rot);
+    }
+    bolts(p, 'steel', [[0.0545, 0.09, 0.06], [0.0545, 0.04, 0.06]], 0.0036, 'x');
+    bolts(p, 'steel', [[-0.0545, 0.09, 0.06], [-0.0545, 0.04, 0.06]], 0.0036, '-x');
+    p.add('steel', chamferBox(0.01, 0.01, 0.07, 0.002), [0.023, 0.086, -0.19]);
+  }
+  return { parts: p.parts, muzzle: [0, 0.068, -0.385], accent: 0xffe0b0, packageScale: 1.15 };
+}
+
 const PLANS: Record<Exclude<GunId, 'rail'>, (hi: boolean) => GunPlan> = {
   rifle,
   shotgun,
@@ -702,13 +998,12 @@ const PLANS: Record<Exclude<GunId, 'rail'>, (hi: boolean) => GunPlan> = {
   revolver,
   uzi,
   flare,
-  // New guns reuse existing silhouettes for now.
-  burst: rifle,
-  wildcat: rifle,
-  flame: rpg,
-  minigun: rifle,
-  spray: uzi,
-  shorty: shotgun,
+  burst,
+  wildcat,
+  flame,
+  minigun,
+  spray,
+  shorty,
 };
 
 // ── Build ───────────────────────────────────────────────────────────────────
