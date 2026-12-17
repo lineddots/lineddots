@@ -60,7 +60,7 @@ import { fragLimitFor, mapIdByName, mapNameById, modeLine, modeTitle, placementL
 import { mapById } from './game/map';
 import { COMMUNITY_MAP_PLAYTEST_KEY, parseCommunityMapSource } from './game/community-map';
 import { registerSessionMap } from './game/arena-map-data';
-import { setUiVolume } from './game/audio';
+import { setMusicVolume, setUiVolume, startLobbyMusic, stopLobbyMusic } from './game/audio';
 import {
   LobbyClient,
   type LobbyRoom,
@@ -586,6 +586,7 @@ export default function LinedClient() {
   // "UI sounds" toggle zeroes just this bus without touching gameplay audio.
   useEffect(() => {
     setUiVolume(settings.uiSounds ? settings.volume : 0, settings.sfxVolume);
+    setMusicVolume(settings.volume, settings.sfxVolume);
   }, [settings.volume, settings.sfxVolume, settings.uiSounds]);
 
   // Your menu identity: the account username when logged in, or "Guest"
@@ -4053,6 +4054,13 @@ function Lobby({
       if (d) setFriendsData(d);
     });
   }, [account]);
+
+  // Lobby music: starts once audio is unlocked, fades out when the lobby
+  // unmounts (match start) and starts again on the way back.
+  useEffect(() => {
+    startLobbyMusic();
+    return () => stopLobbyMusic();
+  }, []);
 
   // Poll the social state while a signed-in player sits in the menu (invites
   // expire on the server after 10 minutes, so a short interval is plenty).

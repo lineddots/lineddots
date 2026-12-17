@@ -2,6 +2,7 @@ import { announcerVariantCount } from './announcer-lines';
 import { SfxEngine, type LocalMoveKind } from './sfx/engine';
 import type { MotionEventKind } from './sfx/motion-tracker';
 import type { StingKind } from './sfx/stings';
+import { LobbyMusic } from './sfx/lobby-music';
 
 export type SoundClipName =
   | 'fire'
@@ -587,6 +588,8 @@ export type { UiSoundName } from './sfx/ui-sounds';
 // The UI set is mixed well below the weapon SFX so it never competes with a
 // match (the same settings sliders scale both).
 const UI_TRIM = 0.55;
+// Lobby music sits under the menu cues (its own level, master × SFX).
+const MUSIC_TRIM = 0.42;
 
 // True while the page holds transient user activation (inside a click / key
 // handler). Browsers without the API answer "no": the first pointerdown/keydown
@@ -602,6 +605,10 @@ class UiSoundBank {
   private bus: GainNode | null = null;
   private master = 0.7;
   private sfx = 1;
+  private musicMaster = 0.7;
+  private musicSfx = 1;
+  private music: LobbyMusic | null = null;
+  private musicWanted = false;
 
   // Create the context (only call from inside a user gesture) and resume it.
   unlock() {
@@ -623,13 +630,22 @@ class UiSoundBank {
         comp.attack.value = 0.002;
         comp.release.value = 0.12;
         this.bus.connect(comp).connect(this.ctx.destination);
+        this.music = new LobbyMusic(this.ctx, comp);
+        this.music.setVolume(this.musicLevel());
       } catch {
         this.ctx = null;
         this.bus = null;
+        this.music = null;
         return;
       }
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume().then(() => {
+        if (this.musicWanted) this.music?.start();
+      });
+    } else if (this.musicWanted) {
+      this.music?.start();
+    }
   }
 
   setVolume(master: number, sfx: number) {
@@ -640,6 +656,28 @@ class UiSoundBank {
 
   private level(): number {
     return this.master * this.sfx * UI_TRIM;
+  }
+
+  // Music has its own master × SFX mirror, so the "UI sounds" toggle does not
+  // silence the lobby track.
+  setMusicVolume(master: number, sfx: number) {
+    this.musicMaster = clamp01(master);
+    this.musicSfx = clamp01(sfx);
+    this.music?.setVolume(this.musicLevel());
+  }
+
+  private musicLevel(): number {
+    return this.musicMaster * this.musicSfx * MUSIC_TRIM;
+  }
+
+  startMusic() {
+    this.musicWanted = true;
+    if (this.ctx && this.ctx.state === 'running') this.music?.start();
+  }
+
+  stopMusic() {
+    this.musicWanted = false;
+    this.music?.stop();
   }
 
   play(name: UiSoundName, detail = 0) {
@@ -671,4 +709,19 @@ export function setUiVolume(master: number, sfx: number) {
 // and is running before the first cue is needed.
 export function unlockUiAudio() {
   uiSounds.unlock();
+}
+
+// Mirror the Settings sliders onto the lobby music (master × SFX, no UI toggle).
+export function setMusicVolume(master: number, sfx: number) {
+  uiSounds.setMusicVolume(master, sfx);
+}
+
+// Start / stop the looping lobby track. Start only sounds once audio has been
+// unlocked by a user gesture; stop fades it out and clears the scheduler.
+export function startLobbyMusic() {
+  uiSounds.startMusic();
+}
+
+export function stopLobbyMusic() {
+  uiSounds.stopMusic();
 }
