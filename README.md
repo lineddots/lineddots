@@ -390,7 +390,7 @@ override any sound; missing announcer lines fall back to speech synthesis.
 | `lined run typecheck` | Type-check client and server projects.                 |
 | `lined run lint`   | ESLint.                                                   |
 | `lined run netcode:load` | Netcode load harness against a local server.        |
-| `lined run bots:play` | Play online as an account with an API key (see `scripts/bot-play.ts`). |
+| `npm run bots:play -- --token lined_<key>` | Play online as an account with an API key (see `scripts/bot-play.ts`). |
 
 ---
 

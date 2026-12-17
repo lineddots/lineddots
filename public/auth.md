@@ -133,7 +133,7 @@ a non-browser client need no `Origin` header when a key is sent.
 - Revoke a key in the same sheet (`DELETE /api/auth/keys/<id>` with the cookie).
   The next request or socket upgrade with it is treated as a guest.
 - An account may hold up to 10 keys.
-- A reference bot ships in the repository: `lined run bots:play -- --token lined_<key>`
+- A reference bot ships in the repository: `npm run bots:play -- --token lined_<key>`
   (see `scripts/bot-play.ts`).
 
 ## Registration
