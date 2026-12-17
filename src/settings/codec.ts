@@ -31,6 +31,7 @@ import {
 } from '../game/cosmetics';
 import { clampTouchSensitivity, DEFAULT_TOUCH_SENSITIVITY } from '../game/touch-input';
 import { prefersReducedMotion } from '../deck-core';
+import { defaultHudLayout, sanitizeHudLayout } from '../hud-config';
 import type { CrosshairConfig, Settings } from '../app-types';
 
 export const DEFAULT_CROSSHAIR: CrosshairConfig = {
@@ -85,6 +86,7 @@ export const DEFAULT_SETTINGS: Settings = {
   antialias: true,
   vignette: true,
   uiScale: 1,
+  hudLayout: defaultHudLayout(),
   botsEnabled: true,
   multiplayer: false,
   serverUrl: '',
@@ -224,6 +226,7 @@ export function decodeSettings(code: string): Settings | null {
       touchSensitivity: clampTouchSensitivity(parsed.touchSensitivity ?? DEFAULT_SETTINGS.touchSensitivity),
       onlineFeatures: parsed.onlineFeatures !== false,
       crosshair: { ...DEFAULT_CROSSHAIR, ...(parsed.crosshair ?? {}) },
+      hudLayout: sanitizeHudLayout(parsed.hudLayout),
       keybinds: mergeKeybinds(parsed.keybinds),
       viewmodelOffset: { ...DEFAULT_VIEWMODEL_OFFSET, ...(parsed.viewmodelOffset ?? {}) },
       character: characterById(parsed.character),

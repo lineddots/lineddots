@@ -895,3 +895,111 @@
     transition: none;
   }
 }
+
+/* ── HUD editor ────────────────────────────────────────────────────────── */
+.hud-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+.hud-editor-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--st-line-strong);
+  background: #05070c;
+}
+.hud-editor-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(103, 232, 249, 0.09), transparent 55%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 36px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 36px),
+    linear-gradient(180deg, #0b111a, #05070c);
+  pointer-events: none;
+}
+.hud-editor-stage .hud-slot > * {
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
+.hud-editor-stage .hud-slot > *:active {
+  cursor: grabbing;
+}
+.hud-editor-stage .hud-slot.is-sel > * {
+  outline: 1px dashed rgba(103, 232, 249, 0.85);
+  outline-offset: 4px;
+}
+.hud-editor-help {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--st-mute);
+}
+.hud-editor-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.hud-editor-chip {
+  padding: 5px 10px;
+  border: 1px solid var(--st-line-strong);
+  background: var(--st-well);
+  color: var(--st-text);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  text-align: left;
+  transition: border-color 0.12s, color 0.12s, background 0.12s;
+}
+.hud-editor-chip:hover {
+  border-color: rgba(103, 232, 249, 0.5);
+  color: #fff;
+}
+.hud-editor-chip.is-sel {
+  border-color: rgba(103, 232, 249, 0.85);
+  background: var(--st-acc-dim);
+  color: #cffafe;
+}
+.hud-editor-chip.is-hidden {
+  color: var(--st-mute);
+  text-decoration: line-through;
+}
+.hud-editor-chip:focus-visible,
+.hud-editor-btn:focus-visible {
+  outline: 2px solid var(--st-acc);
+  outline-offset: 1px;
+}
+.hud-editor-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hud-editor-pos {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--st-mute);
+}
+.hud-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.hud-editor-btn {
+  padding: 7px 12px;
+  border: 1px solid var(--st-line-strong);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--st-text);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  transition: border-color 0.12s, color 0.12s, background 0.12s;
+}
+.hud-editor-btn:hover {
+  border-color: rgba(103, 232, 249, 0.6);
+  background: var(--st-acc-dim);
+  color: #cffafe;
+}

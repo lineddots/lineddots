@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   MELEE_INFO,
   TEAM_NAMES,
@@ -14,6 +14,9 @@ import {
 import { OFFLINE_XP_SCALE, XP_PER_HEADSHOT, XP_PER_KILL, XP_PER_STREAK } from '../game/progression';
 import type { BombHud, KillConfirm, ModeState, PlayerScore } from '../game/types';
 import { useHudSlice } from '../hud-store';
+import type { HudElementId, HudLayout } from '../hud-config';
+import { HudSlot } from '../hud-slot';
+import { NameBadges } from './badges';
 import { ordinal, standingOf } from './match-info';
 
 // Quake-style HUD pieces: the score boxes (big numerals, top-centre), the
@@ -135,6 +138,8 @@ export const Vitals = memo(function Vitals({
   magSize,
   reloading,
   reloadProgress,
+  layout,
+  slotEdit,
 }: {
   health: number;
   maxHealth: number;
@@ -154,6 +159,9 @@ export const Vitals = memo(function Vitals({
   magSize: number;
   reloading: boolean;
   reloadProgress: number;
+  layout: HudLayout; // HUD editor positions for the health and weapon slots
+  // Set only in the HUD editor preview: enables drag/select on those slots.
+  slotEdit?: { selected: HudElementId | null; onDragStart: (id: HudElementId, e: ReactPointerEvent<HTMLDivElement>) => void };
 }) {
   const hp = Math.max(0, Math.min(maxHealth, Math.round(health)));
   const pct = maxHealth > 0 ? (hp / maxHealth) * 100 : 0;
@@ -176,6 +184,13 @@ export const Vitals = memo(function Vitals({
   ];
   return (
     <>
+      <HudSlot
+        id='health'
+        layout={layout}
+        editing={!!slotEdit}
+        selected={slotEdit?.selected === 'health'}
+        onPointerDown={slotEdit ? (e) => slotEdit.onDragStart('health', e) : undefined}
+      >
       <div className='pointer-events-none absolute bottom-5 left-5 flex flex-col gap-1.5'>
         <div
           className='hud-plate clip-deck-sm flex items-end gap-2.5 border-l-[3px] px-3.5 pb-1.5 pt-2'
@@ -195,7 +210,15 @@ export const Vitals = memo(function Vitals({
           />
         </div>
       </div>
+      </HudSlot>
       {/* Sits above the rail/dash/air pips in the bottom-right corner. */}
+      <HudSlot
+        id='weapon'
+        layout={layout}
+        editing={!!slotEdit}
+        selected={slotEdit?.selected === 'weapon'}
+        onPointerDown={slotEdit ? (e) => slotEdit.onDragStart('weapon', e) : undefined}
+      >
       <div className='pointer-events-none absolute bottom-[88px] right-6 hud-plate clip-deck-sm px-3.5 py-2.5 text-right'>
         <div className='font-display text-[16px] font-bold uppercase leading-none tracking-[0.06em] text-white/90'>
           {held}
@@ -271,6 +294,7 @@ export const Vitals = memo(function Vitals({
           })}
         </div>
       </div>
+      </HudSlot>
       <BlindOverlay blind={blind} />
       <BlockedFlash id={blockedFlash} />
     </>
@@ -525,3 +549,55 @@ export function HudXpTicker({ enabled = true }: { enabled?: boolean }) {
   if (!enabled || training) return null;
   return <XpTicker confirm={confirm} bestStreak={bestStreak} offline={offline} />;
 }
+
+/* ── Mini leaderboard (top-left) ────────────────────────────────────────── */
+
+// Compact top-5 frag list with your own row pinned when you are outside it.
+// Presentational (plain props) so the HUD editor preview can reuse it.
+export const MiniLeaderboard = memo(function MiniLeaderboard({ scores }: { scores: PlayerScore[] }) {
+  if (scores.length < 2) return null;
+  const top = scores.slice(0, 5);
+  // If you're not in the top 5, pin your own row under a gap.
+  const localIndex = scores.findIndex((s) => s.isLocal);
+  const you = localIndex >= 5 ? scores[localIndex] : null;
+  const row = (s: PlayerScore, rank: number) => (
+    <div
+      key={s.id}
+      className={`hud-panel flex items-center gap-2 px-2.5 py-[3px] ${
+        s.isLocal ? '!border-cyan-300/40 !bg-cyan-400/15 shadow-[inset_3px_0_0_#67e8f9]' : ''
+      }`}
+    >
+      <span className='w-4 shrink-0 text-right tabular-nums text-white/40'>{rank}</span>
+      <span className={`min-w-0 flex-1 truncate ${s.isLocal ? 'font-semibold text-cyan-100' : 'text-white/80'}`}>
+        {s.name}
+      </span>
+      <NameBadges admin={s.admin} verified={s.verified} size={11} />
+      {s.currentStreak >= 3 && (
+        <span className='bg-amber-400/85 px-1 text-[9px] font-bold text-amber-950'>{s.currentStreak}</span>
+      )}
+      <span className='w-6 shrink-0 text-right font-semibold tabular-nums text-white'>{s.frags}</span>
+    </div>
+  );
+  return (
+    <div className='absolute left-5 top-5 flex w-56 flex-col gap-[3px] font-mono text-[12px]' aria-label='Leaderboard'>
+      {top.map((s) => row(s, scores.filter((o) => o.frags > s.frags).length + 1))}
+      {you && <div className='mt-1'>{row(you, localIndex + 1)}</div>}
+      <div className='hud-panel mt-1 flex items-center gap-1.5 self-start px-2 py-[2px] font-sans text-[11px] text-white/60'>
+        <kbd className='rounded-[3px] border border-white/25 px-1 font-mono text-[9px] font-bold leading-[1.4] text-white/80'>Tab</kbd>
+        scoreboard
+      </div>
+    </div>
+  );
+});
+
+/* ── FPS counter ────────────────────────────────────────────────────────── */
+
+export const FpsCounter = memo(function FpsCounter({ fps }: { fps: number }) {
+  const color = fps >= 55 ? 'text-emerald-300' : fps >= 30 ? 'text-amber-300' : 'text-rose-300';
+  return (
+    <div className='hud-panel absolute right-5 top-0.5 px-1.5 font-mono text-[10px] tabular-nums text-white/70'>
+      <span className={`mr-1 font-bold ${color}`}>{fps}</span>
+      <span className='text-white/40'>fps</span>
+    </div>
+  );
+});

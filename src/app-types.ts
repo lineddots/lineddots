@@ -7,6 +7,7 @@ import type { BotDifficulty, GunLoadout, KeybindAction } from './game/constants'
 import type { KillEffectStyle } from './game/cosmetics';
 import type { RewardExtras, RoadStep } from './game/progression';
 import type { ItemInstanceWire, ItemSlot, Loadout } from './game/items/types';
+import type { HudLayout } from './hud-config';
 
 export type CrosshairConfig = {
   style: 'cross' | 'cross-dot' | 'dot' | 'circle';
@@ -64,6 +65,7 @@ export type Settings = {
   antialias: boolean; // SMAA
   vignette: boolean;
   uiScale: number; // HUD scale multiplier
+  hudLayout: HudLayout; // per-piece HUD positions, scale and visibility (HUD editor)
   botsEnabled: boolean;
   multiplayer: boolean;
   serverUrl: string;

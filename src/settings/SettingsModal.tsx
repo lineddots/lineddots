@@ -25,6 +25,7 @@ import {
 import type { CrosshairConfig, Settings } from '../app-types';
 import { DEFAULT_CROSSHAIR, DEFAULT_SETTINGS, ENEMY_OUTLINE_MAX, ENEMY_OUTLINE_MIN } from './codec';
 import { CrosshairColorPresets, CrosshairPreview, CrosshairShapePresets } from './CrosshairPreview';
+import { HudEditor } from './HudEditor';
 import {
   AnnouncerPackRow,
   ColorRow,
@@ -40,15 +41,16 @@ import {
   TextRow,
   ToggleRow,
 } from './fields';
-import { IconAccess, IconAudio, IconClear, IconControls, IconCrosshair, IconProfile, IconSearch, IconVideo } from './icons';
+import { IconAccess, IconAudio, IconClear, IconControls, IconCrosshair, IconHud, IconProfile, IconSearch, IconVideo } from './icons';
 import { KeybindGrid } from './Keybinds';
 import './settings.css';
 
-export type SettingsTab = 'controls' | 'crosshair' | 'video' | 'audio' | 'accessibility' | 'profile';
+export type SettingsTab = 'controls' | 'crosshair' | 'hud' | 'video' | 'audio' | 'accessibility' | 'profile';
 
 const TABS: ReadonlyArray<{ id: SettingsTab; label: string; blurb: string; icon: ReactNode }> = [
   { id: 'controls', label: 'Controls', blurb: 'Mouse, field of view and key bindings.', icon: <IconControls /> },
   { id: 'crosshair', label: 'Crosshair', blurb: 'Shape, color and outline, with a live preview.', icon: <IconCrosshair /> },
+  { id: 'hud', label: 'HUD', blurb: 'Move, resize or hide the in-match HUD pieces.', icon: <IconHud /> },
   { id: 'video', label: 'Video', blurb: 'Frame rate, quality, post-processing and the weapon viewmodel.', icon: <IconVideo /> },
   { id: 'audio', label: 'Audio', blurb: 'Volumes, UI sounds and the announcer.', icon: <IconAudio /> },
   { id: 'accessibility', label: 'Accessibility', blurb: 'Reduce motion, hide chat and make enemies easier to see.', icon: <IconAccess /> },
@@ -62,6 +64,7 @@ const TAB_KEYS: Record<SettingsTab, ReadonlyArray<keyof Settings>> = {
     'touchControls', 'touchSensitivity', 'keybinds', 'fov', 'zoomFov',
   ],
   crosshair: ['crosshair'],
+  hud: ['hudLayout'],
   video: [
     'showFps', 'showPing', 'fpsLimit', 'resolutionScale', 'lowSpec', 'uiScale', 'bloom', 'bloomIntensity',
     'shadows', 'antialias', 'vignette', 'hideViewmodel', 'viewmodelMotion', 'viewmodelOffset', 'worldColor',
@@ -255,6 +258,21 @@ export function SettingsModal({
           'keys',
           'keybind bind key rebind move forward back strafe left right jump dash zoom fire shoot ability guard parry block katana shield med kit utility scoreboard chat taunt inspect weapon',
           <KeybindGrid keybinds={settings.keybinds} onChange={(b) => set({ keybinds: b })} />,
+        ),
+      ],
+    },
+
+    /* ── HUD editor ── */
+    {
+      id: 'hud-editor',
+      tab: 'hud',
+      title: 'HUD editor',
+      note: 'Drag pieces in the preview to move them. Each piece keeps its look; scale and visibility are yours.',
+      rows: [
+        row(
+          'hudlayout',
+          'hud editor layout position move resize scale hide show elements score boxes leaderboard killfeed health weapon ammo fps',
+          <HudEditor settings={settings} onChange={onChange} />,
         ),
       ],
     },
@@ -674,7 +692,7 @@ export function SettingsModal({
 
   // Search filters rows across every tab; grouped results replace the tab view.
   const visible: CardSpec[] = [];
-  const counts: Record<SettingsTab, number> = { controls: 0, crosshair: 0, video: 0, audio: 0, accessibility: 0, profile: 0 };
+  const counts: Record<SettingsTab, number> = { controls: 0, crosshair: 0, hud: 0, video: 0, audio: 0, accessibility: 0, profile: 0 };
   let total = 0;
   for (const c of cards) {
     const tabMeta = TABS.find((t) => t.id === c.tab)!;

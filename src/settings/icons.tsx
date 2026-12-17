@@ -49,6 +49,12 @@ export const IconAccess = () => (
     <circle cx='10' cy='10' r='2.4' />
   </Svg>
 );
+export const IconHud = () => (
+  <Svg>
+    <rect x='2.5' y='3' width='15' height='14' rx='1.5' />
+    <path d='M6 7h8M6 10h4M12.5 10h1.5M6 13h2.5M10.5 13h3.5' />
+  </Svg>
+);
 export const IconProfile = () => (
   <Svg>
     <circle cx='10' cy='7' r='3.2' />

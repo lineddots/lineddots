@@ -55,7 +55,9 @@ import { LoadingScreen, type LoadStep } from './ui/LoadingScreen';
 import { useLevelshot } from './ui/levelshot';
 import { NameBadges } from './ui/badges';
 import { HUD_EXIT_LEAD_MS, HUD_EXIT_MS } from './ui/hud-const';
-import { BombObjective, FightCall, HudXpTicker, Killfeed, QuakeScoreboard, ScoreBoxes, Vitals, type HudMatchInfo } from './ui/hud-quake';
+import { BombObjective, FightCall, FpsCounter, HudXpTicker, Killfeed, MiniLeaderboard, QuakeScoreboard, ScoreBoxes, Vitals, type HudMatchInfo } from './ui/hud-quake';
+import { HudSlot } from './hud-slot';
+import { sanitizeHudLayout, type HudLayout } from './hud-config';
 import { fragLimitFor, mapIdByName, mapNameById, modeLine, modeTitle, placementLine, type MatchFlavor } from './ui/match-info';
 import { mapById } from './game/map';
 import { COMMUNITY_MAP_PLAYTEST_KEY, parseCommunityMapSource } from './game/community-map';
@@ -221,6 +223,7 @@ function loadSettings(): Settings {
       ),
       // Nested objects need an explicit merge so newly-added fields survive.
       crosshair: { ...DEFAULT_CROSSHAIR, ...(parsed.crosshair ?? {}) },
+      hudLayout: sanitizeHudLayout(parsed.hudLayout),
       keybinds: mergeKeybinds(parsed.keybinds),
       viewmodelOffset: { ...DEFAULT_VIEWMODEL_OFFSET, ...(parsed.viewmodelOffset ?? {}) },
       // Older saves have no character; unknown ids fall back to the default.
@@ -2073,12 +2076,18 @@ const HudLayout = memo(function HudLayout({
       {!dead && <HudReloadBar />}
       {!dead && <HudHitMarker />}
       {!dead && <HudHitDamage />}
-      <HudKillfeed />
+      <HudSlot id='killfeed' layout={settings.hudLayout}>
+        <HudKillfeed />
+      </HudSlot>
       <HudToasts />
-      <HudMiniLeaderboard />
-      <HudScoreBoxes fragLimit={info.fragLimit} />
+      <HudSlot id='leaderboard' layout={settings.hudLayout}>
+        <HudMiniLeaderboard />
+      </HudSlot>
+      <HudSlot id='score' layout={settings.hudLayout}>
+        <HudScoreBoxes fragLimit={info.fragLimit} />
+      </HudSlot>
       <HudBombObjective touch={settings.touchControls} />
-      {!dead && <HudVitals />}
+      {!dead && <HudVitals layout={settings.hudLayout} />}
       <HudNetDebug />
       <HudTraining restartKey={settings.keybinds.restart ? keyLabel(settings.keybinds.restart) : 'Restart (unbound — set in Settings)'} />
       <HudBanner />
@@ -2092,7 +2101,9 @@ const HudLayout = memo(function HudLayout({
       {!dead && <HudStreak />}
       {!dead && <HudCooldowns />}
       <HudVoice />
-      {settings.showFps && <HudFps />}
+      <HudSlot id='fps' layout={settings.hudLayout}>
+        {settings.showFps && <HudFps />}
+      </HudSlot>
       <HudNetStatus />
       <HudInvuln />
       <HudWarmup />
@@ -2155,7 +2166,7 @@ function HudMiniLeaderboard() {
   return <MiniLeaderboard scores={scores} />;
 }
 
-function HudVitals() {
+function HudVitals({ layout }: { layout: HudLayout }) {
   const v = useHudSlice(
     (s) => ({
       health: s.health,
@@ -2201,6 +2212,7 @@ function HudVitals() {
       magSize={v.magSize}
       reloading={v.reloading}
       reloadProgress={v.reloadProgress}
+      layout={layout}
     />
   );
 }
@@ -3163,44 +3175,6 @@ const ChallengeResult = memo(function ChallengeResult({ r, restartKey }: { r: Tr
   );
 });
 
-/* ───────────────────────── Mini leaderboard (top-left) ───────────────────────── */
-
-const MiniLeaderboard = memo(function MiniLeaderboard({ scores }: { scores: PlayerScore[] }) {
-  if (scores.length < 2) return null;
-  const top = scores.slice(0, 5);
-  // If you're not in the top 5, pin your own row under a gap.
-  const localIndex = scores.findIndex((s) => s.isLocal);
-  const you = localIndex >= 5 ? scores[localIndex] : null;
-  const row = (s: PlayerScore, rank: number) => (
-    <div
-      key={s.id}
-      className={`hud-panel flex items-center gap-2 px-2.5 py-[3px] ${
-        s.isLocal ? '!border-cyan-300/40 !bg-cyan-400/15 shadow-[inset_3px_0_0_#67e8f9]' : ''
-      }`}
-    >
-      <span className='w-4 shrink-0 text-right tabular-nums text-white/40'>{rank}</span>
-      <span className={`min-w-0 flex-1 truncate ${s.isLocal ? 'font-semibold text-cyan-100' : 'text-white/80'}`}>
-        {s.name}
-      </span>
-      <NameBadges admin={s.admin} verified={s.verified} size={11} />
-      {s.currentStreak >= 3 && (
-        <span className='bg-amber-400/85 px-1 text-[9px] font-bold text-amber-950'>{s.currentStreak}</span>
-      )}
-      <span className='w-6 shrink-0 text-right font-semibold tabular-nums text-white'>{s.frags}</span>
-    </div>
-  );
-  return (
-    <div className='absolute left-5 top-5 flex w-56 flex-col gap-[3px] font-mono text-[12px]' aria-label='Leaderboard'>
-      {top.map((s) => row(s, scores.filter((o) => o.frags > s.frags).length + 1))}
-      {you && <div className='mt-1'>{row(you, localIndex + 1)}</div>}
-      <div className='hud-panel mt-1 flex items-center gap-1.5 self-start px-2 py-[2px] font-sans text-[11px] text-white/60'>
-        <kbd className='rounded-[3px] border border-white/25 px-1 font-mono text-[9px] font-bold leading-[1.4] text-white/80'>Tab</kbd>
-        scoreboard
-      </div>
-    </div>
-  );
-});
-
 /* ───────────── Accessibility: announcer captions + SR live region ───────────── */
 
 // The medal/drama/match callouts are otherwise audio + transient visuals only.
@@ -3586,18 +3560,6 @@ const AirJumpPip = memo(function AirJumpPip({ left, max }: { left: number; max: 
         ))}
       </div>
       <div className='font-display text-[11px] font-semibold uppercase tracking-[0.12em] text-white/70'>Air</div>
-    </div>
-  );
-});
-
-/* ───────────────────────── FPS counter ───────────────────────── */
-
-const FpsCounter = memo(function FpsCounter({ fps }: { fps: number }) {
-  const color = fps >= 55 ? 'text-emerald-300' : fps >= 30 ? 'text-amber-300' : 'text-rose-300';
-  return (
-    <div className='hud-panel absolute right-5 top-0.5 px-1.5 font-mono text-[10px] tabular-nums text-white/70'>
-      <span className={`mr-1 font-bold ${color}`}>{fps}</span>
-      <span className='text-white/40'>fps</span>
     </div>
   );
 });
