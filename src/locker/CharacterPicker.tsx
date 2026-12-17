@@ -1,6 +1,6 @@
-// Main-menu character picker: one card per character, naming the ability its
-// right mouse button carries. The pick is local (abilities run on this client),
-// so it sits next to the loadout rather than in the Locker's cosmetics.
+// Locker character picker (Loadout tab): one card per character, naming the
+// ability its right mouse button carries. The pick is local (abilities run on
+// this client), so it sits next to the loadout rather than in the cosmetics.
 import { sfxProps } from '../deck-core';
 import { CHARACTER_ORDER, CHARACTERS, type CharacterId } from '../game/characters';
 

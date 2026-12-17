@@ -1,7 +1,8 @@
 import { apiFetch } from '../backend';
 // The Locker is the economy hub (docs/economy.md): a full-screen shell with
-// five tabs — Inventory (the 3D loadout + your item instances), Cases (the
-// reel, published odds), Market (fixed-price listings), Trades (direct offers)
+// six tabs — Inventory (the 3D loadout + your item instances), Loadout (pick
+// your character and guns with a live 3D preview), Cases (the reel, published
+// odds), Market (fixed-price listings), Trades (direct offers)
 // and Plus (the paid membership). One shared economy state feeds the item tabs;
 // the server is the only authority (equip / open / list / buy / trade / billing
 // are all round-trips).
@@ -15,6 +16,7 @@ import { MODAL_EXIT_MS, prefersReducedMotion, sfxProps, toast, uiSfx, useModalSt
 import { Skeleton } from '../deck';
 import { mockOn } from '../economy/api';
 import { CasesTab } from '../economy/CasesTab';
+import { LoadoutTab } from '../economy/LoadoutTab';
 import { instSlot, instFullName } from '../economy/display';
 import { InventoryTab } from '../economy/InventoryTab';
 import { MarketTab } from '../economy/MarketTab';
@@ -26,9 +28,10 @@ import { useEconomy } from '../economy/useEconomy';
 import { CodeIcon } from '../inbox/icons';
 import { InboxPanel } from '../inbox/InboxPanel';
 
-export type LockerTab = 'inventory' | 'cases' | 'market' | 'trades' | 'plus';
+export type LockerTab = 'inventory' | 'loadout' | 'cases' | 'market' | 'trades' | 'plus';
 const TABS: { id: LockerTab; label: string }[] = [
   { id: 'inventory', label: 'Inventory' },
+  { id: 'loadout', label: 'Loadout' },
   { id: 'cases', label: 'Cases' },
   { id: 'market', label: 'Market' },
   { id: 'trades', label: 'Trades' },
@@ -237,6 +240,7 @@ export function Locker({
           onViewListings={() => setTab('market')}
         />
       )}
+      {tab === 'loadout' && <LoadoutTab settings={settings} onChange={onChange} />}
       {tab === 'cases' && (
         <CasesTab
           econ={econ}

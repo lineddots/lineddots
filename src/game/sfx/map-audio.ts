@@ -119,6 +119,26 @@ export const MAP_AUDIO: Record<string, MapAudio> = {
       { k: 'noise', color: 'brown', type: 'lowpass', f: 90, level: 0.11 },
     ],
   },
+  // Harbor: sea wind over the quay, hull clanks and a low fog-horn hum.
+  harbor: {
+    room: { seconds: 1.5, predelay: 0.024, damp: 0.5, wet: 0.2 },
+    surface: { thump: 86, body: 1100, click: 3200, grit: 0.5, ring: 1500, ringQ: 10, ringAmt: 0.05 },
+    bed: [
+      { k: 'noise', color: 'pink', type: 'bandpass', f: 560, q: 0.7, level: 0.14, gust: { rate: 0.08, depth: 0.65 }, sweep: { rate: 0.05, depth: 240 } },
+      { k: 'noise', color: 'brown', type: 'lowpass', f: 180, level: 0.08, gust: { rate: 0.12, depth: 0.5 } },
+      { k: 'tone', type: 'sine', f: [55, 82.5], amps: [1, 0.4], level: 0.014, throb: { rate: 0.05, depth: 0.5 } },
+    ],
+  },
+  // Kiln: fire rumble in the brickworks, draught through the shed, low wind.
+  kiln: {
+    room: { seconds: 1.2, predelay: 0.02, damp: 0.45, wet: 0.22 },
+    surface: { thump: 88, body: 1000, click: 2900, grit: 0.55, ring: 1300, ringQ: 9, ringAmt: 0.05 },
+    bed: [
+      { k: 'noise', color: 'brown', type: 'lowpass', f: 220, level: 0.1, gust: { rate: 0.14, depth: 0.6 } },
+      { k: 'noise', color: 'pink', type: 'bandpass', f: 480, q: 0.9, level: 0.1, gust: { rate: 0.09, depth: 0.7 }, sweep: { rate: 0.06, depth: 200 } },
+      { k: 'tone', type: 'sine', f: [48, 72], amps: [1, 0.35], level: 0.016, throb: { rate: 0.21, depth: 0.45 } },
+    ],
+  },
   // Lab: clean HVAC air, a faint mains hum, and a barely-there electronic whine.
   training: {
     room: { seconds: 0.85, predelay: 0.01, damp: 0.35, wet: 0.2 },

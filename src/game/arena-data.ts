@@ -40,8 +40,8 @@ export function arenaNet(id: string): ArenaNetData {
 // sites and long rotations are built for 5v5 rounds, so it appears ONLY in
 // BOMB_MAP_POOL — never in FFA, Duel, TDM or the online pool. The single-player
 // training range is excluded too.
-export const FFA_MAP_POOL = ['causeway', 'reactor', 'lounge', 'nuketown', 'foundry'] as const; // large — FFA + TDM
-export const DUEL_MAP_POOL = ['containeryard', 'derrick', 'bastion'] as const; // symmetric — 1v1
+export const FFA_MAP_POOL = ['causeway', 'reactor', 'lounge', 'nuketown', 'foundry', 'harbor'] as const; // large — FFA + TDM
+export const DUEL_MAP_POOL = ['containeryard', 'derrick', 'bastion', 'kiln'] as const; // symmetric — 1v1
 export const BOMB_MAP_POOL = ['citadel'] as const; // bomb defusal only — never FFA/Duel/TDM
 // Every online map (mode-agnostic uses: known-arena checks, etc.).
 export const ONLINE_MAP_POOL = [...FFA_MAP_POOL, ...DUEL_MAP_POOL] as const;

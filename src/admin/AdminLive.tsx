@@ -20,9 +20,11 @@ const MAP_LABEL: Record<string, string> = {
   lounge: 'Lounge',
   nuketown: 'Nuketown',
   foundry: 'Foundry',
+  harbor: 'Harbor',
   containeryard: 'Container Yard',
   derrick: 'Derrick',
   bastion: 'Bastion',
+  kiln: 'Kiln',
   citadel: 'Citadel',
 };
 type Draft = { mapId: string; capacity: number; isPublic: boolean };

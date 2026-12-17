@@ -7,7 +7,8 @@ import type { Loadout } from './items/types';
 import { CharacterAnimator } from './character-anim';
 import { Character, SKIN_PALETTE, skinColorFor } from './character/character';
 import { attachRailgun, disposeRailgun, type AttachedRailgun } from './character/gun';
-import { RAIL_COOLDOWN } from './constants';
+import { RAIL_COOLDOWN, type GunId } from './constants';
+import { buildWeaponModel } from './gun/weapon-models';
 import { dyeById } from './dyes';
 import { EffectsManager } from './effects';
 import { getFxContext } from './fx-pool';
@@ -71,6 +72,9 @@ export type PreviewCosmetics = {
   // Economy v3: the Looks to wear (hat / face / back go to the wearable
   // builders when present; the legacy hatId/unusualId fields are the fallback).
   looks?: Loadout;
+  // Gameplay gun shown in the weapon view (default the railgun, which
+  // carries the equipped finish). The Locker's Loadout tab previews any gun.
+  gunId?: GunId;
   // A Tracked (internal: strange) finish's confirmed kills: the weapon view
   // shows them on the gun's counter module. null/absent = no counter.
   trackedKills?: number | null;
@@ -235,6 +239,7 @@ export class CharacterPreview {
   private gunPivot = new ENG.Group();
   private gun: RailgunModel | null = null;
   private gunFinish = '';
+  private gunKey = '';
 
   private raf: number | null = null;
   private last = 0;
@@ -517,15 +522,22 @@ export class CharacterPreview {
   }
 
   private ensureGun() {
+    const gunId = this.cos.gunId ?? 'rail';
     const finish = railgunFinishById(this.cos.railgunFinish).data;
+    const key = gunId === 'rail' ? `rail|${this.cos.railgunFinish}` : `gun|${gunId}`;
     if (this.gun) {
       this.gun.setStrangeKills(this.cos.trackedKills ?? null);
-      if (this.gunFinish === this.cos.railgunFinish) return;
-      // Same model → recolour in place (uniforms). A different custom model
-      // (Wyrmfang, Reaper… — finish.model) changes the gun's SHAPE, which
+      if (this.gunKey === key) return;
+      // Same railgun model → recolour in place (uniforms). A different custom
+      // model (Wyrmfang, Reaper… — finish.model) changes the gun's SHAPE, which
       // setFinish can't do: rebuild it.
-      if ((this.gun.modelKey ?? null) === (customGun(finish.model) ? (finish.model ?? null) : null)) {
+      if (
+        gunId === 'rail' &&
+        this.gunKey.startsWith('rail|') &&
+        (this.gun.modelKey ?? null) === (customGun(finish.model) ? (finish.model ?? null) : null)
+      ) {
         this.gun.setFinish(finish);
+        this.gunKey = key;
         this.gunFinish = this.cos.railgunFinish;
         return;
       }
@@ -533,12 +545,15 @@ export class CharacterPreview {
       this.disposeGun();
       this.gunPivot.visible = visible;
     }
-    const g = buildRailgun(finish);
+    const g = gunId === 'rail' ? buildRailgun(finish) : buildWeaponModel(gunId);
+    if (!g) return;
     this.gun = g;
+    this.gunKey = key;
     this.gunFinish = this.cos.railgunFinish;
     g.setLowSpec(this.lowSpec);
-    g.setStrangeKills(this.cos.trackedKills ?? null);
-    // Centre the ~1.33 m gun on the pivot (grip origin sits ~0.23 m behind centre).
+    g.setStrangeKills(gunId === 'rail' ? (this.cos.trackedKills ?? null) : null);
+    if (gunId !== 'rail') g.setFinish(finish);
+    // Centre the gun on the pivot (grip origin sits ~0.23 m behind centre).
     g.group.position.set(0, 0, 0.23);
     this.gunPivot.add(g.group);
     g.setCharge(1);
@@ -552,6 +567,7 @@ export class CharacterPreview {
     this.gun.group.removeFromParent();
     this.gun = null;
     this.gunFinish = '';
+    this.gunKey = '';
   }
 
   // The emote wants the railgun in hand (flourish) → attach/detach/reskin it.
@@ -640,9 +656,9 @@ export class CharacterPreview {
       this.syncEmoteGun(kind);
     }
     if ((cos.trackedKills ?? null) !== (prev.trackedKills ?? null)) this.gun?.setStrangeKills(cos.trackedKills ?? null);
-    if (cos.railgunFinish !== prev.railgunFinish) {
-      // The bug this fixes: a finish change used to leave the old gun on show.
-      if (this.gun) this.ensureGun(); // recolour in place (kept while hidden)
+    if (cos.railgunFinish !== prev.railgunFinish || cos.gunId !== prev.gunId) {
+      // A finish or gun change must never leave the old model on show.
+      if (this.gun) this.ensureGun(); // recolour / rebuild (kept while hidden)
       if (this.view === 'weapon') this.fireTimer = Math.min(this.fireTimer, 0.35); // show it off right away
       if (this.view === 'emote') this.syncEmoteGun(emoteById(cos.emoteId).kind);
     }
@@ -985,13 +1001,15 @@ export class CharacterPreview {
       g.notifyFire();
       g.setCharge(0);
       this.gunKick = 1;
-      const rc = railColorById(this.cos.railColor).data;
-      this.gunPivot.updateMatrixWorld(true);
-      const muzzle = g.muzzle.getWorldPosition(new ENG.Vector3());
-      const dir = _v.set(0, 0, -1).applyQuaternion(g.muzzle.getWorldQuaternion(_q)).normalize();
-      const end = _v2.copy(muzzle).addScaledVector(dir, 16);
-      getFxContext(this.scene).beams.spawn(muzzle, end, rc.core, rc.helix, false, { mode: railColorById(this.cos.railColor).mode });
-      this.effects.spawnMuzzleFlash(this.scene, muzzle, rc.core, dir);
+      if ((this.cos.gunId ?? 'rail') === 'rail') {
+        const rc = railColorById(this.cos.railColor).data;
+        this.gunPivot.updateMatrixWorld(true);
+        const muzzle = g.muzzle.getWorldPosition(new ENG.Vector3());
+        const dir = _v.set(0, 0, -1).applyQuaternion(g.muzzle.getWorldQuaternion(_q)).normalize();
+        const end = _v2.copy(muzzle).addScaledVector(dir, 16);
+        getFxContext(this.scene).beams.spawn(muzzle, end, rc.core, rc.helix, false, { mode: railColorById(this.cos.railColor).mode });
+        this.effects.spawnMuzzleFlash(this.scene, muzzle, rc.core, dir);
+      }
       g.glow.emissiveIntensity = 4;
     }
     // Recoil + glow ease back (frame-rate independent).

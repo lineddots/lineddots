@@ -10,6 +10,8 @@ import { CONTAINERYARD } from './maps/containeryard';
 import { BASTION } from './maps/bastion';
 import { DERRICK } from './maps/derrick';
 import { FOUNDRY } from './maps/foundry';
+import { HARBOR } from './maps/harbor';
+import { KILN } from './maps/kiln';
 import { LOUNGE } from './maps/lounge';
 import { NUKETOWN } from './maps/nuketown';
 import { REACTOR } from './maps/reactor';
@@ -35,7 +37,7 @@ export type ArenaMap = {
   accent?: number;
 };
 
-export { BASTION, CAUSEWAY, CITADEL, CONTAINERYARD, DERRICK, FOUNDRY, LOUNGE, NUKETOWN, REACTOR, TRAINING };
+export { BASTION, CAUSEWAY, CITADEL, CONTAINERYARD, DERRICK, FOUNDRY, HARBOR, KILN, LOUNGE, NUKETOWN, REACTOR, TRAINING };
 
 // Selectable map registry — the competitive pool plus the single-player
 // practice range. The large maps carry FFA/TDM; the duel maps carry 1v1.
@@ -46,10 +48,12 @@ export const MAPS: ReadonlyArray<{ id: string; label: string; map: ArenaMap }> =
   { id: 'lounge', label: 'Lounge (FFA/TDM)', map: LOUNGE },
   { id: 'nuketown', label: 'Nuketown (FFA/TDM)', map: NUKETOWN },
   { id: 'foundry', label: 'Foundry (FFA/TDM)', map: FOUNDRY },
+  { id: 'harbor', label: 'Harbor (FFA/TDM)', map: HARBOR },
   // 1v1 duel maps
   { id: 'containeryard', label: 'Container Yard (1v1)', map: CONTAINERYARD },
   { id: 'derrick', label: 'Derrick (1v1)', map: DERRICK },
   { id: 'bastion', label: 'Bastion (1v1)', map: BASTION },
+  { id: 'kiln', label: 'Kiln (1v1)', map: KILN },
   // bomb defusal (5v5) — this arena is bomb-only, see arena-data.ts pools
   { id: 'citadel', label: 'Citadel (Bomb)', map: CITADEL },
   // practice

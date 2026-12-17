@@ -20,7 +20,10 @@ import type { AABB, Vec3 } from '../game/types';
 import { MenuHero, type HeroFrame, type HeroLoadout, type HeroPartyMember, type HeroSpot } from './menu-hero';
 
 // The rotation (the practice range is the one bright, empty room — skip it).
-export const BACKDROP_MAPS: readonly string[] = ['reactor', 'causeway', 'lounge', 'nuketown', 'containeryard', 'derrick'];
+export const BACKDROP_MAPS: readonly string[] = [
+  'reactor', 'causeway', 'lounge', 'nuketown', 'foundry', 'harbor',
+  'containeryard', 'derrick', 'bastion', 'kiln',
+];
 
 // The menu runs a calmer bloom than a match: the backdrop is mostly neon trims
 // and glossy floors, and at full strength they glared behind the menu.
@@ -574,6 +577,7 @@ export class MenuBackdrop {
   private shot: Shot | null = null;
   private shotT = 0;
   private mapIndex = 0;
+  private readonly heroMaps: readonly string[];
   private active = true;
   private hidden = typeof document !== 'undefined' ? document.hidden : false;
   private raf = 0;
@@ -610,8 +614,10 @@ export class MenuBackdrop {
     // fail it; they still get a spawn-view levelshot for the loading screen).
     const clean = pool.filter((id) => planShot(mapById(id), () => 0, true) !== null);
     this.poolMaps = clean.length ? clean : pool.length ? pool : ['reactor'];
+    // Hero mode can stand on any arena (planHeroSpot always finds a spawn).
+    this.heroMaps = pool.length ? pool : this.poolMaps;
     this.heroMode = !!opts.hero;
-    this.maps = this.heroMode ? [HERO_MAP] : this.poolMaps;
+    this.maps = this.heroMode ? this.heroMaps : this.poolMaps;
     this.still = !!opts.still;
     this.frameMs = 1000 / Math.max(10, opts.fps ?? 30);
     this.scale = opts.scale ?? (opts.lowSpec ? 0.55 : 0.75);
@@ -620,9 +626,9 @@ export class MenuBackdrop {
     this.stage = new Stage(canvas, { shadows: !opts.lowSpec, bloom: true });
     this.stage.postFx.setBloomScale(MENU_BLOOM);
     this.stage.postFx.setBloomThreshold(MENU_BLOOM_THRESHOLD);
-    const want = opts.startMap ?? lastMapId;
+    const want = opts.startMap ?? (this.heroMode ? HERO_MAP : lastMapId);
     const start = want ? this.maps.indexOf(want) : -1;
-    this.mapIndex = this.heroMode ? 0 : start >= 0 ? start : Math.floor(this.rand() * this.maps.length);
+    this.mapIndex = start >= 0 ? start : Math.floor(this.rand() * this.maps.length);
     this.heroLoadout = opts.hero ?? null;
     this.party = [...(opts.party ?? [])];
     this.resize();
@@ -679,9 +685,10 @@ export class MenuBackdrop {
   // Switch the backdrop into the third-person play scene.
   private enterHeroMode() {
     this.heroMode = true;
-    this.maps = [HERO_MAP];
-    this.mapIndex = 0;
-    this.enterMap(HERO_MAP);
+    this.maps = this.heroMaps;
+    const at = this.maps.indexOf(this.stage.mapId);
+    this.mapIndex = at >= 0 ? at : Math.floor(this.rand() * this.maps.length);
+    this.enterMap(this.maps[this.mapIndex] ?? HERO_MAP);
     this.hero?.setSpot(this.heroSpot ?? { x: 0, y: 0, z: 0, yaw: 0 });
     this.shotT = 0;
   }
@@ -827,8 +834,8 @@ export class MenuBackdrop {
     const step = Math.min(0.25, this.acc / 1000);
     this.acc = 0;
     this.shotT += step;
-    if (this.heroMode) this.shotT %= 3600;
-    else if (this.shotT >= SHOT_SECONDS) this.nextMap();
+    // Rotate the arena on every layout, hero or not.
+    if (this.shotT >= SHOT_SECONDS) this.nextMap();
     if (this.heroZoomT < 1) {
       this.heroZoomT = Math.min(1, this.heroZoomT + step / this.heroZoomDur);
       const u = this.heroZoomT;

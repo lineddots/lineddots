@@ -132,15 +132,13 @@ import type { CrosshairConfig, LinedProfile, ProgressionResp, Settings } from '.
 import { setCharacterFxQuality } from './game/character/gibs';
 import { setDyeCalm } from './game/character/body';
 import { setFxQuality } from './game/fx-pool';
-import { Locker } from './locker/Locker';
+import { Locker, type LockerTab } from './locker/Locker';
 import { MatchOverOverlay, OnlineMatchResults } from './ui/results';
 import { ReplayViewerOverlay } from './panels/ReplayOverlay';
 import { MapVoteOverlay } from './ui/MapVote';
 import { RankedResultOverlay } from './ui/RankedResult';
 import { PlayerCard } from './ui/player-card';
 import { buildCardPayload } from './ui/player-card-data';
-import { WeaponPicker } from './menu/WeaponPicker';
-import { CharacterPicker } from './menu/CharacterPicker';
 import { CHARACTERS, characterById, DEFAULT_CHARACTER, idleAbilityHud } from './game/characters';
 import { SettingsModal, type SettingsTab } from './settings/SettingsModal';
 import { TouchControls } from './ui/TouchControls';
@@ -3952,7 +3950,8 @@ function Lobby({
   const [adminOpen, setAdminOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('controls');
-  const [lockerOpen, setLockerOpen] = useState(false);
+  const [locker, setLocker] = useState<LockerTab | null>(null);
+  const openLocker = useCallback((tab: LockerTab = 'inventory') => setLocker(tab), []);
   const [lobbyProfile, setLobbyProfile] = useState<MenuProfile | null>(null);
   const [challenges, setChallenges] = useState<ChallengeLists | null>(null);
   const [roadOpen, setRoadOpen] = useState(false);
@@ -4455,21 +4454,6 @@ function Lobby({
                 Railgun. Sniper. RPG. One arena.
               </p>
 
-              <div className='menu-in mt-6' style={{ ['--d' as string]: 2 }}>
-                <CharacterPicker
-                  value={settings.character}
-                  onChange={(character) => onChangeSettings({ ...settings, character })}
-                />
-              </div>
-
-              <div className='menu-in mt-3' style={{ ['--d' as string]: 2 }}>
-                <WeaponPicker
-                  value={settings.loadout}
-                  guardKey={keyLabel(settings.keybinds.guard)}
-                  onChange={(loadout) => onChangeSettings({ ...settings, loadout })}
-                />
-              </div>
-
               <div className='menu-in mt-4' style={{ ['--d' as string]: 2 }}>
                 <MenuPlayButton
                   onClick={playNow}
@@ -4503,6 +4487,9 @@ function Lobby({
                 </MenuItem>
                 <MenuItem onClick={() => setSoloOpen(true)} accent='emerald' sub='Offline, your rules' delay={6}>
                   Solo vs bots
+                </MenuItem>
+                <MenuItem onClick={() => openLocker('loadout')} accent='cyan' sub='Character, guns, ability' delay={7}>
+                  Loadout
                 </MenuItem>
                 <MenuItem
                   onClick={() =>
@@ -4557,7 +4544,7 @@ function Lobby({
                     hat={settings.hat}
                     railgunFinish={settings.railgunFinish}
                     onRoad={() => setRoadOpen(true)}
-                    onLocker={() => setLockerOpen(true)}
+                    onLocker={() => openLocker()}
                   />
                   <ChallengesStrip
                     lists={challenges}
@@ -4574,7 +4561,7 @@ function Lobby({
           {/* ── Centre: your combatant (3D, drawn by the backdrop) ─────── */}
           <HeroSlot
             slotRef={heroSlotRef}
-            onCustomize={() => setLockerOpen(true)}
+            onCustomize={() => openLocker()}
             onHover={setHeroHover}
             hover={heroHover}
             className='max-lg:hidden lg:!absolute lg:inset-y-0 lg:left-[32.5rem] lg:right-[20.5rem] 2xl:right-28'
@@ -4590,7 +4577,7 @@ function Lobby({
                   hat={settings.hat}
                   railgunFinish={settings.railgunFinish}
                   onRoad={() => setRoadOpen(true)}
-                  onLocker={() => setLockerOpen(true)}
+                  onLocker={() => openLocker()}
                 />
                 <ChallengesStrip
                   lists={challenges}
@@ -4864,13 +4851,14 @@ function Lobby({
           }}
         />
       )}
-      {lockerOpen && (
+      {locker && (
         <Locker
+          initialTab={locker}
           settings={settings}
           onChange={onChangeSettings}
           account={account}
           onClose={() => {
-            setLockerOpen(false);
+            setLocker(null);
             setRefreshTick((t) => t + 1); // buys/cases changed credits
           }}
         />

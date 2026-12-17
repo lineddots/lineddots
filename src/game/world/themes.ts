@@ -6,6 +6,8 @@ import { CITADEL_LOOK } from './looks/citadel';
 import { NIGHTPORT } from './looks/containeryard';
 import { RUSTDUSK } from './looks/derrick';
 import { FOUNDRY_LOOK } from './looks/foundry';
+import { HARBOR_LOOK } from './looks/harbor';
+import { KILN_LOOK } from './looks/kiln';
 import { LOUNGE } from './looks/lounge';
 import { DUSK } from './looks/nuketown';
 import { REACTOR } from './looks/reactor';
@@ -23,6 +25,8 @@ const BY_MAP: Record<string, WorldTheme> = {
   derrick: RUSTDUSK,
   foundry: FOUNDRY_LOOK,
   bastion: BASTION_LOOK,
+  harbor: HARBOR_LOOK,
+  kiln: KILN_LOOK,
   citadel: CITADEL_LOOK,
   training: LAB,
 };

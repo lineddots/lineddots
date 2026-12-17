@@ -1,4 +1,4 @@
-// Main-menu loadout picker: all four slots. The primary slot picks from the main
+// Locker loadout picker (Loadout tab): all four slots. The primary picks from the main
 // arsenal, the secondary from the sidearms, slot 3 from the melee (blade, katana
 // or riot shield) and slot 4 from the utilities (frag, med kit, flashbang,
 // smoke). Normal modes start you holding the primary; 1 / 2 / 3 / 4 swap in

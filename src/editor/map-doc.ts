@@ -41,9 +41,11 @@ export const THEME_LABELS: Record<CommunityMapTheme, string> = {
   lounge: 'Lounge',
   nuketown: 'Nuketown',
   foundry: 'Foundry',
+  harbor: 'Harbor',
   containeryard: 'Container Yard',
   derrick: 'Derrick',
   bastion: 'Bastion',
+  kiln: 'Kiln',
   training: 'Training Range',
 };
 

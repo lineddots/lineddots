@@ -37,8 +37,8 @@ export const COMMUNITY_MAP_MAX_HEIGHT = 120;
 
 // Looks a community map may borrow (each is a shipped world theme).
 export const COMMUNITY_MAP_THEMES = [
-  'causeway', 'reactor', 'lounge', 'nuketown', 'foundry',
-  'containeryard', 'derrick', 'bastion', 'training',
+  'causeway', 'reactor', 'lounge', 'nuketown', 'foundry', 'harbor',
+  'containeryard', 'derrick', 'bastion', 'kiln', 'training',
 ] as const;
 export type CommunityMapTheme = (typeof COMMUNITY_MAP_THEMES)[number];
 
