@@ -47,6 +47,7 @@ export const THEME_LABELS: Record<CommunityMapTheme, string> = {
   bastion: 'Bastion',
   kiln: 'Kiln',
   training: 'Training Range',
+  zenith: 'Zenith',
 };
 
 export const BOX_TAGS = [

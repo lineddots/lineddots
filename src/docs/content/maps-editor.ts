@@ -11,7 +11,7 @@ export const markdown = [
   "",
   "| File | Role |",
   "| --- | --- |",
-  "| `src/game/maps/*.ts` | One module per arena: `bastion`, `causeway`, `citadel`, `containeryard`, `derrick`, `foundry`, `harbor`, `kiln`, `lounge`, `nuketown`, `reactor`, `training` |",
+  "| `src/game/maps/*.ts` | One module per arena: `bastion`, `causeway`, `citadel`, `containeryard`, `derrick`, `foundry`, `harbor`, `kiln`, `lounge`, `nuketown`, `reactor`, `training`, `zenith` |",
   "| `src/game/maps/kit.ts` | Helpers for building maps (boxes, shells, spawn points) |",
   "| `src/game/arena-map-data.ts` | Exports `MAPS`, `mapById`, bounds, boxes, spawns and the default map |",
   "| `src/game/arena-data.ts` | Engine-free network data: `ARENA_NET`, `ONLINE_MAP_POOL`, spawns and map pools shared with the server |",

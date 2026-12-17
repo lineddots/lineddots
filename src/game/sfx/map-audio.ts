@@ -139,6 +139,20 @@ export const MAP_AUDIO: Record<string, MapAudio> = {
       { k: 'tone', type: 'sine', f: [48, 72], amps: [1, 0.35], level: 0.016, throb: { rate: 0.21, depth: 0.45 } },
     ],
   },
+  // Zenith: high-desert spaceport at golden hour — dry wind over open concrete,
+  // a distant plant hum, a light electrical buzz and slow sand gusts.
+  zenith: {
+    room: { seconds: 2.2, predelay: 0.03, damp: 0.5, wet: 0.18 },
+    surface: { thump: 86, body: 1050, click: 3100, grit: 0.5, ring: 0, ringQ: 1, ringAmt: 0 },
+    bed: [
+      { k: 'noise', color: 'pink', type: 'bandpass', f: 420, q: 0.7, level: 0.16, gust: { rate: 0.07, depth: 0.7 }, sweep: { rate: 0.045, depth: 200 } },
+      { k: 'noise', color: 'brown', type: 'lowpass', f: 180, level: 0.07, gust: { rate: 0.1, depth: 0.5 } },
+      { k: 'tone', type: 'sawtooth', f: [49], lp: 180, level: 0.022, throb: { rate: 0.14, depth: 0.35 } },
+      { k: 'tone', type: 'sine', f: [98, 147], amps: [1, 0.4], level: 0.007 },
+      { k: 'tone', type: 'sawtooth', f: [120], lp: 900, level: 0.003 },
+      { k: 'noise', color: 'white', type: 'bandpass', f: 3200, q: 9, level: 0.012, gust: { rate: 0.13, depth: 0.8 }, sweep: { rate: 0.09, depth: 700 } },
+    ],
+  },
   // Lab: clean HVAC air, a faint mains hum, and a barely-there electronic whine.
   training: {
     room: { seconds: 0.85, predelay: 0.01, damp: 0.35, wet: 0.2 },

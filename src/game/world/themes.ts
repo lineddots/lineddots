@@ -12,6 +12,7 @@ import { LOUNGE } from './looks/lounge';
 import { DUSK } from './looks/nuketown';
 import { REACTOR } from './looks/reactor';
 import { LAB } from './looks/training';
+import { ZENITH_LOOK } from './looks/zenith';
 import type { WorldTheme } from './theme-kit';
 
 export * from './theme-kit';
@@ -29,6 +30,7 @@ const BY_MAP: Record<string, WorldTheme> = {
   kiln: KILN_LOOK,
   citadel: CITADEL_LOOK,
   training: LAB,
+  zenith: ZENITH_LOOK,
 };
 
 // Theme for a map id (unknown maps get the neutral lab look).

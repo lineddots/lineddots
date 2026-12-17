@@ -16,6 +16,7 @@ import { LOUNGE } from './maps/lounge';
 import { NUKETOWN } from './maps/nuketown';
 import { REACTOR } from './maps/reactor';
 import { TRAINING } from './maps/training';
+import { ZENITH } from './maps/zenith';
 
 export type { MapBox };
 
@@ -37,12 +38,13 @@ export type ArenaMap = {
   accent?: number;
 };
 
-export { BASTION, CAUSEWAY, CITADEL, CONTAINERYARD, DERRICK, FOUNDRY, HARBOR, KILN, LOUNGE, NUKETOWN, REACTOR, TRAINING };
+export { BASTION, CAUSEWAY, CITADEL, CONTAINERYARD, DERRICK, FOUNDRY, HARBOR, KILN, LOUNGE, NUKETOWN, REACTOR, TRAINING, ZENITH };
 
 // Selectable map registry — the competitive pool plus the single-player
 // practice range. The large maps carry FFA/TDM; the duel maps carry 1v1.
 export const MAPS: ReadonlyArray<{ id: string; label: string; map: ArenaMap }> = [
   // larger FFA / TDM maps
+  { id: 'zenith', label: 'Zenith (FFA/TDM)', map: ZENITH },
   { id: 'causeway', label: 'Causeway (FFA/TDM)', map: CAUSEWAY },
   { id: 'reactor', label: 'Reactor (FFA/TDM)', map: REACTOR },
   { id: 'lounge', label: 'Lounge (FFA/TDM)', map: LOUNGE },

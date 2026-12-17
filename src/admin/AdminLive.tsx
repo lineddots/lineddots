@@ -26,6 +26,7 @@ const MAP_LABEL: Record<string, string> = {
   bastion: 'Bastion',
   kiln: 'Kiln',
   citadel: 'Citadel',
+  zenith: 'Zenith',
 };
 type Draft = { mapId: string; capacity: number; isPublic: boolean };
 
