@@ -4,8 +4,8 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { sfxProps } from '../deck-core';
 import type { Settings } from '../app-types';
-import { DEFAULT_LOADOUT } from '../game/constants';
-import type { KillfeedEntry, PlayerScore } from '../game/types';
+import { AIR_JUMPS, DASH_COOLDOWN, DEFAULT_LOADOUT, RAIL_COOLDOWN } from '../game/constants';
+import type { KillfeedEntry, PlayerScore, VoiceHud } from '../game/types';
 import {
   DEFAULT_HUD_LAYOUT,
   HUD_ELEMENTS,
@@ -18,6 +18,7 @@ import {
 } from '../hud-config';
 import { HudSlot } from '../hud-slot';
 import { FpsCounter, Killfeed, MiniLeaderboard, ScoreBoxes, Vitals } from '../ui/hud-quake';
+import { CaptionBanner, CooldownCluster, NetStatusPill, StreakReadout, VoicePanel } from '../ui/hud-widgets';
 import { SliderRow, ToggleRow } from './fields';
 
 const SAMPLE_SCORES: PlayerScore[] = [
@@ -31,6 +32,45 @@ const SAMPLE_KILLFEED: KillfeedEntry[] = [
 ];
 
 const NO_COOLDOWNS = { primary: 0, secondary: 0, melee: 0, utility: 0 };
+
+const SAMPLE_VOICE: VoiceHud = {
+  enabled: true,
+  supported: true,
+  talking: false,
+  muted: false,
+  error: null,
+  peers: [{ id: 'p2', name: 'Nova', speaking: true, connected: true }],
+};
+
+const SAMPLE_ABILITY = {
+  label: '8 Eyes',
+  eventId: 1,
+  ready: true,
+  text: '0.0',
+  total: 12,
+  elapsedMs: 12000,
+  accent: '#c084fc',
+};
+
+const SAMPLE_RAIL = {
+  label: 'Rail',
+  eventId: 1,
+  ready: true,
+  text: '0.0',
+  total: RAIL_COOLDOWN,
+  elapsedMs: RAIL_COOLDOWN * 1000,
+  accent: '#67e8f9',
+};
+
+const SAMPLE_DASH = {
+  label: 'Dash',
+  eventId: 1,
+  ready: true,
+  text: '0.0',
+  total: DASH_COOLDOWN,
+  elapsedMs: DASH_COOLDOWN * 1000,
+  accent: '#fcd34d',
+};
 
 export function HudEditor({ settings, onChange }: { settings: Settings; onChange: (s: Settings) => void }) {
   const layout = settings.hudLayout;
@@ -149,6 +189,57 @@ export function HudEditor({ settings, onChange }: { settings: Settings; onChange
               onPointerDown={(e) => startDrag('fps', e)}
             >
               <FpsCounter fps={144} />
+            </HudSlot>
+            <HudSlot
+              id='streak'
+              layout={layout}
+              editing
+              selected={selected === 'streak'}
+              onPointerDown={(e) => startDrag('streak', e)}
+            >
+              <StreakReadout streak={3} />
+            </HudSlot>
+            <HudSlot
+              id='cooldowns'
+              layout={layout}
+              editing
+              selected={selected === 'cooldowns'}
+              onPointerDown={(e) => startDrag('cooldowns', e)}
+            >
+              <CooldownCluster
+                ability={SAMPLE_ABILITY}
+                rail={SAMPLE_RAIL}
+                dash={SAMPLE_DASH}
+                airLeft={AIR_JUMPS}
+                airMax={AIR_JUMPS}
+              />
+            </HudSlot>
+            <HudSlot
+              id='voice'
+              layout={layout}
+              editing
+              selected={selected === 'voice'}
+              onPointerDown={(e) => startDrag('voice', e)}
+            >
+              <VoicePanel voice={SAMPLE_VOICE} />
+            </HudSlot>
+            <HudSlot
+              id='netstatus'
+              layout={layout}
+              editing
+              selected={selected === 'netstatus'}
+              onPointerDown={(e) => startDrag('netstatus', e)}
+            >
+              <NetStatusPill status='open' peers={4} rttMs={32} />
+            </HudSlot>
+            <HudSlot
+              id='captions'
+              layout={layout}
+              editing
+              selected={selected === 'captions'}
+              onPointerDown={(e) => startDrag('captions', e)}
+            >
+              <CaptionBanner text='Double kill — Nova' />
             </HudSlot>
           </div>
         </div>

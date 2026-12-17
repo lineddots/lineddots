@@ -271,7 +271,7 @@ export function SettingsModal({
       rows: [
         row(
           'hudlayout',
-          'hud editor layout position move resize scale hide show elements score boxes leaderboard killfeed health weapon ammo fps',
+          'hud editor layout position move resize scale hide show elements score boxes leaderboard killfeed health weapon ammo fps streak cooldowns ability voice net status captions',
           <HudEditor settings={settings} onChange={onChange} />,
         ),
       ],

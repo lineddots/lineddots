@@ -4,7 +4,18 @@
 // anchor, so 0/0 and scale 1 is the stock layout. Stored inside Settings
 // (`hudLayout`) — no server state, the HUD is purely a client view preference.
 
-export type HudElementId = 'score' | 'leaderboard' | 'killfeed' | 'health' | 'weapon' | 'fps';
+export type HudElementId =
+  | 'score'
+  | 'leaderboard'
+  | 'killfeed'
+  | 'health'
+  | 'weapon'
+  | 'fps'
+  | 'streak'
+  | 'cooldowns'
+  | 'voice'
+  | 'netstatus'
+  | 'captions';
 
 export type HudElementLayout = {
   x: number; // offset from the stock position, % of HUD width
@@ -27,6 +38,11 @@ export const HUD_ELEMENTS: ReadonlyArray<{
   { id: 'health', label: 'Health', origin: '0% 100%' },
   { id: 'weapon', label: 'Weapon and ammo', origin: '100% 100%' },
   { id: 'fps', label: 'FPS counter', origin: '100% 0%' },
+  { id: 'streak', label: 'Streak counter', origin: '0% 100%' },
+  { id: 'cooldowns', label: 'Ability cooldowns', origin: '100% 100%' },
+  { id: 'voice', label: 'Voice panel', origin: '0% 100%' },
+  { id: 'netstatus', label: 'Net status', origin: '0% 100%' },
+  { id: 'captions', label: 'Captions', origin: '50% 100%' },
 ];
 
 export const HUD_OFFSET_LIMIT = 50; // percent of the screen, each way
@@ -40,6 +56,11 @@ export const DEFAULT_HUD_LAYOUT: HudLayout = {
   health: { x: 0, y: 0, scale: 1, hidden: false },
   weapon: { x: 0, y: 0, scale: 1, hidden: false },
   fps: { x: 0, y: 0, scale: 1, hidden: false },
+  streak: { x: 0, y: 0, scale: 1, hidden: false },
+  cooldowns: { x: 0, y: 0, scale: 1, hidden: false },
+  voice: { x: 0, y: 0, scale: 1, hidden: false },
+  netstatus: { x: 0, y: 0, scale: 1, hidden: false },
+  captions: { x: 0, y: 0, scale: 1, hidden: false },
 };
 
 // Fresh copy (DEFAULT_HUD_LAYOUT itself is never mutated).
