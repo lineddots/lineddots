@@ -2329,25 +2329,40 @@ export function attachLinedWs(wss: WebSocketServer) {
 
   // Publish this process's public rooms for the other processes' lists. Runs on
   // a timer as well as on change: a process with no listers still hosts matches.
+  //
+  // The store is synchronous over the network (see server/pg-bridge.ts), so each
+  // publish blocks the event loop for a database round trip. Do not pay that on
+  // every 5 s tick for a list that has not changed: publish on change, and
+  // refresh an unchanged list only often enough to beat the 20 s live-room TTL.
+  const LIVE_ROOM_REFRESH_MS = 10_000;
+  let publishedRoomsKey = '';
+  let publishedRoomsAt = 0;
   const publishRooms = () => {
     try {
-      publishLiveRooms(
-        SLOT_ID,
-        publicRoomList().map((r) => ({
-          id: r.id,
-          name: r.name,
-          mode: r.mode,
-          mapId: r.mapId,
-          players: r.players,
-          capacity: r.capacity,
-          spectators: r.spectators,
-          state: r.state,
-          // Empty on a single-server host: its rooms stay visible to itself via
-          // publicRoomList and are never offered to another node as joinable.
-          node: NODE_LABEL,
-          nodeUrl: NODE_URL,
-        })),
-      );
+      const rows = publicRoomList().map((r) => ({
+        id: r.id,
+        name: r.name,
+        mode: r.mode,
+        mapId: r.mapId,
+        players: r.players,
+        capacity: r.capacity,
+        spectators: r.spectators,
+        state: r.state,
+        // Empty on a single-server host: its rooms stay visible to itself via
+        // publicRoomList and are never offered to another node as joinable.
+        node: NODE_LABEL,
+        nodeUrl: NODE_URL,
+      }));
+      const key = JSON.stringify(rows);
+      const now = Date.now();
+      if (key === publishedRoomsKey) {
+        // Nothing published yet and nothing to publish: leave the DB alone.
+        if (key === '[]') return;
+        if (now - publishedRoomsAt < LIVE_ROOM_REFRESH_MS) return;
+      }
+      publishLiveRooms(SLOT_ID, rows, now);
+      publishedRoomsKey = key;
+      publishedRoomsAt = now;
     } catch {
       // A busy/locked DB must never affect live play; the next tick retries.
     }

@@ -4,7 +4,7 @@
 
 import zlib from 'node:zlib';
 import { createHash, randomBytes } from 'node:crypto';
-import { addColumn, sqlite } from './sqlite';
+import { addColumn, sqlite, usingPostgres } from './sqlite';
 import {
   assertDbEncryptionReady,
   dbLookupHash,
@@ -3862,9 +3862,53 @@ const publishLiveRoomsTx = sqlite.transaction((slot: string, rooms: LiveRoomRow[
   lrPruneStmt.run(now - 60_000);
 });
 
+// Replace this process's published room set (its own rows only) and prune rows
+// that no process refreshed. On PostgreSQL the replace and the prune are ONE
+// statement: the bridge blocks the server's event loop for every round trip, so
+// a transaction (BEGIN, DELETE, INSERT…, prune, COMMIT = 5 trips) every few
+// seconds stalled the 64 Hz game tick for seconds whenever the DB tunnel was
+// slow. A data-modifying CTE does the same work atomically in one round trip.
+function publishLiveRoomsPg(slot: string, rooms: LiveRoomRow[], now: number): void {
+  const pruneBefore = now - 60_000;
+  if (rooms.length === 0) {
+    sqlite
+      .prepare(`DELETE FROM lined_live_room WHERE slot = ? OR updated_at < ?`)
+      .run(slot, pruneBefore);
+    return;
+  }
+  const args: unknown[] = [slot, pruneBefore];
+  const tuples: string[] = [];
+  for (const r of rooms) {
+    tuples.push('(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    args.push(
+      slot,
+      r.id,
+      r.name,
+      r.mode,
+      r.mapId,
+      r.players,
+      r.capacity,
+      r.spectators,
+      r.state,
+      r.node ?? '',
+      r.nodeUrl ?? '',
+      now,
+    );
+  }
+  sqlite
+    .prepare(
+      `WITH gone AS (DELETE FROM lined_live_room WHERE slot = ? OR updated_at < ?)
+       INSERT INTO lined_live_room
+         (slot, room_id, name, mode, map_id, players, capacity, spectators, state, node, node_url, updated_at)
+       VALUES ${tuples.join(', ')}`,
+    )
+    .run(...args);
+}
+
 // Replace this process's published room set (its own rows only).
 export function publishLiveRooms(slot: string, rooms: LiveRoomRow[], now: number = Date.now()): void {
-  publishLiveRoomsTx(slot, rooms, now);
+  if (usingPostgres) publishLiveRoomsPg(slot, rooms, now);
+  else publishLiveRoomsTx(slot, rooms, now);
 }
 
 // Rooms published by other live server processes (never this one).
