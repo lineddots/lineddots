@@ -1,11 +1,9 @@
 // Online bot: plays live matches for an account, using an API key.
 //
-//   npm run bots:play -- --token lined_<key>
-//   npm run bots:play -- --token lined_<key> --url wss://lineddots.win/ws/lined
-//                        --mode any|ffa|tdm|duel --difficulty easy|medium|hard
-//   LINED_API_KEY=lined_<key> npm run bots:play
-// (or `lined run bots:play -- ...` / `linedx scripts/bot-play.ts ...` when the
-//  lined toolchain is installed)
+//   lined run bots:play -- --token lined_<key>
+//   linedx scripts/bot-play.ts --token lined_<key> [--url wss://lineddots.win/ws/lined]
+//                               [--mode any|ffa|tdm|duel] [--difficulty easy|medium|hard]
+//   LINED_API_KEY=lined_<key> linedx scripts/bot-play.ts
 //
 // The token is an API key from Account → Security → API keys. It is sent as
 // `Authorization: Bearer lined_<key>` on the game WebSocket upgrade, so the
@@ -83,7 +81,7 @@ function arg(name: string): string | undefined {
 }
 
 function usage() {
-  console.log(`Usage: npm run bots:play -- --token lined_<key> [options]
+  console.log(`Usage: linedx scripts/bot-play.ts --token lined_<key> [options]
 
 Plays live matches on the account that owns the API key.
 Mint a key in Account -> Security -> API keys.
