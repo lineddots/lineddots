@@ -215,6 +215,11 @@ export function CasesTab({
                 {loggedIn && daily.available && (!k.premium || plus) && <span className='ec-free-ribbon'>Free today</span>}
                 <span className='ec-case-name'>{k.name}</span>
                 <span className='ec-case-cost'>{fmtCredits(k.cost)}</span>
+                {loggedIn && (
+                  <span className={`ec-case-pity ${(pity[k.id] ?? 0) >= CASE_PITY.limit - 1 ? 'is-ready' : ''}`} data-pity-tile={k.id}>
+                    Pity {pity[k.id] ?? 0}/{CASE_PITY.limit}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -285,7 +290,7 @@ export function CasesTab({
                 {season} pool. Rolls are decided by the server. Your daily free case and free rolls open standard cases only{plus ? ' — as a Plus member, the Vault Case too' : ''}. Duplicates are possible — salvage them or sell them on the market. Credits are earned in play, never bought.
               </p>
               <p className='mt-2 font-sans text-[12.5px] text-white/55' data-pity={c.id}>
-                <b>Pity:</b> a Legendary or better drop is guaranteed within {CASE_PITY.limit} opens of this case.{' '}
+                <b>Pity:</b> {loggedIn ? `level ${pityMisses}/${CASE_PITY.limit}. ` : ''}A Legendary or better drop is guaranteed within {CASE_PITY.limit} opens of this case.{' '}
                 {!loggedIn
                   ? 'Log in to track your counter.'
                   : pityLeft <= 1
