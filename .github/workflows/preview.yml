@@ -1,27 +1,37 @@
 name: PR Preview
 
 # Starts a throwaway copy of the whole server from the pull request's code, and
-# opens a temporary Cloudflare quick tunnel to it for 5 minutes.
+# connects it to Cloudflare through a dedicated preview tunnel for 5 minutes.
+#
+# Setup in the repository and in Cloudflare:
+#   * Secret PREVIEW_TUNNEL_TOKEN: the token of a tunnel made only for previews.
+#     Do NOT use the production site tunnel token: a connector on that tunnel
+#     would take live lineddots.win traffic.
+#   * Variable PREVIEW_URL (optional): the preview hostname, e.g.
+#     https://preview.lineddots.win. It is printed in the job summary.
+#   * In Cloudflare Zero Trust, give that tunnel a public hostname whose service
+#     is http://localhost:8787, and protect it with an Access policy for your
+#     Cloudflare One users. Or add a private network route for WARP users.
 #
 # Isolation (so the preview cannot touch the real server):
-#   * No repository secrets are used. TUNNEL_TOKEN, DATABASE_URL,
-#     POSTGRES_PASSWORD and LINED_PUBLIC_URL are unset; the node secret and the
-#     database key are random per run.
+#   * Only PREVIEW_TUNNEL_TOKEN is read, and it is given to cloudflared only.
+#     DATABASE_URL, POSTGRES_PASSWORD, TUNNEL_TOKEN and LINED_PUBLIC_URL are
+#     unset; the node secret and the database key are random per run.
 #   * NODE_ENV=development, so the server runs every part in one process
 #     (web, api, game, chat, replays, auth, player, economy, moderation) on the
 #     same origin, on its own fresh SQLite database under /tmp. Production mode
 #     would point the client at the lineddots.win service subdomains.
-#   * The tunnel is a Cloudflare quick tunnel (no account, no token). Its random
-#     trycloudflare.com URL exists only while this job runs.
 #   * No supervisor and no self-update: the app process is started directly.
 
 on:
   pull_request:
     types: [opened, synchronize, reopened]
 
-# A new push on the same PR replaces the old preview.
+# One tunnel has one hostname, and Cloudflare sends each request to any
+# connector on that tunnel. Run one preview at a time so the hostname always
+# reaches the newest run.
 concurrency:
-  group: preview-${{ github.event.pull_request.number }}
+  group: preview
   cancel-in-progress: true
 
 permissions:
@@ -53,8 +63,16 @@ jobs:
         run: lined run build
 
       - name: Start the preview server and Cloudflare tunnel
+        env:
+          PREVIEW_TUNNEL_TOKEN: ${{ secrets.PREVIEW_TUNNEL_TOKEN }}
+          PREVIEW_URL: ${{ vars.PREVIEW_URL }}
         run: |
           set -euo pipefail
+
+          if [ -z "${PREVIEW_TUNNEL_TOKEN:-}" ]; then
+            echo "::error::Set the PREVIEW_TUNNEL_TOKEN secret to a tunnel token made only for previews"
+            exit 1
+          fi
 
           # Fresh, throwaway state. Never unset values from the real deployment.
           unset DATABASE_URL POSTGRES_PASSWORD POSTGRES_USER POSTGRES_DB TUNNEL_TOKEN LINED_PUBLIC_URL || true
@@ -91,48 +109,46 @@ jobs:
           curl -fsS --max-time 3 http://127.0.0.1:8787/api/health
           echo
 
-          # Quick tunnel: no account, no token, random public URL.
-          echo "> starting the Cloudflare quick tunnel"
+          # Named tunnel: the hostname, Access policy and origin live in the
+          # Cloudflare dashboard for this preview tunnel. The token goes through
+          # the environment, never the command line. The origin service is
+          # http://localhost:8787, the server started above in this container.
+          echo "> starting cloudflared for the preview tunnel"
           curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
           chmod +x /tmp/cloudflared
-          nohup /tmp/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:8787 </dev/null >/tmp/cloudflared.log 2>&1 &
+          TUNNEL_TOKEN="$PREVIEW_TUNNEL_TOKEN" nohup /tmp/cloudflared tunnel --no-autoupdate --protocol http2 run </dev/null >/tmp/cloudflared.log 2>&1 &
           echo $! >/tmp/cloudflared.pid
 
-          url=""
+          connected=""
           for _ in $(seq 1 60); do
-            url="$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cloudflared.log | head -n 1 || true)"
-            [ -n "$url" ] && break
-            sleep 1
-          done
-          if [ -z "$url" ]; then
-            echo "::error::cloudflared did not print a quick-tunnel URL"
-            cat /tmp/cloudflared.log
-            exit 1
-          fi
-
-          # Wait until the public URL reaches the server.
-          ready=""
-          for _ in $(seq 1 30); do
-            if curl -fsS --max-time 10 "$url/api/health" >/dev/null 2>&1; then
-              ready=1
+            if grep -q 'Registered tunnel connection' /tmp/cloudflared.log; then
+              connected=1
               break
             fi
-            sleep 2
+            if ! kill -0 "$(cat /tmp/cloudflared.pid)" 2>/dev/null; then
+              break
+            fi
+            sleep 1
           done
-          if [ -z "$ready" ]; then
-            echo "::error::$url did not answer /api/health"
+          if [ -z "$connected" ]; then
+            echo "::error::cloudflared did not connect to the preview tunnel"
             cat /tmp/cloudflared.log
             exit 1
           fi
 
-          echo "preview URL: $url"
-          echo "::notice title=PR preview URL::$url (stays up for 5 minutes)"
+          url="$(printf '%s' "${PREVIEW_URL:-}" | sed 's:/*$::')"
+          if [ -n "$url" ]; then
+            echo "preview URL: $url"
+            echo "::notice title=PR preview URL::$url (stays up for 5 minutes)"
+          else
+            echo "cloudflared is connected. Set the PREVIEW_URL repository variable to show the hostname here."
+          fi
           {
-            echo "### PR preview: $url"
+            echo "### PR preview: ${url:-see the hostname in Cloudflare Zero Trust}"
             echo ""
             echo "- Stays up for **5 minutes**, then this job stops it."
             echo "- Runs this PR's code with its own temporary database."
-            echo "- No real secrets and no connection to lineddots.win."
+            echo "- Access is controlled by the Cloudflare Access policy on this tunnel."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the preview up for 5 minutes
