@@ -2512,6 +2512,8 @@ export function deleteBotAccount(userId: string): boolean {
     const del = (sql: string) => sqlite.prepare(sql).run(userId);
     del('DELETE FROM lined_sessions WHERE user_id = ?');
     del('DELETE FROM lined_api_keys WHERE user_id = ?');
+    del('DELETE FROM lined_item_events WHERE uid IN (SELECT uid FROM lined_items WHERE owner_id = ?)');
+    del('DELETE FROM lined_items WHERE owner_id = ?');
     del('DELETE FROM lined_stats WHERE player_id = ?');
     del('DELETE FROM lined_period_stats WHERE player_id = ?');
     del('DELETE FROM lined_ranked WHERE player_id = ?');

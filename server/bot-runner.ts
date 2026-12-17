@@ -15,7 +15,10 @@
 import { randomBytes } from 'node:crypto';
 import { WebSocket, type RawData } from 'ws';
 import { mapById, type ArenaMap } from '../src/game/arena-map-data';
+import { botItemAttrs, randomBotLoadout } from '../src/game/bot-loadout';
 import { BotBrain, type BotShot, type BotTarget } from '../src/game/bot-brain';
+import { itemDef } from '../src/game/items/catalog';
+import type { Loadout, Look } from '../src/game/items/types';
 import {
   KILLCAM_DURATION_SEC,
   TICK_DT,
@@ -41,6 +44,7 @@ import {
   type BotRow,
 } from './db';
 import { USERNAME_RE, adminUsernamesFromEnv, genId, hashPw } from './auth';
+import { equipSlot, mintItem, resolveEquipped } from './economy';
 import { containsProfanity, isReservedName } from './profanity';
 
 export const MAX_BOTS = 10;
@@ -168,8 +172,39 @@ function revokeKey(rt: Runtime): void {
   rt.keyId = '';
 }
 
+// Give a bot account a random cosmetic loadout the first time it runs. Each
+// chosen look is minted as a bound item and equipped, so the server broadcasts
+// it in room meta like any player's gear. Existing bots with gear keep it.
+function ensureBotLoadout(userId: string, actor: string): void {
+  if (!userId) return;
+  try {
+    if (Object.keys(resolveEquipped(userId).equipped).length > 0) return;
+    const looks: Loadout = randomBotLoadout();
+    for (const look of Object.values(looks) as (Look | undefined)[]) {
+      if (!look) continue;
+      const def = itemDef(look.d);
+      if (!def || def.default) continue;
+      const { attrs, quality } = botItemAttrs(def.slot, look);
+      const item = mintItem({
+        owner: userId,
+        def: def.id,
+        quality,
+        attrs,
+        origin: 'admin',
+        tradable: false,
+        actor,
+        meta: { botLoadout: true },
+      });
+      equipSlot(userId, def.slot, item.uid);
+    }
+  } catch (err) {
+    console.error('[bots] could not assign bot loadout', err);
+  }
+}
+
 function startRuntime(rt: Runtime): void {
   if (!wsUrl) return;
+  ensureBotLoadout(rt.rec.userId, rt.rec.createdBy || 'bot-runner');
   rt.stopped = false;
   rt.error = '';
   if (rt.reconnectTimer) {

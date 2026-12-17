@@ -4,7 +4,7 @@
 //   • looksToLegacy   Looks → the legacy per-slot Settings ids (kept in sync so
 //                     un-migrated consumers still work)
 //   • resolveCosmetics  a Loadout → the legacy-shaped ids a RemotePlayer draws
-//   • randomBotLoadout  variety for solo bots (wearables + finish, ~5% unusual)
+//   • randomBotLoadout  re-exported from bot-loadout.ts for solo bots
 //   • BodyGear        the worn gear (hat now; face/back when WornGear lands)
 //   • RailgunV3       the optional killstreak/strange setters on a railgun model
 //   • vfxHooks        seams for the VFX track (TauntAura / KillstreakEyes)
@@ -38,7 +38,7 @@ import {
   isTitle,
 } from './cosmetics';
 import { ITEM_DEFS } from './items/catalog';
-import { ITEM_SLOTS, KS_EFFECTS, KS_SHEENS, UNUSUAL_EFFECTS, strangeRank, type ItemSlot, type Loadout, type Look } from './items/types';
+import { ITEM_SLOTS, UNUSUAL_EFFECTS, strangeRank, type ItemSlot, type Loadout, type Look } from './items/types';
 import { UnusualEffect, unusualKindForEffect } from './fx/unusuals';
 import { TauntAura } from './fx/taunt-aura';
 import { KillstreakEyes } from './fx/killstreak-eyes';
@@ -186,55 +186,7 @@ export function emoteKindOfLook(look: Look | undefined): AnyEmoteKind {
 }
 
 // ── Bot loadouts ─────────────────────────────────────────────────────────────
-const defsIn = (slot: ItemSlot) => ITEM_DEFS.filter((d) => d.slot === slot && !d.default && d.inCases);
-const HAT_DEFS = defsIn('hat');
-const FACE_DEFS = defsIn('face');
-const BACK_DEFS = defsIn('back');
-const DYE_DEFS = defsIn('dye');
-const FINISH_DEFS = ITEM_DEFS.filter((d) => d.slot === 'finish' && d.inCases);
-const EMOTE_DEFS = ITEM_DEFS.filter((d) => d.slot === 'emote' && d.inCases);
-// Only effect kinds the hat renderer actually has (legacy UnusualKind set).
-const RENDERABLE_EFFECTS = UNUSUAL_EFFECTS.filter((e) => UNUSUALS.some((u) => u.kind === e.kind));
-const oneOf = <T>(a: readonly T[]): T | undefined => a[Math.floor(Math.random() * a.length)];
-
-// A random cosmetic loadout for a solo bot: usually a hat, often face/back gear,
-// a dye and a finish, ~5% of hats Unusual. Purely visual.
-export function randomBotLoadout(): Loadout {
-  const out: Loadout = {};
-  const hat = Math.random() < 0.85 ? oneOf(HAT_DEFS) : undefined;
-  if (hat) {
-    out.hat = { d: hat.id };
-    if (Math.random() < 0.05) {
-      const fx = oneOf(RENDERABLE_EFFECTS);
-      if (fx) out.hat.e = fx.id;
-    }
-  }
-  const face = Math.random() < 0.4 ? oneOf(FACE_DEFS) : undefined;
-  if (face) out.face = { d: face.id };
-  const back = Math.random() < 0.4 ? oneOf(BACK_DEFS) : undefined;
-  if (back) out.back = { d: back.id };
-  const dye = Math.random() < 0.5 ? oneOf(DYE_DEFS) : undefined;
-  if (dye) out.dye = { d: dye.id };
-  const finish = Math.random() < 0.6 ? oneOf(FINISH_DEFS) : undefined;
-  if (finish) {
-    out.finish = { d: finish.id };
-    // Variety for solo: some guns are Killstreak (a few Professional) and some Festive.
-    if (Math.random() < 0.3) {
-      out.finish.s = oneOf(KS_SHEENS)?.id;
-      if (Math.random() < 0.4) out.finish.k = oneOf(KS_EFFECTS)?.id;
-    }
-    if (Math.random() < 0.12) out.finish.f = 1;
-  }
-  const emote = oneOf(EMOTE_DEFS);
-  if (emote) {
-    out.emote = { d: emote.id };
-    if (Math.random() < 0.25) {
-      const fx = oneOf(UNUSUAL_EFFECTS.filter((e) => e.taunt && unusualKindForEffect(e.id)));
-      if (fx) out.emote.e = fx.id;
-    }
-  }
-  return out;
-}
+export { randomBotLoadout } from './bot-loadout';
 
 // ── Worn gear ────────────────────────────────────────────────────────────────
 // Adapter over the head-socket wearables. Today: the legacy WornHat (glTF hats
