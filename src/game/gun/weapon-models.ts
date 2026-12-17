@@ -702,6 +702,13 @@ const PLANS: Record<Exclude<GunId, 'rail'>, (hi: boolean) => GunPlan> = {
   revolver,
   uzi,
   flare,
+  // New guns reuse existing silhouettes for now.
+  burst: rifle,
+  wildcat: rifle,
+  flame: rpg,
+  minigun: rifle,
+  spray: uzi,
+  shorty: shotgun,
 };
 
 // ── Build ───────────────────────────────────────────────────────────────────

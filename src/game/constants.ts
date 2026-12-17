@@ -134,15 +134,17 @@ export const PLAYER_MAX_HP = 100;
 // The two gun slots own different arsenals: the primary is a main weapon, the
 // secondary is always a sidearm. Keeping the pools apart means a loadout is
 // always legal, with no duplicate-swap juggling.
-export type PrimaryGunId = 'rail' | 'rifle' | 'shotgun' | 'sniper' | 'rpg' | 'gl';
-export type SecondaryGunId = 'handgun' | 'revolver' | 'uzi' | 'flare';
+export type PrimaryGunId = 'rail' | 'rifle' | 'shotgun' | 'sniper' | 'rpg' | 'gl' | 'burst' | 'wildcat' | 'flame' | 'minigun';
+export type SecondaryGunId = 'handgun' | 'revolver' | 'uzi' | 'flare' | 'spray' | 'shorty';
 export type GunId = PrimaryGunId | SecondaryGunId;
 // Slot 3 is a melee weapon: the blade (balanced), the katana (a timed parry
-// that deflects a frontal shot) or the riot shield (a held block that breaks).
-export type MeleeId = 'blade' | 'katana' | 'shield';
-// Slot 4 is one utility: damage (frag), healing (medkit) or area denial
-// (flashbang, smoke). All four are throwable or usable from the same slot.
-export type UtilityId = 'frag' | 'medkit' | 'flash' | 'smoke';
+// that deflects a frontal shot), the riot shield (a held block that breaks),
+// fists (fast jabs), the chainsaw (rapid close-up cuts) or the spear (long reach).
+export type MeleeId = 'blade' | 'katana' | 'shield' | 'fists' | 'chainsaw' | 'spear';
+// Utilities that are thrown on the shared arc.
+export type ThrownUtilityId = 'frag' | 'flash' | 'smoke' | 'molotov' | 'satchel';
+// Slot 4 is one utility: a throwable, healing (medkit), a freeze ray or the war horn.
+export type UtilityId = ThrownUtilityId | 'medkit' | 'freeze' | 'horn';
 export type WeaponId = GunId | MeleeId;
 export type ItemId = MeleeId | UtilityId;
 export type LoadoutSlot = 'primary' | 'secondary' | 'melee' | 'utility';
@@ -235,11 +237,11 @@ export function lobbedSpec(w: WeaponId): LobbedSpec | null {
 export function isLobbedGun(w: WeaponId): w is LobbedGunId {
   return w === 'gl' || w === 'flare';
 }
-export const PRIMARY_GUNS: readonly PrimaryGunId[] = ['rail', 'rifle', 'shotgun', 'sniper', 'rpg', 'gl'];
-export const SECONDARY_GUNS: readonly SecondaryGunId[] = ['handgun', 'revolver', 'uzi', 'flare'];
+export const PRIMARY_GUNS: readonly PrimaryGunId[] = ['rail', 'rifle', 'shotgun', 'sniper', 'rpg', 'gl', 'burst', 'wildcat', 'flame', 'minigun'];
+export const SECONDARY_GUNS: readonly SecondaryGunId[] = ['handgun', 'revolver', 'uzi', 'flare', 'spray', 'shorty'];
 export const GUN_ORDER: readonly GunId[] = [...PRIMARY_GUNS, ...SECONDARY_GUNS];
-export const MELEE_IDS: readonly MeleeId[] = ['blade', 'katana', 'shield'];
-export const UTILITY_IDS: readonly UtilityId[] = ['frag', 'medkit', 'flash', 'smoke'];
+export const MELEE_IDS: readonly MeleeId[] = ['blade', 'katana', 'shield', 'fists', 'chainsaw', 'spear'];
+export const UTILITY_IDS: readonly UtilityId[] = ['frag', 'medkit', 'flash', 'smoke', 'molotov', 'satchel', 'freeze', 'horn'];
 // Legacy alias: the gun-game ladder and older callers read WEAPON_ORDER.
 export const WEAPON_ORDER: readonly GunId[] = GUN_ORDER;
 export const DEFAULT_LOADOUT: GunLoadout = {
@@ -253,12 +255,19 @@ export const MELEE_INFO: Record<MeleeId, { name: string; blurb: string }> = {
   blade: { name: 'Blade', blurb: 'Balanced swing' },
   katana: { name: 'Katana', blurb: 'Parry — hold the guard key' },
   shield: { name: 'Riot Shield', blurb: 'Block — hold the guard key' },
+  fists: { name: 'Fists', blurb: 'Fast close jabs' },
+  chainsaw: { name: 'Chainsaw', blurb: 'Hold to shred up close' },
+  spear: { name: 'Spear', blurb: 'Long reach thrust' },
 };
 export const UTILITY_INFO: Record<UtilityId, { name: string; blurb: string }> = {
   frag: { name: 'Frag', blurb: 'Damage blast' },
   medkit: { name: 'Med Kit', blurb: 'Heal yourself' },
-  flash: { name: 'Flashbang', blurb: 'Blind enemies' },
+  flash: { name: 'Flashbang', blurb: 'Blind enemies who look at it' },
   smoke: { name: 'Smoke', blurb: 'Break sight lines' },
+  molotov: { name: 'Molotov', blurb: 'Burning ground' },
+  satchel: { name: 'Satchel', blurb: 'Big charge blast' },
+  freeze: { name: 'Freeze Ray', blurb: 'Freeze a target in place' },
+  horn: { name: 'War Horn', blurb: 'Temporary speed boost' },
 };
 export const WEAPONS: Record<WeaponId, WeaponStats> = {
   rail: { id: 'rail', name: 'Railgun', damage: 80, headshotDamage: 150, cooldown: RAIL_COOLDOWN, range: RAIL_RANGE, mag: 5, reload: 1.9 },
@@ -293,6 +302,19 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
   // Riot shield: a short bash, and a held block that eats SHIELD_BREAK_HITS
   // frontal shots before it breaks for the rest of the life.
   shield: { id: 'shield', name: 'Riot Shield', damage: 30, headshotDamage: 30, cooldown: 1.0, range: 2.2, mag: 1, reload: 0 },
+  // New primaries.
+  burst: { id: 'burst', name: 'Burst Rifle', damage: 16, headshotDamage: 22, cooldown: 0.38, range: 120, mag: 24, reload: 1.7 },
+  wildcat: { id: 'wildcat', name: 'Wildcat', damage: 14, headshotDamage: 20, cooldown: 0.08, range: 80, auto: true, mag: 36, reload: 1.6 },
+  // Flamethrower: a short, fast cone of fire. Every tick is a short ray.
+  flame: { id: 'flame', name: 'Flamethrower', damage: 7, headshotDamage: 7, cooldown: 0.055, range: 9, auto: true, mag: 100, reload: 2.0 },
+  minigun: { id: 'minigun', name: 'Minigun', damage: 10, headshotDamage: 14, cooldown: 0.05, range: 100, auto: true, mag: 120, reload: 3.2 },
+  // New sidearms.
+  spray: { id: 'spray', name: 'Spray', damage: 9, headshotDamage: 13, cooldown: 0.055, range: 55, auto: true, mag: 36, reload: 1.5 },
+  shorty: { id: 'shorty', name: 'Shorty', damage: 13, headshotDamage: 16, cooldown: 0.85, range: 24, mag: 2, reload: 1.7 },
+  // New melee.
+  fists: { id: 'fists', name: 'Fists', damage: 30, headshotDamage: 30, cooldown: 0.32, range: 1.9, mag: 1, reload: 0 },
+  chainsaw: { id: 'chainsaw', name: 'Chainsaw', damage: 14, headshotDamage: 14, cooldown: 0.12, range: 2.3, auto: true, mag: 1, reload: 0 },
+  spear: { id: 'spear', name: 'Spear', damage: 75, headshotDamage: 75, cooldown: 0.95, range: 3.4, mag: 1, reload: 0 },
 };
 
 // ── Frag (utility) ──────────────────────────────────────────────────────────
@@ -335,17 +357,54 @@ export const FLASH_BLIND_S = 2.0;
 export const SMOKE_FUSE_S = 1.2;
 export const SMOKE_RADIUS = 4.2;
 export const SMOKE_DURATION_S = 12;
+// New utilities: molotov fire pool, satchel blast, freeze ray and war horn.
+export const MOLOTOV_FUSE_S = 1.1;
+export const MOLOTOV_RADIUS = 3.2;
+export const MOLOTOV_DURATION_S = 5;
+export const MOLOTOV_TICK_S = 0.5;
+export const MOLOTOV_TICK_DAMAGE = 12;
+export const SATCHEL_FUSE_S = 1.6;
+export const SATCHEL_RADIUS = 4.8;
+export const SATCHEL_MAX_DAMAGE = 130;
+export const SATCHEL_MIN_DAMAGE = 40;
+export const FREEZE_RANGE = 26;
+export const FREEZE_MS = 2500;
+export const FREEZE_SLOW = 0.35; // movement multiplier while frozen
+export const FREEZE_RECHARGE_S = 16;
+export const HORN_DURATION_S = 5;
+export const HORN_SPEED_MUL = 1.35;
+export const HORN_RECHARGE_S = 18;
+
+export function utilityRechargeS(u: UtilityId): number {
+  if (u === 'medkit') return MEDKIT_RECHARGE_S;
+  if (u === 'freeze') return FREEZE_RECHARGE_S;
+  if (u === 'horn') return HORN_RECHARGE_S;
+  if (u === 'molotov') return 16;
+  if (u === 'satchel') return 18;
+  return FRAG_RECHARGE_S;
+}
+
+export function utilityFuseS(u: ThrownUtilityId): number {
+  if (u === 'flash') return FLASH_FUSE_S;
+  if (u === 'smoke') return SMOKE_FUSE_S;
+  if (u === 'molotov') return MOLOTOV_FUSE_S;
+  if (u === 'satchel') return SATCHEL_FUSE_S;
+  return FRAG_FUSE_S;
+}
 
 export function primaryGunById(v: unknown): PrimaryGunId {
-  return v === 'rifle' || v === 'shotgun' || v === 'sniper' || v === 'rpg' || v === 'gl' ? v : 'rail';
+  return v === 'rifle' || v === 'shotgun' || v === 'sniper' || v === 'rpg' || v === 'gl' ||
+    v === 'burst' || v === 'wildcat' || v === 'flame' || v === 'minigun'
+    ? v
+    : 'rail';
 }
 
 export function secondaryGunById(v: unknown): SecondaryGunId {
-  return v === 'revolver' || v === 'uzi' || v === 'flare' ? v : 'handgun';
+  return v === 'revolver' || v === 'uzi' || v === 'flare' || v === 'spray' || v === 'shorty' ? v : 'handgun';
 }
 
 export function gunById(v: unknown): GunId {
-  if (v === 'handgun' || v === 'revolver' || v === 'uzi' || v === 'flare') return v;
+  if (v === 'handgun' || v === 'revolver' || v === 'uzi' || v === 'flare' || v === 'spray' || v === 'shorty') return v;
   return primaryGunById(v);
 }
 
@@ -385,7 +444,28 @@ const SHOTGUN_PATTERN: readonly (readonly [number, number])[] = [
   [-0.5, -0.866],
 ];
 
-export function shotgunDirections(dir: { x: number; y: number; z: number }): { x: number; y: number; z: number }[] {
+// The secondary shorty is a tighter five-pellet blast; the burst rifle fires
+// three rays on one trigger pull (centre + two small offsets).
+const SHORTY_SPREAD = 0.055;
+const SHORTY_PATTERN: readonly (readonly [number, number])[] = [
+  [0, 0],
+  [0.8, 0.45],
+  [-0.8, 0.45],
+  [0.8, -0.45],
+  [-0.8, -0.45],
+];
+const BURST_SPREAD = 0.014;
+const BURST_PATTERN: readonly (readonly [number, number])[] = [
+  [0, 0],
+  [0, 1],
+  [-0.35, -0.9],
+];
+
+function spreadFromPattern(
+  dir: { x: number; y: number; z: number },
+  spread: number,
+  pattern: readonly (readonly [number, number])[],
+): { x: number; y: number; z: number }[] {
   const len = Math.hypot(dir.x, dir.y, dir.z);
   if (!(len > 1e-6)) return [{ x: dir.x, y: dir.y, z: dir.z }];
   const dx = dir.x / len;
@@ -405,27 +485,41 @@ export function shotgunDirections(dir: { x: number; y: number; z: number }): { x
   const ux = ry * dz - rz * dy;
   const uy = rz * dx - rx * dz;
   const uz = rx * dy - ry * dx;
-  return SHOTGUN_PATTERN.map(([u, v]) => {
-    const x = dx + (rx * u + ux * v) * SHOTGUN_SPREAD;
-    const y = dy + (ry * u + uy * v) * SHOTGUN_SPREAD;
-    const z = dz + (rz * u + uz * v) * SHOTGUN_SPREAD;
+  return pattern.map(([u, v]) => {
+    const x = dx + (rx * u + ux * v) * spread;
+    const y = dy + (ry * u + uy * v) * spread;
+    const z = dz + (rz * u + uz * v) * spread;
     const l = Math.hypot(x, y, z);
     return { x: x / l, y: y / l, z: z / l };
   });
 }
+
+export function shotgunDirections(dir: { x: number; y: number; z: number }): { x: number; y: number; z: number }[] {
+  return spreadFromPattern(dir, SHOTGUN_SPREAD, SHOTGUN_PATTERN);
+}
+
+// One trigger pull's rays for any weapon. Single-ray guns get one direction.
+export function spreadDirections(weapon: WeaponId, dir: { x: number; y: number; z: number }): { x: number; y: number; z: number }[] {
+  if (weapon === 'shotgun') return spreadFromPattern(dir, SHOTGUN_SPREAD, SHOTGUN_PATTERN);
+  if (weapon === 'shorty') return spreadFromPattern(dir, SHORTY_SPREAD, SHORTY_PATTERN);
+  if (weapon === 'burst') return spreadFromPattern(dir, BURST_SPREAD, BURST_PATTERN);
+  return [dir];
+}
 export function weaponById(v: unknown): WeaponId {
-  if (v === 'blade' || v === 'katana' || v === 'shield') return v;
+  if (v === 'blade' || v === 'katana' || v === 'shield' || v === 'fists' || v === 'chainsaw' || v === 'spear') return v;
   return gunById(v);
 }
 export function meleeById(v: unknown): MeleeId {
-  return v === 'katana' || v === 'shield' ? v : 'blade';
+  return v === 'katana' || v === 'shield' || v === 'fists' || v === 'chainsaw' || v === 'spear' ? v : 'blade';
 }
 export function utilityById(v: unknown): UtilityId {
-  return v === 'medkit' || v === 'flash' || v === 'smoke' ? v : 'frag';
+  return v === 'medkit' || v === 'flash' || v === 'smoke' || v === 'molotov' || v === 'satchel' || v === 'freeze' || v === 'horn'
+    ? v
+    : 'frag';
 }
 // Every melee id is a WeaponId (they swing through the same hitscan path).
 export function isMeleeWeapon(w: WeaponId): w is MeleeId {
-  return w === 'blade' || w === 'katana' || w === 'shield';
+  return w === 'blade' || w === 'katana' || w === 'shield' || w === 'fists' || w === 'chainsaw' || w === 'spear';
 }
 // Kills that never touch the accuracy counters: melee swings and thrown blasts.
 export function countsAccuracy(w: WeaponId): boolean {

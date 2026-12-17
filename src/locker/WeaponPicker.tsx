@@ -31,6 +31,12 @@ const ROLE: Record<GunId, string> = {
   revolver: 'Heavy sidearm',
   uzi: 'Spray sidearm',
   flare: 'Lobbed marker',
+  burst: 'Burst fire',
+  wildcat: 'Fast auto',
+  flame: 'Close fire cone',
+  minigun: 'Heavy auto',
+  spray: 'Fast spray',
+  shorty: 'Pocket shotgun',
 };
 
 function ItemRow<T extends string>({

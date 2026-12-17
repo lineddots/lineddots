@@ -58,6 +58,9 @@ export class Player {
   // Only the Vanguard character carries the boost jump; the others spend RMB
   // on their own ability (Game.setCharacter flips this).
   boostEnabled = true;
+  // Movement speed multiplier (war horn > 1, freeze < 1). Purely a walk/air
+  // wishspeed scale; gravity, dash and slide are untouched.
+  speedMul = 1;
   // Per-step movement events for audio / game feel. Reset at the start of every
   // step() and read by the Game right after it. Pure outputs — nothing here
   // feeds back into the simulation.
@@ -199,7 +202,7 @@ export class Player {
           this.vel.z *= scale;
         }
       }
-      const wishspeed = wlen > 0 ? WALK_SPEED : 0;
+      const wishspeed = wlen > 0 ? WALK_SPEED * this.speedMul : 0;
       if (this.onGround) {
         // Ground: full wishspeed is both the budget and the rate.
         this.accelerate(wx, wz, wishspeed, wishspeed, GROUND_ACCEL, dt);
@@ -208,7 +211,7 @@ export class Player {
         // strafe-jumping a skill), but the accel RATE uses full wishspeed so it
         // saturates the budget every tick — instant, forgiving steering (TF2).
         const capBonus = this.boostAirCtrlTimer > 0 ? BOOST_AIRCTRL_BONUS : 0;
-        const cap = Math.min(wishspeed, AIR_WISHSPEED_CAP + capBonus);
+        const cap = Math.min(wishspeed, (AIR_WISHSPEED_CAP + capBonus) * this.speedMul);
         this.accelerate(wx, wz, wishspeed, cap, AIR_ACCEL, dt);
         // Magnitude-preserving carve toward wishdir — lets you steer the arc
         // by holding a direction, on top of the strafe-jump speed gain.

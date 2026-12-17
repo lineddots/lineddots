@@ -51,7 +51,21 @@ import {
   isLobbedGun,
   lobbedSpec,
   gunGameWeapon,
-  shotgunDirections,
+  spreadDirections,
+  MOLOTOV_FUSE_S,
+  MOLOTOV_RADIUS,
+  MOLOTOV_DURATION_S,
+  MOLOTOV_TICK_S,
+  MOLOTOV_TICK_DAMAGE,
+  SATCHEL_FUSE_S,
+  SATCHEL_RADIUS,
+  SATCHEL_MAX_DAMAGE,
+  SATCHEL_MIN_DAMAGE,
+  FREEZE_RANGE,
+  FREEZE_MS,
+  FREEZE_RECHARGE_S,
+  utilityRechargeS,
+  utilityFuseS,
   modeCapacity,
   rankedTierName,
   meleeById,
@@ -426,6 +440,7 @@ type ClientRecord = {
   guardReadyAt: number; // a blocked parry's recovery ends at this ms
   shieldHits: number; // shots the shield can still eat; 0 = broken for this life
   healReadyAt: number; // ms timestamp the next medkit use is allowed
+  frozenUntilMs: number; // frozen by a freeze ray until this ms timestamp (0 = not frozen)
   mags: Map<string, number>; // rounds left per gun id — the server owns ammo
   reloadUntilMs: number; // firing is blocked until this passes (reload window)
   lastPosMs: number; // for the pos-update speed clamp
@@ -534,6 +549,9 @@ type Room = {
   // Trip Mines live on the room, not on a player: they outlive their planter
   // and are swept when that player leaves or the map changes.
   traps: TrapState[];
+  // Molotov fire pools: server-owned ground fires that tick damage for their
+  // lifetime, then expire.
+  fires: FireState[];
   // CTF flag state (null outside CTF). Two flags, one per team; a carried flag
   // tracks the carrier's live position, a dropped one stays where it fell.
   ctf: CtfState | null;
@@ -555,6 +573,7 @@ type CtfState = { flags: CtfFlag[]; scores: [number, number] };
 // A Trip Mine the server planted. Mines are server-owned so every client renders
 // the same one and only the server's blast can take a player's HP.
 type TrapState = { id: string; owner: ClientId; x: number; y: number; z: number; armedAt: number };
+type FireState = { id: string; owner: ClientId; x: number; y: number; z: number; until: number; nextTickAt: number };
 
 type ClientMessage =
   | { type: 'hello'; name?: string }
@@ -620,7 +639,17 @@ type ClientMessage =
   | { type: 'reload'; weapon?: string }
   | { type: 'kit'; melee?: string; utility?: string }
   | { type: 'guard'; on?: boolean }
-  | { type: 'heal' };
+  | { type: 'heal' }
+  | {
+      type: 'freeze';
+      ox: number;
+      oy: number;
+      oz: number;
+      dx: number;
+      dy: number;
+      dz: number;
+      renderTime?: number;
+    };
 
 // Server→client lobby social payloads (presence list + global chat). Identity
 // fields are SERVER-set from the account, never the client, so chat can't be
@@ -660,7 +689,9 @@ const TRAP_PLANT_COOLDOWN_MS = 5_000;
 // Game.heldWeaponId). Anything else is ignored.
 const HELD_ITEM_IDS = new Set([
   'rail', 'rifle', 'shotgun', 'sniper', 'rpg', 'gl', 'handgun', 'revolver', 'uzi', 'flare',
-  'blade', 'katana', 'shield', 'frag', 'medkit', 'flash', 'smoke',
+  'burst', 'wildcat', 'flame', 'minigun', 'spray', 'shorty',
+  'blade', 'katana', 'shield', 'fists', 'chainsaw', 'spear',
+  'frag', 'medkit', 'flash', 'smoke', 'molotov', 'satchel', 'freeze', 'horn',
 ]);
 
 // Unusual-effect id ('fx.embers') → the legacy per-slot unusual id, if one exists.
@@ -1238,6 +1269,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       recentSpawns: [],
       matchLeft: [],
       traps: [],
+      fires: [],
       ctf: null,
     };
     rooms.set(room.id, room);
@@ -1693,6 +1725,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     c.guardReadyAt = 0;
     c.shieldHits = SHIELD_BREAK_HITS;
     c.healReadyAt = 0;
+    c.frozenUntilMs = 0;
   };
 
   const resetMatchStats = (c: ClientRecord, now: number) => {
@@ -2627,6 +2660,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     room.mapId = winner;
     room.replay?.reset(); // old geometry + old match: not what the next case is about
     clearRoomTraps(room); // mines belong to the old geometry
+    clearRoomFires(room); // molotov pools belong to the old geometry
     room.state = 'active';
     room.vote = null;
     room.resumeAt = Date.now() + POST_MATCH_RESET_SEC * 1000;
@@ -2868,7 +2902,7 @@ export function attachLinedWs(wss: WebSocketServer) {
   // rocket blast still hurts. The katana is a timed parry (skill), the shield a
   // held block with a durability that breaks.
   const guardBlocks = (victim: ClientRecord, shooter: ClientRecord, now: number): boolean => {
-    if (!victim.guardOn || victim.melee === 'blade') return false;
+    if (!victim.guardOn || (victim.melee !== 'katana' && victim.melee !== 'shield')) return false;
     // The server owns yaw; forward is (-sin, -cos) in the arena's metric space.
     const fx = -Math.sin(victim.yaw);
     const fz = -Math.cos(victim.yaw);
@@ -3222,7 +3256,8 @@ export function attachLinedWs(wss: WebSocketServer) {
     const aimCap = Number.isFinite(msg.maxDist)
       ? Math.min(KILL_MAX_RANGE, Math.max(0, msg.maxDist as number))
       : KILL_MAX_RANGE;
-    const pellets = weapon === 'shotgun' ? shotgunDirections(direction) : [direction];
+    const pellets = spreadDirections(weapon, direction);
+    const isSpread = pellets.length > 1;
 
     // Shotgun pellets can land on different players. Sum each victim's pellets
     // into one authoritative damage packet; every pellet still broadcasts its
@@ -3236,10 +3271,9 @@ export function attachLinedWs(wss: WebSocketServer) {
     for (const pellet of pellets) {
       // The server owns the walls. For a spread, don't trust the client's
       // centre-ray cap for every pellet.
-      let wallCap =
-        weapon === 'shotgun'
-          ? Math.min(KILL_MAX_RANGE, stats.range)
-          : Math.min(aimCap, stats.range);
+      let wallCap = isSpread
+        ? Math.min(KILL_MAX_RANGE, stats.range)
+        : Math.min(aimCap, stats.range);
       for (const box of boxes) {
         const hit = rayBox(origin, pellet, box);
         if (hit !== null) wallCap = Math.min(wallCap, hit);
@@ -3275,7 +3309,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       // their own) so other players SEE + HEAR the shot, hit or miss. The beam ends
       // at the victim if hit, else at the wall (wallCap). Sent before the miss /
       // aim-throttle returns below so a missed or throttled shot still shows.
-      if (!isMeleeWeapon(weapon)) {
+      if (!isMeleeWeapon(weapon) && weapon !== 'flame') {
         const beamLen = bestId ? bestT : wallCap;
         // The room's capture keeps one beam per shot (the centre pellet on a
         // spread) so an origin case shows the trace the server accepted.
@@ -3394,6 +3428,7 @@ export function attachLinedWs(wss: WebSocketServer) {
   // A throw is validated like a shot (eye position, aim, no walls in between),
   // then the server runs the SAME deterministic arc the client shows. Damage is
   // applied when the fuse ends; the client never names a blast position.
+  let fireSeq = 0;
   const handleThrow = (
     shooter: ClientRecord,
     msg: Extract<ClientMessage, { type: 'throw' }>,
@@ -3403,10 +3438,10 @@ export function attachLinedWs(wss: WebSocketServer) {
     if (!room || room.state !== 'active') return;
     const now = Date.now();
     if (now < room.resumeAt) return;
-    // A medkit is used in place, never thrown (see handleHeal).
+    // Medkit, freeze ray and war horn are used in place, never thrown.
     const kind = shooter.utility;
-    if (kind === 'medkit') return;
-    const rechargeMs = FRAG_RECHARGE_S * 1000;
+    if (kind === 'medkit' || kind === 'freeze' || kind === 'horn') return;
+    const rechargeMs = utilityRechargeS(kind) * 1000;
     const sinceThrowMs = now - shooter.lastThrowMs;
     if (sinceThrowMs < rechargeMs - FIRE_RATE_TOLERANCE_MS) {
       flagCheat(shooter, 'frag-rate', `frag ${Math.max(0, Math.round(sinceThrowMs))}ms after the last throw (recharge ${Math.round(rechargeMs)}ms)`);
@@ -3445,7 +3480,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     // The utility that is actually thrown is the SERVER's copy of slot 4, not
     // the client's claim. Flash and smoke fly the same arc as a frag; only the
     // frag applies damage. Every client runs the same arc and draws the effect.
-    const fuseS = kind === 'flash' ? FLASH_FUSE_S : kind === 'smoke' ? SMOKE_FUSE_S : FRAG_FUSE_S;
+    const fuseS = utilityFuseS(kind);
     const velocity = grenadeVelocity({ x: dx, y: dy, z: dz });
     broadcastRoom(
       room,
@@ -3463,16 +3498,51 @@ export function attachLinedWs(wss: WebSocketServer) {
       },
       shooter.id,
     );
-    if (kind !== 'frag') return; // the blind / cloud itself is client-side
+    if (kind === 'flash' || kind === 'smoke') return; // the blind / cloud itself is client-side
 
-    const blast = grenadeBlast(origin, velocity, FRAG_FUSE_S, boxes);
+    if (kind === 'molotov') {
+      const burst = grenadeBlast(origin, velocity, MOLOTOV_FUSE_S, boxes);
+      setTimeout(() => {
+        const liveRoom = rooms.get(room.id);
+        if (!liveRoom || liveRoom.state !== 'active') return;
+        fireSeq += 1;
+        const id = `f${fireSeq}`;
+        const nowMs = Date.now();
+        liveRoom.fires.push({
+          id,
+          owner: shooter.id,
+          x: burst.x,
+          y: burst.y,
+          z: burst.z,
+          until: nowMs + MOLOTOV_DURATION_S * 1000,
+          nextTickAt: nowMs + MOLOTOV_TICK_S * 1000,
+        });
+        broadcastRoom(liveRoom, {
+          type: 'fire',
+          id,
+          owner: shooter.id,
+          x: burst.x,
+          y: burst.y,
+          z: burst.z,
+          ms: MOLOTOV_DURATION_S * 1000,
+          radius: MOLOTOV_RADIUS,
+        });
+      }, MOLOTOV_FUSE_S * 1000);
+      return;
+    }
+
+    const blastRadius = kind === 'satchel' ? SATCHEL_RADIUS : FRAG_RADIUS;
+    const blastMax = kind === 'satchel' ? SATCHEL_MAX_DAMAGE : FRAG_MAX_DAMAGE;
+    const blastMin = kind === 'satchel' ? SATCHEL_MIN_DAMAGE : FRAG_MIN_DAMAGE;
+    const blastFuse = kind === 'satchel' ? SATCHEL_FUSE_S : FRAG_FUSE_S;
+    const blast = grenadeBlast(origin, velocity, blastFuse, boxes);
     setTimeout(() => {
       const liveRoom = rooms.get(room.id);
       if (!liveRoom || liveRoom.state !== 'active') return;
       const blastAt = Date.now();
       const killed: { victim: ClientRecord; headshot: boolean }[] = [];
       for (const id of liveRoom.members) {
-        if (id === shooter.id) continue; // no self-damage from your own frag
+        if (id === shooter.id) continue; // no self-damage from your own throw
         const victim = clients.get(id);
         if (!victim) continue;
         if ((liveRoom.mode === 'tdm' || liveRoom.mode === 'ctf') && victim.team != null && victim.team === shooter.team) continue;
@@ -3490,9 +3560,9 @@ export function attachLinedWs(wss: WebSocketServer) {
         const oy = cy - blast.y;
         const oz = cz - blast.z;
         const d = Math.hypot(ox, oy, oz);
-        if (d > FRAG_RADIUS) continue;
+        if (d > blastRadius) continue;
 
-        // Cover eats the blast: a wall between the frag and the body blocks it.
+        // Cover eats the blast: a wall between the throw and the body blocks it.
         let blocked = false;
         if (d > 0.05) {
           const ray = { x: ox / d, y: oy / d, z: oz / d };
@@ -3506,8 +3576,8 @@ export function attachLinedWs(wss: WebSocketServer) {
         }
         if (blocked) continue;
 
-        const falloff = 1 - d / FRAG_RADIUS;
-        const damage = Math.round(FRAG_MIN_DAMAGE + (FRAG_MAX_DAMAGE - FRAG_MIN_DAMAGE) * falloff);
+        const falloff = 1 - d / blastRadius;
+        const damage = Math.round(blastMin + (blastMax - blastMin) * falloff);
         victim.hp = Math.max(0, victim.hp - damage);
         sendRaw(victim.socket, {
           type: 'damage',
@@ -3529,7 +3599,134 @@ export function attachLinedWs(wss: WebSocketServer) {
         if (victim.hp <= 0) killed.push({ victim, headshot: false });
       }
       if (killed.length > 0) scoreKills(shooter, liveRoom, killed, blastAt, false);
-    }, FRAG_FUSE_S * 1000);
+    }, blastFuse * 1000);
+  };
+
+  // Molotov fire pools tick damaged on the authoritative timer.
+  const updateFires = (room: Room, now: number) => {
+    if (room.fires.length === 0) return;
+    for (let i = room.fires.length - 1; i >= 0; i--) {
+      const fire = room.fires[i];
+      if (now >= fire.until) {
+        room.fires.splice(i, 1);
+        continue;
+      }
+      if (room.state !== 'active' || now < room.resumeAt) continue;
+      if (now < fire.nextTickAt) continue;
+      fire.nextTickAt = now + MOLOTOV_TICK_S * 1000;
+      const owner = clients.get(fire.owner);
+      if (!owner || !room.members.has(fire.owner)) continue;
+      const killed: { victim: ClientRecord; headshot: boolean }[] = [];
+      for (const id of room.members) {
+        if (id === fire.owner) continue; // your own fire does not burn you
+        const victim = clients.get(id);
+        if (!victim) continue;
+        if ((room.mode === 'tdm' || room.mode === 'ctf') && victim.team != null && victim.team === owner.team) continue;
+        if (victim.invulnUntilMs > now || victim.respawnAt > now) continue;
+        if (victim.disconnectedAt > 0) continue;
+        if (Math.hypot(victim.pos.x - fire.x, victim.pos.z - fire.z) > MOLOTOV_RADIUS) continue;
+        if (Math.abs(victim.pos.y - fire.y) > 2.5) continue;
+        victim.hp = Math.max(0, victim.hp - MOLOTOV_TICK_DAMAGE);
+        sendRaw(victim.socket, {
+          type: 'damage',
+          hp: victim.hp,
+          amount: MOLOTOV_TICK_DAMAGE,
+          by: fire.owner,
+          headshot: false,
+        });
+        sendRaw(owner.socket, {
+          type: 'hit',
+          damage: MOLOTOV_TICK_DAMAGE,
+          headshot: false,
+          killed: victim.hp <= 0,
+          target: victim.id,
+          x: victim.pos.x,
+          y: victim.pos.y + PLAYER_HEIGHT * 0.75,
+          z: victim.pos.z,
+        });
+        if (victim.hp <= 0) killed.push({ victim, headshot: false });
+      }
+      if (killed.length > 0) {
+        scoreKills(owner, room, killed, now, false);
+        if (room.state !== 'active') return;
+      }
+    }
+  };
+  const clearRoomFires = (room: Room) => {
+    room.fires.length = 0;
+  };
+
+  // ── Freeze ray (slot 4: freeze a target) ─────────────────────────────────
+  // The server resolves the ray (lag-compensated like a shot) and tells the
+  // room which player is frozen. The victim's client slows itself for the window.
+  const handleFreeze = (
+    shooter: ClientRecord,
+    msg: Extract<ClientMessage, { type: 'freeze' }>,
+  ) => {
+    if (!shooter.roomId || shooter.respawnAt > Date.now()) return;
+    const room = rooms.get(shooter.roomId);
+    if (!room || room.state !== 'active') return;
+    const now = Date.now();
+    if (now < room.resumeAt) return;
+    if (shooter.utility !== 'freeze') return;
+    const rechargeMs = FREEZE_RECHARGE_S * 1000;
+    if (now - shooter.lastThrowMs < rechargeMs - FIRE_RATE_TOLERANCE_MS) return;
+    let { dx, dy, dz } = msg;
+    const dl = Math.hypot(dx, dy, dz);
+    if (!Number.isFinite(dl) || dl < 1e-6) return;
+    dx /= dl;
+    dy /= dl;
+    dz /= dl;
+    if (![msg.ox, msg.oy, msg.oz].every(Number.isFinite)) return;
+    const ex = shooter.pos.x;
+    const ey = shooter.pos.y + EYE_HEIGHT;
+    const ez = shooter.pos.z;
+    const off = Math.hypot(msg.ox - ex, msg.oy - ey, msg.oz - ez);
+    if (off > SHOT_ORIGIN_MAX_DIST) {
+      flagCheat(shooter, 'shot-origin', `freeze ray from ${off.toFixed(1)}m off the server eye`);
+      return;
+    }
+    const origin = { x: msg.ox, y: msg.oy, z: msg.oz };
+    const direction = { x: dx, y: dy, z: dz };
+    const originDelta = { x: msg.ox - ex, y: msg.oy - ey, z: msg.oz - ez };
+    const boxes = mapById(room.mapId).boxes;
+    for (const box of boxes) {
+      const between = rayBox({ x: ex, y: ey, z: ez }, originDelta, box);
+      if (between !== null && between <= 1) return;
+    }
+    shooter.lastThrowMs = now;
+    shooter.lastActiveMs = now;
+    if (shooter.invulnUntilMs > now) shooter.invulnUntilMs = 0;
+    const rt = Number.isFinite(msg.renderTime)
+      ? Math.max(now - MAX_REWIND_MS, Math.min(now, msg.renderTime as number))
+      : now - MAX_REWIND_MS;
+    let wallCap = Math.min(FREEZE_RANGE, KILL_MAX_RANGE);
+    for (const box of boxes) {
+      const hit = rayBox(origin, direction, box);
+      if (hit !== null && hit > 0 && hit < wallCap) wallCap = hit;
+    }
+    let best: ClientRecord | null = null;
+    let bestT = wallCap;
+    for (const id of room.members) {
+      if (id === shooter.id) continue;
+      const victim = clients.get(id);
+      if (!victim) continue;
+      if ((room.mode === 'tdm' || room.mode === 'ctf') && victim.team != null && victim.team === shooter.team) continue;
+      if (victim.invulnUntilMs > now || victim.respawnAt > now || victim.disconnectedAt > 0) continue;
+      const pp = rewind(victim, rt);
+      const t = rayAabb(
+        origin.x, origin.y, origin.z,
+        direction.x, direction.y, direction.z,
+        { x: pp.x - PLAYER_RADIUS, y: pp.y, z: pp.z - PLAYER_RADIUS },
+        { x: pp.x + PLAYER_RADIUS, y: pp.y + PLAYER_HEIGHT, z: pp.z + PLAYER_RADIUS },
+      );
+      if (t === null || t <= 0 || t >= bestT) continue;
+      bestT = t;
+      best = victim;
+    }
+    if (!best) return;
+    best.frozenUntilMs = now + FREEZE_MS;
+    broadcastRoom(room, { type: 'frozen', id: best.id, ms: FREEZE_MS, by: shooter.id });
   };
 
   // ── Medkit (slot 4: healing) ─────────────────────────────────────────────
@@ -3573,7 +3770,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       return;
     }
     if (c.guardOn) return; // already raised: the parry window starts on the raise
-    if (c.melee === 'blade') return; // the blade has no guard
+    if (c.melee !== 'katana' && c.melee !== 'shield') return; // only the katana / shield guard
     if (c.melee === 'shield' && c.shieldHits <= 0) return; // a broken shield cannot block
     c.guardOn = true;
     c.guardSince = Date.now();
@@ -3784,6 +3981,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       guardReadyAt: 0,
       shieldHits: SHIELD_BREAK_HITS,
       healReadyAt: 0,
+      frozenUntilMs: 0,
       mags: new Map(),
       reloadUntilMs: 0,
       lastPosMs: 0,
@@ -4874,6 +5072,10 @@ export function attachLinedWs(wss: WebSocketServer) {
           handleHeal(record);
           break;
 
+        case 'freeze':
+          handleFreeze(record, msg);
+          break;
+
         case 'trap':
           handleTrap(record);
           break;
@@ -5039,6 +5241,8 @@ export function attachLinedWs(wss: WebSocketServer) {
       }
       // Trip Mines: arming, trigger and blast on the authoritative tick.
       updateTraps(room, now);
+      // Molotov fire pools: damage ticks on the authoritative timer.
+      updateFires(room, now);
       // CTF flag pickups / returns / captures run on the authoritative tick.
       if (room.mode === 'ctf' && updateCtf(room, now)) continue;
       // Per-player score stats (accuracy / best streak / headshots) at 1 Hz.

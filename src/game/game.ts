@@ -82,7 +82,25 @@ import {
   gunGameWeapon,
   loadoutSlotWeapon,
   normalizeLoadout,
-  shotgunDirections,
+  spreadDirections,
+  MOLOTOV_FUSE_S,
+  MOLOTOV_RADIUS,
+  MOLOTOV_DURATION_S,
+  MOLOTOV_TICK_S,
+  MOLOTOV_TICK_DAMAGE,
+  SATCHEL_FUSE_S,
+  SATCHEL_RADIUS,
+  SATCHEL_MAX_DAMAGE,
+  SATCHEL_MIN_DAMAGE,
+  FREEZE_RANGE,
+  FREEZE_MS,
+  FREEZE_SLOW,
+  FREEZE_RECHARGE_S,
+  HORN_DURATION_S,
+  HORN_SPEED_MUL,
+  HORN_RECHARGE_S,
+  utilityRechargeS,
+  utilityFuseS,
   type GunId,
   type GunLoadout,
   type LoadoutSlot,
@@ -501,6 +519,22 @@ export class Game {
   private blindUntil = 0; // performance.now() ms the flashbang white-out ends
   private blindTotal = 1; // the white-out's full length (for the 0..1 level)
   private botBlind = new Map<string, number>(); // offline bots flashed until (ms)
+  // War horn speed boost and freeze-ray slow, as performance.now() ms deadlines.
+  private hasteUntil = 0;
+  private frozenUntil = 0;
+  private lastFlameSfxMs = 0; // throttles the held flamethrower's fire sound
+  private firePools: {
+    mesh: ENG.Mesh;
+    lamp: ENG.PointLight;
+    x: number; y: number; z: number;
+    radius: number;
+    untilMs: number;
+    nextTickMs: number;
+    nextFxMs: number;
+  }[] = [];
+  private fireGeo: ENG.CylinderGeometry | null = null;
+  private fireMat: ENG.MeshBasicMaterial | null = null;
+  private tmpFlareDir = new ENG.Vector3(0, 1, 0);
   private smokeClouds: {
     group: ENG.Group;
     mats: ENG.Material[];
@@ -525,7 +559,7 @@ export class Game {
     path: GrenadeVec[];
     startMs: number;
     fuseMs: number;
-    kind: 'frag' | 'flash' | 'smoke' | 'gl' | 'flare';
+    kind: 'frag' | 'flash' | 'smoke' | 'gl' | 'flare' | 'molotov' | 'satchel';
     lamp: ENG.PointLight | null; // a flare carries its own light
     nextStarMs: number; // next burning-star sprite on the flight
     nextSmokeMs: number; // next smoke mote on the flight
@@ -3263,6 +3297,15 @@ export class Game {
           onChat: (m) => this.handleNetChat(m),
           onBeam: (b) => this.handleNetBeam(b),
           onGrenade: (g) => this.handleNetGrenade(g),
+          onFire: (f) => {
+            if (this.replay || this.disposed) return;
+            this.spawnFirePool(f.x, f.y, f.z, f.radius, f.ms);
+          },
+          onFrozen: (f) => {
+            if (this.net?.clientId !== f.id) return;
+            this.frozenUntil = Math.max(this.frozenUntil, performance.now() + f.ms);
+            this.emitHud();
+          },
           onRocket: (r) => this.handleNetRocket(r),
           onDamage: (d) => {
             this.localHp = Math.max(0, Math.min(PLAYER_MAX_HP, d.hp));
@@ -4134,6 +4177,10 @@ export class Game {
       const wasGround = this.player.onGround;
       const preVy = this.player.vel.y;
       const wasDashing = this.player.dashTimer > 0;
+      // Speed modifiers: a freeze ray slows you, the war horn speeds you up.
+      const effectNow = performance.now();
+      this.player.speedMul =
+        effectNow < this.frozenUntil ? FREEZE_SLOW : effectNow < this.hasteUntil ? HORN_SPEED_MUL : 1;
       // A training challenge's 3-2-1 holds you on the start mark too.
       this.player.step(input, dt, this.map, this.inCountdown || !!this.trainingRange?.frozen);
       const v = this.player.vel;
@@ -4720,6 +4767,14 @@ export class Game {
       this.useMedkit();
       return;
     }
+    if (kind === 'freeze') {
+      this.useFreezeRay();
+      return;
+    }
+    if (kind === 'horn') {
+      this.useHorn();
+      return;
+    }
     this.tmpEuler.set(this.player.pitch, this.player.yaw, 0, 'YXZ');
     this.tmpForward.set(0, 0, -1).applyEuler(this.tmpEuler);
     const origin = new ENG.Vector3(
@@ -4729,15 +4784,72 @@ export class Game {
     );
     this.grenadeId += 1;
     const dir = { x: this.tmpForward.x, y: this.tmpForward.y, z: this.tmpForward.z };
-    const fuse = kind === 'flash' ? FLASH_FUSE_S : kind === 'smoke' ? SMOKE_FUSE_S : FRAG_FUSE_S;
+    const fuse = utilityFuseS(kind);
     const path = grenadePath(origin, grenadeVelocity(dir), fuse, this.map.boxes);
     this.spawnGrenade(path, performance.now(), fuse * 1000, kind);
     this.fragCharges = 0;
-    this.utilityRechargeMs = FRAG_RECHARGE_S * 1000;
+    this.utilityRechargeMs = utilityRechargeS(kind) * 1000;
     this.fragRechargeAt = performance.now() + this.utilityRechargeMs;
     this.throwPose = 1;
     this.audio.play('fire', 0.45);
     this.net?.sendThrow(origin, dir, kind);
+    this.emitHud();
+  }
+
+  // War horn: a short burst of speed on the local player.
+  private useHorn() {
+    this.fragCharges = 0;
+    this.utilityRechargeMs = HORN_RECHARGE_S * 1000;
+    this.fragRechargeAt = performance.now() + this.utilityRechargeMs;
+    this.hasteUntil = performance.now() + HORN_DURATION_S * 1000;
+    this.throwPose = 1;
+    this.audio.play('reload-ready', 0.65);
+    this.emitHud();
+  }
+
+  // Freeze ray: a hitscan cone that freezes the first enemy in the ray. Online
+  // the server resolves the ray and freezes the target; offline it freezes the
+  // first enemy bot in the ray.
+  private useFreezeRay() {
+    this.tmpEuler.set(this.player.pitch, this.player.yaw, 0, 'YXZ');
+    this.tmpForward.set(0, 0, -1).applyEuler(this.tmpEuler);
+    const origin = {
+      x: this.player.pos.x,
+      y: this.player.pos.y + EYE_HEIGHT,
+      z: this.player.pos.z,
+    };
+    const dir = { x: this.tmpForward.x, y: this.tmpForward.y, z: this.tmpForward.z };
+    this.net?.sendFreeze(origin, dir);
+    if (this.bots) {
+      let wallT = Math.min(FREEZE_RANGE, RAIL_RANGE);
+      for (const box of this.map.boxes) {
+        const t = rayAabb(origin, dir, box);
+        if (t !== null && t > 0 && t < wallT) wallT = t;
+      }
+      let best: Bot | null = null;
+      let bestT = wallT;
+      for (const b of this.bots.bots) {
+        if (!b.state.alive) continue;
+        if (this.localTeam != null && b.getTeam() === this.localTeam) continue;
+        const t = rayAabb(origin, dir, b.bounds());
+        if (t === null || t <= 0 || t >= bestT) continue;
+        bestT = t;
+        best = b;
+      }
+      if (best) {
+        best.freezeFor(FREEZE_MS / 1000);
+        this.effects.spawnHitFlash(
+          this.scene,
+          new ENG.Vector3(origin.x + dir.x * bestT, origin.y + dir.y * bestT, origin.z + dir.z * bestT),
+          0x8fe8ff,
+        );
+      }
+    }
+    this.fragCharges = 0;
+    this.utilityRechargeMs = FREEZE_RECHARGE_S * 1000;
+    this.fragRechargeAt = performance.now() + this.utilityRechargeMs;
+    this.throwPose = 1;
+    this.audio.play('fire', 0.4);
     this.emitHud();
   }
 
@@ -4761,7 +4873,7 @@ export class Game {
     path: GrenadeVec[],
     startMs: number,
     fuseMs: number,
-    kind: 'frag' | 'flash' | 'smoke' | 'gl' | 'flare' = 'frag',
+    kind: 'frag' | 'flash' | 'smoke' | 'gl' | 'flare' | 'molotov' | 'satchel' = 'frag',
   ) {
     if (!this.grenadeGeo) {
       this.grenadeGeo = new ENG.SphereGeometry(GRENADE_RADIUS, 10, 8);
@@ -4781,7 +4893,11 @@ export class Game {
     // flies.
     if (kind !== 'frag') {
       const tint =
-        kind === 'flash' ? 0xf2f6ff : kind === 'gl' ? 0x9bb35a : kind === 'flare' ? 0xff6a24 : 0x9aa6b2;
+        kind === 'flash' ? 0xf2f6ff
+        : kind === 'gl' ? 0x9bb35a
+        : kind === 'flare' || kind === 'molotov' ? 0xff6a24
+        : kind === 'satchel' ? 0x7a6a4a
+        : 0x9aa6b2;
       mesh.material = new ENG.MeshStandardMaterial({
         color: tint,
         roughness: 0.5,
@@ -4897,7 +5013,66 @@ export class Game {
     }
   }
 
-  private explodeGrenade(pos: GrenadeVec, kind: 'frag' | 'flash' | 'smoke' | 'gl' | 'flare' = 'frag') {
+  // A molotov's ground fire: a glowing disc + lamp that ticks damage for `ms`.
+  private spawnFirePool(x: number, y: number, z: number, radius: number, ms: number) {
+    if (!this.fireGeo) {
+      this.fireGeo = new ENG.CylinderGeometry(1, 1, 0.05, 24);
+      this.fireMat = new ENG.MeshBasicMaterial({
+        color: 0xff6a24,
+        transparent: true,
+        opacity: 0.4,
+        depthWrite: false,
+      });
+    }
+    const mesh = new ENG.Mesh(this.fireGeo, this.fireMat as ENG.Material);
+    mesh.position.set(x, y + 0.06, z);
+    mesh.scale.set(radius, 1, radius);
+    const lamp = new ENG.PointLight(0xff7a2a, 9, radius * 3, 2);
+    lamp.position.set(x, y + 0.8, z);
+    this.scene.add(mesh, lamp);
+    const now = performance.now();
+    this.firePools.push({
+      mesh,
+      lamp,
+      x, y, z,
+      radius,
+      untilMs: now + Math.max(0, ms),
+      nextTickMs: now + MOLOTOV_TICK_S * 1000,
+      nextFxMs: now,
+    });
+  }
+
+  private updateFirePools(nowMs: number) {
+    for (let i = this.firePools.length - 1; i >= 0; i--) {
+      const f = this.firePools[i];
+      const left = f.untilMs - nowMs;
+      if (left <= 0) {
+        this.scene.remove(f.mesh, f.lamp);
+        this.firePools.splice(i, 1);
+        continue;
+      }
+      const fade = Math.min(1, left / 800);
+      f.lamp.intensity = 9 * fade * (0.75 + 0.25 * Math.sin(nowMs * 0.011 + i));
+      if (nowMs >= f.nextFxMs) {
+        f.nextFxMs = nowMs + 45;
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.sqrt(Math.random()) * f.radius;
+        this.tmpFlareAt.set(f.x + Math.cos(a) * r, f.y + 0.15, f.z + Math.sin(a) * r);
+        this.effects.spawnFlameJet(this.scene, this.tmpFlareAt, this.tmpFlareDir, 1.4);
+      }
+      if (nowMs >= f.nextTickMs) {
+        f.nextTickMs = nowMs + MOLOTOV_TICK_S * 1000;
+        this.blastBots(
+          { x: f.x, y: f.y + 0.3, z: f.z },
+          f.radius,
+          MOLOTOV_TICK_DAMAGE,
+          MOLOTOV_TICK_DAMAGE,
+        );
+      }
+    }
+  }
+
+  private explodeGrenade(pos: GrenadeVec, kind: 'frag' | 'flash' | 'smoke' | 'gl' | 'flare' | 'molotov' | 'satchel' = 'frag') {
     if (kind === 'smoke') {
       this.spawnSmoke(pos);
       this.audio.play('reload-ready', 0.35);
@@ -4908,6 +5083,14 @@ export class Game {
       this.effects.spawnHitFlash(this.scene, new ENG.Vector3(pos.x, pos.y, pos.z), 0xffffff);
       this.audio.play('kill', 0.3);
       this.addShake(SHAKE_KILL * 0.25);
+      return;
+    }
+    if (kind === 'molotov') {
+      this.spawnFirePool(pos.x, pos.y, pos.z, MOLOTOV_RADIUS, MOLOTOV_DURATION_S * 1000);
+      this.effects.spawnHitFlash(this.scene, new ENG.Vector3(pos.x, pos.y + 0.2, pos.z), 0xff8a34);
+      this.effects.spawnFlameJet(this.scene, new ENG.Vector3(pos.x, pos.y + 0.1, pos.z), this.tmpFlareDir, 2.2);
+      this.audio.play('fire', 0.5);
+      this.addShake(SHAKE_KILL * 0.35);
       return;
     }
     const at = new ENG.Vector3(pos.x, pos.y, pos.z);
@@ -4926,13 +5109,14 @@ export class Game {
     this.audio.play('kill', 0.45);
     this.addShake(SHAKE_KILL * 0.7);
     // A launcher round bursts wider and harder than a hand-thrown frag.
-    if (kind === 'gl') this.blastBots(pos, GL_RADIUS, GL_MAX_DAMAGE, GL_MIN_DAMAGE);
+    if (kind === 'satchel') this.blastBots(pos, SATCHEL_RADIUS, SATCHEL_MAX_DAMAGE, SATCHEL_MIN_DAMAGE);
+    else if (kind === 'gl') this.blastBots(pos, GL_RADIUS, GL_MAX_DAMAGE, GL_MIN_DAMAGE);
     else this.blastBots(pos);
   }
 
-  // Flashbang: within FLASH_RADIUS, a target looking at the pop is whitened for
-  // FLASH_BLIND_S (shorter at the rim). Every client blinds its own player; the
-  // same pop also takes the offline bots' aim away.
+  // Flashbang: you are blinded when you LOOK at the pop, whatever the distance
+  // (3D view angle, pitch included). Looking away leaves you unblinded. The
+  // same pop blinds offline bots that are facing it.
   private blindAt(pos: GrenadeVec) {
     const now = performance.now();
     const px = this.player.pos.x;
@@ -4941,29 +5125,36 @@ export class Game {
     const dx = pos.x - px;
     const dy = pos.y - py;
     const dz = pos.z - pz;
-    const dist = Math.hypot(dx, dy, dz);
-    if (!this.spectator && dist <= FLASH_RADIUS) {
-      this.tmpEuler.set(0, this.player.yaw, 0, 'YXZ');
+    const len = Math.hypot(dx, dy, dz);
+    if (!this.spectator && len > 1e-4) {
+      const nx = dx / len;
+      const ny = dy / len;
+      const nz = dz / len;
+      this.tmpEuler.set(this.player.pitch, this.player.yaw, 0, 'YXZ');
       this.tmpForward.set(0, 0, -1).applyEuler(this.tmpEuler);
-      const hl = Math.max(1e-4, Math.hypot(dx, dz));
-      const facing = (this.tmpForward.x * dx + this.tmpForward.z * dz) / hl;
-      // Turn away and the pop only clips you: -0.25 is a hard turn, 1 is facing it.
-      // Turn away and the pop still clips you (a flash lands on you either way);
-      // facing it is the full effect. The floor is high enough that a flash in
-      // your space always reads as a blind, not a flicker.
-      const turn = Math.max(0, Math.min(1, (facing + 0.25) / 1.25));
-      const falloff = 1 - 0.4 * Math.min(1, dist / FLASH_RADIUS);
-      const ms = FLASH_BLIND_S * 1000 * falloff * (0.45 + 0.55 * turn);
-      if (ms > this.blindUntil - now) {
-        this.blindUntil = now + ms;
-        this.blindTotal = ms;
+      const facing = this.tmpForward.x * nx + this.tmpForward.y * ny + this.tmpForward.z * nz;
+      // Dot > 0.15 means the pop is inside your view cone (about 81° half angle).
+      if (facing > 0.15) {
+        const turn = Math.max(0, Math.min(1, (facing - 0.15) / 0.85));
+        const ms = FLASH_BLIND_S * 1000 * (0.5 + 0.5 * turn);
+        if (ms > this.blindUntil - now) {
+          this.blindUntil = now + ms;
+          this.blindTotal = ms;
+        }
+        this.emitHud();
       }
-      this.emitHud();
     }
     for (const b of this.bots?.bots ?? []) {
       if (!b.state.alive) continue;
-      const bd = Math.hypot(b.state.pos.x - pos.x, b.state.pos.y + BOT_HEIGHT * 0.6 - pos.y, b.state.pos.z - pos.z);
-      if (bd <= FLASH_RADIUS) this.botBlind.set(b.state.id, now + FLASH_BLIND_S * 1000);
+      const bx = pos.x - b.state.pos.x;
+      const by = pos.y - (b.state.pos.y + BOT_HEIGHT * 0.8);
+      const bz = pos.z - b.state.pos.z;
+      const bl = Math.hypot(bx, by, bz);
+      if (bl < 1e-4) continue;
+      this.tmpEuler.set(b.getAimPitch(), b.getFacing(), 0, 'YXZ');
+      this.tmpForward.set(0, 0, -1).applyEuler(this.tmpEuler);
+      const facing = (this.tmpForward.x * bx + this.tmpForward.y * by + this.tmpForward.z * bz) / bl;
+      if (facing > 0.15) this.botBlind.set(b.state.id, now + FLASH_BLIND_S * 1000);
     }
   }
 
@@ -5164,7 +5355,7 @@ export class Game {
     ox: number; oy: number; oz: number;
     vx: number; vy: number; vz: number;
     fuseMs: number;
-    kind: 'frag' | 'flash' | 'smoke' | 'gl' | 'flare';
+    kind: 'frag' | 'flash' | 'smoke' | 'gl' | 'flare' | 'molotov' | 'satchel';
   }) {
     if (this.replay || this.disposed) return;
     const fuseS = Math.max(0.05, g.fuseMs / 1000);
@@ -5342,12 +5533,15 @@ export class Game {
     const utility = this.activeSlot === 'utility';
     const shieldOut = melee && this.localLoadout.melee === 'shield';
     iv.group.visible = inFirstPerson && (melee || utility);
-    iv.blade.visible = melee && !shieldOut;
-    // Slot 4 shows the item it will use: the frag shell for the throwables and
-    // its own case for the med kit, which is used in place.
-    const kitOut = utility && this.localLoadout.utility === 'medkit';
-    iv.frag.visible = utility && !kitOut;
+    iv.blade.visible = melee && !shieldOut && this.localLoadout.melee !== 'fists';
+    // Slot 4 shows the item it will use: the frag shell for the throwables,
+    // its own case for the med kit, and the tool device for freeze / horn.
+    const utilityId = this.localLoadout.utility;
+    const kitOut = utility && utilityId === 'medkit';
+    const toolOut = utility && (utilityId === 'freeze' || utilityId === 'horn');
+    iv.frag.visible = utility && !kitOut && !toolOut;
     iv.medkit.visible = kitOut;
+    iv.tool.visible = toolOut;
     this.syncShieldProp(shieldOut, iv.group, dt);
     if (!iv.group.visible) return;
     iv.group.position.set(this.viewmodelOffset.x, this.viewmodelOffset.y, this.viewmodelOffset.z);
@@ -5363,6 +5557,8 @@ export class Game {
     // The med kit lifts toward the view when used, instead of flying out.
     iv.medkit.position.set(0.17 - this.throwPose * 0.05, -0.17 + this.throwPose * 0.07, -0.45 + this.throwPose * 0.05);
     iv.medkit.rotation.set(-0.06 - this.throwPose * 0.25, -0.32 + this.throwPose * 0.18, 0.05 + this.throwPose * 0.12);
+    iv.tool.position.set(0.17 - this.throwPose * 0.05, -0.17 + this.throwPose * 0.07, -0.45 + this.throwPose * 0.05);
+    iv.tool.rotation.set(-0.06 - this.throwPose * 0.25, -0.32 + this.throwPose * 0.18, 0.05 + this.throwPose * 0.12);
   }
 
   // The riot shield's first-person plate (built once, shared for the match).
@@ -5538,10 +5734,11 @@ export class Game {
     const fireStats = WEAPONS[fireWeapon];
     // The shotgun is a real spread: every pellet gets its own cast + beam. The
     // centre pellet is the aim ray, so its wall distance caps the server shot.
-    const shotDirs =
-      fireWeapon === 'shotgun'
-        ? shotgunDirections(this.tmpForward).map((d) => new ENG.Vector3(d.x, d.y, d.z))
-        : [this.tmpForward];
+    const shotDirs = spreadDirections(fireWeapon, {
+      x: this.tmpForward.x,
+      y: this.tmpForward.y,
+      z: this.tmpForward.z,
+    }).map((d) => new ENG.Vector3(d.x, d.y, d.z));
     // Flick runs a fast rail; everything else (matches included) the real one.
     // Only between shots: a click the cooldown blocks must not rescale it.
     const fastRail = this.trainingRange?.shotCooldown() ?? null;
@@ -5557,7 +5754,7 @@ export class Game {
       this.map,
       shotDirs,
       fireStats.range,
-      !isMelee, // the blade never draws a rail trail
+      !isMelee && fireWeapon !== 'flame', // melee and the flame jet draw no rail trail
     );
     // Cooldown blocked the shot → no SFX, no side effects.
     if (!result) return;
@@ -5594,6 +5791,18 @@ export class Game {
       this.audio.play('fire', 0.3);
       this.addShake(SHAKE_FIRE * 0.35);
       this.viewKick = this.reducedEffects ? 0 : 0.012;
+    } else if (fireWeapon === 'flame') {
+      // Flamethrower: a hissing fire jet instead of a rail trail and a flash.
+      const nowMs = performance.now();
+      if (nowMs - this.lastFlameSfxMs > 120) {
+        this.lastFlameSfxMs = nowMs;
+        this.audio.play('fire', 0.35);
+      }
+      this.addShake(SHAKE_FIRE * 0.22);
+      this.viewmodelMotion.onFire();
+      this.viewKick = this.reducedEffects ? 0 : 0.008;
+      if (this.viewmodelGlow) this.viewmodelGlow.emissiveIntensity = 2.5;
+      this.effects.spawnFlameJet(this.scene, this.tmpBeamOrigin, this.tmpForward, fireStats.range);
     } else {
       this.audio.play('fire', 0.55);
       this.audio.chargeStart(this.weapon.cooldown); // coils recharge hum
@@ -7386,6 +7595,7 @@ export class Game {
       if (localPov && !this.taunt && pose.camPitch !== 0) this.camera.rotation.x += pose.camPitch;
     }
     this.updateGrenades(performance.now());
+    this.updateFirePools(performance.now());
     this.updateBurningFlares(performance.now());
     this.updateSmoke(performance.now());
     this.updateRockets(performance.now());

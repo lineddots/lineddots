@@ -938,6 +938,34 @@ export class EffectsManager {
     motes(getFxContext(scene).pool, at.x, at.y, at.z, 2, 0.14, 0.18, 0.45, 0.45, 0.2, 1.4, 0.18, 0.9, tmpColor.setHex(color), 0.3);
   }
 
+  // The flamethrower's cone: hot motes streaming from `at` along `dir` for
+  // `length` metres, plus one bright core streak at the nozzle. Pooled, so a
+  // held trigger allocates nothing.
+  spawnFlameJet(scene: ENG.Scene, at: ENG.Vector3, dir: ENG.Vector3, length = 9) {
+    const ctx = getFxContext(scene);
+    const pool = ctx.pool;
+    const count = Math.max(4, Math.round(9 * getFxQuality()));
+    for (let i = 0; i < count; i++) {
+      const p = pool.alloc('ico');
+      if (!p) break;
+      const t = 0.08 + Math.random() * 0.45;
+      p.x = at.x + dir.x * length * t + (Math.random() - 0.5) * 0.25;
+      p.y = at.y + dir.y * length * t + (Math.random() - 0.5) * 0.25;
+      p.z = at.z + dir.z * length * t + (Math.random() - 0.5) * 0.25;
+      p.setScale(0.16 + Math.random() * 0.24);
+      const sp = 5 + Math.random() * 6;
+      p.vx = dir.x * sp + (Math.random() - 0.5) * 1.8;
+      p.vy = dir.y * sp + 0.6 + Math.random() * 1.2;
+      p.vz = dir.z * sp + (Math.random() - 0.5) * 1.8;
+      p.gravity = -2.4; // hot gas rises
+      p.life = 0.2 + Math.random() * 0.22;
+      p.fadePow = 1.4;
+      p.setColor(i % 3 === 0 ? 0xffe08a : i % 3 === 1 ? 0xff8a34 : 0xff5a1a, 2.3);
+    }
+    spriteC(ctx, glowTexture(), at.x + dir.x * 0.45, at.y + dir.y * 0.45, at.z + dir.z * 0.45,
+      0.55, -0.4, 0.08, 1.2, tmpColor.setHex(0xff9a44), 2.2, true);
+  }
+
   // Sparks thrown out of a flare: while it burns on the ground and at the
   // burst. `strength` scales the count and the speed.
   spawnFlareSparks(scene: ENG.Scene, at: ENG.Vector3, color = 0xffb066, strength = 1) {

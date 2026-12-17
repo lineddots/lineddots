@@ -1,4 +1,4 @@
-import type { GameMode, WeaponId } from './constants';
+import type { GameMode, ThrownUtilityId, WeaponId } from './constants';
 import type { ProgressionResp } from '../app-types';
 import type { CardPayload, ModeState, NetDebugStats } from './types';
 import { decodeState, encodePos, encodePosTick, toView } from './netcodec';
@@ -259,8 +259,19 @@ type GrenadeMessage = {
   ox: number; oy: number; oz: number;
   vx: number; vy: number; vz: number;
   fuseMs: number; // milliseconds from now until it blows
-  kind?: 'frag' | 'flash' | 'smoke' | 'gl' | 'flare'; // what lands: damage, a blind, a cloud, a 40 mm round or a burning flare
+  kind?: 'frag' | 'flash' | 'smoke' | 'gl' | 'flare' | 'molotov' | 'satchel'; // what lands: damage, a blind, a cloud, a round, a flare or a fire pool
 };
+// A molotov's fire pool on the ground (server-owned; ticks damage for its ms).
+type FireMessage = {
+  type: 'fire';
+  id: string;
+  owner: string;
+  x: number; y: number; z: number;
+  ms: number;
+  radius: number;
+};
+// A freeze ray hit a player (the victim slows itself for `ms`).
+type FrozenMessage = { type: 'frozen'; id: string; ms: number; by?: string };
 // Another player fired a rocket (server-resolved origin → impact point). Every
 // client flies it along the line and blooms the explosion on arrival; the
 // server owns the blast damage.
@@ -331,6 +342,8 @@ type ServerMessage =
   | RespawnMessage
   | BeamMessage
   | GrenadeMessage
+  | FireMessage
+  | FrozenMessage
   | RocketMessage
   | DamageMessage
   | HitMessage
@@ -413,8 +426,10 @@ export type NetEvents = {
     ox: number; oy: number; oz: number;
     vx: number; vy: number; vz: number;
     fuseMs: number;
-    kind: 'frag' | 'flash' | 'smoke' | 'gl' | 'flare';
+    kind: 'frag' | 'flash' | 'smoke' | 'gl' | 'flare' | 'molotov' | 'satchel';
   }) => void; // another player's throw → replay the shared arc + its effect
+  onFire?: (f: { id: string; owner: string; x: number; y: number; z: number; ms: number; radius: number }) => void;
+  onFrozen?: (f: { id: string; ms: number; by?: string }) => void;
   onRocket?: (r: {
     id: string;
     ox: number; oy: number; oz: number;
@@ -817,7 +832,7 @@ export class NetClient {
   // Throw the equipped utility. The server validates the origin/direction
   // exactly like a shot, then owns the arc, the effect and any damage; this only
   // asks for it.
-  sendThrow(origin: Vec3, dir: Vec3, kind: 'frag' | 'flash' | 'smoke' = 'frag') {
+  sendThrow(origin: Vec3, dir: Vec3, kind: ThrownUtilityId = 'frag') {
     if (this.spectate) return;
     this.send({
       type: 'throw',
@@ -828,6 +843,21 @@ export class NetClient {
       dy: dir.y,
       dz: dir.z,
       kind,
+    });
+  }
+
+  // Fire the freeze ray. The server resolves the ray and freezes the target.
+  sendFreeze(origin: Vec3, dir: Vec3) {
+    if (this.spectate) return;
+    this.send({
+      type: 'freeze',
+      ox: origin.x,
+      oy: origin.y,
+      oz: origin.z,
+      dx: dir.x,
+      dy: dir.y,
+      dz: dir.z,
+      renderTime: this.estimatedServerNow() - this.interpDelayMs,
     });
   }
 
@@ -1556,8 +1586,26 @@ export class NetClient {
         ox: msg.ox, oy: msg.oy, oz: msg.oz,
         vx: msg.vx, vy: msg.vy, vz: msg.vz,
         fuseMs: Math.max(0, msg.fuseMs),
-        kind: msg.kind === 'flash' || msg.kind === 'smoke' || msg.kind === 'gl' ? msg.kind : 'frag',
+        kind:
+          msg.kind === 'flash' || msg.kind === 'smoke' || msg.kind === 'gl' ||
+          msg.kind === 'flare' || msg.kind === 'molotov' || msg.kind === 'satchel'
+            ? msg.kind
+            : 'frag',
       });
+      return;
+    }
+    if (msg.type === 'fire') {
+      this.events.onFire?.({
+        id: msg.id,
+        owner: msg.owner,
+        x: msg.x, y: msg.y, z: msg.z,
+        ms: Math.max(0, msg.ms),
+        radius: Math.max(0.1, msg.radius),
+      });
+      return;
+    }
+    if (msg.type === 'frozen') {
+      this.events.onFrozen?.({ id: msg.id, ms: Math.max(0, msg.ms), by: msg.by });
       return;
     }
     if (msg.type === 'shield') {

@@ -38,14 +38,18 @@ export type HeldWeapon = ENG.Group & HeldHandle;
 
 const DEFAULT_ACCENT = 0x9ff4ff;
 
-const GUNS = new Set<string>(['rail', 'rifle', 'shotgun', 'sniper', 'rpg', 'gl', 'handgun', 'revolver', 'uzi', 'flare']);
+const GUNS = new Set<string>([
+  'rail', 'rifle', 'shotgun', 'sniper', 'rpg', 'gl', 'handgun', 'revolver', 'uzi', 'flare',
+  'burst', 'wildcat', 'flame', 'minigun', 'spray', 'shorty',
+]);
 
 /** True for a held id the wire can carry (server + client agree). */
 export function isHeldWeaponId(id: string): boolean {
   return (
     GUNS.has(id) ||
-    id === 'blade' || id === 'katana' || id === 'shield' ||
-    id === 'frag' || id === 'flash' || id === 'smoke' || id === 'medkit'
+    id === 'blade' || id === 'katana' || id === 'shield' || id === 'fists' || id === 'chainsaw' || id === 'spear' ||
+    id === 'frag' || id === 'flash' || id === 'smoke' || id === 'medkit' ||
+    id === 'molotov' || id === 'satchel' || id === 'freeze' || id === 'horn'
   );
 }
 
@@ -129,9 +133,12 @@ class HeldProp extends ENG.Group {
     const red = this.trackMat(new ENG.MeshStandardMaterial({ color: 0xd6382e, roughness: 0.46, metalness: 0.05 }));
 
     this.position.copy(GUN_IN_SOCKET);
-    if (id === 'blade' || id === 'katana') this.buildBlade(id === 'katana', grip, dark);
-    else if (id === 'shield') this.buildShield(dark);
-    else if (id === 'medkit') this.buildMedkit(caseMat, red);
+    if (id === 'fists') {
+      /* bare hands: no prop */
+    } else if (id === 'blade' || id === 'katana' || id === 'chainsaw' || id === 'spear') {
+      this.buildBlade(id === 'katana' || id === 'spear', grip, dark);
+    } else if (id === 'shield') this.buildShield(dark);
+    else if (id === 'medkit' || id === 'freeze' || id === 'horn') this.buildMedkit(caseMat, red);
     else this.buildThrowable(id, grip, dark);
     this.setFinish(finish);
   }

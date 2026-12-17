@@ -175,6 +175,8 @@ export class Bot {
   // Spawn protection, mirroring the player's post-respawn grace: a fresh bot
   // takes no damage until the window runs out, and firing ends it early.
   private invulnLeft = 0;
+  // Frozen by a local freeze ray: stands still until the timer runs out.
+  private freezeLeft = 0;
   private readonly shieldMesh: ENG.Mesh;
   private readonly shieldMaterial: ENG.MeshBasicMaterial;
 
@@ -277,6 +279,11 @@ export class Bot {
       return null;
     }
 
+    if (this.freezeLeft > 0) {
+      this.freezeLeft = Math.max(0, this.freezeLeft - dt);
+      this.brain.freeze();
+      return null;
+    }
     if (this.invulnLeft > 0) this.invulnLeft = Math.max(0, this.invulnLeft - dt);
     const shot = this.brain.step(dt, map, enemies);
     this.state.pos = this.brain.pos;
@@ -366,6 +373,13 @@ export class Bot {
     this.nameSprite.visible = !this.plateSuppressed;
   }
 
+  // Freeze this bot in place for `sec` seconds (freeze ray hit).
+  freezeFor(sec: number) {
+    if (!this.state.alive) return;
+    this.freezeLeft = Math.max(this.freezeLeft, sec);
+    this.brain.freeze();
+  }
+
   // Spawn-protected: takes no damage, and other bots hold their fire (see Game).
   isInvulnerable(): boolean {
     return this.invulnLeft > 0 && this.state.alive;
@@ -389,6 +403,7 @@ export class Bot {
     this.state.alive = false;
     this.state.respawnTimer = BOT_RESPAWN_DELAY;
     this.invulnLeft = 0;
+    this.freezeLeft = 0;
     // Lined: the body bursts into its armour chunks where it stood; step()
     // hides it once they've shrunk away. Capsule fallback: vanish at once.
     let floor: GibFloor = null;

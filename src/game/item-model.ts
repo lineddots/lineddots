@@ -14,6 +14,7 @@ export type ItemViewmodel = {
   blade: ENG.Group;
   frag: ENG.Group;
   medkit: ENG.Group;
+  tool: ENG.Group;
   dispose: () => void;
 };
 
@@ -308,7 +309,25 @@ export function buildItemViewmodel(): ItemViewmodel {
   medkit.position.set(0.17, -0.17, -0.45);
   medkit.rotation.set(-0.06, -0.32, 0.05);
 
-  group.add(blade, frag, medkit);
+  // Freeze ray / war horn: a small signed device in hand (cyan lens + dark
+  // body), so the non-thrown utilities are never mistaken for the frag.
+  const tool = new ENG.Group();
+  const toolBody = new ENG.Mesh(new ENG.BoxGeometry(0.12, 0.075, 0.26), darkSteel);
+  const toolLens = new ENG.Mesh(new ENG.CylinderGeometry(0.042, 0.042, 0.03, 14), glow);
+  toolLens.rotation.x = Math.PI / 2;
+  toolLens.position.set(0, 0.01, -0.15);
+  const toolGrip = new ENG.Mesh(new ENG.BoxGeometry(0.045, 0.12, 0.055), wrap);
+  toolGrip.position.set(0, -0.075, 0.06);
+  toolGrip.rotation.x = 0.22;
+  const toolRing = new ENG.Mesh(new ENG.TorusGeometry(0.05, 0.008, 6, 16), band);
+  toolRing.rotation.x = Math.PI / 2;
+  toolRing.position.set(0, 0.01, -0.02);
+  tool.add(toolBody, toolLens, toolGrip, toolRing);
+  tool.scale.setScalar(0.85);
+  tool.position.set(0.17, -0.17, -0.45);
+  tool.rotation.set(-0.06, -0.32, 0.05);
+
+  group.add(blade, frag, medkit, tool);
 
   const geometries = new Set<ENG.BufferGeometry>();
   const materials = new Set<ENG.Material>();
@@ -325,6 +344,7 @@ export function buildItemViewmodel(): ItemViewmodel {
     blade,
     frag,
     medkit,
+    tool,
     dispose: () => {
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());

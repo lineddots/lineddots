@@ -3383,9 +3383,18 @@ const WEAPON_PIP_LABEL: Record<HudState['weapon'], string> = {
   revolver: 'Revolv',
   uzi: 'Uzi',
   flare: 'Flare',
+  burst: 'Burst',
+  wildcat: 'Cat',
+  flame: 'Flame',
+  minigun: 'Mini',
+  spray: 'Spray',
+  shorty: 'Short',
   blade: 'Blade',
   katana: 'Katan',
   shield: 'Shield',
+  fists: 'Fists',
+  chainsaw: 'Saw',
+  spear: 'Spear',
 };
 
 function HudRailPip() {
