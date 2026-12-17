@@ -1,4 +1,4 @@
-// Roles for a deployment with several machines (docs/MULTI-SERVER.md).
+// Roles for a deployment with several machines (/docs/multi-server).
 //
 //   LINED_ROLE=main  Site, lobby, chat, ranked, and the placement decision:
 //                    every public match is created on a game server.

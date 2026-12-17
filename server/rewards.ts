@@ -1,4 +1,4 @@
-// Redeem codes + the player inbox (docs/economy.md §7b).
+// Redeem codes + the player inbox (/docs/economy §7b).
 //
 // - An admin creates a CODE carrying a reward bundle (credits, free rolls, and/or
 //   items minted fresh on redemption). A player redeems it once; the grant is one

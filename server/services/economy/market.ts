@@ -1,4 +1,4 @@
-// Fixed-price market (docs/economy.md §4). Listing escrows the instance (state
+// Fixed-price market (/docs/economy §4). Listing escrows the instance (state
 // `listed`); a buy is ONE transaction: credits move, the 10% sale tax is burned,
 // the owner flips, events + audit are written. All amounts are integers.
 

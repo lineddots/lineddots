@@ -5,7 +5,7 @@
 // itself from the same balance at the same price. If the balance cannot cover a
 // renewal, the membership lapses when the period ends instead of going negative.
 //
-// Benefits (all cosmetic / economy, docs/economy.md §12): a gold Plus badge, 8
+// Benefits (all cosmetic / economy, /docs/economy §12): a gold Plus badge, 8
 // free case rolls on every period, and the Vault Case becomes openable with a
 // free roll or the daily free case instead of credits. Nothing here touches
 // aim, movement, damage or visibility — the skill rule holds.

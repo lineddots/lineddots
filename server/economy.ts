@@ -1,4 +1,4 @@
-// Inventory & economy v3 — server core (docs/economy.md).
+// Inventory & economy v3 — server core (/docs/economy).
 //
 // Tables, the one-time reset + onboarding migration, item minting, entitlements
 // (cards / titles / announcers are level- or achievement-earned, never items),
@@ -1130,7 +1130,7 @@ export function mintRoadRewards(playerId: string, steps: readonly RoadStep[]): I
   return out;
 }
 
-// ── One-time reset + onboarding (docs/economy.md §6) ─────────────────────────
+// ── One-time reset + onboarding (/docs/economy §6) ───────────────────────────
 type OnboardRow = { total_xp: number; road_level: number; unlocked: string; equipped: string; case_keys: number; econ_v3: number };
 export type OnboardResult = { done: boolean; credits: number; rolls: number; minted: number };
 

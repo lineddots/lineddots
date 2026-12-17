@@ -1,4 +1,4 @@
-// Direct trade offers (docs/economy.md §5). Offers are immutable; accept
+// Direct trade offers (/docs/economy §5). Offers are immutable; accept
 // re-validates every item + credit and swaps atomically; offers expire after 48 h.
 
 import { sqlite } from '../../sqlite';

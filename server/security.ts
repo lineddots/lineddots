@@ -93,7 +93,7 @@ export function requestOrigin(req: OriginRequest): string {
   }
 }
 
-// Multi-region (docs/MULTI-SERVER.md) and the split stack: a page served by the
+// Multi-region (/docs/multi-server) and the split stack: a page served by the
 // site opens its socket on a lineddots.win subdomain, so the Origin is a known
 // project origin, not this request's own. Only these origins are accepted, and
 // only for WebSocket upgrades — never for a state-changing HTTP request.

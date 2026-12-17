@@ -24,7 +24,6 @@ on:
     branches: [master]
     paths-ignore:
       - 'design/**'
-      - 'docs/**'
       - '**/*.md'
   # A push that changes the toolchain also starts toolchain.yml, which needs ~20
   # minutes. Building the app from that push would start FROM the *previous*

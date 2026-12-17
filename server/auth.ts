@@ -58,7 +58,7 @@ const cookieBase = {
 };
 
 // The production split stack shares one login across sibling hostnames
-// (docs/MULTI-SERVER.md): the site at lineddots.win and a match server at
+// (/docs/multi-server): the site at lineddots.win and a match server at
 // server1.lineddots.win. It is applied only when the request's own host is
 // inside that domain. A value left over from an older host, or `localhost`/an
 // IP, then falls back to a host-only cookie instead of one the browser rejects —

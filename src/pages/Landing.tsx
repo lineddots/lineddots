@@ -158,6 +158,9 @@ export default function Landing() {
               </ul>
             </nav>
             <div className="ld-nav-actions">
+              <Link to="/docs" className="ld-navlink">
+                Docs
+              </Link>
               <Link to="/download" className="ld-navlink">
                 Download
               </Link>
@@ -421,6 +424,9 @@ export default function Landing() {
               <div className="ld-foot-col">
                 <h3>Support</h3>
                 <ul>
+                  <li>
+                    <Link to="/docs">Documentation</Link>
+                  </li>
                   <li>
                     <a href="/support">Support</a>
                   </li>

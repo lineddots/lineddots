@@ -176,7 +176,7 @@ app.set('trust proxy', false);
 // images allow data:/blob: for three.js canvas textures. frame-ancestors 'none'
 // + X-Frame-Options block clickjacking. HSTS is prod-only (TLS lives at the
 // platform edge); sending it in local http dev would poison the browser.
-// Multi-region (docs/MULTI-SERVER.md) and the split stack: a page on one node
+// Multi-region (/docs/multi-server) and the split stack: a page on one node
 // opens its match socket on a sibling lineddots.win node. The connect policy
 // names the project's origins from server/security.ts.
 const NETWORK_ORIGINS = [...networkOrigins];
@@ -336,7 +336,7 @@ if (RUN_REPLAYS && replayRoutes) {
   app.use('/api', matchReplays.matchReplaysRouter);
 }
 
-// Main server → game server: create a placed match (docs/MULTI-SERVER.md). Only
+// Main server → game server: create a placed match (/docs/multi-server). Only
 // a caller holding LINED_NODE_SECRET may use it. The answer names the room the
 // browser must join; the match socket itself opens on this game server.
 if (RUN_GAME) app.post('/api/node/room', (req, res) => {
@@ -465,15 +465,12 @@ if (hasBuild && RUN_WEB) {
   const shellHtml = fs
     .readFileSync(indexHtml, 'utf8')
     .replace('</head>', `    <script src="${ENDPOINTS_PATH}"></script>\n  </head>`);
+  const canonicalShell = (route: string): string =>
+    shellHtml
+      .replaceAll('href="https://lineddots.up.railway.app/"', `href="https://lineddots.up.railway.app${route}"`)
+      .replaceAll('content="https://lineddots.up.railway.app/"', `content="https://lineddots.up.railway.app${route}"`);
   const shellByRoute = new Map<string, string>();
-  for (const route of CANONICAL_ROUTES) {
-    shellByRoute.set(
-      route,
-      shellHtml
-        .replaceAll('href="https://lineddots.up.railway.app/"', `href="https://lineddots.up.railway.app${route}"`)
-        .replaceAll('content="https://lineddots.up.railway.app/"', `content="https://lineddots.up.railway.app${route}"`),
-    );
-  }
+  for (const route of CANONICAL_ROUTES) shellByRoute.set(route, canonicalShell(route));
   // Client routes (src/main.tsx). The dev labs and admin stay reachable but
   // out of the index; anything else is a real 404 rather than a soft-404 shell.
   const INDEXED_ROUTES = new Set(['/', '/play', '/download']);
@@ -496,18 +493,22 @@ if (hasBuild && RUN_WEB) {
   // Shared replay links (/r/<id>) are per-link, unlisted pages: the client route
   // renders the rewatch, so the shell must answer for them too.
   const SHARE_ROUTE_RE = /^\/r\/[A-Za-z0-9_-]{8,32}$/;
+  // Documentation site routes (/docs and /docs/<slug>): indexed pages whose
+  // content is rendered by the client route src/docs/DocsPage.tsx.
+  const DOCS_ROUTE_RE = /^\/docs(?:\/[a-z0-9-]+)?$/;
   // app.get also answers HEAD (Express sends the headers without the body).
   app.get(/.*/, (req, res, next) => {
     if (req.path.startsWith('/api')) return next();
     setCdnCache(res, CDN.shell);
     const route = req.path.length > 1 ? req.path.replace(/\/+$/, '') : req.path;
     const isShare = SHARE_ROUTE_RE.test(route);
-    if (!INDEXED_ROUTES.has(route) && !NOINDEX_ROUTES.has(route) && !isShare) {
+    const isDocs = DOCS_ROUTE_RE.test(route);
+    if (!INDEXED_ROUTES.has(route) && !NOINDEX_ROUTES.has(route) && !isShare && !isDocs) {
       res.status(404).type('html').send(NOT_FOUND_HTML);
       return;
     }
     if (NOINDEX_ROUTES.has(route) || isShare) res.setHeader('X-Robots-Tag', 'noindex');
-    res.type('html').send(shellByRoute.get(route) ?? shellHtml);
+    res.type('html').send(shellByRoute.get(route) ?? (isDocs ? canonicalShell(route) : shellHtml));
   });
 } else if (!dev && RUN_WEB) {
   console.warn(
@@ -558,7 +559,7 @@ if (RUN_GAME) {
   setFriendPresenceSource(linedApi.accountPresence);
   // Let the token-gated metrics API report live concurrency too (one-call /report).
   setLiveCountsSource(liveCounts);
-  // A game server (docs/MULTI-SERVER.md) reports its load so the main server can
+  // A game server (/docs/multi-server) reports its load so the main server can
   // place matches here. No-op on any other role.
   startNodeHeartbeat(() => {
     const counts = linedApi.liveCounts();

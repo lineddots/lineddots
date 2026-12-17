@@ -163,7 +163,7 @@ const NETCODE_DIAG = process.env.NETCODE_DIAG === '1';
 // Identifies this server process in the shared live-room directory: the
 // supervisor can run two at once (the active one plus a drained, older one).
 const SLOT_ID = `${process.pid}-${Math.random().toString(36).slice(2, 10)}`;
-// Where this host sits in a multi-region deployment (docs/MULTI-SERVER.md).
+// Where this host sits in a multi-region deployment (/docs/multi-server).
 // LINED_PUBLIC_URL is how a browser reaches this host; with it set, a room
 // published here can be joined from any other node sharing the store. Leave both
 // unset for the single-server default, where rooms are local-only.
@@ -908,7 +908,7 @@ export function kickAccount(playerId: string, reason = 'banned'): void {
   kickAccountSockets?.(playerId, reason);
 }
 
-// A public match placed by the main server (docs/MULTI-SERVER.md): the main
+// A public match placed by the main server (/docs/multi-server): the main
 // server asks this machine to create the room, then tells the browser to open
 // its match socket here. Registered by attachLinedWs; null before the socket
 // attaches (and in unit tests that only import the database/room helpers).
@@ -1179,7 +1179,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     }
   };
 
-  // ── Transport seam (UDP plan Phase 1 — docs/NETCODE-UDP-PLAN.md §4) ────
+  // ── Transport seam (UDP plan Phase 1 — /docs/netcode-udp-plan §4) ─────
   // The two hot, loss-tolerant message types — `pos` up, `state` down — cross
   // this seam instead of touching the WebSocket directly. Both are idempotent
   // absolute state, so a lost frame needs no recovery: the next one fully
@@ -2285,7 +2285,7 @@ export function attachLinedWs(wss: WebSocketServer) {
   //  • the same host — the supervisor keeps the previous app version alive until
   //    its last match ends. Show it so a running match does not vanish, but it
   //    cannot be joined: a join would land on the wrong process.
-  //  • a different host — multi-region (docs/MULTI-SERVER.md). The row names
+  //  • a different host — multi-region (/docs/multi-server). The row names
   //    the node's public origin, so the browser opens its match socket there.
   //    That room is joinable from here.
   type LobbyEntry = {
@@ -4503,7 +4503,7 @@ export function attachLinedWs(wss: WebSocketServer) {
           const capacity = clampInt(msg.capacity, 2, DEFAULT_CAPACITY, DEFAULT_CAPACITY);
           const label =
             isPublic ? `${record.name}'s Lobby` : `${record.name}'s Private Match`;
-          // Multi-server (docs/MULTI-SERVER.md): a PUBLIC match is placed on a
+          // Multi-server (/docs/multi-server): a PUBLIC match is placed on a
           // game server when one is registered, and this node tells the browser
           // which hostname to open the match socket on. A private room stays
           // here, because its invite code is only known to this node.

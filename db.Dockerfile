@@ -9,7 +9,7 @@
 #
 # That hostname is a TCP hostname, not a web one: Cloudflare Tunnel carries raw
 # TCP when the public hostname's service is TCP. A client reaches it through
-# `cloudflared access tcp` (section “Reaching the database” in docs/CONTAINERS.md).
+# `cloudflared access tcp` (section “Reaching the database” in /docs/containers).
 # The password still guards the door — PostgreSQL asks for it from every client
 # that does not come from the container's own loopback.
 

@@ -145,7 +145,7 @@ CREATE TABLE IF NOT EXISTS lined_season_progress (
 
 // Additive progression columns. SQLite has no `ADD COLUMN IF NOT EXISTS`, and we
 // run no migration framework, so guard each add against the live schema
-// (docs/progression.md §2). Safe to run on every boot.
+// (/docs/progression §2). Safe to run on every boot.
 function ensureColumns() {
   const cols = new Set(
     (sqlite.prepare(`PRAGMA table_info(lined_stats)`).all() as { name: string }[]).map(
@@ -3889,7 +3889,7 @@ export function listOtherLiveRooms(slot: string, now: number = Date.now()): Live
 }
 
 // ── Node registry (main server + game servers) ──────────────────────────────
-// A game server (`LINED_ROLE=game`, docs/MULTI-SERVER.md) reports its load here
+// A game server (`LINED_ROLE=game`, /docs/multi-server) reports its load here
 // every 5 s. The main server reads the live rows, places each public match on
 // the machine with the most free slots, and tells the browser which hostname to
 // open the match socket on. A row expires NODE_TTL_MS after its last beat, so a

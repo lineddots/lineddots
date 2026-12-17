@@ -127,7 +127,7 @@ export const sqlite = open();
 
 // Additive column migration. SQLite has no `ADD COLUMN IF NOT EXISTS` and there is
 // no migration framework, so every add is guarded by a schema read. Two machines
-// can boot on the same fresh store at the same moment (docs/MULTI-SERVER.md):
+// can boot on the same fresh store at the same moment (/docs/multi-server):
 // both read the old schema and both run the ALTER. The loser gets "duplicate
 // column" (Postgres: "already exists"), which is the state it wanted, so it
 // carries on instead of failing to start.

@@ -1,5 +1,5 @@
 import { clientIp } from '../../security';
-// REST surface of the v3 economy (docs/economy.md §10). Mounted at /api.
+// REST surface of the v3 economy (/docs/economy §10). Mounted at /api.
 // Cookie auth (the account id IS the identity); every write is rate-limited and
 // runs in one DB transaction (economy.ts / market.ts / trades.ts).
 

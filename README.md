@@ -69,12 +69,12 @@ short version:
 | **Tick-stamped motion** | Uploads carry the client's own 64 Hz sim tick, so frame pacing and send bursts can't stretch or compress a player's movement. The server plays each sender's timeline back at `now − playout`, where playout covers the 95th percentile of that sender's recent arrival lateness plus one tick (interpolated, with a short capped bridge for the rare late sample). The **same resampled pose** goes into the snapshot and lag-comp history, so render == rewind *by construction*. |
 | **Lag compensation** | Shots carry the shooter's `renderTime`; the server rewinds every hitbox to exactly what was on the shooter's screen (favor-the-shooter, clamped at **500 ms**). |
 | **Interpolation** | Remotes render behind the server clock by a **ping-aware** delay, sized from the 95th percentile of snapshot age (55–220 ms) and eased rather than snapped on roster changes — never driven by the arrival time of any single packet. The legacy roster-scaled schedule (110 ms @ 2p → 170 ms @ 8p) is still available with `?interp=fixed`. Dead-reckoning covers brief loss. |
-| **Transport** | WebSocket with `TCP_NODELAY`; snapshots are skipped while a viewer socket has more than 1 KiB queued, so a backed-up link drains toward fresh truth. Behind it sits an unreliable **transport seam** (`sendUnreliable` / `onUnreliableBytes`, both sides) that's already in the main line — a WebTransport datagram channel is built and locally E2E-verified on branch `netcode/udp-webtransport`, gated on UDP ingress ([the plan](docs/NETCODE-UDP-PLAN.md)). |
+| **Transport** | WebSocket with `TCP_NODELAY`; snapshots are skipped while a viewer socket has more than 1 KiB queued, so a backed-up link drains toward fresh truth. Behind it sits an unreliable **transport seam** (`sendUnreliable` / `onUnreliableBytes`, both sides) that's already in the main line — a WebTransport datagram channel is built and locally E2E-verified on branch `netcode/udp-webtransport`, gated on UDP ingress ([the plan](https://lineddots.win/docs/netcode-udp-plan)). |
 | **Headroom** | [`scripts/netcode-stress.ts`](scripts/netcode-stress.ts) drives any rooms × players (30 × 8 by default) against one server at a full 64 Hz of position uploads, reporting RTT percentiles alongside the server's own tick cadence; `loopLagMs` on `/api/live` is the always-on event-loop health gauge. |
 
-Deep dives: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) ·
-[`docs/NETCODE-UDP-PLAN.md`](docs/NETCODE-UDP-PLAN.md) ·
-[`docs/NETCODE-TCP-LOAD.md`](docs/NETCODE-TCP-LOAD.md)
+Deep dives: [Architecture](https://lineddots.win/docs/architecture) ·
+[Netcode: the UDP-transport ceiling](https://lineddots.win/docs/netcode-udp-plan) ·
+[TCP snapshot load testing](https://lineddots.win/docs/netcode-tcp-load)
 
 ---
 
@@ -176,7 +176,7 @@ the Docker path while `lined` is not installed yet.
 
 The dev server proxies `/api` and `/ws/lined` to the game server, so the browser
 always talks to a **single origin** — exactly like production. Open
-<http://localhost:5173> and hit **Enter the arena**.
+<http://localhost:5173> and choose **Play free in browser**.
 
 You can also run them separately: `lined run dev:web` and `lined run dev:server`.
 
@@ -199,16 +199,16 @@ In production the main image (default port `8787`) serves the built client from
 `dist/`, the site and game APIs under `/api`, and the game socket at `/ws/lined`
 — all on one port. For auth, player, economy, moderation, chat and replays, run
 the split stack in [`docker-compose.yml`](docker-compose.yml) (see
-[`docs/CONTAINERS.md`](docs/CONTAINERS.md)). Put any TLS terminator / reverse
+[the split stack](https://lineddots.win/docs/containers)). Put any TLS terminator / reverse
 proxy / CDN in front of it; the WebSocket rides the same origin. See
-[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for the Railway + Cloudflare setup
+[Deployment](https://lineddots.win/docs/deployment) for the Railway + Cloudflare setup
 the live site runs on.
 
 To split the system across containers — site, sign-in, player data, economy,
 moderation, chat, replays, two match servers and the database, each on its own
 subdomain behind its own Cloudflare tunnel — run
 [`docker-compose.yml`](docker-compose.yml) and follow
-[`docs/CONTAINERS.md`](docs/CONTAINERS.md). Each service has its own image: the
+[the split stack](https://lineddots.win/docs/containers). Each service has its own image: the
 site uses the main image, the other app containers each build from
 [`service.Dockerfile`](service.Dockerfile), the match server uses
 [`game.Dockerfile`](game.Dockerfile), and the database uses
@@ -303,7 +303,8 @@ lined/
 ├─ lined.config.ts        # React + Tailwind plugins; dev proxy for /api + /ws
 ├─ src/
 │  ├─ main.tsx            # React root + router (/ and /play)
-│  ├─ pages/Landing.tsx   # marketing / controls splash
+│  ├─ pages/              # Landing, Download, Chat, Verdict, SharedReplay + CSS
+│  ├─ docs/               # the docs site (content + renderer, rendered at /docs)
 │  ├─ LinedClient.tsx  # the game client: canvas mount, HUD, menus, lobby
 │  ├─ AdminDashboard.tsx  # /admin — metrics, players, feedback moderation
 │  └─ game/               # the Three.js engine (framework-agnostic)
@@ -328,7 +329,9 @@ lined/
 │  ├─ stats.ts, leaderboard.ts, ranked.ts, challenge.ts
 ├─ scripts/               # netcode load/stress harnesses
 ├─ public/                # models, sounds, og-image, robots.txt, sitemap.xml
-└─ docs/                  # architecture + netcode + ops docs (see below)
+├─ native/                # native Windows client (C++ / Win32 / Direct3D 11)
+├─ antivirus/             # Lined Guard: Windows antivirus app and engine source
+└─ tests/                 # security and integrity test suite
 ```
 
 The modules under `src/game/` that the server imports (`arena-data`,
@@ -339,18 +342,24 @@ owns spawns, tunables, and the wire format without pulling in a renderer.
 
 ## Documentation
 
+The docs are pages on the site at **[lineddots.win/docs](https://lineddots.win/docs)** — the Markdown lives in `src/docs/content/` and renders through `/docs/<slug>`.
+
 | Doc | What's inside |
 | --- | --- |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | How the pieces fit: engine modules, netcode, lag compensation, anti-cheat boundary, wire protocol. |
-| [`docs/NETCODE-UDP-PLAN.md`](docs/NETCODE-UDP-PLAN.md) | The TCP head-of-line ceiling and the WebTransport/QUIC migration (phases, status, host constraints). |
-| [`docs/NETCODE-TCP-LOAD.md`](docs/NETCODE-TCP-LOAD.md) | Load-harness methodology + the baselines the netcode is held to. |
-| [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Production setup: Railway origin + Cloudflare CDN in front. |
-| [`docs/CONTAINERS.md`](docs/CONTAINERS.md) | Split stack: one container and one Cloudflare tunnel per part, each on its own subdomain. |
-| [`docs/ADMIN-METRICS-API.md`](docs/ADMIN-METRICS-API.md) | Token-gated read-only metrics API for dashboards/monitoring. |
-| [`docs/progression.md`](docs/progression.md) | XP / levels / credits / unlock design. |
-| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Where this is going. |
-| [`docs/distribution-kit.md`](docs/distribution-kit.md) | Launch kit: portal listings, embeds, store copy. |
-| [`docs/lined-plan.md`](docs/lined-plan.md) | The original design doc (some of it aspirational). |
+| [Repository overview](https://lineddots.win/docs/overview) | What Lined is, the repo map, stack and commands. |
+| [Contributing and development](https://lineddots.win/docs/contributing) | Setup, hard rules, checks, tests and license terms. |
+| [Architecture](https://lineddots.win/docs/architecture) | Engine modules, netcode, lag compensation, anti-cheat boundary, wire protocol. |
+| [Gameplay, weapons and rules](https://lineddots.win/docs/gameplay) | Health, loadouts, characters, movement, modes and maps. |
+| [3D engine and simulation](https://lineddots.win/docs/game-engine) | Rendering, movement, weapons, bots, effects, audio, cosmetics and replays. |
+| [Client app and interface](https://lineddots.win/docs/client-app) | Routes, menus, HUD, settings, themes, admin and accessibility. |
+| [Server, API and data](https://lineddots.win/docs/server-api) | Process parts, HTTP APIs, game socket, store, accounts and services. |
+| [Anti-cheat and security](https://lineddots.win/docs/anticheat-security) | Server authority, guards, session verification, Verdict, gates and web security. |
+| [Maps and editor](https://lineddots.win/docs/maps-editor) · [Community maps](https://lineddots.win/docs/community-maps) | Arenas, themes, the browser editor and the map JSON format. |
+| [Progression](https://lineddots.win/docs/progression) · [Economy](https://lineddots.win/docs/economy) | XP, Career Road, challenges, season track; items, cases, market, trades. |
+| [Netcode UDP plan](https://lineddots.win/docs/netcode-udp-plan) · [TCP load](https://lineddots.win/docs/netcode-tcp-load) | The TCP ceiling and the WebTransport plan; load harness baselines. |
+| [Deployment](https://lineddots.win/docs/deployment) · [Split stack](https://lineddots.win/docs/containers) · [Multi-server](https://lineddots.win/docs/multi-server) · [Toolchain](https://lineddots.win/docs/toolchain-build) | How it ships and runs. |
+| [Native client](https://lineddots.win/docs/native-client) · [Lined Guard](https://lineddots.win/docs/lined-guard) | The Windows client and the Windows antivirus in this repo. |
+| [Roadmap](https://lineddots.win/docs/roadmap) · [Launch kit](https://lineddots.win/docs/distribution-kit) · [Original plan](https://lineddots.win/docs/lined-plan) | History, launch material and where this is going. |
 
 ---
 

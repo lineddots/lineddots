@@ -83,6 +83,6 @@ RUN chmod 755 /usr/local/bin/lined-entrypoint
 ENTRYPOINT ["lined-entrypoint"]
 EXPOSE 8787
 # The supervisor owns the port and swaps releases in place. Live matches finish
-# on the process that hosts them; draining (see docs/MULTI-SERVER.md) sends new
+# on the process that hosts them; draining (see /docs/multi-server) sends new
 # matches elsewhere before a deploy.
 CMD ["linedx", "server/index.ts"]

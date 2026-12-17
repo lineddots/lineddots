@@ -1,8 +1,9 @@
 # Lined — working notes for Claude
 
 Browser railgun FPS. Three.js 0.184 (WebGL) client + React 19 / Tailwind 4 UI, a
-`lined`-run `ws` server, SQLite. Live at lineddots.up.railway.app on Railway. Architecture: `docs/ARCHITECTURE.md`.
-Roadmap: `docs/ROADMAP.md`.
+`lined`-run `ws` server, SQLite. Live at lineddots.up.railway.app on Railway.
+Architecture: https://lineddots.win/docs/architecture. Roadmap: https://lineddots.win/docs/roadmap.
+The docs pages live in `src/docs/` and render at `/docs` (content in `src/docs/content/`).
 
 ## Commands
 - `lined run dev` — `lined` dev server + game server (`linedx --watch server/index.ts`).

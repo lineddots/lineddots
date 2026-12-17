@@ -239,7 +239,7 @@ adminRouter.post('/grant', (req, res) => {
   res.json({ ok: true, username: target.username, admin: value });
 });
 
-// ── Economy (docs/economy.md §7) ─────────────────────────────────────────────
+// ── Economy (/docs/economy §7) ───────────────────────────────────────────────
 // Resolve `player` (username, case-insensitive; or an account id) to an account.
 function resolvePlayer(v: unknown): AccountInfo | undefined {
   const s = cleanUsername(v);
@@ -732,7 +732,7 @@ adminRouter.post('/matches/:id/end', (req, res) => {
   res.json({ ok: true });
 });
 
-// ── Game servers (docs/MULTI-SERVER.md) ────────────────────────────────────
+// ── Game servers (/docs/multi-server) ──────────────────────────────────────
 // The machines that run matches, from the shared node registry. A drain keeps
 // the matches already running on a machine and stops the main server placing
 // new ones there, which is how a machine is emptied before an update. A capacity

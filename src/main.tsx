@@ -31,6 +31,9 @@ const SharedReplay = lazy(() => import('./pages/SharedReplay'));
 // Player mailbox (/mail). Own chunk: a player who never opens their mail never
 // downloads it.
 const MailPage = lazy(() => import('./mail/MailPage'));
+// Documentation site (/docs): Markdown content rendered by src/docs/DocsPage.tsx.
+// Its own chunk so the landing page never downloads the docs text.
+const DocsPage = lazy(() => import('./docs/DocsPage'));
 
 // Full-screen fallback while a route chunk downloads. Same deck ground as the
 // pages either side of it (no flash), the crosshair mark from the favicon /
@@ -176,6 +179,22 @@ createRoot(document.getElementById('root')!).render(
         element={
           <Suspense fallback={<Loading />}>
             <MailPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/docs"
+        element={
+          <Suspense fallback={<Loading />}>
+            <DocsPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/docs/:slug"
+        element={
+          <Suspense fallback={<Loading />}>
+            <DocsPage />
           </Suspense>
         }
       />

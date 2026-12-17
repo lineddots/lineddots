@@ -14,7 +14,7 @@ name: Containers
 #   ghcr.io/lineddots/lined-db        db.Dockerfile       — PostgreSQL + tunnel
 #
 # GitHub's "Packages" list shows published images, not running containers: one
-# package per service. See docs/CONTAINERS.md for the mapping.
+# package per service. See the docs page /docs/containers for the mapping.
 #
 # The game image starts FROM the published toolchain image, so it is built only
 # once that image exists; a push that changes the toolchain waits for the
@@ -25,7 +25,6 @@ on:
     branches: [master]
     paths-ignore:
       - 'design/**'
-      - 'docs/**'
       - '**/*.md'
   workflow_run:
     workflows: [Toolchain]
