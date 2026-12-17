@@ -39,6 +39,7 @@ import {
   serviceOrigins,
 } from './security';
 import { attackGate, attackRouter, startAttackAutoDetector } from './attack-mode';
+import { sessionGuardGate, sessionGuardRouter } from './session-guard';
 import { markdownNegotiation } from './markdown';
 import { apiCatalogRouter, discoveryLinkHeaders } from './api-catalog';
 import { agentEndpointsRouter } from './agent-endpoints';
@@ -252,6 +253,8 @@ app.use(jsonBody);
 if (RUN_WEB) {
   // Under-attack challenge endpoints + the browser-side solver (server/attack-mode.ts).
   app.use(attackRouter);
+  // Session guard: client behaviour beacons + Armed-mode proof-of-work check.
+  app.use(sessionGuardRouter);
   // The switch can also work itself from page-request rate. Manual toggles always
   // win, and ATTACK_AUTO=0 disables the detector without disabling the mode.
   startAttackAutoDetector();
@@ -391,6 +394,9 @@ if (RUN_WEB) {
   // Under-attack mode gates every page route registered after this point — the
   // content/support/profile pages and the SPA shell — before they render.
   app.use(attackGate);
+  // Session guard Armed mode: a flagged browser session gets a proof-of-work
+  // interstitial here until it solves one. APIs and the game socket are not gated.
+  app.use(sessionGuardGate);
 
   // Server-rendered content pages for search (server/seo-pages.ts) and public
   // player profiles (server/profile-pages.ts).

@@ -532,7 +532,7 @@ attackRouter.post('/api/attack/verify', (req, res) => {
 // a pass. Answered 503 like Cloudflare's own interstitial: caches, crawlers and
 // retry-happy clients back off instead of treating it as real content.
 
-const STATIC_PATH_RE =
+export const STATIC_PATH_RE =
   /^\/(?:assets|fonts|models|sounds|audio|textures|images)\/|\.(?:js|mjs|css|png|jpe?g|webp|avif|svg|gif|ico|woff2?|ttf|glb|gltf|bin|hdr|ktx2|ogg|mp3|wav|map|txt|xml|webmanifest)$/i;
 
 export const attackGate: RequestHandler = (req, res, next) => {

@@ -267,6 +267,25 @@ eval, unknown host). These become `page-script` / `page-connect` lines in the
 same anti-cheat feed. They are untrusted browser evidence, so they add 0 points
 and never trigger automatic kicks or bans on their own.
 
+**Session verification** (`server/session-guard.ts`, `src/session-guard.ts`) —
+a Precursor-style, continuous check of the whole browser visit instead of one
+event. The client script listens passively to pointer, key timing, wheel and
+visibility, counts animation frames and untrusted events, and posts one
+aggregate window every 12 s to `/api/session-guard/beacon` (counts and timing
+only; never key values, coordinates or page content). The server keeps a
+bounded per-session record (signed `lined_sg` cookie, 30 min sliding) and
+scores it 0–100: WebDriver +50, synthetic events +55, robotic pointer up to
++40, robotic keyboard up to +35, long passive visible windows up to +10.
+Three modes, set by `SESSION_GUARD` (default `monitor`) or live in admin →
+Anti-cheat: **Off** records nothing, **Monitor** only lists and scores
+sessions, and **Armed** adds a 0-point `session-bot` line for a session that
+reaches 50 and gates that session's next page loads with a proof-of-work
+interstitial (`/session-guard.js`, `/api/session-guard/challenge|verify`,
+signed `lined_sg_pass` cookie for 30 min). APIs and the game socket are never
+gated, and monitor mode never shows the check. Like CSP reports these flags are
+untrusted browser evidence (0 enforcement points); a client can omit or fake
+the script, so this is not a security boundary.
+
 ### Player verdicts (`server/verdict.ts`, `/verdict`)
 
 The detector makes the call automatically; Verdict is the player-side review of

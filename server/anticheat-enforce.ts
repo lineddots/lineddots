@@ -44,10 +44,13 @@ export const DETECTION_POINTS: Record<DetectionKind, number> = {
   'frag-rate': 7,
   'msg-flood': 3,
   'chat-rate': 2,
-  // Client-side page reports (CSP) are browser-submitted evidence, not a server
-  // guard: anyone can forge a POST, so they never add points toward a kick/ban.
+  // Client-side page reports (CSP) and session-guard flags are browser-submitted
+  // evidence, not a server guard: anyone can forge a POST, so they never add
+  // points toward a kick/ban. A session-guard flag only drives its own Armed-mode
+  // interstitial for that browser session.
   'page-script': 0,
   'page-connect': 0,
+  'session-bot': 0,
 };
 
 const ENV_ENABLED = (process.env.ANTICHEAT_ENFORCE ?? '').trim().toLowerCase() !== 'off';

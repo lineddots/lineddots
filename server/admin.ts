@@ -61,6 +61,12 @@ import {
 } from './admin-metrics';
 import { adminEndMatch, adminKickFromMatch, adminUpdateMatch, kickAccount, liveAdminMatches } from './lined-game';
 import { anticheatSnapshot } from './anticheat';
+import {
+  sessionGuardDefault,
+  sessionGuardSnapshot,
+  setSessionGuardMode,
+  type SessionGuardMode,
+} from './session-guard';
 import { enforcementDefault, enforcementSnapshot, setEnforcementEnabled } from './anticheat-enforce';
 import { analysePlayer } from './player-analysis';
 import { attackModeState, setAttackMode } from './attack-mode';
@@ -867,6 +873,7 @@ adminRouter.get('/metrics/anticheat', (req, res) => {
     anticheat: {
       ...anticheatSnapshot(Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : undefined),
       enforcement: { ...enforcementSnapshot(), default: enforcementDefault() },
+      sessionGuard: sessionGuardSnapshot(),
     },
   });
 });
@@ -891,6 +898,29 @@ adminRouter.post('/anticheat/enforcement', (req, res) => {
     ip: clientIp(req),
   });
   res.json({ ok: true, enabled: on, enforcement: enforcementSnapshot() });
+});
+
+// Session verification mode (server/session-guard.ts): Off / Monitor / Armed.
+// Session-only (token auth denied), audit-logged, resets to SESSION_GUARD on
+// restart. Switching to Armed also logs already-flagged sessions to the feed.
+adminRouter.post('/anticheat/session-guard', (req, res) => {
+  if (denyToken(req, res)) return;
+  const body = req.body as { mode?: unknown } | undefined;
+  const mode = body?.mode;
+  if (mode !== 'off' && mode !== 'monitor' && mode !== 'armed') {
+    res.status(400).json({ error: 'mode_required' });
+    return;
+  }
+  const next = setSessionGuardMode(mode as SessionGuardMode);
+  const admin = (req as unknown as AdminRequest).admin;
+  logEvent({
+    event: 'anticheat.session_guard_mode',
+    actorId: admin.id,
+    actorName: admin.username,
+    detail: { mode: next, default: sessionGuardDefault() },
+    ip: clientIp(req),
+  });
+  res.json({ ok: true, mode: next, sessionGuard: sessionGuardSnapshot() });
 });
 
 // Player analysis: one account's cheat-suspicion profile (aim, K/D, headshot

@@ -4,6 +4,7 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import './index.css';
 import Landing from './pages/Landing';
 import { installWebMcpTools } from './webmcp';
+import { installSessionGuard } from './session-guard';
 import Download from './pages/Download';
 
 // Code-split the game client: it drags in the whole Three.js engine (~1MB), and
@@ -63,6 +64,8 @@ const Loading = () => (
 // WebMCP: if this browser exposes document.modelContext, publish the read-only
 // Lined tools to it. A no-op everywhere else (see src/webmcp.ts).
 installWebMcpTools();
+// Continuous session behaviour reporter for the bot check (server/session-guard.ts).
+installSessionGuard();
 
 createRoot(document.getElementById('root')!).render(
   <BrowserRouter>

@@ -20,7 +20,8 @@ type DetectionKind =
   | 'msg-flood'
   | 'chat-rate'
   | 'page-script'
-  | 'page-connect';
+  | 'page-connect'
+  | 'session-bot';
 
 const KIND_LABEL: Record<DetectionKind, string> = {
   'fire-rate': 'Fire rate',
@@ -31,6 +32,7 @@ const KIND_LABEL: Record<DetectionKind, string> = {
   'chat-rate': 'Chat rate',
   'page-script': 'Blocked script',
   'page-connect': 'Blocked connection',
+  'session-bot': 'Automation session',
 };
 const KINDS = Object.keys(KIND_LABEL) as DetectionKind[];
 
@@ -81,6 +83,44 @@ type Enforcement = {
   recent: EnforcementEvent[];
 };
 
+type GuardMode = 'off' | 'monitor' | 'armed';
+
+type GuardSession = {
+  accountId: string | null;
+  name: string;
+  firstSeen: number;
+  lastSeen: number;
+  beacons: number;
+  score: number;
+  flagged: boolean;
+  page: string;
+  signals: Record<string, number>;
+  passedUntil: number;
+};
+
+type SessionGuard = {
+  now: number;
+  mode: GuardMode;
+  default: GuardMode;
+  threshold: number;
+  powBits: number;
+  windowMs: number;
+  total: number;
+  flagged: number;
+  sessions: GuardSession[];
+};
+
+const GUARD_MODES: readonly GuardMode[] = ['off', 'monitor', 'armed'];
+const GUARD_MODE_LABEL: Record<GuardMode, string> = { off: 'Off', monitor: 'Monitor', armed: 'Armed' };
+const GUARD_SIGNAL_LABEL: Record<string, string> = {
+  webdriver: 'WebDriver',
+  synthetic: 'Synthetic events',
+  'robotic-pointer': 'Robotic pointer',
+  'robotic-keyboard': 'Robotic keys',
+  passive: 'Passive',
+};
+const GUARD_SIGNAL_KEYS = Object.keys(GUARD_SIGNAL_LABEL);
+
 type Anticheat = {
   now: number;
   total: number;
@@ -94,6 +134,7 @@ type Anticheat = {
   persisted: boolean;
   keepMs: number;
   enforcement: Enforcement;
+  sessionGuard: SessionGuard;
 };
 
 const SIGNAL_CLS: Record<DetectionKind, string> = {
@@ -105,6 +146,7 @@ const SIGNAL_CLS: Record<DetectionKind, string> = {
   'chat-rate': 'text-[var(--adm-ink-3)]',
   'page-script': 'text-[var(--adm-bad,#e5645c)]',
   'page-connect': 'text-[var(--adm-warn,#d9a441)]',
+  'session-bot': 'text-[var(--adm-warn,#d9a441)]',
 };
 
 export function AnticheatTab({ onOpen }: { onOpen?: (player: string) => void }) {
@@ -112,6 +154,7 @@ export function AnticheatTab({ onOpen }: { onOpen?: (player: string) => void }) 
   const [error, setError] = useState('');
   const [kind, setKind] = useState<'all' | DetectionKind>('all');
   const [switching, setSwitching] = useState(false);
+  const [guardSaving, setGuardSaving] = useState(false);
   // The feed is live, so poll while the tab is open. The current tick lives in
   // a ref so the header's Refresh button shares one code path and one interval.
   const tickRef = useRef<() => void>(() => {});
@@ -158,6 +201,24 @@ export function AnticheatTab({ onOpen }: { onOpen?: (player: string) => void }) 
     tickRef.current();
   };
 
+  // Session verification mode: Off / Monitor / Armed (server/session-guard.ts).
+  const setGuardMode = async (mode: GuardMode) => {
+    if (guardSaving || snap?.sessionGuard.mode === mode) return;
+    setGuardSaving(true);
+    const r = await postJSON<{ ok: boolean; sessionGuard: SessionGuard }>(
+      '/api/admin/anticheat/session-guard',
+      { mode },
+    );
+    setGuardSaving(false);
+    if (!r) {
+      setError('Could not change session verification mode. Try again.');
+      return;
+    }
+    setError('');
+    setSnap((s) => (s ? { ...s, sessionGuard: r.sessionGuard } : s));
+    tickRef.current();
+  };
+
   const shown = useMemo(
     () => (snap ? snap.detections.filter((d) => kind === 'all' || d.kind === kind) : []),
     [snap, kind],
@@ -173,6 +234,7 @@ export function AnticheatTab({ onOpen }: { onOpen?: (player: string) => void }) 
   }
 
   const last = snap.detections[0];
+  const sg = snap.sessionGuard;
   return (
     <div className='grid gap-3'>
       <div className='grid grid-cols-2 gap-3 xl:grid-cols-4'>
@@ -268,6 +330,114 @@ export function AnticheatTab({ onOpen }: { onOpen?: (player: string) => void }) 
       </Plate>
 
       <Plate
+        title='Session verification'
+        sub={`Continuous client-side behaviour check, in the style of Cloudflare Precursor. Off stops collection; Monitor only records and scores browser sessions; Armed also challenges a flagged session (score ${sg.threshold}+) with a proof-of-work interstitial on page loads.`}
+        flush
+        right={
+          <div className='flex flex-wrap gap-1' role='group' aria-label='Session verification mode'>
+            {GUARD_MODES.map((m) => (
+              <button
+                key={m}
+                type='button'
+                className='adm-chip'
+                aria-pressed={sg.mode === m}
+                disabled={guardSaving}
+                data-field={`session-guard-${m}`}
+                onClick={() => void setGuardMode(m)}
+              >
+                {GUARD_MODE_LABEL[m]}
+              </button>
+            ))}
+          </div>
+        }
+      >
+        <div className='flex flex-wrap items-center gap-2 border-b border-[var(--adm-line)] px-4 py-2.5 text-[12px] text-[var(--adm-ink-2)]'>
+          <span className='adm-chip' data-field='session-guard-mode'>
+            Mode <span className='n'>{GUARD_MODE_LABEL[sg.mode]}</span>
+          </span>
+          <span className='adm-chip'>
+            Sessions <span className='n'>{fmt(sg.total)}</span>
+          </span>
+          <span className={`adm-chip ${sg.flagged > 0 ? 'text-[var(--adm-bad,#e5645c)]' : ''}`}>
+            Flagged <span className='n'>{fmt(sg.flagged)}</span>
+          </span>
+          <span className='adm-chip'>
+            Beacon <span className='n'>{Math.round(sg.windowMs / 1000)}s</span>
+          </span>
+          <span>
+            Deployment default: <strong>{GUARD_MODE_LABEL[sg.default]}</strong> (<code>SESSION_GUARD</code>). Signals are
+            aggregate counts and timing only — no keys, pointer coordinates or page content. Flags are review-only and add
+            0 enforcement points.
+          </span>
+        </div>
+        {threadNote(error)}
+        {sg.sessions.length === 0 ? (
+          <Empty title='No sessions reported yet'>
+            {sg.mode === 'off'
+              ? 'Session verification is off. Pick Monitor to score browser sessions, or Armed to also challenge flagged ones.'
+              : 'The client script reports every few seconds from an open Lined page. Sessions show up here after the first beacon.'}
+          </Empty>
+        ) : (
+          <div className='adm-scroll max-h-[320px]'>
+            <table className='adm-table'>
+              <thead>
+                <tr>
+                  <th>Last seen</th>
+                  <th>Session</th>
+                  <th className='num'>Score</th>
+                  <th>Signals</th>
+                  <th className='num'>Beacons</th>
+                  <th>Page</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sg.sessions.map((s, i) => (
+                  <tr key={`${s.firstSeen}-${s.name}-${i}`}>
+                    <td className='whitespace-nowrap' title={new Date(s.lastSeen).toLocaleString()}>
+                      {ago(s.lastSeen, snap.now)}
+                    </td>
+                    <td className='strong'>
+                      {s.accountId && onOpen ? (
+                        <button
+                          type='button'
+                          className='text-left underline decoration-[var(--adm-line)] decoration-dotted underline-offset-2 hover:text-[var(--adm-ink)]'
+                          onClick={() => onOpen(s.name)}
+                        >
+                          {s.name}
+                        </button>
+                      ) : (
+                        s.name
+                      )}
+                      {!s.accountId && <span className='ml-1.5 text-[11px] text-[var(--adm-ink-3)]'>guest</span>}
+                    </td>
+                    <td className='num'>
+                      <span className={`adm-chip ${s.flagged ? 'text-[var(--adm-bad,#e5645c)]' : ''}`}>
+                        {fmt(s.score)} <span className='n'>/100{s.flagged ? ' · flagged' : ''}</span>
+                      </span>
+                    </td>
+                    <td>
+                      <div className='flex flex-wrap gap-1'>
+                        {GUARD_SIGNAL_KEYS.filter((k) => (s.signals[k] ?? 0) > 0).map((k) => (
+                          <span key={k} className='adm-chip'>
+                            {GUARD_SIGNAL_LABEL[k]} <span className='n'>{s.signals[k]}</span>
+                          </span>
+                        ))}
+                        {GUARD_SIGNAL_KEYS.every((k) => !(s.signals[k] ?? 0)) && (
+                          <span className='text-[var(--adm-ink-3)]'>—</span>
+                        )}
+                      </div>
+                    </td>
+                    <td className='num'>{fmt(s.beacons)}</td>
+                    <td className='text-[var(--adm-ink-2)]'>{s.page || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Plate>
+
+      <Plate
         title='Recent detections'
         sub={`Newest first · one line per player + signal per ${Math.round(snap.quietMs / 1000)}s · saved to the database for ${Math.round(snap.keepMs / 86_400_000)} days`}
         flush
@@ -291,8 +461,9 @@ export function AnticheatTab({ onOpen }: { onOpen?: (player: string) => void }) 
       >
         <div className='px-4 pb-3 text-[12px] text-[var(--adm-ink-2)]'>
           Client-side monitoring: browsers report scripts and connections blocked by the page's Content-Security-Policy
-          (injected script tags, inline handlers, eval, unknown hosts) into this feed. They are evidence for review only
-          and add 0 points toward automatic kicks or bans.
+          (injected script tags, inline handlers, eval, unknown hosts), and Armed session verification logs a flagged
+          browser session here as "Automation session". They are evidence for review only and add 0 points toward
+          automatic kicks or bans.
         </div>
         {threadNote(error)}
         {shown.length === 0 ? (
@@ -405,7 +576,7 @@ function enforcementPolicy(e: Enforcement) {
   const minutes = Math.round(e.kickWindowMs / 60_000);
   const hours = Math.round(e.windowMs / 3_600_000);
   const p = e.points;
-  return `${e.kickTrips} guard trips in ${minutes} min drop the account from its live match; ${e.banPoints} points in ${hours}h ban it (move speed ${p['move-speed']}, shot origin ${p['shot-origin']}, fire rate ${p['fire-rate']}, frag rate ${p['frag-rate']}, flood ${p['msg-flood']}, chat ${p['chat-rate']}; blocked script/connection reports are review-only, 0 points). Guests only get the guard's own drop.`;
+  return `${e.kickTrips} guard trips in ${minutes} min drop the account from its live match; ${e.banPoints} points in ${hours}h ban it (move speed ${p['move-speed']}, shot origin ${p['shot-origin']}, fire rate ${p['fire-rate']}, frag rate ${p['frag-rate']}, flood ${p['msg-flood']}, chat ${p['chat-rate']}; blocked script/connection and automation-session reports are review-only, 0 points). Guests only get the guard's own drop.`;
 }
 
 // A stale refresh shouldn't blank the table that's already on screen.
