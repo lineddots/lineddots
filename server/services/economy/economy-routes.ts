@@ -8,6 +8,7 @@ import { accountId } from '../../auth';
 import { isPlus } from '../../db';
 import { allowPost, rateKeyFor } from '../player/stats';
 import {
+  casePityOf,
   casesInfo,
   ensureOnboarded,
   equipSlot,
@@ -114,6 +115,7 @@ economyRouter.get('/cases', (req, res) => {
     ...(id ? econState(id) : { credits: 0, freeRolls: 0 }),
     dailyAvailable: !!id && next === 0, // one free standard-case open per UTC day
     nextDailyAt: next,
+    pity: id ? casePityOf(id) : {}, // per-case opens since the last Legendary+ (logged in)
   });
 });
 

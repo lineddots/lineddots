@@ -20,6 +20,7 @@ import { ALL_COSMETICS, titleGrantsFrom } from '../src/game/cosmetics';
 import { levelForXp, roadRewardKind, roadStepsBetween, type RoadStep } from '../src/game/progression';
 import {
   CASES,
+  CASE_PITY,
   CURRENT_SEASON,
   ITEM_SLOTS,
   KS_EFFECTS,
@@ -29,6 +30,7 @@ import {
   TIER_META,
   TIERS,
   UNUSUAL_EFFECTS,
+  isPityTier,
   slotAllows,
   nextUtcMidnight,
   seasonName,
@@ -158,6 +160,7 @@ CREATE TABLE IF NOT EXISTS lined_meta (
   add('equipped_items', `equipped_items TEXT NOT NULL DEFAULT '{}'`);
   add('last_spin_day', `last_spin_day TEXT NOT NULL DEFAULT ''`); // retired Daily Spin (kept: column drops need a rebuild)
   add('last_daily_case', `last_daily_case TEXT NOT NULL DEFAULT ''`);
+  add('case_pity', `case_pity TEXT NOT NULL DEFAULT '{}'`); // per-case opens since the last Legendary+ (pity)
   // Listings carry their item's def + quality (snapshot at list time) so price
   // history / suggested prices are an index range, not a scan of every sale.
   const mcols = new Set((sqlite.prepare(`PRAGMA table_info(lined_market)`).all() as { name: string }[]).map((r) => r.name));
@@ -719,9 +722,17 @@ export function defsForTier(c: CaseDef, tier: Tier, pool: ItemDef[]): { tier: Ti
   return { tier, defs: [] };
 }
 
-export function rollTier(c: CaseDef, rng: Rng = defaultRng): Tier {
-  const ppm = TIERS.map((t) => Math.round(c.odds[t] * PPM));
-  const total = ppm.reduce((a, b) => a + b, 0);
+export function rollTier(c: CaseDef, rng: Rng = defaultRng, minTier: Tier = TIERS[0]): Tier {
+  const from = TIERS.indexOf(minTier);
+  // Only the tiers at or above `minTier` keep their odds; the rest renormalise
+  // to sum to 1 (the pity guarantee uses Legendary+). Fall back to the full
+  // table if no eligible tier has odds.
+  let ppm = TIERS.map((t, i) => (i >= from ? Math.round(c.odds[t] * PPM) : 0));
+  let total = ppm.reduce((a, b) => a + b, 0);
+  if (total <= 0) {
+    ppm = TIERS.map((t) => Math.round(c.odds[t] * PPM));
+    total = ppm.reduce((a, b) => a + b, 0);
+  }
   let r = rng(total);
   for (let i = 0; i < TIERS.length; i++) {
     if (r < ppm[i]) return TIERS[i];
@@ -772,10 +783,10 @@ export function rollQualities(def: ItemDef, tier: Tier, rng: Rng = defaultRng): 
 }
 
 export type CaseRoll = { tier: Tier; def: ItemDef; quality: Quality[]; attrs: ItemAttrs };
-export function rollCase(c: CaseDef, rng: Rng = defaultRng): CaseRoll | null {
+export function rollCase(c: CaseDef, rng: Rng = defaultRng, minTier?: Tier): CaseRoll | null {
   const pool = poolFor(c);
   if (pool.length === 0) return null;
-  const rolled = defsForTier(c, rollTier(c, rng), pool);
+  const rolled = defsForTier(c, rollTier(c, rng, minTier ?? TIERS[0]), pool);
   if (rolled.defs.length === 0) return null;
   const def = pick(rolled.defs, rng);
   return { tier: rolled.tier, def, ...rollQualities(def, rolled.tier, rng) };
@@ -785,8 +796,28 @@ export function rollCase(c: CaseDef, rng: Rng = defaultRng): CaseRoll | null {
 export type CasePay = 'credits' | 'roll' | 'daily';
 
 export type CaseOpenResult =
-  | { ok: true; item: ItemInstanceWire; tier: Tier; credits: number; freeRolls: number; usedRoll: boolean; pay: CasePay; nextDailyAt: number }
+  | { ok: true; item: ItemInstanceWire; tier: Tier; credits: number; freeRolls: number; usedRoll: boolean; pay: CasePay; nextDailyAt: number; pity: number; pityHit: boolean }
   | { ok: false; error: 'guest' | 'unknown_case' | 'insufficient' | 'no_rolls' | 'roll_not_allowed' | 'empty_pool' | 'daily_used'; nextDailyAt?: number };
+
+// Pity: per case, the number of opens since the last Legendary-or-better drop.
+// Stored as a JSON map in lined_stats.case_pity. Once it reaches
+// CASE_PITY.limit - 1 the next open is guaranteed Legendary or better.
+export type CasePity = Partial<Record<CaseId, number>>;
+
+function pityMap(playerId: string): CasePity {
+  const raw = (q(`SELECT case_pity FROM lined_stats WHERE player_id = ?`).get(playerId) as { case_pity?: string } | undefined)?.case_pity;
+  const parsed = json<Record<string, unknown>>(raw, {});
+  const out: CasePity = {};
+  for (const c of CASES) {
+    const v = Number(parsed[c.id] ?? 0);
+    out[c.id] = Number.isFinite(v) ? Math.min(CASE_PITY.limit - 1, Math.max(0, Math.floor(v))) : 0;
+  }
+  return out;
+}
+
+export function casePityOf(playerId: string): CasePity {
+  return playerId ? pityMap(playerId) : {};
+}
 
 const lastDailyCase = (playerId: string): string =>
   (q(`SELECT last_daily_case FROM lined_stats WHERE player_id = ?`).get(playerId) as { last_daily_case: string } | undefined)?.last_daily_case ?? '';
@@ -818,8 +849,13 @@ export function openCase(
       if (pay === 'roll' && st.freeRolls < 1) return { ok: false, error: 'no_rolls' };
       if (pay === 'daily' && lastDailyCase(playerId) === utcDayKey(now)) return { ok: false, error: 'daily_used', nextDailyAt: nextUtcMidnight(now) };
     } else if (st.credits < c.cost) return { ok: false, error: 'insufficient' };
-    const roll = rollCase(c);
+    const pity = casePityOf(playerId);
+    const misses = pity[c.id] ?? 0;
+    const pityHit = misses + 1 >= CASE_PITY.limit;
+    const roll = rollCase(c, defaultRng, pityHit ? CASE_PITY.tier : undefined);
     if (!roll) return { ok: false, error: 'empty_pool' };
+    const nextPity = isPityTier(roll.tier) ? 0 : Math.min(CASE_PITY.limit - 1, misses + 1);
+    q(`UPDATE lined_stats SET case_pity = ? WHERE player_id = ?`).run(JSON.stringify({ ...pity, [c.id]: nextPity }), playerId);
     if (pay === 'roll') addRolls(playerId, -1);
     else if (pay === 'daily') q(`UPDATE lined_stats SET last_daily_case = ? WHERE player_id = ?`).run(utcDayKey(now), playerId);
     else addCredits(playerId, -c.cost);
@@ -836,10 +872,10 @@ export function openCase(
       event: 'case.open',
       actorId: playerId,
       targetId: item.uid,
-      detail: { case: c.id, def: item.def, tier: roll.tier, quality: item.quality, free, pay, cost: free ? 0 : c.cost },
+      detail: { case: c.id, def: item.def, tier: roll.tier, quality: item.quality, free, pay, cost: free ? 0 : c.cost, pity: nextPity, pityHit },
     });
     const after = econState(playerId);
-    return { ok: true, item, tier: roll.tier, credits: after.credits, freeRolls: after.freeRolls, usedRoll: pay === 'roll', pay, nextDailyAt: nextDailyCaseAt(playerId, now) };
+    return { ok: true, item, tier: roll.tier, credits: after.credits, freeRolls: after.freeRolls, usedRoll: pay === 'roll', pay, nextDailyAt: nextDailyCaseAt(playerId, now), pity: nextPity, pityHit };
   })();
 }
 

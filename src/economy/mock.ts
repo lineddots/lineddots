@@ -7,6 +7,7 @@ import { CARD_STYLES } from '../game/cosmetics';
 import { ITEM_DEFS, casePoolFor, itemDef, vaultUnobtainables, type ItemDef } from '../game/items/catalog';
 import {
   CASES,
+  CASE_PITY,
   KS_EFFECTS,
   KS_SHEENS,
   MARKET,
@@ -16,6 +17,7 @@ import {
   TRADE,
   UNUSUAL_EFFECTS,
   REWARD_LIMITS,
+  isPityTier,
   type CaseId,
   type InboxMessageWire,
   type ItemAttrs,
@@ -101,7 +103,7 @@ function make(def: string, over: Partial<ItemInstanceWire> = {}): ItemInstanceWi
   };
 }
 
-// ── Rolls (fixed odds, no pity) ─────────────────────────────────────────────
+// ── Rolls (fixed odds + per-case Legendary+ pity) ───────────────────────────
 function rollTier(odds: Record<Tier, number>): Tier {
   let r = Math.random();
   for (const t of TIERS) {
@@ -372,6 +374,22 @@ function effectiveOdds(c: (typeof CASES)[number]): Record<Tier, number> {
   }
   return out;
 }
+// Pity counters: opens on each case since the last Legendary+ (resets on reload).
+const mockPity: Partial<Record<CaseId, number>> = {};
+const pityOdds = (odds: Record<Tier, number>): Record<Tier, number> => {
+  const out = Object.fromEntries(TIERS.map((t) => [t, 0])) as Record<Tier, number>;
+  let sum = 0;
+  for (const t of TIERS) {
+    if (isPityTier(t) && odds[t] > 0) {
+      out[t] = odds[t];
+      sum += odds[t];
+    }
+  }
+  if (sum <= 0) return odds;
+  for (const t of TIERS) out[t] /= sum;
+  return out;
+};
+
 export function cases(): Promise<Res<CasesResp>> {
   ensure();
   const list: CaseInfo[] = CASES.map((c) => {
@@ -390,7 +408,7 @@ export function cases(): Promise<Res<CasesResp>> {
     return { ...c, odds: effectiveOdds(c), nominalOdds: c.odds, pool: poolCounts(c), qualityOdds: qo };
   });
   const used = mockDailyUsed();
-  return delay(ok({ cases: list, freeRolls: S.freeRolls, credits: S.credits, dailyAvailable: !used, nextDailyAt: used ? mockNextDaily() : 0, season: { id: 0, name: 'Season 0' } }), 60);
+  return delay(ok({ cases: list, freeRolls: S.freeRolls, credits: S.credits, dailyAvailable: !used, nextDailyAt: used ? mockNextDaily() : 0, season: { id: 0, name: 'Season 0' }, pity: { ...mockPity } }), 60);
 }
 // The mock's daily-case day (in-memory; ?mockDaily=used starts it spent).
 let mockDailyDay: string | null = null;
@@ -415,7 +433,9 @@ export function openCase(caseId: CaseId, pay: CasePay): Promise<Res<OpenCaseResp
   } else if (S.credits < c.cost) return delay(fail(400, 'insufficient'));
   // ?mockTier=relic|unobtainable|… forces the roll (screenshots / QA of the reveals).
   const forced = new URLSearchParams(window.location.search).get('mockTier') as Tier | null;
-  let tier = forced && TIERS.includes(forced) ? forced : rollTier(effectiveOdds(c));
+  const misses = mockPity[caseId] ?? 0;
+  const pityHit = misses + 1 >= CASE_PITY.limit;
+  let tier = forced && TIERS.includes(forced) ? forced : rollTier(pityHit ? pityOdds(effectiveOdds(c)) : effectiveOdds(c));
   const pool = casePoolFor(c.slots);
   let list = tier === 'unobtainable' ? vaultUnobtainables().filter((d) => c.slots.includes(d.slot)) : pool.filter((d) => d.tier === tier);
   let ti = TIERS.indexOf(tier);
@@ -424,6 +444,8 @@ export function openCase(caseId: CaseId, pay: CasePay): Promise<Res<OpenCaseResp
     tier = TIERS[ti];
     list = pool.filter((d) => d.tier === tier);
   }
+  const nextPity = isPityTier(tier) ? 0 : Math.min(CASE_PITY.limit - 1, misses + 1);
+  mockPity[caseId] = nextPity;
   const def = list[Math.floor(Math.random() * list.length)];
   const { quality, attrs } = rollQualities(def, new URLSearchParams(window.location.search).get('mockLucky') ? () => 0.001 : Math.random);
   if (useRoll) S.freeRolls--;
@@ -432,7 +454,7 @@ export function openCase(caseId: CaseId, pay: CasePay): Promise<Res<OpenCaseResp
   const it = make(def.id, { quality, attrs, origin: 'case', createdAt: Date.now() });
   S.items.push(it);
   log(it.uid, 'mint', { meta: { case: caseId } });
-  return delay(ok({ item: { ...it }, tier, credits: S.credits, freeRolls: S.freeRolls, usedRoll: useRoll, pay, nextDailyAt: mockDailyUsed() ? mockNextDaily() : 0 }), 200);
+  return delay(ok({ item: { ...it }, tier, credits: S.credits, freeRolls: S.freeRolls, usedRoll: useRoll, pay, nextDailyAt: mockDailyUsed() ? mockNextDaily() : 0, pity: nextPity, pityHit }), 200);
 }
 
 // ── Market ──────────────────────────────────────────────────────────────────

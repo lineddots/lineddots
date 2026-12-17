@@ -57,8 +57,11 @@ clock and slow down under reduced effects.
 | Relic | `#ef4444` red | 0.3% | 1,500 |
 | Unobtainable | `#ff4fd8` pink→iridescent | 0 (Vault case 0.02%) | 10,000 |
 
-**No pity** — fixed rates, like TF2/Krunker. Every case's tier odds AND quality odds
-(unusual / strange / killstreak / professional) are published in-game to all players.
+**Pity** — every case has its own counter per account. An open that lands Legendary or
+better resets it; any other open adds 1. At 50 opens without one, the next open is
+guaranteed Legendary or better (weighted among the Legendary+ tiers by the case's odds).
+Every case's tier odds AND quality odds (unusual / strange / killstreak / professional)
+are published in-game to all players.
 
 ### Qualities & attributes (rolled per instance at mint)
 Internal quality ids are stable (stored in DB rows, listings, codes); players see
@@ -104,7 +107,7 @@ Vault 600 ⛁. Families:
 | Accessory Case | face + back + dye + name colour |
 | Taunt Case | emotes + finishers + spawn effects |
 | Vault Case (premium) | everything; tier odds shifted up; Unobtainable 0.02% |
-Roll = tier (fixed odds) → def uniformly among that tier in the pool → qualities → mint. RNG:
+Roll = tier (fixed odds, or Legendary+ when the case's pity triggers) → def uniformly among that tier in the pool → qualities → mint. RNG:
 `crypto.randomInt`. Every open is logged (`item_events` + audit).
 Duplicates are allowed (it's an economy now); salvage or sell them.
 
@@ -127,7 +130,9 @@ Out: cases, market tax, listing fee. Salvage returns credits below case EV (~12%
 - **Daily free case** — one free open of any STANDARD case (not the Vault) per UTC day per account
   (`lined_stats.last_daily_case`). Same roll as a paid open (odds + qualities). Separate from
   banked free rolls. `POST /api/cases/open {caseId, pay:'credits'|'roll'|'daily'}`;
-  `GET /api/cases` adds `dailyAvailable` / `nextDailyAt` / `season`.
+  `GET /api/cases` adds `dailyAvailable` / `nextDailyAt` / `season` / `pity` (per-case counters).
+  Every open (paid, roll or daily) counts toward the case's pity; the open reply adds
+  `pity` (opens since the last Legendary+) and `pityHit` (true when the guarantee fired).
   (Replaced the Daily Spin wheel, retired 2026-09-29; spin-won items keep origin `spin`.)
 - **Seasons** — every ItemDef has a season (`season`, absent = 0; `seasonOf()`); all launch items are
   **Season 0 — Origins**. Cases drop only `CURRENT_SEASON` defs (incl. Vault unobtainables). A new
@@ -266,8 +271,8 @@ See §10 for routes. Shapes: `GET /api/inventory` → `{ items, equipped, looks,
 entitlements }`; `POST /api/inventory/equip {slot, uid|null}` → `{ ok, equipped, looks }`;
 `POST /api/inventory/salvage {uids}` → `{ ok, credits, gained, removed }`; `GET /api/cases` (guests OK)
 → `{ cases: [{id,name,blurb,cost,premium,slots,odds,nominalOdds,pool,qualityOdds}], qualityOdds,
-credits, freeRolls }`; `POST /api/cases/open {caseId, useRoll}` → `{ ok, item, tier, credits,
-freeRolls, usedRoll }`; market list → `{ ok, listing, credits, fee }`, buy → `{ ok, item, price,
+credits, freeRolls, pity }`; `POST /api/cases/open {caseId, useRoll}` → `{ ok, item, tier, credits,
+freeRolls, usedRoll, pay, pity, pityHit }`; market list → `{ ok, listing, credits, fee }`, buy → `{ ok, item, price,
 credits }`; `GET /api/market` → `{ listings, page, pageSize, total }` (listing = `{id, price, sellerId,
 seller, createdAt, item, tier, suggested}`); `GET /api/trades` → `{ incoming, outgoing, history, gate }`.
 

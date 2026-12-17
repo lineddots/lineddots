@@ -3,7 +3,7 @@
 // (guests too). Opening runs the reel; results land in the inventory.
 import { useEffect, useMemo, useRef, useState, type FocusEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { sfxProps, toast, uiHover } from '../deck-core';
-import { CURRENT_SEASON, SEASONS, TIERS, TIER_META, type CaseId, type ItemInstanceWire } from '../game/items/types';
+import { CASE_PITY, CURRENT_SEASON, SEASONS, TIERS, TIER_META, type CaseId, type ItemInstanceWire } from '../game/items/types';
 import { prefetchThumbnails } from '../game/thumbs';
 import { ItemTile } from '../ui/item-tile';
 import { TIER_COLOR, TIER_LABEL, isIridescent } from '../ui/rarity';
@@ -92,6 +92,8 @@ export function CasesTab({
   const [cases, setCases] = useState<CaseInfo[]>(() => fallbackCases());
   // Daily free case: one free standard-case open per UTC day (server-tracked).
   const [daily, setDaily] = useState<{ available: boolean; nextAt: number }>({ available: false, nextAt: 0 });
+  // Pity: opens on each case since the last Legendary+ (server-tracked, logged in only).
+  const [pity, setPity] = useState<Partial<Record<CaseId, number>>>({});
   const [season, setSeason] = useState<string>(() => seasonLine(CURRENT_SEASON));
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -108,6 +110,7 @@ export function CasesTab({
       if (!live || !r.ok) return;
       if (Array.isArray(r.cases) && r.cases.length > 0) setCases(r.cases);
       setDaily({ available: !!r.dailyAvailable, nextAt: r.nextDailyAt ?? 0 });
+      setPity(r.pity ?? {});
       if (r.season) setSeason(seasonLine(r.season.id, r.season.name));
     });
     return () => {
@@ -162,6 +165,7 @@ export function CasesTab({
       setNow(Date.now());
       window.dispatchEvent(new Event(DAILY_CASE_USED_EVENT));
     }
+    if (typeof r.pity === 'number') setPity((p) => ({ ...p, [caseId]: r.pity as number }));
     pending.current = r;
     setReveal({ key: Date.now(), caseId, res: r, pay });
   };
@@ -173,6 +177,8 @@ export function CasesTab({
   const short = Math.max(0, c.cost - econ.credits);
 
   const counts = c.pool;
+  const pityMisses = pity[c.id] ?? 0;
+  const pityLeft = Math.max(1, CASE_PITY.limit - pityMisses);
   const q = qualityRows(c.qualityOdds);
   const revealCase = reveal ? (cases.find((x) => x.id === reveal.caseId) ?? c) : c;
   const againPay: CasePay | null = (!revealCase.premium || plus) && econ.freeRolls > 0 ? 'roll' : econ.credits >= revealCase.cost ? 'credits' : null;
@@ -278,6 +284,14 @@ export function CasesTab({
               <p className='mt-3 font-sans text-[12.5px] text-white/50'>
                 {season} pool. Rolls are decided by the server. Your daily free case and free rolls open standard cases only{plus ? ' — as a Plus member, the Vault Case too' : ''}. Duplicates are possible — salvage them or sell them on the market. Credits are earned in play, never bought.
               </p>
+              <p className='mt-2 font-sans text-[12.5px] text-white/55' data-pity={c.id}>
+                <b>Pity:</b> a Legendary or better drop is guaranteed within {CASE_PITY.limit} opens of this case.{' '}
+                {!loggedIn
+                  ? 'Log in to track your counter.'
+                  : pityLeft <= 1
+                    ? 'Your next open is guaranteed Legendary or better.'
+                    : `Your guarantee is ${pityLeft} opens away.`}
+              </p>
             </div>
           </div>
 
@@ -334,7 +348,7 @@ export function CasesTab({
 
           <div className='ec-rates'>
             <div>
-              <h4 className='ec-section !mt-0'>Drop rates <small>fixed · no pity · same for everyone</small></h4>
+              <h4 className='ec-section !mt-0'>Drop rates <small>fixed · Legendary+ pity · same for everyone</small></h4>
               <table className='ec-table' aria-label={`${c.name} tier odds`}>
                 <tbody>
                   {TIERS.filter((t) => c.odds[t] > 0).map((t) => (
@@ -392,6 +406,7 @@ export function CasesTab({
           lowSpec={lowSpec}
           previewSettings={settings}
           pay={reveal.pay}
+          pityHit={reveal.res.pityHit === true}
           credits={econ.credits}
           freeRolls={econ.freeRolls}
           againPay={againPay}

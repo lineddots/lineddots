@@ -137,7 +137,12 @@ export const CASES: readonly CaseDef[] = [
   },
 ];
 
-// No pity (by design, like TF2/Krunker): fixed, published rates only.
+// Pity: each case has its own counter per account. An open that lands
+// Legendary or better resets it; any other open adds 1. Once the counter
+// reaches CASE_PITY.limit - 1, the next open is guaranteed Legendary or better
+// (weighted among the Legendary+ tiers by the case's odds).
+export const CASE_PITY = { tier: 'legendary' as const, limit: 50 } as const;
+export const isPityTier = (t: Tier): boolean => TIERS.indexOf(t) >= TIERS.indexOf(CASE_PITY.tier);
 
 // ── Seasons ──────────────────────────────────────────────────────────────────
 // Every ItemDef belongs to a season. Cases only drop CURRENT_SEASON defs; when a

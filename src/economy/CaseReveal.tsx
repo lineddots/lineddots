@@ -108,6 +108,7 @@ export function CaseReveal({
   lowSpec = false,
   previewSettings,
   pay,
+  pityHit = false,
   credits,
   freeRolls,
   againPay,
@@ -124,6 +125,7 @@ export function CaseReveal({
   lowSpec?: boolean;
   previewSettings?: PreviewSettings; // enables "Preview on you"
   pay: CasePay;
+  pityHit?: boolean; // this drop was the guaranteed Legendary+ pity drop
   credits: number;
   freeRolls: number;
   againPay: CasePay | null; // how "Open another" would pay (null = can't)
@@ -548,6 +550,7 @@ export function CaseReveal({
 
               <div className='ec-rv-spent'>
                 {spent} · {caseDef.name} · {fmtCredits(credits)} · {freeRolls} free roll{freeRolls === 1 ? '' : 's'} left
+                {pityHit ? ' · Pity drop' : ''}
               </div>
               <div className='ec-rv-actions'>
                 <button type='button' className='lk-action lk-action-equip' data-action='reveal-equip' {...sfxProps('none')} onClick={() => { onEquip(item); close(); }}>

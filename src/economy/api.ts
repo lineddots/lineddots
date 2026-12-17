@@ -35,10 +35,21 @@ export type CasesResp = {
   dailyAvailable?: boolean; // the daily free standard-case open is ready (logged in only)
   nextDailyAt?: number; // ms — when it next is (0 = now)
   season?: { id: number; name: string };
+  pity?: Partial<Record<CaseId, number>>; // logged in: opens since the last Legendary+ per case
 };
 // How an open is paid for: credits, a banked free roll, or today's daily free case.
 export type CasePay = 'credits' | 'roll' | 'daily';
-export type OpenCaseResp = { item: ItemInstanceWire; tier: Tier; credits: number; freeRolls: number; usedRoll: boolean; pay?: CasePay; nextDailyAt?: number };
+export type OpenCaseResp = {
+  item: ItemInstanceWire;
+  tier: Tier;
+  credits: number;
+  freeRolls: number;
+  usedRoll: boolean;
+  pay?: CasePay;
+  nextDailyAt?: number;
+  pity?: number; // opens on this case since the last Legendary+ (after this open)
+  pityHit?: boolean; // this open was the guaranteed Legendary+ pity drop
+};
 
 export type Listing = {
   id: number;
