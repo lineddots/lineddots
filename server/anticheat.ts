@@ -19,7 +19,9 @@ export type DetectionKind =
   | 'shot-origin' // shot/throw origin far from the server-side eye
   | 'move-speed' // position upload faster than the movement caps
   | 'msg-flood' // inbound message-rate guard (socket closed)
-  | 'chat-rate'; // lobby/match chat rate guard
+  | 'chat-rate' // lobby/match chat rate guard
+  | 'page-script' // page CSP blocked a script (injected tag, inline handler, eval, worker)
+  | 'page-connect'; // page CSP blocked a connection (fetch, XHR, WebSocket, beacon)
 
 export const DETECTION_LABEL: Record<DetectionKind, string> = {
   'fire-rate': 'Fire rate',
@@ -28,6 +30,8 @@ export const DETECTION_LABEL: Record<DetectionKind, string> = {
   'move-speed': 'Move speed',
   'msg-flood': 'Message flood',
   'chat-rate': 'Chat rate',
+  'page-script': 'Blocked script',
+  'page-connect': 'Blocked connection',
 };
 
 export type Detection = {
@@ -92,6 +96,8 @@ const kindTotals: Record<DetectionKind, number> = {
   'move-speed': 0,
   'msg-flood': 0,
   'chat-rate': 0,
+  'page-script': 0,
+  'page-connect': 0,
 };
 const lastListed = new Map<string, number>(); // `${key}|${kind}` → ts of the last ring entry
 let seq = 0;

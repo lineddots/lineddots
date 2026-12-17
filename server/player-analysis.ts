@@ -226,10 +226,14 @@ const DETECTION_SEVERITY: Record<DetectionKind, Severity> = {
   'frag-rate': 'medium',
   'msg-flood': 'low',
   'chat-rate': 'low',
+  'page-script': 'low',
+  'page-connect': 'low',
 };
 
 function detectionWeight(kind: DetectionKind): number {
-  return kind === 'move-speed' || kind === 'shot-origin' ? 12 : 6;
+  if (kind === 'move-speed' || kind === 'shot-origin') return 12;
+  if (kind === 'page-script' || kind === 'page-connect') return 3;
+  return 6;
 }
 
 export function analysePlayer(keyRaw: string): PlayerAnalysis | null {
@@ -278,7 +282,7 @@ export function analysePlayer(keyRaw: string): PlayerAnalysis | null {
       id: 'detections',
       severity: detectionSeverityOf(detections.counts),
       label: 'Anti-cheat detections',
-      detail: `The server dropped ${detections.total} input(s): ${list}. Worst signal: ${worst}.`,
+      detail: `The anti-cheat recorded ${detections.total} signal(s): ${list}. Worst signal: ${worst}.`,
       weight: Math.min(40, 14 + detectionWeight(worst) * 1.5),
     });
   } else {

@@ -260,6 +260,13 @@ Guests have no account to act on, so they only get the guards' own drops. The
 policy is visible in admin → Anti-cheat, and `ANTICHEAT_ENFORCE=off` is the kill
 switch when a tuning change needs reviewing before the 24h window rolls over.
 
+**Client-side monitoring** (`server/csp-monitor.ts`) — the page CSP ends with
+`report-uri /api/anticheat/csp-report`, so browsers post a violation report
+when a script or connection is blocked (injected script tag, inline handler,
+eval, unknown host). These become `page-script` / `page-connect` lines in the
+same anti-cheat feed. They are untrusted browser evidence, so they add 0 points
+and never trigger automatic kicks or bans on their own.
+
 ### Player verdicts (`server/verdict.ts`, `/verdict`)
 
 The detector makes the call automatically; Verdict is the player-side review of

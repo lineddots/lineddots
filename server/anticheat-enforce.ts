@@ -44,6 +44,10 @@ export const DETECTION_POINTS: Record<DetectionKind, number> = {
   'frag-rate': 7,
   'msg-flood': 3,
   'chat-rate': 2,
+  // Client-side page reports (CSP) are browser-submitted evidence, not a server
+  // guard: anyone can forge a POST, so they never add points toward a kick/ban.
+  'page-script': 0,
+  'page-connect': 0,
 };
 
 const ENV_ENABLED = (process.env.ANTICHEAT_ENFORCE ?? '').trim().toLowerCase() !== 'off';
@@ -102,7 +106,7 @@ export function enforcementScore(counts: Partial<Record<DetectionKind, number>>)
 
 function summaryOf(counts: Partial<Record<DetectionKind, number>>): string {
   return (Object.keys(counts) as DetectionKind[])
-    .filter((kind) => (counts[kind] ?? 0) > 0)
+    .filter((kind) => (counts[kind] ?? 0) > 0 && (DETECTION_POINTS[kind] ?? 0) > 0)
     .sort((a, b) => (counts[b] ?? 0) - (counts[a] ?? 0))
     .map((kind) => `${kind} ×${counts[kind]}`)
     .join(', ');

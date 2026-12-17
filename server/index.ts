@@ -24,6 +24,7 @@ import { subscriptionRouter } from './subscription';
 import { friendsRouter, setFriendPresenceSource } from './friends';
 import { mountProfilePages } from './profile-pages';
 import { adminApiTokenEnabled, adminRouter, setLiveCountsSource } from './admin';
+import { CSP_REPORT_PATH, cspReportRouter } from './csp-monitor';
 import { ensureFirstAdmin, syncAdminsFromEnv } from './db';
 import { attachLinedWs, createRoomForNode } from './lined-game';
 import { startBotRunner } from './bot-runner';
@@ -209,7 +210,9 @@ const CSP = [
   "media-src 'self'",
   // Cloudflare Web Analytics: the edge injects its beacon script, which reports
   // to cloudflareinsights.com. Nothing else third-party runs.
-  "script-src 'self' https://static.cloudflareinsights.com",
+  // 'report-sample' makes blocked inline scripts include a short sample in the
+  // CSP report (client-side anti-cheat evidence, see server/csp-monitor.ts).
+  "script-src 'self' 'report-sample' https://static.cloudflareinsights.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   // blob:/data: are needed by three.js: GLTFLoader decodes GLB-embedded textures
@@ -218,6 +221,8 @@ const CSP = [
   `connect-src 'self' blob: data: https://cloudflareinsights.com${networkSources ? ' ' + networkSources : ''}`,
   "worker-src 'self' blob:",
   "form-action 'self'",
+  // Browser violation reports feed the client-side anti-cheat monitor.
+  `report-uri ${CSP_REPORT_PATH}`,
 ].join('; ');
 app.use((_req, res, next) => {
   res.setHeader('Content-Security-Policy', CSP);
@@ -237,7 +242,12 @@ app.use(cookieParser());
 // site origin: CORS headers and the JSON preflight go first.
 app.use(allowCors);
 if (PARTS.some((part) => part !== 'web' && runs(part))) app.use('/api', protectApi);
-const jsonBody = express.json({ limit: '16kb', inflate: false });
+const jsonBody = express.json({
+  limit: '16kb',
+  inflate: false,
+  // CSP violation reports use their own JSON content type.
+  type: ['application/json', 'application/csp-report', 'application/reports+json'],
+});
 app.use(jsonBody);
 if (RUN_WEB) {
   // Under-attack challenge endpoints + the browser-side solver (server/attack-mode.ts).
@@ -280,6 +290,7 @@ if (RUN_API) {
   app.use('/api', subscriptionRouter);
   app.use('/api', friendsRouter);
   app.use('/api/admin', adminRouter);
+  app.use('/api', cspReportRouter);
 }
 // The player's own data: career stats, profile, season, shop, leaderboard, ranked
 // and the weekly challenge. Reads and writes the store, no live socket state.

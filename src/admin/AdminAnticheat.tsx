@@ -12,7 +12,15 @@ import { ago, fmt } from './format';
 import { MODE_LABEL } from './palette';
 import { Empty, ErrorState, Loading, Plate, StatTile } from './ui';
 
-type DetectionKind = 'fire-rate' | 'frag-rate' | 'shot-origin' | 'move-speed' | 'msg-flood' | 'chat-rate';
+type DetectionKind =
+  | 'fire-rate'
+  | 'frag-rate'
+  | 'shot-origin'
+  | 'move-speed'
+  | 'msg-flood'
+  | 'chat-rate'
+  | 'page-script'
+  | 'page-connect';
 
 const KIND_LABEL: Record<DetectionKind, string> = {
   'fire-rate': 'Fire rate',
@@ -21,6 +29,8 @@ const KIND_LABEL: Record<DetectionKind, string> = {
   'move-speed': 'Move speed',
   'msg-flood': 'Message flood',
   'chat-rate': 'Chat rate',
+  'page-script': 'Blocked script',
+  'page-connect': 'Blocked connection',
 };
 const KINDS = Object.keys(KIND_LABEL) as DetectionKind[];
 
@@ -93,6 +103,8 @@ const SIGNAL_CLS: Record<DetectionKind, string> = {
   'move-speed': 'text-[var(--adm-bad,#e5645c)]',
   'msg-flood': 'text-[var(--adm-bad,#e5645c)]',
   'chat-rate': 'text-[var(--adm-ink-3)]',
+  'page-script': 'text-[var(--adm-bad,#e5645c)]',
+  'page-connect': 'text-[var(--adm-warn,#d9a441)]',
 };
 
 export function AnticheatTab({ onOpen }: { onOpen?: (player: string) => void }) {
@@ -277,6 +289,11 @@ export function AnticheatTab({ onOpen }: { onOpen?: (player: string) => void }) 
           </>
         }
       >
+        <div className='px-4 pb-3 text-[12px] text-[var(--adm-ink-2)]'>
+          Client-side monitoring: browsers report scripts and connections blocked by the page's Content-Security-Policy
+          (injected script tags, inline handlers, eval, unknown hosts) into this feed. They are evidence for review only
+          and add 0 points toward automatic kicks or bans.
+        </div>
         {threadNote(error)}
         {shown.length === 0 ? (
           <Empty title={snap.total ? 'No detections of that signal yet.' : 'Nothing caught yet.'}>
@@ -388,7 +405,7 @@ function enforcementPolicy(e: Enforcement) {
   const minutes = Math.round(e.kickWindowMs / 60_000);
   const hours = Math.round(e.windowMs / 3_600_000);
   const p = e.points;
-  return `${e.kickTrips} guard trips in ${minutes} min drop the account from its live match; ${e.banPoints} points in ${hours}h ban it (move speed ${p['move-speed']}, shot origin ${p['shot-origin']}, fire rate ${p['fire-rate']}, frag rate ${p['frag-rate']}, flood ${p['msg-flood']}, chat ${p['chat-rate']}). Guests only get the guard's own drop.`;
+  return `${e.kickTrips} guard trips in ${minutes} min drop the account from its live match; ${e.banPoints} points in ${hours}h ban it (move speed ${p['move-speed']}, shot origin ${p['shot-origin']}, fire rate ${p['fire-rate']}, frag rate ${p['frag-rate']}, flood ${p['msg-flood']}, chat ${p['chat-rate']}; blocked script/connection reports are review-only, 0 points). Guests only get the guard's own drop.`;
 }
 
 // A stale refresh shouldn't blank the table that's already on screen.
