@@ -130,7 +130,7 @@ export const allowCors: RequestHandler = (req, res, next) => {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.append('Vary', 'Origin');
   res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'content-type, authorization, x-lined-node-secret');
+  res.setHeader('Access-Control-Allow-Headers', 'content-type, authorization, x-api-key, x-lined-node-secret');
   res.setHeader('Access-Control-Max-Age', '600');
   if (req.method === 'OPTIONS') {
     res.status(204).end();
@@ -189,9 +189,16 @@ export const protectApi: RequestHandler = (req, res, next) => {
     res.status(429).json({ error: 'rate_limited' });
     return;
   }
+  // A bot authenticates with an API key header, not a cookie. A browser cannot
+  // add that header cross-site without a CORS preflight (unlisted origins get
+  // no CORS headers), so a keyed request is no CSRF vector and needs no Origin.
+  const keyed =
+    (req.get('x-api-key') ?? '').trim() !== '' ||
+    /^bearer\s+\S/i.test((req.get('authorization') ?? '').trim());
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
       (req.get('sec-fetch-site') === 'cross-site' ||
-        !(allowedOrigin(req.get('origin'), req) || pageOrigins.has(req.get('origin') ?? '')))) {
+        (!keyed &&
+          !(allowedOrigin(req.get('origin'), req) || pageOrigins.has(req.get('origin') ?? ''))))) {
     res.status(403).json({ error: 'origin_forbidden' });
     return;
   }

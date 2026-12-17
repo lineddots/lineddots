@@ -120,7 +120,7 @@ import {
   recordMatch,
   recordRankedResult,
 } from './db';
-import { accountIdFromCookieHeader } from './auth';
+import { accountIdFromUpgrade } from './auth';
 import { containsProfanity } from './profanity';
 import { clientIp, RateLimiter } from './security';
 import type { IncomingMessage } from 'node:http';
@@ -3734,10 +3734,10 @@ export function attachLinedWs(wss: WebSocketServer) {
   wss.on('connection', (socket: WebSocket, req?: UpgradeReq) => {
     const id = genId();
     const now = Date.now();
-    // The progression identity (the logged-in account behind the httpOnly
-    // `igsession` cookie) rides the WS upgrade on the same origin — we use it to
-    // ownership-check cosmetic equips. Guests resolve to '' (defaults only).
-    const playerId = accountIdFromCookieHeader(req?.headers?.cookie);
+    // The progression identity rides the WS upgrade: the logged-in account's
+    // httpOnly `igsession` cookie, or an API key header (a bot playing as the
+    // account that minted the key). Guests resolve to '' (defaults only).
+    const playerId = accountIdFromUpgrade(req?.headers);
     // The display name is SERVER-AUTHORITATIVE — never taken from the client.
     // A logged-in player gets their account username (moderated at registration,
     // see server/profanity.ts); a guest starts as "Guest" and gets a random

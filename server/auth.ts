@@ -6,6 +6,8 @@
 import type { Request, Response } from 'express';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import {
+  apiKeyOwner,
+  API_KEY_PREFIX,
   createLoginTicket,
   createSession,
   createUser,
@@ -14,12 +16,14 @@ import {
   findUserByName,
   getTotp,
   hasRecoveryCode,
+  hashApiKey,
   isPlus,
   logEvent,
   recoveryUserForCode,
   SESSION_MAX_AGE,
   setRecoveryCode,
   setUserPassword,
+  touchApiKey,
   userIdFromSession,
   userContact,
 } from './db';
@@ -146,13 +150,57 @@ export function genToken(): string {
   return randomBytes(32).toString('base64url');
 }
 
-// The account id behind a request's session cookie ('' = guest). This IS the
-// progression identity used by the stats API.
-export function accountId(req: Request): string {
+// The account id behind the `igsession` cookie only ('' = guest). Key
+// management uses this so an API key or OAuth token cannot mint or revoke keys.
+export function cookieAccountId(req: Request): string {
   for (const token of sessionTokens(req)) {
     const id = userIdFromSession(token);
     if (id) return id;
   }
+  return '';
+}
+
+const headerValue = (v: string | string[] | undefined): string =>
+  (Array.isArray(v) ? v[0] ?? '' : v ?? '').trim();
+
+// The API key a request presents, from `X-API-Key` or `Authorization: Bearer`.
+export function apiKeyFromHeaders(headers: {
+  authorization?: string | string[];
+  'x-api-key'?: string | string[];
+}): string {
+  const direct = headerValue(headers['x-api-key']);
+  if (direct) return direct;
+  const auth = headerValue(headers.authorization);
+  return auth.slice(0, 7).toLowerCase() === 'bearer ' ? auth.slice(7).trim() : '';
+}
+
+// The account id behind an API key ('' when unknown). Keys are minted in
+// Security → API keys so a bot or script can play as the account. Only the
+// `lined_` prefix is looked up, so OAuth JWTs never hit the key table.
+export function accountIdFromApiKey(headers: {
+  authorization?: string | string[];
+  'x-api-key'?: string | string[];
+}): string {
+  const raw = apiKeyFromHeaders(headers);
+  if (!raw.startsWith(API_KEY_PREFIX) || raw.length > 160) return '';
+  const owner = apiKeyOwner(hashApiKey(raw));
+  if (!owner) return '';
+  touchApiKey(owner.id);
+  return owner.userId;
+}
+
+// The account id behind a request's session cookie, API key or OAuth token
+// ('' = guest). This IS the progression identity used by the stats API.
+export function accountId(req: Request): string {
+  const cookieId = cookieAccountId(req);
+  if (cookieId) return cookieId;
+  // An API key acts as its account on every method: it was minted for bots, and
+  // it is a header, not an ambient cookie, so it is no CSRF vector.
+  const keyId = accountIdFromApiKey({
+    authorization: req.get('authorization'),
+    'x-api-key': req.get('x-api-key'),
+  });
+  if (keyId) return keyId;
   // An OAuth access token reads as the account that granted it, and only on a
   // safe method: an agent may read what the player can read, never write.
   if (req.method === 'GET' || req.method === 'HEAD') {
@@ -165,7 +213,7 @@ export function accountId(req: Request): string {
   return '';
 }
 
-// Same, but from a raw `Cookie:` header — for the game WebSocket upgrade, which
+// Same, but from a raw `Cookie:` header — for the chat WebSocket upgrade, which
 // doesn't go through Express's cookie parser.
 export function accountIdFromCookieHeader(header: string | undefined): string {
   for (const token of sessionTokensFromHeader(header)) {
@@ -173,6 +221,23 @@ export function accountIdFromCookieHeader(header: string | undefined): string {
     if (id) return id;
   }
   return '';
+}
+
+// Identity on the game WebSocket upgrade: the cookie, or an API key header. A
+// bot with a key therefore plays as the account that minted it.
+export function accountIdFromUpgrade(
+  headers:
+    | {
+        cookie?: string | string[];
+        authorization?: string | string[];
+        'x-api-key'?: string | string[];
+      }
+    | undefined,
+): string {
+  const cookie = headers?.cookie;
+  const id = accountIdFromCookieHeader(Array.isArray(cookie) ? cookie.join('; ') : cookie);
+  if (id) return id;
+  return headers ? accountIdFromApiKey(headers) : '';
 }
 
 // Lightweight per-IP attempt limiter so register/login can't be brute-forced.

@@ -2333,6 +2333,96 @@ export function deletePasskey(id: string, userId: string): boolean {
   return passkeyDeleteStmt.run(id, userId).changes > 0;
 }
 
+// ── API keys (bots and scripts playing as an account) ─────────────────────────
+// Minted in the browser (Account → Security → API keys) and shown once. Only
+// the SHA-256 hash is stored, plus a short display prefix so the list can tell
+// keys apart. A key identifies the account on the HTTP API and on the game
+// socket upgrade, so a bot can play matches as the account that minted it.
+sqlite.exec(`
+CREATE TABLE IF NOT EXISTS lined_api_keys (
+  id           TEXT PRIMARY KEY,
+  user_id      TEXT NOT NULL,
+  label        TEXT NOT NULL DEFAULT '',
+  prefix       TEXT NOT NULL,
+  key_hash     TEXT NOT NULL UNIQUE,
+  created_at   INTEGER NOT NULL,
+  last_used_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_api_keys_user ON lined_api_keys(user_id);
+`);
+
+export const API_KEY_PREFIX = 'lined_';
+export const MAX_API_KEYS = 10;
+export const hashApiKey = (raw: string): string => createHash('sha256').update(raw).digest('hex');
+
+export type ApiKeyRecord = {
+  id: string;
+  userId: string;
+  label: string;
+  prefix: string;
+  createdAt: number;
+  lastUsedAt: number;
+};
+type ApiKeyRow = {
+  id: string;
+  user_id: string;
+  label: string;
+  prefix: string;
+  created_at: number;
+  last_used_at: number;
+};
+const toApiKey = (r: ApiKeyRow): ApiKeyRecord => ({
+  id: r.id,
+  userId: r.user_id,
+  label: r.label,
+  prefix: r.prefix,
+  createdAt: r.created_at,
+  lastUsedAt: r.last_used_at,
+});
+const apiKeysByUserStmt = sqlite.prepare(
+  `SELECT * FROM lined_api_keys WHERE user_id = ? ORDER BY created_at DESC, rowid DESC`,
+);
+const apiKeyCountStmt = sqlite.prepare(`SELECT COUNT(*) AS n FROM lined_api_keys WHERE user_id = ?`);
+const apiKeyInsertStmt = sqlite.prepare(
+  `INSERT INTO lined_api_keys (id, user_id, label, prefix, key_hash, created_at, last_used_at)
+   VALUES (@id, @userId, @label, @prefix, @keyHash, @createdAt, @lastUsedAt)`,
+);
+const apiKeyOwnerStmt = sqlite.prepare(`SELECT id, user_id FROM lined_api_keys WHERE key_hash = ?`);
+// Last-used is a display field; only write it when it is at least a minute old.
+const apiKeyTouchStmt = sqlite.prepare(
+  `UPDATE lined_api_keys SET last_used_at = ? WHERE id = ? AND last_used_at < ?`,
+);
+const apiKeyDeleteStmt = sqlite.prepare(`DELETE FROM lined_api_keys WHERE id = ? AND user_id = ?`);
+
+export function listApiKeys(userId: string): ApiKeyRecord[] {
+  return (apiKeysByUserStmt.all(userId) as ApiKeyRow[]).map(toApiKey);
+}
+export function countApiKeys(userId: string): number {
+  return Number((apiKeyCountStmt.get(userId) as { n: number }).n);
+}
+export function insertApiKey(k: ApiKeyRecord & { keyHash: string }): void {
+  apiKeyInsertStmt.run({
+    id: k.id,
+    userId: k.userId,
+    label: k.label,
+    prefix: k.prefix,
+    keyHash: k.keyHash,
+    createdAt: k.createdAt,
+    lastUsedAt: k.lastUsedAt,
+  });
+}
+// The key row whose hash matches, or undefined for an unknown key.
+export function apiKeyOwner(hash: string): { id: string; userId: string } | undefined {
+  const r = apiKeyOwnerStmt.get(hash) as { id: string; user_id: string } | undefined;
+  return r ? { id: r.id, userId: r.user_id } : undefined;
+}
+export function touchApiKey(id: string, now = Date.now()): void {
+  apiKeyTouchStmt.run(now, id, now - 60_000);
+}
+export function deleteApiKey(id: string, userId: string): boolean {
+  return apiKeyDeleteStmt.run(id, userId).changes > 0;
+}
+
 const loginTicketInsertStmt = sqlite.prepare(
   `INSERT INTO lined_login_tickets (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`,
 );

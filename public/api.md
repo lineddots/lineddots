@@ -31,8 +31,15 @@ stays the default for a browser.
 ## Writes need a session
 
 An OAuth bearer token is accepted on `GET` and `HEAD` only: an agent reads as the
-account that approved it, and cannot write. The rest of this section is about the
-browser session.
+account that approved it, and cannot write.
+
+An **API key** (minted at Account → Security → API keys, starting with `lined_`)
+works on every method as its account, and also on the game WebSocket so a bot
+can play matches for that account. Send it as `Authorization: Bearer lined_…` or
+`X-API-Key: lined_…`. A keyed request from a non-browser client needs no
+`Origin` header. See [auth.md](https://lineddots.win/auth.md).
+
+The rest of this section is about the browser session.
 
 The session is the `igsession` cookie, set by `/api/auth/login` on sign-in. It is
 `HttpOnly`, `SameSite=Lax`, `Secure` in production, and lasts 30 days.
@@ -60,7 +67,7 @@ press-and-hold plus a proof of work, which a plain HTTP client cannot pass. See
 | `401` | `{"error":"login_required"}`, `invalid` | No session, or wrong password |
 | `403` | `{"error":"origin_forbidden"}`, `banned` | Wrong `Origin`, or the account is banned |
 | `404` | `{"error":"not_found"}` | No such route or record |
-| `409` | `{"error":"taken"}` | The username is in use |
+| `409` | `{"error":"taken"}`, `too_many_keys` | The username is in use, or the account has 10 API keys |
 | `429` | `{"error":"rate_limited"}` | Slow down; see `Retry-After` |
 
 ## Limits

@@ -27,10 +27,19 @@ export type Account = {
 
 // What the account has turned on for sign-in (the TOTP secret never leaves the
 // server; passkeys are listed by name only).
+export type ApiKeyInfo = {
+  id: string;
+  label: string;
+  prefix: string;
+  createdAt: number;
+  lastUsedAt: number;
+};
+
 export type SecurityStatus = {
   totp: boolean;
   totpPending: boolean;
   passkeys: PasskeyInfo[];
+  apiKeys: ApiKeyInfo[];
 };
 
 // A password login that still needs its second factor: the server answers with
@@ -69,6 +78,9 @@ export type AuthApi = {
   disableTotp: (password: string) => Promise<string | null>;
   addPasskey: (name: string) => Promise<string | null>;
   removePasskey: (id: string) => Promise<string | null>;
+  // API keys: mint one for a bot (the key is returned once), revoke one.
+  createApiKey: (label: string) => Promise<{ key?: string; error?: string }>;
+  revokeApiKey: (id: string) => Promise<string | null>;
 };
 
 type AuthResponse = {
@@ -326,6 +338,26 @@ export function useAuth(): AuthApi {
     }
   }, []);
 
+  const createApiKey = useCallback(async (label: string) => {
+    const r = await post<{ key?: string }>('/api/auth/keys', { label });
+    if (r.ok && r.data?.key) return { key: r.data.key };
+    return { error: r.error ?? 'failed' };
+  }, []);
+
+  const revokeApiKey = useCallback(async (id: string) => {
+    try {
+      const r = await authApiFetch(`/api/auth/keys/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        credentials: 'same-origin',
+      });
+      if (r.ok) return null;
+      const d = (await r.json().catch(() => ({}))) as { error?: string };
+      return d.error ?? `http_${r.status}`;
+    } catch {
+      return 'network';
+    }
+  }, []);
+
   return {
     account,
     ready,
@@ -350,6 +382,8 @@ export function useAuth(): AuthApi {
     disableTotp,
     addPasskey,
     removePasskey,
+    createApiKey,
+    revokeApiKey,
   };
 }
 

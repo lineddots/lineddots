@@ -24,18 +24,25 @@ import {
 } from 'node:crypto';
 import type { JsonWebKey, KeyObject } from 'node:crypto';
 import {
+  API_KEY_PREFIX,
   claimTotpStep,
   consumeLoginTicket,
+  countApiKeys,
+  deleteApiKey,
   deletePasskey,
   deleteTotp,
   enableTotp,
   findUserById,
   findUserByName,
   getTotp,
+  hashApiKey,
   isPlus,
+  insertApiKey,
   insertPasskey,
+  listApiKeys,
   listPasskeys,
   logEvent,
+  MAX_API_KEYS,
   passkeyById,
   peekLoginTicket,
   setTotpSecret,
@@ -44,7 +51,7 @@ import {
   touchPasskey,
   type PasskeyRecord,
 } from '../../db';
-import { accountId, mintSession, publicUser, verifyUserPassword } from '../../auth';
+import { accountId, cookieAccountId, mintSession, publicUser, verifyUserPassword } from '../../auth';
 import { clientIp, RateLimiter, pageOrigins, requestOrigin, SITE_DOMAIN } from '../../security';
 
 const RP_NAME = 'Lined';
@@ -54,6 +61,7 @@ const LOGIN_TICKET_MAX_TRIES = 6;
 
 const factors = new RateLimiter(30, 60_000);
 const codeAttempts = new RateLimiter(10, 60_000);
+const keyCreates = new RateLimiter(12, 10 * 60_000);
 
 const sha256Hex = (s: string): string => createHash('sha256').update(s).digest('hex');
 
@@ -459,6 +467,18 @@ function passkeysJson(userId: string) {
   }));
 }
 
+// API keys are listed by label and display prefix only — the key itself is
+// never stored in a readable form and is shown once, when it is created.
+function apiKeysJson(userId: string) {
+  return listApiKeys(userId).map((k) => ({
+    id: k.id,
+    label: k.label,
+    prefix: k.prefix,
+    createdAt: k.createdAt,
+    lastUsedAt: k.lastUsedAt,
+  }));
+}
+
 // What this account has turned on — never the TOTP secret.
 authFactorsRouter.get('/auth/security', (req, res) => {
   const id = accountId(req);
@@ -471,7 +491,58 @@ authFactorsRouter.get('/auth/security', (req, res) => {
     totp: !!totp?.enabled,
     totpPending: !!totp && !totp.enabled,
     passkeys: passkeysJson(id),
+    apiKeys: apiKeysJson(id),
   });
+});
+
+// Mint an API key for a bot or script. The plaintext key is returned once, in
+// this reply; only its hash and display prefix are stored. Cookie session only:
+// a key or OAuth token cannot create more keys.
+authFactorsRouter.post('/auth/keys', (req, res) => {
+  const id = cookieAccountId(req);
+  if (!id) {
+    res.status(401).json({ error: 'login_required' });
+    return;
+  }
+  if (!keyCreates.allow(clientIp(req), Date.now())) {
+    res.status(429).json({ error: 'rate_limited' });
+    return;
+  }
+  const user = findUserById(id);
+  if (!user) {
+    res.status(401).json({ error: 'login_required' });
+    return;
+  }
+  if (countApiKeys(id) >= MAX_API_KEYS) {
+    res.status(409).json({ error: 'too_many_keys' });
+    return;
+  }
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const label = (typeof body.label === 'string' ? body.label.trim() : '').slice(0, 40) || 'Bot';
+  const key = API_KEY_PREFIX + randomBytes(32).toString('base64url');
+  const prefix = key.slice(0, 12);
+  const keyId = randomBytes(9).toString('hex');
+  const now = Date.now();
+  insertApiKey({ id: keyId, userId: id, label, prefix, keyHash: hashApiKey(key), createdAt: now, lastUsedAt: 0 });
+  logEvent({ event: 'apikey.add', actorId: id, actorName: user.username, detail: { id: keyId, label }, ip: clientIp(req) });
+  res.json({ ok: true, id: keyId, key, label, prefix, createdAt: now, apiKeys: apiKeysJson(id) });
+});
+
+// Revoke an API key: the next request or socket upgrade with it is a guest.
+authFactorsRouter.delete('/auth/keys/:id', (req, res) => {
+  const id = cookieAccountId(req);
+  if (!id) {
+    res.status(401).json({ error: 'login_required' });
+    return;
+  }
+  const removed = deleteApiKey(String(req.params.id ?? ''), id);
+  if (!removed) {
+    res.status(404).json({ error: 'not_found' });
+    return;
+  }
+  const user = findUserById(id);
+  if (user) logEvent({ event: 'apikey.revoke', actorId: id, actorName: user.username, ip: clientIp(req) });
+  res.json({ ok: true, apiKeys: apiKeysJson(id) });
 });
 
 // Start TOTP enrolment: mint a secret and hand back the otpauth:// URL. Nothing

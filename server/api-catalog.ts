@@ -180,10 +180,46 @@ function openapi(origin: string): Record<string, unknown> {
           responses: { '200': { description: 'The session is gone', content: json } },
         },
       },
+      '/api/auth/keys': {
+        post: {
+          operationId: 'createApiKey',
+          summary: 'Mint an API key for a bot (shown once; needs the session cookie)',
+          tags: ['auth'],
+          security: [{ session: [] }],
+          requestBody: {
+            required: false,
+            content: {
+              'application/json': {
+                schema: { type: 'object', properties: { label: { type: 'string', maxLength: 40 } } },
+              },
+            },
+          },
+          responses: {
+            '200': { description: 'The new key and the key list', content: json },
+            '401': { description: 'No browser session', content: json },
+            '409': { description: 'The account already has 10 keys', content: json },
+            '429': { description: 'Too many keys created', content: json },
+          },
+        },
+      },
+      '/api/auth/keys/{id}': {
+        delete: {
+          operationId: 'revokeApiKey',
+          summary: 'Revoke one API key (needs the session cookie)',
+          tags: ['auth'],
+          security: [{ session: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'The key list after removal', content: json },
+            '404': { description: 'No such key', content: json },
+          },
+        },
+      },
     },
     components: {
       securitySchemes: {
         session: { type: 'apiKey', in: 'cookie', name: 'igsession' },
+        apiKey: { type: 'apiKey', in: 'header', name: 'X-API-Key' },
       },
     },
   };

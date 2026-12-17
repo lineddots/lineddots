@@ -41,6 +41,11 @@ export function AccountSecurityModal({ auth, onClose }: { auth: AuthApi; onClose
   // Passkeys.
   const [keyName, setKeyName] = useState('');
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  // API keys: the fresh secret is kept in memory only until the sheet closes.
+  const [botLabel, setBotLabel] = useState('');
+  const [freshKey, setFreshKey] = useState<string | null>(null);
+  const [keyCopied, setKeyCopied] = useState(false);
+  const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
 
   // The auth object is rebuilt on every parent render; hold the first one so the
   // initial load runs once (its callbacks are stable).
@@ -151,6 +156,44 @@ export function AccountSecurityModal({ auth, onClose }: { auth: AuthApi; onClose
       setCopied(true);
     } catch {
       setCopied(false);
+    }
+  };
+
+  const createKey = async () => {
+    if (busy) return;
+    setBusy(true);
+    setErr(null);
+    const r = await auth.createApiKey(botLabel.trim() || 'Bot');
+    setBusy(false);
+    if (r.key) {
+      setFreshKey(r.key);
+      setKeyCopied(false);
+      setBotLabel('');
+      await refresh();
+    } else setErr(r.error === 'too_many_keys' ? 'You already have the most keys allowed. Remove one first.' : say(r.error));
+  };
+
+  const revokeKey = async (id: string) => {
+    if (busy) return;
+    setBusy(true);
+    setErr(null);
+    const failure = await auth.revokeApiKey(id);
+    setBusy(false);
+    setConfirmRevoke(null);
+    if (failure) {
+      setErr(say(failure));
+      return;
+    }
+    await refresh();
+  };
+
+  const copyKey = async () => {
+    if (!freshKey) return;
+    try {
+      await navigator.clipboard.writeText(freshKey);
+      setKeyCopied(true);
+    } catch {
+      setKeyCopied(false);
     }
   };
 
@@ -347,6 +390,87 @@ export function AccountSecurityModal({ auth, onClose }: { auth: AuthApi; onClose
             This browser cannot use passkeys. Try a current Chrome, Safari, Edge or Firefox.
           </p>
         )}
+      </div>
+
+      <div className={card}>
+        <div className='flex items-start justify-between gap-3'>
+          <div className='flex flex-col gap-1'>
+            <div className='deck-label'>API keys</div>
+            <p className={note}>
+              Let a bot or script play as your account. Send the key on the game socket or the HTTP API as{' '}
+              <span className='font-mono text-white/70'>Authorization: Bearer lined_…</span>. Keep it secret
+              like a password.
+            </p>
+          </div>
+          <span className={badge(!!status?.apiKeys.length)}>{status?.apiKeys.length ?? 0}</span>
+        </div>
+
+        {freshKey && (
+          <div className='flex flex-col gap-2 border-t border-white/10 pt-3'>
+            <p className={note}>
+              Copy this key now. It is shown once and cannot be recovered. A bot connects with it instead of
+              signing in.
+            </p>
+            <div className='flex items-center gap-2'>
+              <input
+                readOnly
+                value={freshKey}
+                aria-label='New API key'
+                onFocus={(e) => e.currentTarget.select()}
+                className='deck-input min-w-0 flex-1 font-mono text-[11px]'
+              />
+              <DeckButton onClick={() => void copyKey()} size='sm' center sound='uiConfirm'>
+                {keyCopied ? 'Copied' : 'Copy'}
+              </DeckButton>
+            </div>
+            <div>
+              <TextButton onClick={() => setFreshKey(null)}>Hide key</TextButton>
+            </div>
+          </div>
+        )}
+
+        {status?.apiKeys.length ? (
+          <ul className='flex flex-col gap-2 border-t border-white/10 pt-3'>
+            {status.apiKeys.map((k) => (
+              <li key={k.id} className='flex items-center justify-between gap-3'>
+                <div className='min-w-0'>
+                  <div className='truncate font-sans text-[13px] text-white/85'>{k.label}</div>
+                  <div className='truncate font-mono text-[10px] uppercase tracking-[0.12em] text-white/40'>
+                    {k.prefix}… · added {addedOn(k.createdAt)}
+                    {k.lastUsedAt ? ` · last used ${addedOn(k.lastUsedAt)}` : ' · not used yet'}
+                  </div>
+                </div>
+                {confirmRevoke === k.id ? (
+                  <div className='flex shrink-0 items-center gap-2'>
+                    <DeckButton onClick={() => void revokeKey(k.id)} size='sm' disabled={busy}>
+                      Revoke
+                    </DeckButton>
+                    <TextButton onClick={() => setConfirmRevoke(null)}>Keep</TextButton>
+                  </div>
+                ) : (
+                  <TextButton onClick={() => setConfirmRevoke(k.id)}>Revoke</TextButton>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className='border-t border-white/10 pt-3 font-sans text-[12px] text-white/45'>
+            No API keys yet.
+          </p>
+        )}
+
+        <div className='flex items-center gap-2 border-t border-white/10 pt-3'>
+          <input
+            value={botLabel}
+            onChange={(e) => setBotLabel(e.target.value.slice(0, 40))}
+            placeholder='Name (e.g. Farm bot)'
+            aria-label='API key name'
+            className='deck-input min-w-0 flex-1'
+          />
+          <DeckButton onClick={() => void createKey()} solid accent='emerald' size='sm' disabled={busy}>
+            Create key
+          </DeckButton>
+        </div>
       </div>
 
       {err && (

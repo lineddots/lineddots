@@ -18,7 +18,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { releaseRouter } from './release';
 import { mountSeoPages, NOT_FOUND_HTML } from './seo-pages';
 import { mountTicketPages } from './tickets';
-import { accountId, adminUsernamesFromEnv } from './auth';
+import { accountId, accountIdFromApiKey, adminUsernamesFromEnv } from './auth';
 // Lined Plus: the Stripe subscription, its webhook and the customer portal.
 import { subscriptionRouter } from './subscription';
 import { friendsRouter, setFriendPresenceSource } from './friends';
@@ -584,7 +584,9 @@ server.on('upgrade', (req, socket, head) => {
     socket.destroy();
     return;
   }
-  if (!allowedOrigin(req.headers.origin, req, true)) {
+  // A bot connecting with an API key header needs no Origin (it carries no
+  // browser cookie, so there is no cross-site socket hijack to block).
+  if (!allowedOrigin(req.headers.origin, req, true) && (req.headers.origin || !accountIdFromApiKey(req.headers))) {
     socket.destroy();
     return;
   }

@@ -25,7 +25,7 @@ server. Everything below says what is true today, and where a limit comes from.
 
 Read requests need no cookie, no token and no `Origin` header.
 
-## Two ways to authenticate
+## Three ways to authenticate
 
 ### 1. A browser session cookie
 
@@ -112,6 +112,28 @@ works. There is no refresh token: ask for a new grant when the hour ends.
 To end a token early, `POST /oauth/revoke` with `token=<access_token>`. The answer
 is always `200`, and the token stops working at once.
 
+### 3. An API key (for bots that play on an account)
+
+A signed-in person can mint an API key at **Account → Security → API keys**.
+The key starts with `lined_` and is shown once; only its hash is stored. Send it
+on the HTTP API or the game socket:
+
+```
+Authorization: Bearer lined_<key>
+X-API-Key: lined_<key>
+```
+
+- On the HTTP API the key acts as its account for reads and writes. Writes from
+a non-browser client need no `Origin` header when a key is sent.
+- On the game WebSocket (`/ws/lined`) the key identifies the account on the
+  upgrade, so a bot plays matches as that person: the account username, stats,
+  XP and inventory are used. A keyed socket needs no `Origin` header. Without a
+  cookie or key the socket is a guest.
+- A key cannot create or revoke keys; that needs the browser session cookie.
+- Revoke a key in the same sheet (`DELETE /api/auth/keys/<id>` with the cookie).
+  The next request or socket upgrade with it is treated as a guest.
+- An account may hold up to 10 keys.
+
 ## Registration
 
 Lined does not offer unattended registration. Account creation goes through a
@@ -155,8 +177,9 @@ and manage the second factor. Those are person actions, not agent actions.
   `Retry-After`.
 - Register and sign-in add their own per-address limits, and the robot gate caps
   challenges at 20 a minute and verifications at 12 a minute.
-- Game sockets (`/ws/lined`, on the match server the lobby names) are for the game client, not
-  for agents.
+- Game sockets (`/ws/lined`, on the match server the lobby names) are for the
+  game client. A socket with no cookie or API key is a guest; bots that play on
+  an account connect with an API key (above).
 
 ## Contact
 
