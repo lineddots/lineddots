@@ -2423,6 +2423,103 @@ export function deleteApiKey(id: string, userId: string): boolean {
   return apiKeyDeleteStmt.run(id, userId).changes > 0;
 }
 
+// ── Admin-run bots ───────────────────────────────────────────────────────────
+// A bot is a normal account (lined_users) plus one row here that records its
+// skill and whether the server-side runner should keep it playing. The account
+// has no usable password: the runner authenticates its own socket with an API
+// key it mints and revokes. `enabled` survives restarts, so a bot started from
+// the console rejoins a match when the server boots again.
+sqlite.exec(`
+CREATE TABLE IF NOT EXISTS lined_bots (
+  user_id    TEXT PRIMARY KEY,
+  username   TEXT NOT NULL,
+  difficulty TEXT NOT NULL DEFAULT 'medium',
+  enabled    INTEGER NOT NULL DEFAULT 0,
+  created_by TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+`);
+
+export type BotRow = {
+  userId: string;
+  username: string;
+  difficulty: 'easy' | 'medium' | 'hard';
+  enabled: boolean;
+  createdBy: string;
+  createdAt: number;
+  updatedAt: number;
+};
+type RawBotRow = {
+  user_id: string;
+  username: string;
+  difficulty: string;
+  enabled: number;
+  created_by: string;
+  created_at: number;
+  updated_at: number;
+};
+const botRowSelect = `SELECT user_id, username, difficulty, enabled, created_by, created_at, updated_at FROM lined_bots`;
+const toBotRow = (r: RawBotRow): BotRow => ({
+  userId: r.user_id,
+  username: r.username,
+  difficulty: r.difficulty === 'easy' || r.difficulty === 'hard' ? r.difficulty : 'medium',
+  enabled: !!r.enabled,
+  createdBy: r.created_by,
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
+});
+const botsAllStmt = sqlite.prepare(`${botRowSelect} ORDER BY created_at ASC, rowid ASC`);
+const botByIdStmt = sqlite.prepare(`${botRowSelect} WHERE user_id = ?`);
+const botInsertStmt = sqlite.prepare(
+  `INSERT INTO lined_bots (user_id, username, difficulty, enabled, created_by, created_at, updated_at)
+   VALUES (@userId, @username, @difficulty, @enabled, @createdBy, @createdAt, @updatedAt)`,
+);
+const botEnableStmt = sqlite.prepare(
+  `UPDATE lined_bots SET enabled = @enabled, updated_at = @now WHERE user_id = @userId`,
+);
+const botDeleteStmt = sqlite.prepare(`DELETE FROM lined_bots WHERE user_id = ?`);
+
+export function listBotRows(): BotRow[] {
+  return (botsAllStmt.all() as RawBotRow[]).map(toBotRow);
+}
+export function getBotRow(userId: string): BotRow | undefined {
+  const r = botByIdStmt.get(userId) as RawBotRow | undefined;
+  return r ? toBotRow(r) : undefined;
+}
+export function insertBotRow(b: BotRow): void {
+  botInsertStmt.run({
+    userId: b.userId,
+    username: b.username,
+    difficulty: b.difficulty,
+    enabled: b.enabled ? 1 : 0,
+    createdBy: b.createdBy,
+    createdAt: b.createdAt,
+    updatedAt: b.updatedAt,
+  });
+}
+export function setBotRowEnabled(userId: string, enabled: boolean, now = Date.now()): boolean {
+  return botEnableStmt.run({ userId, enabled: enabled ? 1 : 0, now }).changes > 0;
+}
+export function deleteBotRow(userId: string): boolean {
+  return botDeleteStmt.run(userId).changes > 0;
+}
+// Remove a bot account and everything that points at it. Used only for rows
+// that have a lined_bots entry, so a real player account is never touched.
+export function deleteBotAccount(userId: string): boolean {
+  return sqlite.transaction(() => {
+    if (!getBotRow(userId)) return false;
+    const del = (sql: string) => sqlite.prepare(sql).run(userId);
+    del('DELETE FROM lined_sessions WHERE user_id = ?');
+    del('DELETE FROM lined_api_keys WHERE user_id = ?');
+    del('DELETE FROM lined_stats WHERE player_id = ?');
+    del('DELETE FROM lined_period_stats WHERE player_id = ?');
+    del('DELETE FROM lined_ranked WHERE player_id = ?');
+    del('DELETE FROM lined_bots WHERE user_id = ?');
+    return del('DELETE FROM lined_users WHERE id = ?').changes > 0;
+  })();
+}
+
 const loginTicketInsertStmt = sqlite.prepare(
   `INSERT INTO lined_login_tickets (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`,
 );

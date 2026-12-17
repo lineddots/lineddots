@@ -55,6 +55,15 @@ export function Users(props: IconProps) {
   );
 }
 
+export function Bot(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x='4' y='8' width='16' height='12' rx='2' />
+      <path d='M12 8V4M8 4h8M9 13h.01M15 13h.01M9 17h6' />
+    </Svg>
+  );
+}
+
 export function UserPlus(props: IconProps) {
   return (
     <Svg {...props}>

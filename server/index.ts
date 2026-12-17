@@ -26,6 +26,7 @@ import { mountProfilePages } from './profile-pages';
 import { adminApiTokenEnabled, adminRouter, setLiveCountsSource } from './admin';
 import { ensureFirstAdmin, syncAdminsFromEnv } from './db';
 import { attachLinedWs, createRoomForNode } from './lined-game';
+import { startBotRunner } from './bot-runner';
 import { NODE_ROLE, nodeSecretMatches, startNodeHeartbeat } from './nodes';
 import {
   allowCors,
@@ -679,5 +680,11 @@ server.listen(port, host, () => {
   );
   if (!hasBuild && dev) {
     console.log('>   dev mode: run `lined run dev:web` for the client.');
+  }
+  if (RUN_GAME) {
+    // Admin-run bots connect over the local game socket once the port is open.
+    const botHost =
+      host === '0.0.0.0' ? '127.0.0.1' : host === '::' || host === '[::]' ? '[::1]' : host;
+    startBotRunner(`ws://${botHost}:${port}${LINED_WS_PATH}`);
   }
 });

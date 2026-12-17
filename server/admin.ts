@@ -65,6 +65,15 @@ import { enforcementDefault, enforcementSnapshot, setEnforcementEnabled } from '
 import { analysePlayer } from './player-analysis';
 import { attackModeState, setAttackMode } from './attack-mode';
 import { cdnPolicySummary } from './cdn';
+import {
+  MAX_BOTS,
+  botRunnerReady,
+  createBotAccount,
+  deleteBotById,
+  listBotViews,
+  startBotById,
+  stopBotById,
+} from './bot-runner';
 
 export const adminRouter = Router();
 
@@ -543,6 +552,99 @@ adminRouter.post('/tickets/:id/status', (req, res) => {
     ip: clientIp(req),
   });
   res.json({ ok: true, ticket });
+});
+
+// ── Bots ────────────────────────────────────────────────────────────────────
+// Admin-created accounts played server-side by the bot runner. A bot quick-
+// matches, so it opens a public match of its own when nobody else is online.
+// Session-only and audit-logged; read-only API tokens cannot touch bots.
+adminRouter.get('/bots', (_req, res) => {
+  res.json({ bots: listBotViews(), ready: botRunnerReady(), max: MAX_BOTS });
+});
+
+adminRouter.post('/bots', async (req, res) => {
+  if (denyToken(req, res)) return;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const admin = (req as AdminRequest).admin;
+  const r = await createBotAccount(body.username, body.difficulty, admin.id);
+  if (!r.ok) {
+    const status =
+      r.error === 'taken' || r.error === 'too_many_bots'
+        ? 409
+        : r.error === 'no_game'
+          ? 503
+          : r.error === 'create_failed'
+            ? 500
+            : 400;
+    res.status(status).json({ ok: false, error: r.error });
+    return;
+  }
+  logEvent({
+    event: 'admin.bot_create',
+    actorId: admin.id,
+    actorName: admin.username,
+    targetId: r.bot.userId,
+    detail: { username: r.bot.username, difficulty: r.bot.difficulty },
+    ip: clientIp(req),
+  });
+  res.json({ ok: true, bot: r.bot });
+});
+
+adminRouter.post('/bots/:id/start', (req, res) => {
+  if (denyToken(req, res)) return;
+  const id = String(req.params.id ?? '');
+  const r = startBotById(id);
+  if (!r.ok) {
+    res.status(r.error === 'not_found' ? 404 : 503).json({ ok: false, error: r.error });
+    return;
+  }
+  const admin = (req as unknown as AdminRequest).admin;
+  logEvent({
+    event: 'admin.bot_start',
+    actorId: admin.id,
+    actorName: admin.username,
+    targetId: id,
+    ip: clientIp(req),
+  });
+  res.json({ ok: true });
+});
+
+adminRouter.post('/bots/:id/stop', (req, res) => {
+  if (denyToken(req, res)) return;
+  const id = String(req.params.id ?? '');
+  const r = stopBotById(id);
+  if (!r.ok) {
+    res.status(404).json({ ok: false, error: r.error });
+    return;
+  }
+  const admin = (req as unknown as AdminRequest).admin;
+  logEvent({
+    event: 'admin.bot_stop',
+    actorId: admin.id,
+    actorName: admin.username,
+    targetId: id,
+    ip: clientIp(req),
+  });
+  res.json({ ok: true });
+});
+
+adminRouter.delete('/bots/:id', (req, res) => {
+  if (denyToken(req, res)) return;
+  const id = String(req.params.id ?? '');
+  const r = deleteBotById(id);
+  if (!r.ok) {
+    res.status(404).json({ ok: false, error: r.error });
+    return;
+  }
+  const admin = (req as unknown as AdminRequest).admin;
+  logEvent({
+    event: 'admin.bot_delete',
+    actorId: admin.id,
+    actorName: admin.username,
+    targetId: id,
+    ip: clientIp(req),
+  });
+  res.json({ ok: true });
 });
 
 // ── Live matches ────────────────────────────────────────────────────────────

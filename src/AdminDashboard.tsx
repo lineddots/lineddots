@@ -14,6 +14,7 @@ import { useAuth } from './auth';
 import { AdminItemsTab } from './economy/AdminItems';
 import { AdminGrantTab } from './economy/AdminGrant';
 import { AdminStaffTab } from './admin/AdminStaff';
+import { AdminBotsTab } from './admin/AdminBots';
 import { EdgeTab } from './admin/AdminEdge';
 import { AnticheatTab } from './admin/AdminAnticheat';
 import { AnalysisTab } from './admin/AdminAnalysis';
@@ -33,6 +34,7 @@ import {
   Ban,
   BarChart3,
   Blocks,
+  Bot,
   ChevronDown,
   ChevronRight,
   CreditCard,
@@ -73,6 +75,7 @@ type Tab =
   | 'items'
   | 'grant'
   | 'staff'
+  | 'bots'
   | 'edge'
   | 'bans'
   | 'codes'
@@ -131,6 +134,7 @@ const NAV_GROUPS: NavGroupData[] = [
         children: [
           { id: 'players', title: 'Players', icon: Users, tab: 'players' },
           { id: 'staff', title: 'Staff', icon: UserPlus, tab: 'staff' },
+          { id: 'bots', title: 'Bots', icon: Bot, tab: 'bots' },
           { id: 'anticheat', title: 'Anti-cheat', icon: Shield, tab: 'anticheat' },
           { id: 'bans', title: 'Bans', icon: Ban, tab: 'bans' },
         ],
@@ -608,6 +612,7 @@ export default function AdminDashboard() {
               />
             )}
             {tab === 'staff' && <AdminStaffTab key={player ?? ''} initialPlayer={player} />}
+            {tab === 'bots' && <AdminBotsTab />}
             {tab === 'edge' && <EdgeTab />}
             {tab === 'bans' && <AdminBansTab key={player ?? ''} initialPlayer={player} />}
             {tab === 'analysis' && (
