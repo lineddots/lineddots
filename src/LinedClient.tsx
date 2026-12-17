@@ -693,6 +693,7 @@ export default function LinedClient() {
           reducedMotion={settings.reducedEffects}
           lowSpec={settings.lowSpec}
           bloom={settings.bloom}
+          bloomIntensity={settings.bloomIntensity ?? 0.8}
           vignette={settings.vignette}
           shadows={settings.shadows}
           antialias={settings.antialias}
