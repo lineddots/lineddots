@@ -905,8 +905,18 @@ class BotWorker {
     if (!this.dead) {
       const p = this.brain.pos;
       if (this.ws.readyState === WebSocket.OPEN) {
+        // BotBrain yaw 0 looks down +Z (atan2(dx, dz)); the online player model
+        // faces -Z at yaw 0, so the pose upload is turned 180° to match.
         this.ws.send(
-          encodePosTick(p.x, p.y, p.z, this.brain.yaw, this.brain.pitch, this.tick, 0),
+          encodePosTick(
+            p.x,
+            p.y,
+            p.z,
+            this.brain.yaw + Math.PI,
+            this.brain.pitch,
+            this.tick,
+            0,
+          ),
         );
       }
     }
