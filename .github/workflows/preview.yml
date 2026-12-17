@@ -1,0 +1,148 @@
+name: PR Preview
+
+# Starts a throwaway copy of the whole server from the pull request's code, and
+# opens a temporary Cloudflare quick tunnel to it for 5 minutes.
+#
+# Isolation (so the preview cannot touch the real server):
+#   * No repository secrets are used. TUNNEL_TOKEN, DATABASE_URL,
+#     POSTGRES_PASSWORD and LINED_PUBLIC_URL are unset; the node secret and the
+#     database key are random per run.
+#   * NODE_ENV=development, so the server runs every part in one process
+#     (web, api, game, chat, replays, auth, player, economy, moderation) on the
+#     same origin, on its own fresh SQLite database under /tmp. Production mode
+#     would point the client at the lineddots.win service subdomains.
+#   * The tunnel is a Cloudflare quick tunnel (no account, no token). Its random
+#     trycloudflare.com URL exists only while this job runs.
+#   * No supervisor and no self-update: the app process is started directly.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+# A new push on the same PR replaces the old preview.
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # Same toolchain image CI uses: it has lined, linedx, node and curl.
+    container:
+      image: ghcr.io/lineddots/lined-toolchain:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies
+        run: lined install --frozen-lockfile
+
+      - name: Link the toolchain core
+        run: linedx scripts/link-core.mjs
+
+      - name: Build the client and server
+        run: lined run build
+
+      - name: Start the preview server and Cloudflare tunnel
+        run: |
+          set -euo pipefail
+
+          # Fresh, throwaway state. Never unset values from the real deployment.
+          unset DATABASE_URL POSTGRES_PASSWORD POSTGRES_USER POSTGRES_DB TUNNEL_TOKEN LINED_PUBLIC_URL || true
+          export NODE_ENV=development
+          export PORT=8787
+          export HOST=0.0.0.0
+          export DATA_DIR="$(mktemp -d /tmp/lined-preview-data.XXXXXX)"
+          export LINED_NODE_SECRET="$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")"
+          export LINED_DB_ENCRYPTION_KEY="$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")"
+          export SELF_UPDATE=0
+
+          echo "> starting the PR server (NODE_ENV=development, DATA_DIR=$DATA_DIR)"
+          nohup linedx server/index.ts </dev/null >/tmp/lined-server.log 2>&1 &
+          echo $! >/tmp/lined-server.pid
+
+          healthy=""
+          for _ in $(seq 1 120); do
+            if curl -fsS --max-time 2 http://127.0.0.1:8787/api/health >/dev/null 2>&1; then
+              healthy=1
+              break
+            fi
+            if ! kill -0 "$(cat /tmp/lined-server.pid)" 2>/dev/null; then
+              echo "::error::the server exited during startup"
+              cat /tmp/lined-server.log
+              exit 1
+            fi
+            sleep 1
+          done
+          if [ -z "$healthy" ]; then
+            echo "::error::the server did not answer /api/health in time"
+            cat /tmp/lined-server.log
+            exit 1
+          fi
+          curl -fsS --max-time 3 http://127.0.0.1:8787/api/health
+          echo
+
+          # Quick tunnel: no account, no token, random public URL.
+          echo "> starting the Cloudflare quick tunnel"
+          curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
+          chmod +x /tmp/cloudflared
+          nohup /tmp/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:8787 </dev/null >/tmp/cloudflared.log 2>&1 &
+          echo $! >/tmp/cloudflared.pid
+
+          url=""
+          for _ in $(seq 1 60); do
+            url="$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cloudflared.log | head -n 1 || true)"
+            [ -n "$url" ] && break
+            sleep 1
+          done
+          if [ -z "$url" ]; then
+            echo "::error::cloudflared did not print a quick-tunnel URL"
+            cat /tmp/cloudflared.log
+            exit 1
+          fi
+
+          # Wait until the public URL reaches the server.
+          ready=""
+          for _ in $(seq 1 30); do
+            if curl -fsS --max-time 10 "$url/api/health" >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ -z "$ready" ]; then
+            echo "::error::$url did not answer /api/health"
+            cat /tmp/cloudflared.log
+            exit 1
+          fi
+
+          echo "preview URL: $url"
+          echo "::notice title=PR preview URL::$url (stays up for 5 minutes)"
+          {
+            echo "### PR preview: $url"
+            echo ""
+            echo "- Stays up for **5 minutes**, then this job stops it."
+            echo "- Runs this PR's code with its own temporary database."
+            echo "- No real secrets and no connection to lineddots.win."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the preview up for 5 minutes
+        run: sleep 300
+
+      - name: Stop the preview
+        if: always()
+        run: |
+          for f in /tmp/cloudflared.pid /tmp/lined-server.pid; do
+            if [ -f "$f" ]; then
+              kill "$(cat "$f")" 2>/dev/null || true
+            fi
+          done
