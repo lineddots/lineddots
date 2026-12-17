@@ -20,7 +20,6 @@
     "lan": "linedx scripts/lan-url.mjs",
     "netcode:load": "linedx scripts/netcode-load.ts",
     "bots:sim": "linedx scripts/bot-sim.ts",
-    "bots:play": "linedx scripts/bot-play.ts",
     "prebuild": "linedx scripts/link-core.mjs",
     "build": "lined build --config lined.config.ts",
     "preview": "lined preview",
