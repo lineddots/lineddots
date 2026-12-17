@@ -76,8 +76,12 @@ const ROUTES: { root: string; origin: string }[] = [
 ];
 
 function originFor(path: string): string {
+  // Match on the path only: a query string or hash (e.g. /api/inbox?summary=1)
+  // must not stop the route from finding its service.
+  const end = path.search(/[?#]/);
+  const clean = end === -1 ? path : path.slice(0, end);
   for (const route of ROUTES) {
-    if (path === route.root || path.startsWith(`${route.root}/`)) return route.origin;
+    if (clean === route.root || clean.startsWith(`${route.root}/`)) return route.origin;
   }
   return backendOrigin;
 }
