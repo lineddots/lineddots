@@ -74,6 +74,25 @@ export type KillEvent = {
   t: number;
 };
 
+// Co-op Zombies: one server-owned chaser as sent on the `zombies` channel.
+export type NetZombie = {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  alive: boolean;
+  hp: number;
+};
+
+// Authoritative wave state + every zombie's pose (≈20 Hz, zombies rooms only).
+export type ZombieState = {
+  wave: number; // 0 = not started yet
+  left: number; // this wave's zombies still standing + still to spawn
+  nextWaveMs: number; // breather countdown between waves (0 outside it)
+  list: NetZombie[];
+};
+
 // The per-tick dynamic snapshot row. Static identity/cosmetics moved to
 // PlayerMeta (the `meta` channel), so this is now all numbers — smaller on the
 // wire and cheaper to JSON.parse 40×/sec.
@@ -319,8 +338,11 @@ type HealMessage = { type: 'heal'; hp: number };
 // shape as the offline POST /api/stats reply — ProgressionResp in app-types).
 type ProgressionMessage = { type: 'progression' } & ProgressionResp;
 
+type ZombiesMessage = { type: 'zombies' } & ZombieState;
+
 type ServerMessage =
   | ProgressionMessage
+  | ZombiesMessage
   | WelcomeMessage
   | StateMessage
   | MetaMessage
@@ -561,6 +583,8 @@ export class NetClient {
   private scoreById = new Map<string, ScoreRow>();
   // Authoritative CTF/LMS/Gun Game state (null outside those modes).
   modeState: ModeState | null = null;
+  // Authoritative co-op Zombies state (null outside online zombies).
+  zombies: ZombieState | null = null;
   localHat = 'hat.none'; // equipped hat id, sent to the server so remotes render it
   localUnusual = 'unusual.none'; // equipped unusual-effect id
   localEmote = 'emote.cheer'; // equipped podium-emote id (shown on the results podium)
@@ -712,6 +736,7 @@ export class NetClient {
       this.remotes.clear();
       this.metaById.clear();
       this.lastStatsById.clear();
+      this.zombies = null;
       this.snapBuffer.length = 0;
       this.ageCount = 0;
       this.ageIdx = 0;
@@ -1412,6 +1437,29 @@ export class NetClient {
       if (typeof msg.id === 'string') this.events.onTrapGone?.(msg.id);
       return;
     }
+    if (msg.type === 'zombies') {
+      const list: NetZombie[] = [];
+      for (const z of msg.list) {
+        if (!z || typeof z.id !== 'string') continue;
+        if (![z.x, z.y, z.z].every((n) => typeof n === 'number' && Number.isFinite(n))) continue;
+        list.push({
+          id: z.id,
+          x: z.x,
+          y: z.y,
+          z: z.z,
+          yaw: typeof z.yaw === 'number' && Number.isFinite(z.yaw) ? z.yaw : 0,
+          alive: z.alive !== false,
+          hp: typeof z.hp === 'number' && Number.isFinite(z.hp) ? z.hp : 0,
+        });
+      }
+      this.zombies = {
+        wave: Math.max(0, Math.floor(Number(msg.wave) || 0)),
+        left: Math.max(0, Math.floor(Number(msg.left) || 0)),
+        nextWaveMs: Math.max(0, Math.floor(Number(msg.nextWaveMs) || 0)),
+        list,
+      };
+      return;
+    }
     if (msg.type === 'kill') {
       this.events.onKill({
         killerId: msg.killerId,
@@ -1430,6 +1478,7 @@ export class NetClient {
     }
     if (msg.type === 'joined') {
       this.modeState = null;
+      this.zombies = null;
       this.mode = msg.mode ?? 'ffa';
       this.ranked = msg.ranked === true;
       this.localTeam = msg.team ?? null;

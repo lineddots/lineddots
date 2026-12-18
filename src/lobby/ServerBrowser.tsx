@@ -14,8 +14,18 @@ export function ModeBadge({ mode }: { mode: GameMode }) {
   const color =
     mode === 'tdm' ? 'border-sky-300/40 bg-sky-300/15 text-sky-200' :
     mode === 'duel' ? 'border-fuchsia-300/40 bg-fuchsia-300/15 text-fuchsia-200' :
+    mode === 'zombies' ? 'border-lime-300/40 bg-lime-300/15 text-lime-200' :
+    mode === 'ctf' ? 'border-amber-300/40 bg-amber-300/15 text-amber-200' :
+    mode === 'lms' ? 'border-rose-300/40 bg-rose-300/15 text-rose-200' :
     'border-emerald-300/40 bg-emerald-300/15 text-emerald-200';
-  const short = mode === 'tdm' ? 'TDM' : mode === 'duel' ? '1v1' : 'FFA';
+  const short =
+    mode === 'tdm' ? 'TDM' :
+    mode === 'duel' ? '1v1' :
+    mode === 'zombies' ? 'Co-op' :
+    mode === 'ctf' ? 'CTF' :
+    mode === 'lms' ? 'LMS' :
+    mode === 'gungame' ? 'Gun game' :
+    'FFA';
   return <span className={`deck-chip ${color}`}>{short}</span>;
 }
 
@@ -80,6 +90,7 @@ const MODE_FILTERS: ReadonlyArray<{ id: 'all' | GameMode; label: string }> = [
   { id: 'ffa', label: 'FFA' },
   { id: 'duel', label: '1v1' },
   { id: 'tdm', label: 'TDM' },
+  { id: 'zombies', label: 'Co-op' },
 ];
 
 function RoomCard({

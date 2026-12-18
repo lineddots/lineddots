@@ -779,6 +779,7 @@ function GameView({
       matchOver: s.matchOver,
       netStatus: s.netStatus,
       netPeers: s.netPeers,
+      mode: s.mode,
       practice: s.practice,
       vote: s.vote,
       pom: s.pom,
@@ -1003,10 +1004,13 @@ function GameView({
   // buttons (practice / copy invite / leave) are clickable, and so the player
   // isn't stuck running around an empty arena (#6a). Practicing vs bots keeps
   // the cursor; the overlay returns as the pause card when it's released.
+  // Co-op Zombies is playable alone in an online room (friends can join the
+  // same room mid-run), so a solo survivor never gets parked on "waiting".
   const alone =
     config.mode === 'multiplayer' &&
     hud.netStatus === 'open' &&
     hud.netPeers === 0 &&
+    hud.mode !== 'zombies' &&
     !hud.vote &&
     !hud.matchOver &&
     !joinError;

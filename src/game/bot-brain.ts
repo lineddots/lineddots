@@ -467,13 +467,19 @@ export class BotBrain {
   // the player. A nav path covers the long run; inside 5.5 m it walks straight
   // in and stops at arm's length (Game applies the contact damage).
   private zombieStep(dt: number, map: ArenaMap, nav: NavGraph, enemies: readonly BotTarget[]): BotShot | null {
+    // Closest human: online co-op rooms have several survivors to pick from.
+    // Team-less targets are the humans (offline that is just the local player).
     let target: BotTarget | null = null;
+    let bestD = Infinity;
     for (const e of enemies) {
-      if (e.id === 'player') {
+      if (e.team != null) continue;
+      const ex = e.pos.x - this.pos.x;
+      const ez = e.pos.z - this.pos.z;
+      const d2 = ex * ex + ez * ez;
+      if (d2 < bestD) {
+        bestD = d2;
         target = e;
-        break;
       }
-      if (!target) target = e;
     }
     let wishX = 0;
     let wishZ = 0;

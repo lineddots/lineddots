@@ -59,6 +59,7 @@ const MODE_LABEL: Record<string, string> = {
   ranked: 'Ranked duel',
   bomb: 'Bomb defusal',
   'gun-game': 'Gun game',
+  zombies: 'Zombies',
 };
 // Matches recorded before the mode was stamped have no mode at all; call them
 // a plain match rather than showing a dash.

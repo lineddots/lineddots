@@ -79,6 +79,21 @@ import {
   MEDKIT_RECHARGE_S,
   FLASH_FUSE_S,
   SMOKE_FUSE_S,
+  ZOMBIE_MAX_ALIVE,
+  ZOMBIE_WAVE_BASE,
+  ZOMBIE_WAVE_GROWTH,
+  ZOMBIE_HP,
+  ZOMBIE_REACH,
+  ZOMBIE_HIT_DMG,
+  ZOMBIE_ATTACK_GAP_S,
+  ZOMBIE_SPAWN_GAP_S,
+  ZOMBIE_WAVE_GAP_S,
+  ZOMBIE_HEAL_PER_WAVE,
+  ZOMBIE_SPEED_PER_WAVE,
+  ZOMBIE_SPEED_CAP_WAVES,
+  BOT_HEIGHT,
+  BOT_RADIUS,
+  BOT_HEADSHOT_THRESHOLD,
   type GameMode,
   type MeleeId,
   type UtilityId,
@@ -140,6 +155,8 @@ import { clientIp, RateLimiter } from './security';
 import type { IncomingMessage } from 'node:http';
 import { mapById } from '../src/game/arena-map-data';
 import { rayAabb as rayBox } from '../src/game/collision';
+import { BotBrain, type BotTarget } from '../src/game/bot-brain';
+import { navFor, pickSpawnPoint } from '../src/game/bot-nav';
 import { validPlayerMove } from './game-validation';
 import {
   canPlaceRooms,
@@ -512,6 +529,29 @@ type ClientRecord = {
   verified: boolean; // account is_verified — drives the blue check (echoed in snapshots)
 };
 
+// One server-owned co-op zombie: an engine-free chase brain + its own health.
+type ZombieEnt = {
+  id: string;
+  name: string;
+  brain: BotBrain;
+  hp: number;
+  alive: boolean;
+  dieAt: number;
+  nextAttackAt: number;
+};
+
+// Authoritative wave state for a zombies room.
+type ZombiesState = {
+  wave: number; // 0 = not started yet
+  toSpawn: number; // this wave's zombies still waiting to enter
+  nextSpawnAt: number;
+  intermissionUntil: number; // ms timestamp the next wave starts (0 outside a breather)
+  speedMul: number;
+  list: ZombieEnt[];
+  lastStepAt: number;
+  lastMsgAt: number;
+};
+
 type Room = {
   id: RoomId;
   name: string;
@@ -555,6 +595,8 @@ type Room = {
   // CTF flag state (null outside CTF). Two flags, one per team; a carried flag
   // tracks the carrier's live position, a dropped one stays where it fell.
   ctf: CtfState | null;
+  // Co-op Zombies wave state (null outside zombies; server-only, sent as poses).
+  zombies: ZombiesState | null;
   // Server-side capture of the last few minutes, so an anti-cheat case can show
   // the reviewer what actually happened (see room-replay.ts). Created lazily on
   // the snapshot tick; dropped with the room and reset on a map change.
@@ -868,7 +910,7 @@ function clampInt(v: unknown, lo: number, hi: number, fb: number): number {
 }
 
 function parseMode(v: unknown): GameMode {
-  return v === 'duel' || v === 'tdm' || v === 'ctf' || v === 'lms' || v === 'gungame' ? v : 'ffa';
+  return v === 'duel' || v === 'tdm' || v === 'ctf' || v === 'lms' || v === 'gungame' || v === 'zombies' ? v : 'ffa';
 }
 
 // Ray vs axis-aligned box; returns entry distance t (along a unit dir) or null.
@@ -1271,9 +1313,11 @@ export function attachLinedWs(wss: WebSocketServer) {
       traps: [],
       fires: [],
       ctf: null,
+      zombies: null,
     };
     rooms.set(room.id, room);
     if (room.mode === 'ctf') room.ctf = newCtfState(room);
+    if (room.mode === 'zombies') room.zombies = newZombiesState(room);
     return room;
   };
 
@@ -1569,6 +1613,309 @@ export function attachLinedWs(wss: WebSocketServer) {
     }),
     scores: [0, 0],
   });
+
+  // ── Online co-op Zombies ─────────────────────────────────────────────────
+  // Server-authoritative wave survival: the chasers are engine-free BotBrains
+  // run on the snapshot tick, players shoot them through the normal shot path,
+  // and contact damage uses the normal damage/kill channels. No PvP in this mode.
+  const ZOMBIE_BROADCAST_MS = 50; // ~20 Hz pose + wave channel
+  const zombieWaveSize = (wave: number) => ZOMBIE_WAVE_BASE + wave * ZOMBIE_WAVE_GROWTH;
+
+  const newZombiesState = (room: Room): ZombiesState => {
+    const map = mapById(room.mapId);
+    navFor(map); // build the nav graph now so the first chase never hitches a tick
+    const spawn = map.spawns[0] ?? map.spawn;
+    const list: ZombieEnt[] = [];
+    for (let i = 0; i < ZOMBIE_MAX_ALIVE; i += 1) {
+      const brain = new BotBrain(`z-${i}`, { x: spawn.x, y: spawn.y, z: spawn.z }, 'medium');
+      brain.zombie = true;
+      list.push({ id: `z-${i}`, name: 'Zombie', brain, hp: 0, alive: false, dieAt: 0, nextAttackAt: 0 });
+    }
+    return {
+      wave: 0,
+      toSpawn: 0,
+      nextSpawnAt: 0,
+      intermissionUntil: 0,
+      speedMul: 1,
+      list,
+      lastStepAt: 0,
+      lastMsgAt: 0,
+    };
+  };
+
+  const startZombieWave = (zs: ZombiesState, wave: number, now: number) => {
+    zs.wave = wave;
+    zs.toSpawn = zombieWaveSize(wave);
+    zs.nextSpawnAt = now + 600; // a short beat after the wave banner
+    zs.speedMul = 1 + Math.min(wave - 1, ZOMBIE_SPEED_CAP_WAVES) * ZOMBIE_SPEED_PER_WAVE;
+  };
+
+  const broadcastZombies = (room: Room, zs: ZombiesState, now: number) => {
+    let alive = 0;
+    const list = zs.list.map((z) => {
+      if (z.alive) alive += 1;
+      return {
+        id: z.id,
+        x: Math.round(z.brain.pos.x * 100) / 100,
+        y: Math.round(z.brain.pos.y * 100) / 100,
+        z: Math.round(z.brain.pos.z * 100) / 100,
+        yaw: Math.round(z.brain.yaw * 1000) / 1000,
+        alive: z.alive,
+        hp: z.hp,
+      };
+    });
+    broadcastRoom(room, {
+      type: 'zombies',
+      wave: zs.wave,
+      left: zs.toSpawn + alive,
+      nextWaveMs: zs.intermissionUntil > now ? Math.round(zs.intermissionUntil - now) : 0,
+      list,
+    });
+  };
+
+  // Shot damage on one zombie: authoritative HP + the shooter's hit marker.
+  // Returns true when this hit killed it (the caller then awards the kill).
+  const damageZombie = (
+    shooter: ClientRecord,
+    room: Room,
+    z: ZombieEnt,
+    damage: number,
+    headshot: boolean,
+    now: number,
+    point: Vec,
+  ): boolean => {
+    z.hp = Math.max(0, z.hp - damage);
+    const killed = z.hp <= 0;
+    if (killed) {
+      z.alive = false;
+      z.dieAt = now;
+      z.brain.freeze();
+    }
+    sendRaw(shooter.socket, {
+      type: 'hit',
+      damage,
+      headshot,
+      killed,
+      target: z.id,
+      x: point.x,
+      y: point.y,
+      z: point.z,
+    });
+    return killed;
+  };
+
+  // A zombie frag: counts for the shooter's score/XP like a PvP kill, and goes
+  // out on the normal `kill` broadcast so every client plays the same feedback.
+  const awardZombieKill = (
+    shooter: ClientRecord,
+    room: Room,
+    z: ZombieEnt,
+    headshot: boolean,
+    now: number,
+    countsAcc: boolean,
+  ) => {
+    shooter.frags += 1;
+    shooter.mKills += 1;
+    shooter.mKillWeight += 1;
+    if (countsAcc) shooter.mHits += 1;
+    if (headshot) shooter.mHeadshots += 1;
+    shooter.mStreak += 1;
+    if (shooter.mStreak > shooter.mBestStreak) shooter.mBestStreak = shooter.mStreak;
+    const pos = { x: z.brain.pos.x, y: z.brain.pos.y, z: z.brain.pos.z };
+    broadcastRoom(room, {
+      type: 'kill',
+      killerId: shooter.id,
+      killerName: shooter.name,
+      victimId: z.id,
+      victimName: z.name,
+      headshot,
+      firstBlood: false,
+      victimPos: pos,
+      respawnPos: pos,
+      finisher: shooter.killEffect,
+      killerCard: shooter.card
+        ? { ...shooter.card, title: resolveTitleText(shooter.playerId, shooter.title) }
+        : shooter.card,
+      t: now,
+    });
+  };
+
+  // Blast damage on zombies (rockets, lobbed rounds, frags/satchels, molotov
+  // ticks, trip mines): same centre-to-body falloff + wall cover as players.
+  const damageZombiesInBlast = (
+    shooter: ClientRecord,
+    room: Room,
+    center: Vec,
+    radius: number,
+    maxDamage: number,
+    minDamage: number,
+    now: number,
+    flatDamage = false,
+  ) => {
+    const zs = room.zombies;
+    if (!zs || room.mode !== 'zombies') return;
+    const boxes = mapById(room.mapId).boxes;
+    for (const z of zs.list) {
+      if (!z.alive) continue;
+      const zp = z.brain.pos;
+      const cx = Math.max(zp.x - BOT_RADIUS, Math.min(zp.x + BOT_RADIUS, center.x));
+      const cy = Math.max(zp.y, Math.min(zp.y + BOT_HEIGHT, center.y));
+      const cz = Math.max(zp.z - BOT_RADIUS, Math.min(zp.z + BOT_RADIUS, center.z));
+      const ox = cx - center.x;
+      const oy = cy - center.y;
+      const oz = cz - center.z;
+      const d = Math.hypot(ox, oy, oz);
+      if (d > radius) continue;
+      if (d > 0.05) {
+        const ray = { x: ox / d, y: oy / d, z: oz / d };
+        let blocked = false;
+        for (const box of boxes) {
+          const t = rayBox(center, ray, box);
+          if (t !== null && t > 0.05 && t < d - 0.05) {
+            blocked = true;
+            break;
+          }
+        }
+        if (blocked) continue;
+      }
+      const falloff = 1 - d / radius;
+      const damage = flatDamage ? maxDamage : Math.round(minDamage + (maxDamage - minDamage) * falloff);
+      const killed = damageZombie(shooter, room, z, damage, false, now, { x: cx, y: cy, z: cz });
+      if (killed) awardZombieKill(shooter, room, z, false, now, false);
+    }
+  };
+
+  // A zombie's swipe killed a player: same death/respawn path as a PvP kill,
+  // with the zombie as the killer (no attacker score to credit).
+  const killPlayerByZombie = (room: Room, victim: ClientRecord, z: ZombieEnt, now: number) => {
+    victim.deaths += 1;
+    victim.mStreak = 0;
+    const zp = { x: z.brain.pos.x, y: z.brain.pos.y, z: z.brain.pos.z };
+    const respawnPos = pickSpawn(room, victim, zp);
+    broadcastRoom(room, {
+      type: 'kill',
+      killerId: z.id,
+      killerName: z.name,
+      victimId: victim.id,
+      victimName: victim.name,
+      headshot: false,
+      firstBlood: false,
+      victimPos: { ...victim.pos },
+      respawnPos,
+      finisher: DEFAULT_KILL_EFFECT,
+      t: now,
+    });
+    victim.pos = { ...respawnPos };
+    victim.history.length = 0;
+    victim.posSamples.length = 0;
+    victim.respawnAt = now + RESPAWN_HIDE_MS;
+    victim.invulnUntilMs = now + KILL_RESPAWN_INVULN_MS;
+    victim.hp = PLAYER_MAX_HP;
+    victim.mags.clear();
+    victim.lastShotMs.clear();
+    victim.reloadUntilMs = 0;
+    resetGuard(victim);
+  };
+
+  // Wave director + chaser simulation, run once per snapshot tick (64 Hz).
+  const updateZombies = (room: Room, now: number) => {
+    const zs = room.zombies;
+    if (!zs || room.mode !== 'zombies' || room.state !== 'active') return;
+    const humans: ClientRecord[] = [];
+    for (const id of room.members) {
+      const c = clients.get(id);
+      if (c && c.disconnectedAt === 0) humans.push(c);
+    }
+    if (humans.length === 0) return;
+    if (now < room.resumeAt) return; // warmup / post-vote breather
+
+    if (zs.wave === 0) startZombieWave(zs, 1, now);
+    if (zs.intermissionUntil > 0) {
+      if (now < zs.intermissionUntil) {
+        if (now - zs.lastMsgAt >= ZOMBIE_BROADCAST_MS) {
+          zs.lastMsgAt = now;
+          broadcastZombies(room, zs, now);
+        }
+        return;
+      }
+      zs.intermissionUntil = 0;
+      startZombieWave(zs, zs.wave + 1, now);
+    }
+
+    const map = mapById(room.mapId);
+    // Spawn: one zombie per tick once the spawn gap allows it.
+    if (zs.toSpawn > 0 && now >= zs.nextSpawnAt) {
+      const z = zs.list.find((e) => !e.alive);
+      if (z) {
+        const avoid = humans.map((c) => c.pos);
+        const spot = pickSpawnPoint(map, avoid, BOT_RADIUS);
+        z.brain.respawn(spot, map);
+        z.brain.zombie = true;
+        z.brain.zombieSpeedMul = zs.speedMul;
+        z.hp = ZOMBIE_HP;
+        z.alive = true;
+        z.nextAttackAt = now + 400;
+        zs.toSpawn -= 1;
+      }
+      zs.nextSpawnAt = now + ZOMBIE_SPAWN_GAP_S * 1000;
+    }
+
+    // Target list: visible humans only (killcam-hidden players are skipped).
+    const targets: BotTarget[] = [];
+    for (const c of humans) {
+      if (c.respawnAt <= now) targets.push({ id: c.id, pos: c.pos, team: null });
+    }
+    const dt = zs.lastStepAt > 0 ? Math.min(0.05, Math.max(0.001, (now - zs.lastStepAt) / 1000)) : 1 / SNAPSHOT_HZ;
+    zs.lastStepAt = now;
+    let alive = 0;
+    for (const z of zs.list) {
+      if (!z.alive) continue;
+      alive += 1;
+      z.brain.step(dt, map, targets);
+      const zp = z.brain.pos;
+      // Contact damage: nearest live human within arm's reach on the same floor.
+      let prey: ClientRecord | null = null;
+      let preyD = Infinity;
+      for (const c of humans) {
+        if (c.respawnAt > now || c.invulnUntilMs > now || c.hp <= 0) continue;
+        const dx = c.pos.x - zp.x;
+        const dz = c.pos.z - zp.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > ZOMBIE_REACH * ZOMBIE_REACH || d2 >= preyD) continue;
+        if (Math.abs(c.pos.y - zp.y) > 1.8) continue;
+        prey = c;
+        preyD = d2;
+      }
+      if (!prey || now < z.nextAttackAt) continue;
+      z.nextAttackAt = now + ZOMBIE_ATTACK_GAP_S * 1000;
+      prey.hp = Math.max(0, prey.hp - ZOMBIE_HIT_DMG);
+      sendRaw(prey.socket, {
+        type: 'damage',
+        hp: prey.hp,
+        amount: ZOMBIE_HIT_DMG,
+        by: z.id,
+        headshot: false,
+      });
+      if (prey.hp <= 0) killPlayerByZombie(room, prey, z, now);
+    }
+
+    // Wave cleared: patch up the living and take a breather before the next one.
+    if (zs.toSpawn === 0 && alive === 0) {
+      zs.intermissionUntil = now + ZOMBIE_WAVE_GAP_S * 1000;
+      for (const c of humans) {
+        if (c.hp <= 0 || c.respawnAt > now) continue;
+        const next = Math.min(PLAYER_MAX_HP, c.hp + ZOMBIE_HEAL_PER_WAVE);
+        if (next === c.hp) continue;
+        c.hp = next;
+        sendRaw(c.socket, { type: 'heal', hp: next });
+      }
+    }
+
+    if (now - zs.lastMsgAt >= ZOMBIE_BROADCAST_MS) {
+      zs.lastMsgAt = now;
+      broadcastZombies(room, zs, now);
+    }
+  };
 
   const resetCtfFlag = (room: Room, team: number) => {
     if (!room.ctf) return;
@@ -2701,6 +3048,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       c.ggTier = 0;
     }
     room.ctf = room.mode === 'ctf' ? newCtfState(room) : null;
+    room.zombies = room.mode === 'zombies' ? newZombiesState(room) : null;
     // Per-client so each gets their OWN server-assigned spawn — otherwise every
     // client would self-pick the same default spot and stack on one spawn.
     for (const id of room.members) {
@@ -3072,7 +3420,7 @@ export function attachLinedWs(wss: WebSocketServer) {
         if (id === shooter.id) continue;
         const target = clients.get(id);
         if (!target) continue;
-        if ((room.mode === 'tdm' || room.mode === 'ctf') && target.team != null && target.team === shooter.team) continue;
+        if (room.mode === 'zombies' || ((room.mode === 'tdm' || room.mode === 'ctf') && target.team != null && target.team === shooter.team)) continue;
         if (target.invulnUntilMs > now || target.respawnAt > now) continue;
         if (target.disconnectedAt > 0) continue;
         const pp = rewind(target, rocketRt);
@@ -3114,7 +3462,7 @@ export function attachLinedWs(wss: WebSocketServer) {
           if (id === shooter.id) continue; // no self-damage from your own rocket
           const victim = clients.get(id);
           if (!victim) continue;
-          if ((liveRoom.mode === 'tdm' || liveRoom.mode === 'ctf') && victim.team != null && victim.team === shooter.team) continue;
+          if (liveRoom.mode === 'zombies' || ((liveRoom.mode === 'tdm' || liveRoom.mode === 'ctf') && victim.team != null && victim.team === shooter.team)) continue;
           if (victim.invulnUntilMs > blastAt || victim.respawnAt > blastAt) continue;
           if (victim.disconnectedAt > 0) continue;
 
@@ -3167,6 +3515,7 @@ export function attachLinedWs(wss: WebSocketServer) {
           });
           if (victim.hp <= 0) killed.push({ victim, headshot: false });
         }
+        damageZombiesInBlast(shooter, liveRoom, end, ROCKET_RADIUS, ROCKET_MAX_DAMAGE, ROCKET_MIN_DAMAGE, blastAt);
         if (killed.length > 0) scoreKills(shooter, liveRoom, killed, blastAt, false);
       }, flightMs);
       return;
@@ -3208,7 +3557,7 @@ export function attachLinedWs(wss: WebSocketServer) {
           if (id === shooter.id) continue; // no self-damage from your own round
           const victim = clients.get(id);
           if (!victim) continue;
-          if ((liveRoom.mode === 'tdm' || liveRoom.mode === 'ctf') && victim.team != null && victim.team === shooter.team) continue;
+          if (liveRoom.mode === 'zombies' || ((liveRoom.mode === 'tdm' || liveRoom.mode === 'ctf') && victim.team != null && victim.team === shooter.team)) continue;
           if (victim.invulnUntilMs > blastAt || victim.respawnAt > blastAt) continue;
           if (victim.disconnectedAt > 0) continue;
 
@@ -3261,6 +3610,7 @@ export function attachLinedWs(wss: WebSocketServer) {
           });
           if (victim.hp <= 0) killed.push({ victim, headshot: false });
         }
+        damageZombiesInBlast(shooter, liveRoom, burst, lob.radius, lob.maxDamage, lob.minDamage, blastAt);
         if (killed.length > 0) scoreKills(shooter, liveRoom, killed, blastAt, false);
       }, fuseMs);
       return;
@@ -3282,7 +3632,12 @@ export function attachLinedWs(wss: WebSocketServer) {
       ClientId,
       { victim: ClientRecord; damage: number; headshot: boolean }
     >();
+    const zombieHits = new Map<
+      string,
+      { zombie: ZombieEnt; damage: number; headshot: boolean; point: Vec }
+    >();
     let anyHeadshot = false;
+    let anyZHeadshot = false;
 
     for (const pellet of pellets) {
       // The server owns the walls. For a spread, don't trust the client's
@@ -3299,13 +3654,16 @@ export function attachLinedWs(wss: WebSocketServer) {
       let bestT = Infinity;
       let bestHeadshot = false;
       let bestPos: Vec | null = null;
+      let bestZ: ZombieEnt | null = null;
+      let bestZHeadshot = false;
+      let bestZPoint: Vec | null = null;
 
       for (const id of room.members) {
         if (id === shooter.id) continue;
         const victim = clients.get(id);
         if (!victim) continue;
         // Team modes: no friendly fire — teammates can't be hit.
-        if ((room.mode === 'tdm' || room.mode === 'ctf') && victim.team != null && victim.team === shooter.team) continue;
+        if (room.mode === 'zombies' || ((room.mode === 'tdm' || room.mode === 'ctf') && victim.team != null && victim.team === shooter.team)) continue;
         if (victim.invulnUntilMs > now) continue;
         if (victim.respawnAt > now) continue; // hidden during their killcam → untargetable
         if (victim.disconnectedAt > 0) continue; // dropped player can't be fragged mid-grace
@@ -3321,12 +3679,31 @@ export function attachLinedWs(wss: WebSocketServer) {
         bestHeadshot = hitY >= pp.y + PLAYER_HEIGHT * HEADSHOT_FRAC;
       }
 
+      // Co-op Zombies: chasers are targetable like players (their position is
+      // already authoritative, so no rewind is needed).
+      if (room.zombies) {
+        for (const z of room.zombies.list) {
+          if (!z.alive) continue;
+          const zp = z.brain.pos;
+          const zmin: Vec = { x: zp.x - BOT_RADIUS, y: zp.y, z: zp.z - BOT_RADIUS };
+          const zmax: Vec = { x: zp.x + BOT_RADIUS, y: zp.y + BOT_HEIGHT, z: zp.z + BOT_RADIUS };
+          const zt = rayAabb(msg.ox, msg.oy, msg.oz, pellet.x, pellet.y, pellet.z, zmin, zmax);
+          if (zt === null || zt <= 0 || zt >= wallCap || zt >= bestT) continue;
+          bestT = zt;
+          bestId = null;
+          bestPos = null;
+          bestZ = z;
+          bestZHeadshot = msg.oy + pellet.y * zt >= zp.y + BOT_HEIGHT * BOT_HEADSHOT_THRESHOLD;
+          bestZPoint = { x: msg.ox + pellet.x * zt, y: msg.oy + pellet.y * zt, z: msg.oz + pellet.z * zt };
+        }
+      }
+
       // Broadcast the rail beam to the rest of the room (the shooter already drew
       // their own) so other players SEE + HEAR the shot, hit or miss. The beam ends
       // at the victim if hit, else at the wall (wallCap). Sent before the miss /
       // aim-throttle returns below so a missed or throttled shot still shows.
       if (!isMeleeWeapon(weapon) && weapon !== 'flame') {
-        const beamLen = bestId ? bestT : wallCap;
+        const beamLen = bestId || bestZ ? bestT : wallCap;
         // The room's capture keeps one beam per shot (the centre pellet on a
         // spread) so an origin case shows the trace the server accepted.
         if (pellet === pellets[0]) {
@@ -3352,6 +3729,19 @@ export function attachLinedWs(wss: WebSocketServer) {
         );
       }
 
+      if (bestZ && bestZPoint) {
+        const damage = bestZHeadshot ? stats.headshotDamage : stats.damage;
+        const prior = zombieHits.get(bestZ.id);
+        if (prior) {
+          prior.damage += damage;
+          prior.headshot = prior.headshot || bestZHeadshot;
+          prior.point = bestZPoint;
+        } else {
+          zombieHits.set(bestZ.id, { zombie: bestZ, damage, headshot: bestZHeadshot, point: bestZPoint });
+        }
+        anyZHeadshot = anyZHeadshot || bestZHeadshot;
+        continue;
+      }
       if (!bestId || !bestPos) continue;
       const victim = clients.get(bestId);
       if (!victim) continue;
@@ -3370,15 +3760,26 @@ export function attachLinedWs(wss: WebSocketServer) {
       anyHeadshot = anyHeadshot || bestHeadshot;
     }
 
-    if (hitsByVictim.size === 0) {
+    if (hitsByVictim.size === 0 && zombieHits.size === 0) {
       recordAim(shooter, false, false); // a miss
       return;
     }
-    recordAim(shooter, true, anyHeadshot);
+    recordAim(shooter, true, anyHeadshot || anyZHeadshot);
     // Throttle a flagged aimbot: the shot landed but we drop the frag (the stat
     // window keeps decaying, so a legit player who dips back under the threshold
     // un-flags within a window or two).
     if (shooter.aimFlagged) return;
+
+    // Co-op Zombies: apply damage to the zombies this shot hit (authoritative
+    // HP + hit marker; a kill gets the normal kill broadcast).
+    if (zombieHits.size > 0) {
+      for (const hit of zombieHits.values()) {
+        if (!hit.zombie.alive) continue;
+        const killed = damageZombie(shooter, room, hit.zombie, hit.damage, hit.headshot, now, hit.point);
+        if (killed) awardZombieKill(shooter, room, hit.zombie, hit.headshot, now, countsAccuracy(weapon));
+      }
+    }
+    if (hitsByVictim.size === 0) return;
 
     // Damage first: only a shot that takes the last HP is a frag. The victim
     // gets an authoritative `damage`, the shooter an instant `hit` marker.
@@ -3561,7 +3962,7 @@ export function attachLinedWs(wss: WebSocketServer) {
         if (id === shooter.id) continue; // no self-damage from your own throw
         const victim = clients.get(id);
         if (!victim) continue;
-        if ((liveRoom.mode === 'tdm' || liveRoom.mode === 'ctf') && victim.team != null && victim.team === shooter.team) continue;
+        if (liveRoom.mode === 'zombies' || ((liveRoom.mode === 'tdm' || liveRoom.mode === 'ctf') && victim.team != null && victim.team === shooter.team)) continue;
         if (victim.invulnUntilMs > blastAt || victim.respawnAt > blastAt) continue;
         if (victim.disconnectedAt > 0) continue;
 
@@ -3614,6 +4015,7 @@ export function attachLinedWs(wss: WebSocketServer) {
         });
         if (victim.hp <= 0) killed.push({ victim, headshot: false });
       }
+      damageZombiesInBlast(shooter, liveRoom, blast, blastRadius, blastMax, blastMin, blastAt);
       if (killed.length > 0) scoreKills(shooter, liveRoom, killed, blastAt, false);
     }, blastFuse * 1000);
   };
@@ -3637,7 +4039,7 @@ export function attachLinedWs(wss: WebSocketServer) {
         if (id === fire.owner) continue; // your own fire does not burn you
         const victim = clients.get(id);
         if (!victim) continue;
-        if ((room.mode === 'tdm' || room.mode === 'ctf') && victim.team != null && victim.team === owner.team) continue;
+        if (room.mode === 'zombies' || ((room.mode === 'tdm' || room.mode === 'ctf') && victim.team != null && victim.team === owner.team)) continue;
         if (victim.invulnUntilMs > now || victim.respawnAt > now) continue;
         if (victim.disconnectedAt > 0) continue;
         if (Math.hypot(victim.pos.x - fire.x, victim.pos.z - fire.z) > MOLOTOV_RADIUS) continue;
@@ -3662,6 +4064,7 @@ export function attachLinedWs(wss: WebSocketServer) {
         });
         if (victim.hp <= 0) killed.push({ victim, headshot: false });
       }
+      damageZombiesInBlast(owner, room, { x: fire.x, y: fire.y + 0.5, z: fire.z }, MOLOTOV_RADIUS, MOLOTOV_TICK_DAMAGE, MOLOTOV_TICK_DAMAGE, now);
       if (killed.length > 0) {
         scoreKills(owner, room, killed, now, false);
         if (room.state !== 'active') return;
@@ -3727,7 +4130,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       if (id === shooter.id) continue;
       const victim = clients.get(id);
       if (!victim) continue;
-      if ((room.mode === 'tdm' || room.mode === 'ctf') && victim.team != null && victim.team === shooter.team) continue;
+      if (room.mode === 'zombies' || ((room.mode === 'tdm' || room.mode === 'ctf') && victim.team != null && victim.team === shooter.team)) continue;
       if (victim.invulnUntilMs > now || victim.respawnAt > now || victim.disconnectedAt > 0) continue;
       const pp = rewind(victim, rt);
       const t = rayAabb(
@@ -3856,7 +4259,7 @@ export function attachLinedWs(wss: WebSocketServer) {
         const victim = clients.get(id);
         if (!victim || victim.disconnectedAt > 0) continue;
         if (victim.respawnAt > now || victim.invulnUntilMs > now) continue; // killcam / spawn grace
-        if ((room.mode === 'tdm' || room.mode === 'ctf') && victim.team != null && victim.team === owner.team) continue;
+        if (room.mode === 'zombies' || ((room.mode === 'tdm' || room.mode === 'ctf') && victim.team != null && victim.team === owner.team)) continue;
         // The body's feet cross the mine (the same radius + step height the
         // offline mine uses).
         if (Math.hypot(victim.pos.x - trap.x, victim.pos.z - trap.z) > TRAP_RADIUS) continue;
@@ -3901,6 +4304,7 @@ export function attachLinedWs(wss: WebSocketServer) {
         });
         killed.push({ victim, headshot: false });
       }
+      damageZombiesInBlast(owner, room, { x: trap.x, y: trap.y + 0.15, z: trap.z }, TRAP_RADIUS, PLAYER_MAX_HP, PLAYER_MAX_HP, now, true);
       scoreKills(owner, room, killed, now, false);
       if (room.state !== 'active') return; // the blast ended the match
     }
@@ -5259,6 +5663,8 @@ export function attachLinedWs(wss: WebSocketServer) {
       updateTraps(room, now);
       // Molotov fire pools: damage ticks on the authoritative timer.
       updateFires(room, now);
+      // Co-op Zombies: wave director + chaser brains on the authoritative tick.
+      if (room.mode === 'zombies') updateZombies(room, now);
       // CTF flag pickups / returns / captures run on the authoritative tick.
       if (room.mode === 'ctf' && updateCtf(room, now)) continue;
       // Per-player score stats (accuracy / best streak / headshots) at 1 Hz.

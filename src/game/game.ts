@@ -644,6 +644,7 @@ export class Game {
   // Multiplayer
   private net: NetClient | null = null;
   private remotePlayers = new Map<string, RemotePlayer>();
+  private zombieViews = new Map<string, RemotePlayer>(); // online co-op zombies (server-driven)
   private wantBots = true;
   private practiceBots = false; // online + alone: local bots until a player joins
   private wantMultiplayer = false;
@@ -1589,7 +1590,18 @@ export class Game {
   }
 
   private buildZombieHud(): ZombieHud | null {
-    if (this.botMode !== 'zombies' || this.net) return null;
+    if (this.net) {
+      // Online co-op: the server's `zombies` channel owns waves and chasers.
+      const z = this.net.zombies;
+      if (!z || this.netMode !== 'zombies') return null;
+      return {
+        wave: Math.max(1, z.wave),
+        alive: z.list.reduce((n, e) => n + (e.alive ? 1 : 0), 0),
+        left: z.left,
+        nextWaveMs: z.nextWaveMs,
+      };
+    }
+    if (this.botMode !== 'zombies') return null;
     let alive = 0;
     if (this.bots) for (const b of this.bots.bots) if (b.state.alive) alive += 1;
     const nextWaveMs =
@@ -3588,6 +3600,8 @@ export class Game {
       this.localTeam = null;
       for (const rp of this.remotePlayers.values()) rp.dispose(this.scene);
       this.remotePlayers.clear();
+      for (const zv of this.zombieViews.values()) zv.dispose(this.scene);
+      this.zombieViews.clear();
     }
   }
 
@@ -4133,6 +4147,50 @@ export class Game {
       // First-person spectating: hide the watched player's own avatar so we're
       // not inside our own mesh. Composes with the death-hide (see RemotePlayer).
       rp.setFirstPersonHidden(this.spectator && id === this.spectatedId);
+    }
+    this.syncZombies(dt);
+  }
+
+  // Online co-op Zombies: draw the server's chasers from the `zombies` channel.
+  // They are third-person bodies (green, no gun, no plate) with no local AI;
+  // the server owns every position, hit and kill. Dead ones vanish at once —
+  // the kill broadcast already plays their gib burst.
+  private syncZombies(dt: number) {
+    const zs = this.net && this.netMode === 'zombies' ? this.net.zombies : null;
+    if (!zs) {
+      if (this.zombieViews.size) {
+        for (const v of this.zombieViews.values()) v.dispose(this.scene);
+        this.zombieViews.clear();
+      }
+      return;
+    }
+    const seen = new Set<string>();
+    for (const z of zs.list) {
+      if (!z.alive) continue;
+      seen.add(z.id);
+      let v = this.zombieViews.get(z.id);
+      if (v && this.botModel && !v.hasModel()) {
+        // Model finished loading after the view was first made: rebuild it.
+        const p = v.group.position;
+        const px = p.x, py = p.y, pz = p.z;
+        v.dispose(this.scene);
+        v = new RemotePlayer(z.id, 'Zombie', this.scene, this.botModel);
+        v.makeZombie();
+        v.group.position.set(px, py, pz);
+        this.zombieViews.set(z.id, v);
+      }
+      if (!v) {
+        v = new RemotePlayer(z.id, 'Zombie', this.scene, this.botModel);
+        v.makeZombie();
+        this.zombieViews.set(z.id, v);
+      }
+      v.applyZombie(dt, z.x, z.y, z.z, z.yaw);
+    }
+    for (const [id, v] of this.zombieViews) {
+      if (!seen.has(id)) {
+        v.dispose(this.scene);
+        this.zombieViews.delete(id);
+      }
     }
   }
 

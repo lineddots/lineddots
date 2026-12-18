@@ -215,7 +215,7 @@ export function StatsModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-const MODE_LABEL: Record<string, string> = { ffa: 'FFA', tdm: 'TDM', duel: 'Duel', ranked: 'Ranked' };
+const MODE_LABEL: Record<string, string> = { ffa: 'FFA', tdm: 'TDM', duel: 'Duel', zombies: 'Zombies', ranked: 'Ranked' };
 const RECENT_SHOWN = 8;
 
 // Small line of the last few values (oldest left → newest right), 0..max.

@@ -659,13 +659,13 @@ export const GAME_MODES: ReadonlyArray<{
   { id: 'lms', label: 'Last Man Standing', blurb: 'No respawns. Win the round by being the last player alive.', onlineOnly: true },
   { id: 'gungame', label: 'Gun Game', blurb: 'Every frag climbs a gun tier — first to the top tier wins.', onlineOnly: true },
   { id: 'bomb', label: 'Bomb Defusal', blurb: '5v5 spike rounds — plant, defend or defuse. First to 4 rounds.', soloOnly: true },
-  { id: 'zombies', label: 'Zombies', blurb: 'Endless waves of the undead rush you. One life — how many waves can you survive?', soloOnly: true },
+  { id: 'zombies', label: 'Zombies', blurb: 'Team up online or go solo against endless waves of the undead — how many can you survive?' },
 ];
 
 // ── Zombies (offline wave survival) ─────────────────────────────────────────
 // One life, endless waves of bots that never shoot: they run at you and swipe
 // at close range. Each wave adds more (and slightly faster) zombies; clearing
-// a wave patches you up for the next one. Solo vs Bots only.
+// a wave patches you up for the next one. Runs offline solo or online co-op.
 export const ZOMBIE_MAX_ALIVE = 8; // zombie pool / max alive at once
 // Wave N spawns ZOMBIE_WAVE_BASE + N * ZOMBIE_WAVE_GROWTH zombies (wave 1 = 6).
 export const ZOMBIE_WAVE_BASE = 4;

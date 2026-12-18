@@ -182,6 +182,9 @@ export class RemotePlayer {
   private shieldMaterial: ENG.MeshBasicMaterial;
   private facing = 0;
   private pitch = 0; // view pitch (radians, + up) — drives the spine aim layer
+  // Co-op Zombies: a server-driven chaser (green armour, no gun, no plate).
+  private zombie = false;
+  private zombiePlaced = false;
 
   constructor(id: string, name: string, scene: ENG.Scene, model: BotModel | null) {
     this.id = id;
@@ -466,8 +469,11 @@ export class RemotePlayer {
     this.eyes?.update?.(dt);
     if (this.tauntLeft > 0) this.tickTaunt(dt);
     // A non-gun emote hides the held railgun (it would ride the raised hand).
+    // A zombie never holds a gun at all.
     const anim = this.anim;
-    if (this.weaponGroup && anim) this.weaponGroup.visible = !anim.currentEmote || anim.emoteShowsGun;
+    if (this.weaponGroup && anim && !this.zombie) {
+      this.weaponGroup.visible = !anim.currentEmote || anim.emoteShowsGun;
+    }
   }
 
   // Dead but still on screen: the gibs fly where the body burst; hide once
@@ -718,6 +724,34 @@ export class RemotePlayer {
   }
   hidePlate() {
     this.setPlateHidden(true);
+  }
+
+  // Turn this body into a co-op zombie: zombie-green armour, no gun, no
+  // nameplate. One-way (the view is disposed when the zombie dies).
+  makeZombie() {
+    this.zombie = true;
+    this.setPlateSuppressed(true);
+    this.character?.setLook('#8fd16a', 'natural');
+    if (this.weaponGroup) this.weaponGroup.visible = false;
+  }
+
+  // Drive a server-owned zombie from the `zombies` channel (~20 Hz). Positions
+  // ease toward the server's truth (frame-rate independent) so the faster
+  // update rate reads as a smooth shamble; the first pose snaps.
+  applyZombie(dt: number, x: number, y: number, z: number, yaw: number) {
+    const p = this.group.position;
+    if (!this.zombiePlaced) {
+      this.zombiePlaced = true;
+      p.set(x, y, z);
+    } else {
+      const k = 1 - Math.exp(-24 * dt);
+      p.x += (x - p.x) * k;
+      p.y = y;
+      p.z += (z - p.z) * k;
+    }
+    this.facing = yaw + Math.PI; // brain yaw (movement) → model facing
+    this.pitch = 0;
+    this.drive(dt);
   }
 
   // Their shot: the 3rd-person gun's claw flashes in their rail colour and its
