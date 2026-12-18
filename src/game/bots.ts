@@ -344,6 +344,15 @@ export class Bot {
     return this.team;
   }
 
+  // Zombies mode: swap the gunner brain for the chaser and put the gun away.
+  // `speedMul` scales the chase speed (Game raises it each wave); callers set
+  // the green team color through setTeam().
+  setZombie(on: boolean, speedMul = 1) {
+    this.brain.zombie = on;
+    this.brain.zombieSpeedMul = speedMul;
+    if (this.gun) this.gun.visible = !on;
+  }
+
   // Bomb-mode planner → the brain's navigation objective.
   setObjective(pos: Vec3 | null, look: Vec3 | null = null) {
     this.brain.setObjective(pos, look);
@@ -358,6 +367,18 @@ export class Bot {
   setAutoRespawn(on: boolean) {
     this.autoRespawn = on;
     if (!on) this.state.respawnTimer = 0;
+  }
+
+  // Zombies: take the body off the field with no death animation so the wave
+  // director can spawn it later with respawnAt().
+  park() {
+    this.state.alive = false;
+    this.state.respawnTimer = 0;
+    this.invulnLeft = 0;
+    this.freezeLeft = 0;
+    this.group.visible = false;
+    this.nameSprite.visible = false;
+    this.anim?.respawn(this.group.position);
   }
 
   // Put a dead bot back on its feet at a chosen spawn (bomb round start).

@@ -3,7 +3,7 @@ import { DeckButton, ModalShell, SegButton, UtilButton } from '../deck';
 import { toast } from '../deck-core';
 import type { Settings } from '../app-types';
 import type { MatchConfig } from '../LinedClient';
-import { GAME_MODES, MAX_PLAYERS, type BotDifficulty, type GameMode } from '../game/constants';
+import { GAME_MODES, MAX_PLAYERS, ZOMBIE_MAX_ALIVE, type BotDifficulty, type GameMode } from '../game/constants';
 import { MAPS } from '../game/map';
 import { ONLINE_MAP_POOL } from '../game/arena-data';
 import { registerSessionMap } from '../game/arena-map-data';
@@ -231,6 +231,7 @@ export function CreateMatchModal({
   const [gameMode, setGameMode] = useState<GameMode>('ffa');
   const [bombSide, setBombSide] = useState<'attack' | 'defend'>('attack');
   const isBomb = gameMode === 'bomb';
+  const isZombies = gameMode === 'zombies';
   // Community map paste-in (Solo vs Bots). Validated + registered for the
   // session, then played through the normal local match path.
   const [communityOpen, setCommunityOpen] = useState(false);
@@ -238,8 +239,8 @@ export function CreateMatchModal({
   const [communityError, setCommunityError] = useState('');
   const [communityName, setCommunityName] = useState('');
 
-  // Duel is always 1v1 (1 bot), Bomb Defusal is a fixed 5v5 (9 bots); FFA/TDM
-  // use the slider.
+  // Duel is always 1v1 (1 bot), Bomb Defusal is a fixed 5v5 (9 bots), Zombies
+  // uses a fixed pool of 8; FFA/TDM use the slider.
   const effPlayers = isBomb ? 10 : gameMode === 'duel' ? 2 : players;
   // Citadel is bomb-only; every other arena is available to every other mode.
   const soloMaps = isBomb
@@ -252,7 +253,7 @@ export function CreateMatchModal({
     onStart({
       mode: 'local',
       mapId: map,
-      botCount: isBomb ? 9 : Math.max(1, effPlayers - 1),
+      botCount: isBomb ? 9 : isZombies ? ZOMBIE_MAX_ALIVE : Math.max(1, effPlayers - 1),
       difficulty,
       gameMode,
       ...(isBomb ? { bombSide } : {}),
@@ -279,9 +280,15 @@ export function CreateMatchModal({
           if (m === 'bomb') setMapId('citadel');
           else if (mapId === 'citadel') setMapId('causeway');
         }}
-        labels={{ ffa: 'FFA', tdm: 'TDM', duel: 'Duel', bomb: 'Bomb' }}
+        labels={{ ffa: 'FFA', tdm: 'TDM', duel: 'Duel', bomb: 'Bomb', zombies: 'Zombies' }}
         modes={GAME_MODES.filter((m) => !m.onlineOnly)}
       />
+      {isZombies && (
+        <div className='lb-note'>
+          Survive endless waves of zombies. They rush you and hit at close range — keep moving. One life; each
+          cleared wave restores some health.
+        </div>
+      )}
       {isBomb && (
         <div className='flex flex-col gap-2'>
           <div className='lb-field-label'>
@@ -304,13 +311,15 @@ export function CreateMatchModal({
       <PlayersSlider
         label='Players'
         value={effPlayers}
-        disabled={gameMode === 'duel' || isBomb}
+        disabled={gameMode === 'duel' || isBomb || isZombies}
         display={
           isBomb
             ? '5v5 — you + 9 bots'
-            : gameMode === 'duel'
-              ? '2 (1 bot · 1v1)'
-              : `${effPlayers} (${effPlayers - 1} ${effPlayers - 1 === 1 ? 'bot' : 'bots'}${gameMode === 'tdm' ? ' · 2 teams' : ''})`
+            : isZombies
+              ? 'Endless waves — one life'
+              : gameMode === 'duel'
+                ? '2 (1 bot · 1v1)'
+                : `${effPlayers} (${effPlayers - 1} ${effPlayers - 1 === 1 ? 'bot' : 'bots'}${gameMode === 'tdm' ? ' · 2 teams' : ''})`
         }
         onChange={setPlayers}
       />

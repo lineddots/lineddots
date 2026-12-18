@@ -137,7 +137,7 @@ statsRouter.post('/stats', (req, res) => {
   // Game mode is metadata for the audit row only (drives the admin dashboard's
   // mode breakdown). Whitelisted so a forged body can't pollute the breakdown.
   const mode =
-    typeof body.mode === 'string' && ['ffa', 'duel', 'tdm', 'ranked'].includes(body.mode)
+    typeof body.mode === 'string' && ['ffa', 'duel', 'tdm', 'ranked', 'zombies'].includes(body.mode)
       ? body.mode
       : undefined;
 

@@ -1508,6 +1508,63 @@
   }
 }
 
+/* ── Zombies (wave survival) ─────────────────────────────────────────────── */
+/* Top-centre wave strip; takes the top line because the frag score boxes are
+   hidden in this mode. */
+.hud-zombie-wrap {
+  position: absolute;
+  top: 0.75rem;
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  max-width: calc(100vw - 24px);
+  transform: translateX(-50%);
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  font-family: var(--font-mono);
+}
+.hud-zombie-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 14px 6px;
+  border: 1px solid rgba(143, 209, 106, 0.35);
+  border-radius: 7px;
+  background: rgba(6, 9, 14, 0.72);
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+}
+.hud-zombie-label {
+  font-size: 8px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.5);
+}
+.hud-zombie-wave {
+  font-size: 1.2rem;
+  font-weight: 800;
+  line-height: 1;
+  color: #b9f28f;
+  font-variant-numeric: tabular-nums;
+}
+.hud-zombie-left {
+  font-size: 8px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.6);
+}
+@media (max-width: 620px) {
+  .hud-zombie-wrap {
+    top: 0.5rem;
+  }
+  .hud-zombie-top {
+    gap: 6px;
+    padding: 3px 10px 4px;
+  }
+  .hud-zombie-wave {
+    font-size: 1rem;
+  }
+}
+
 /* ── Sniper scope ───────────────────────────────────────────────────────────
    The sniper's ADS: a circular lens that blacks out everything outside it, with
    the scope's reticle. Cosmetic only — the shot direction is player.pitch/yaw

@@ -12,7 +12,7 @@ import {
   type WeaponId,
 } from '../game/constants';
 import { OFFLINE_XP_SCALE, XP_PER_HEADSHOT, XP_PER_KILL, XP_PER_STREAK } from '../game/progression';
-import type { BombHud, KillConfirm, ModeState, PlayerScore } from '../game/types';
+import type { BombHud, KillConfirm, ModeState, PlayerScore, ZombieHud } from '../game/types';
 import { useHudSlice } from '../hud-store';
 import type { HudElementId, HudLayout } from '../hud-config';
 import { HudSlot } from '../hud-slot';
@@ -443,6 +443,25 @@ export const BombObjective = memo(function BombObjective({ bomb, touch = false }
         </div>
       )}
     </>
+  );
+});
+
+/* ── Zombies wave strip ─────────────────────────────────────────────────── */
+
+// Top-centre wave readout, same spot and build as the bomb round strip: the
+// fragment score boxes are hidden in Zombies, so it takes the top line itself.
+export const ZombieObjective = memo(function ZombieObjective({ zombies }: { zombies: ZombieHud }) {
+  const nextIn = Math.ceil(zombies.nextWaveMs / 1000);
+  return (
+    <div className='hud-zombie-wrap'>
+      <div className='hud-zombie-top hud-panel' role='group' aria-label={`Zombies wave ${zombies.wave}`}>
+        <span className='hud-zombie-label'>Wave</span>
+        <span className='hud-zombie-wave'>{zombies.wave}</span>
+        <span className='hud-zombie-left'>
+          {zombies.nextWaveMs > 0 ? `Next in ${nextIn}` : `${zombies.left} left`}
+        </span>
+      </div>
+    </div>
   );
 });
 

@@ -179,6 +179,10 @@ export class BotBrain {
   readonly skill: BotSkill;
   private readonly mv: BotMove;
   team: number | null = null;
+  // Zombies (offline wave survival): no guns — chase the player and swipe.
+  zombie = false;
+  zombieSpeedMul = 1; // chase-speed scale (Game raises it each wave)
+  private zombieRepathT = 0;
 
   pos: Vec3;
   vel: Vec3 = { x: 0, y: 0, z: 0 };
@@ -321,6 +325,7 @@ export class BotBrain {
     this.holdT = 0;
     this.combatPath = false;
     this.lookPoint = null;
+    this.zombieRepathT = 0;
     const c = map.bounds;
     this.yaw = Math.atan2((c.min.x + c.max.x) / 2 - spot.x, (c.min.z + c.max.z) / 2 - spot.z) + rand(-0.6, 0.6);
     this.pitch = 0;
@@ -418,6 +423,8 @@ export class BotBrain {
       if (this.banned.size !== this.bannedSet.size) this.bannedSet = new Set(this.banned.keys());
     }
 
+    if (this.zombie) return this.zombieStep(dt, map, nav, enemies);
+
     this.perceive(dt, nav, enemies);
     const target = this.pickTarget(enemies);
 
@@ -453,6 +460,60 @@ export class BotBrain {
     this.updateAim(dt, target);
     this.integrate(dt, map, nav, wishX, wishZ, airRate);
     return target ? this.maybeFire(dt, nav, target) : null;
+  }
+
+  // ── zombies ────────────────────────────────────────────────────────────────
+  // Wave-survival shambler: ignores guns and perception and always heads for
+  // the player. A nav path covers the long run; inside 5.5 m it walks straight
+  // in and stops at arm's length (Game applies the contact damage).
+  private zombieStep(dt: number, map: ArenaMap, nav: NavGraph, enemies: readonly BotTarget[]): BotShot | null {
+    let target: BotTarget | null = null;
+    for (const e of enemies) {
+      if (e.id === 'player') {
+        target = e;
+        break;
+      }
+      if (!target) target = e;
+    }
+    let wishX = 0;
+    let wishZ = 0;
+    if (target) {
+      const dx = target.pos.x - this.pos.x;
+      const dz = target.pos.z - this.pos.z;
+      const dist = Math.hypot(dx, dz);
+      const speed = (this.skill.moveSpeed + 1) * this.zombieSpeedMul;
+      if (dist > 0.9 && dist < 5.5) {
+        wishX = (dx / dist) * speed;
+        wishZ = (dz / dist) * speed;
+      } else if (dist >= 5.5) {
+        this.zombieRepathT -= dt;
+        const node = nearestNode(nav, target.pos, 4);
+        const needsPlan =
+          !this.goal || this.goal.kind !== 'objective' || this.goal.node !== node || this.pathIdx >= this.path.length;
+        if (needsPlan && node >= 0 && this.zombieRepathT <= 0) {
+          this.zombieRepathT = 0.35;
+          const here = nearestNode(nav, this.pos, 6);
+          if (here < 0 || !this.planTo(nav, here, node, { kind: 'objective', node, look: null, hold: 0 })) {
+            this.goal = null;
+            this.path = [];
+          }
+        }
+        if (this.goal && this.goal.kind === 'objective' && this.pathIdx < this.path.length) {
+          const w = this.followPath(dt, nav, speed);
+          wishX = w.x;
+          wishZ = w.z;
+        } else if (dist > 0.01) {
+          wishX = (dx / dist) * speed;
+          wishZ = (dz / dist) * speed;
+        }
+      }
+      // Turn toward the player with a frame-rate-independent ease.
+      const k = 1 - Math.exp(-6 * dt);
+      this.yaw = wrap(this.yaw + wrap(Math.atan2(dx, dz) - this.yaw) * k);
+      this.pitch += (0 - this.pitch) * k;
+    }
+    this.integrate(dt, map, nav, wishX, wishZ, 2.5);
+    return null;
   }
 
   // ── perception ─────────────────────────────────────────────────────────────

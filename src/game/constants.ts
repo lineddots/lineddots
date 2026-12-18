@@ -638,7 +638,7 @@ export const LOCAL_WARMUP_SEC = 3; // offline pre-match countdown (no fragging y
 // ── Game modes ─────────────────────────────────────────────────────────────
 // Shared client+server. FFA is the original mode; duel + tdm build on the same
 // room/snapshot machinery (see server/lined-game.ts).
-export type GameMode = 'ffa' | 'duel' | 'tdm' | 'ctf' | 'lms' | 'gungame' | 'bomb';
+export type GameMode = 'ffa' | 'duel' | 'tdm' | 'ctf' | 'lms' | 'gungame' | 'bomb' | 'zombies';
 export const DEFAULT_GAME_MODE: GameMode = 'ffa';
 // `onlineOnly` modes need the authoritative game server (they use rules and
 // world state the offline bot game does not implement), so Solo vs Bots hides
@@ -659,7 +659,26 @@ export const GAME_MODES: ReadonlyArray<{
   { id: 'lms', label: 'Last Man Standing', blurb: 'No respawns. Win the round by being the last player alive.', onlineOnly: true },
   { id: 'gungame', label: 'Gun Game', blurb: 'Every frag climbs a gun tier — first to the top tier wins.', onlineOnly: true },
   { id: 'bomb', label: 'Bomb Defusal', blurb: '5v5 spike rounds — plant, defend or defuse. First to 4 rounds.', soloOnly: true },
+  { id: 'zombies', label: 'Zombies', blurb: 'Endless waves of the undead rush you. One life — how many waves can you survive?', soloOnly: true },
 ];
+
+// ── Zombies (offline wave survival) ─────────────────────────────────────────
+// One life, endless waves of bots that never shoot: they run at you and swipe
+// at close range. Each wave adds more (and slightly faster) zombies; clearing
+// a wave patches you up for the next one. Solo vs Bots only.
+export const ZOMBIE_MAX_ALIVE = 8; // zombie pool / max alive at once
+// Wave N spawns ZOMBIE_WAVE_BASE + N * ZOMBIE_WAVE_GROWTH zombies (wave 1 = 6).
+export const ZOMBIE_WAVE_BASE = 4;
+export const ZOMBIE_WAVE_GROWTH = 2;
+export const ZOMBIE_HP = PLAYER_MAX_HP; // same health as a bot (rail body shot leaves 20)
+export const ZOMBIE_REACH = 1.8; // horizontal metres for a swipe
+export const ZOMBIE_HIT_DMG = 16; // health lost per swipe
+export const ZOMBIE_ATTACK_GAP_S = 0.85; // seconds between swipes from one zombie
+export const ZOMBIE_SPAWN_GAP_S = 0.7; // seconds between spawns inside a wave
+export const ZOMBIE_WAVE_GAP_S = 4; // breather between waves (seconds)
+export const ZOMBIE_HEAL_PER_WAVE = 25; // health restored when a wave is cleared
+export const ZOMBIE_SPEED_PER_WAVE = 0.05; // +5% chase speed per wave
+export const ZOMBIE_SPEED_CAP_WAVES = 10; // chase speed stops growing after this wave
 
 // ── CTF / Last Man Standing / Gun Game ──────────────────────────────────────
 export const CTF_CAPTURES_TO_WIN = 3;

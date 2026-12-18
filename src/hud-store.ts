@@ -141,6 +141,7 @@ function derive(prev: HudSnapshot, next: HudState): HudSnapshot {
     teamScores: keepTuple(prev.teamScores, next.teamScores),
     modeState: keepShallow(prev.modeState, next.modeState),
     bomb: keepShallow(prev.bomb, next.bomb),
+    zombies: keepShallow(prev.zombies, next.zombies),
     matchOver: keepShallow(prev.matchOver, next.matchOver),
     vote: keepVote(prev.vote, next.vote),
     pom: keepShallow(prev.pom, next.pom),

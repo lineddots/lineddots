@@ -215,6 +215,15 @@ export type BombHud = {
   attacker: boolean; // your side
 };
 
+// Zombies (offline wave survival): wave number, live zombies, zombies still
+// left to kill this wave, and ms to the next wave during the breather.
+export type ZombieHud = {
+  wave: number;
+  alive: number;
+  left: number;
+  nextWaveMs: number;
+};
+
 export type ModeState = {
   mode: string;
   ctf?: {
@@ -389,6 +398,8 @@ export type HudState = {
   modeState: ModeState | null;
   // Bomb Defusal round/objective state (offline 5v5); null outside the mode.
   bomb: BombHud | null;
+  // Zombies wave state (offline wave survival); null outside the mode.
+  zombies: ZombieHud | null;
   // LMS: you are out for the rest of the round (no respawn until the next match).
   eliminated: boolean;
   // Gun Game: your tier (1-based once you have a frag) for the HUD ladder line.

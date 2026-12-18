@@ -55,7 +55,7 @@ import { LoadingScreen, type LoadStep } from './ui/LoadingScreen';
 import { useLevelshot } from './ui/levelshot';
 import { NameBadges } from './ui/badges';
 import { HUD_EXIT_LEAD_MS, HUD_EXIT_MS } from './ui/hud-const';
-import { BombObjective, FightCall, FpsCounter, HudXpTicker, Killfeed, MiniLeaderboard, QuakeScoreboard, ScoreBoxes, Vitals, type HudMatchInfo } from './ui/hud-quake';
+import { BombObjective, FightCall, FpsCounter, HudXpTicker, Killfeed, MiniLeaderboard, QuakeScoreboard, ScoreBoxes, Vitals, ZombieObjective, type HudMatchInfo } from './ui/hud-quake';
 import { AirJumpPip, CaptionLayer, CooldownPip, NetStatusPill, StreakReadout, VoicePanel } from './ui/hud-widgets';
 import { HudSlot } from './hud-slot';
 import { sanitizeHudLayout, type HudLayout } from './hud-config';
@@ -109,6 +109,7 @@ import {
   WEEKLY_CHALLENGE_BOTS,
   WEEKLY_CHALLENGE_DIFFICULTY,
   WEEKLY_CHALLENGE_MODE,
+  ZOMBIE_MAX_ALIVE,
   type BotDifficulty,
   type GameMode,
 } from './game/constants';
@@ -339,10 +340,11 @@ function applyMatchConfig(game: Game, config: MatchConfig) {
     game.setStory(story);
     game.setBotDifficulty(config.difficulty);
     // Bomb Defusal is a fixed 5v5 (you + 9 bots); the side must be chosen
-    // before the rosters are split.
+    // before the rosters are split. Zombies uses a fixed pool of 8.
     const bomb = config.gameMode === 'bomb';
+    const zombies = config.gameMode === 'zombies';
     if (bomb) game.setBombSide(config.bombSide === 'defend' ? 1 : 0);
-    game.setBotCount(story ? story.botCount : bomb ? 9 : config.botCount);
+    game.setBotCount(story ? story.botCount : bomb ? 9 : zombies ? ZOMBIE_MAX_ALIVE : config.botCount);
     game.setBotsEnabled(story ? story.botCount > 0 : true);
     game.setBotMode(config.gameMode ?? 'ffa'); // after the bots exist (sets teams in TDM/bomb)
     // Weekly challenge: a fixed-map FFA speedrun whose whole run is recorded for a
@@ -454,6 +456,7 @@ const INITIAL_HUD: HudState = {
   teamScores: null,
   modeState: null,
   bomb: null,
+  zombies: null,
   eliminated: false,
   localGgTier: 0,
   training: null,
@@ -2101,6 +2104,7 @@ const HudLayout = memo(function HudLayout({
         <HudScoreBoxes fragLimit={info.fragLimit} />
       </HudSlot>
       <HudBombObjective touch={settings.touchControls} />
+      <HudZombieObjective />
       {!dead && <HudVitals layout={settings.hudLayout} />}
       <HudNetDebug />
       <HudTraining restartKey={settings.keybinds.restart ? keyLabel(settings.keybinds.restart) : 'Restart (unbound — set in Settings)'} />
@@ -2173,10 +2177,13 @@ function HudToasts() {
 }
 
 function HudMiniLeaderboard() {
-  // Bomb rounds carry their own top-centre score strip; the compact frag list
-  // would sit under it (and frags are not the objective anyway).
-  const { scores, bomb } = useHudSlice((s) => ({ scores: s.scores, bomb: s.bomb !== null }), shallowEqual);
-  if (bomb) return null;
+  // Bomb rounds and Zombies carry their own top-centre strip; the compact frag
+  // list would sit under it (and frags are not the objective anyway).
+  const { scores, objective } = useHudSlice(
+    (s) => ({ scores: s.scores, objective: s.bomb !== null || s.zombies !== null }),
+    shallowEqual,
+  );
+  if (objective) return null;
   return <MiniLeaderboard scores={scores} />;
 }
 
@@ -2240,7 +2247,7 @@ function HudScoreBoxes({ fragLimit }: { fragLimit: number | null }) {
       localTeam: s.localTeam,
       modeState: s.modeState,
       localGgTier: s.localGgTier,
-      hidden: s.training !== null || s.spectator !== null || s.bomb !== null,
+      hidden: s.training !== null || s.spectator !== null || s.bomb !== null || s.zombies !== null,
     }),
     shallowEqual,
   );
@@ -2263,6 +2270,12 @@ function HudScoreBoxes({ fragLimit }: { fragLimit: number | null }) {
 function HudBombObjective({ touch }: { touch: boolean }) {
   const bomb = useHudSlice((s) => s.bomb);
   return bomb ? <BombObjective bomb={bomb} touch={touch} /> : null;
+}
+
+// Zombies wave strip. Self-positioned, like the bomb objective strip.
+function HudZombieObjective() {
+  const zombies = useHudSlice((s) => s.zombies);
+  return zombies ? <ZombieObjective zombies={zombies} /> : null;
 }
 
 function HudNetDebug() {

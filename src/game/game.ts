@@ -41,6 +41,17 @@ import {
   NUM_BOTS,
   WEEKLY_CHALLENGE_FRAG_LIMIT,
   WEEKLY_CHALLENGE_MAP,
+  ZOMBIE_ATTACK_GAP_S,
+  ZOMBIE_HEAL_PER_WAVE,
+  ZOMBIE_HIT_DMG,
+  ZOMBIE_HP,
+  ZOMBIE_REACH,
+  ZOMBIE_SPAWN_GAP_S,
+  ZOMBIE_SPEED_CAP_WAVES,
+  ZOMBIE_SPEED_PER_WAVE,
+  ZOMBIE_WAVE_BASE,
+  ZOMBIE_WAVE_GAP_S,
+  ZOMBIE_WAVE_GROWTH,
   PITCH_LIMIT,
   PLAYER_HEIGHT,
   PLAYER_RADIUS,
@@ -285,6 +296,7 @@ import type {
   PomState,
   SpectatorHud,
   ToastEntry,
+  ZombieHud,
 } from './types';
 import { Railgun, type RailTarget } from './weapon';
 import { StoryRun } from './story/run';
@@ -753,6 +765,13 @@ export class Game {
   private bombProps: ENG.Group | null = null;
   private bombSpikeMesh: ENG.Mesh | null = null;
   private bombRingMats: ENG.MeshStandardMaterial[] = [];
+
+  // ── Zombies (offline wave survival) ───────────────────────────────────────
+  private zombieWave = 0; // 0 = not started yet
+  private zombieToSpawn = 0; // this wave's zombies still waiting to enter
+  private zombieNextSpawnAt = 0; // elapsed-seconds of the next spawn
+  private zombieIntermissionUntil = 0; // elapsed-seconds when the next wave starts
+  private zombieAttackAt = new Map<string, number>(); // botId → elapsed-seconds of its next swipe
 
   private killfeed: KillfeedEntry[] = [];
   private toasts: ToastEntry[] = [];
@@ -1357,8 +1376,13 @@ export class Game {
     this.botMode = mode;
     this.bombDirector = null;
     this.bombLocalDead = false;
+    this.resetZombieState();
     this.applyBotTeams();
     if (mode === 'bomb' && this.bots) this.beginBombMatch();
+    else if (mode === 'zombies' && this.bots) {
+      this.beginZombiesMatch();
+      if (!this.localWarmupArmed) this.beginLocalWarmup();
+    }
     this.emitHud();
   }
 
@@ -1383,7 +1407,16 @@ export class Game {
   private applyBotTeams() {
     if (this.net) return;
     this.netMode = this.botMode;
-    if (this.botMode === 'bomb' && this.bots) {
+    if (this.botMode === 'zombies' && this.bots) {
+      // Zombies: no teams. Every zombie shares team 0 so they ignore each other
+      // and only ever target the player, and wears the zombie green.
+      this.localTeam = null;
+      const mul = this.zombieSpeedMul(1);
+      for (const b of this.bots.bots) {
+        b.setTeam(0, '#8fd16a');
+        b.setZombie(true, mul);
+      }
+    } else if (this.botMode === 'bomb' && this.bots) {
       // 5v5: the human + four allies on one side, five bots on the other.
       this.localTeam = this.bombSide;
       const list = this.bots.bots;
@@ -1403,8 +1436,172 @@ export class Game {
       });
     } else {
       this.localTeam = null;
-      if (this.bots) for (const b of this.bots.bots) b.setTeam(null);
+      if (this.bots) {
+        for (const b of this.bots.bots) {
+          b.setZombie(false);
+          b.setTeam(null);
+        }
+      }
     }
+  }
+
+  // ── Zombies (offline wave survival) ───────────────────────────────────────
+  // One life, endless waves of bots that never shoot: they run at you and
+  // swipe at close range. The pool of zombies is the normal offline bot list;
+  // dead ones stay parked until the wave director spawns them again.
+
+  private resetZombieState() {
+    this.zombieWave = 0;
+    this.zombieToSpawn = 0;
+    this.zombieNextSpawnAt = 0;
+    this.zombieIntermissionUntil = 0;
+    this.zombieAttackAt.clear();
+  }
+
+  private zombieSpeedMul(wave: number): number {
+    const w = Math.max(0, Math.min(ZOMBIE_SPEED_CAP_WAVES, wave - 1));
+    return 1 + ZOMBIE_SPEED_PER_WAVE * w;
+  }
+
+  private beginZombiesMatch() {
+    if (!this.bots) return;
+    this.resetZombieState();
+    this.killcam = null;
+    for (const b of this.bots.bots) {
+      b.setAutoRespawn(false);
+      b.setObjective(null);
+      b.park();
+      this.botHp.set(b.state.id, ZOMBIE_HP);
+      this.botAlive.set(b.state.id, false);
+    }
+  }
+
+  private startZombieWave() {
+    if (!this.bots) return;
+    this.zombieWave += 1;
+    const count = ZOMBIE_WAVE_BASE + this.zombieWave * ZOMBIE_WAVE_GROWTH;
+    this.zombieToSpawn = count;
+    this.zombieIntermissionUntil = 0;
+    this.zombieNextSpawnAt = this.elapsed;
+    const mul = this.zombieSpeedMul(this.zombieWave);
+    for (const b of this.bots.bots) b.setZombie(true, mul);
+    this.banner = {
+      id: this.nextEventId++,
+      tier: 'multi',
+      title: `WAVE ${this.zombieWave}`,
+      subtitle: `${count} zombies incoming`,
+      remaining: BANNER_DURATION_SEC,
+      total: BANNER_DURATION_SEC,
+    };
+    this.audio.play('match-point', 1);
+  }
+
+  private updateZombies(dt: number) {
+    void dt;
+    if (!this.bots || this.net || this.matchOver || this.inCountdown) return;
+    if (this.zombieWave === 0) this.startZombieWave();
+    if (this.zombieIntermissionUntil > 0) {
+      if (this.elapsed >= this.zombieIntermissionUntil) {
+        this.zombieIntermissionUntil = 0;
+        this.startZombieWave();
+      }
+      return;
+    }
+    const bots = this.bots.bots;
+    // Spawn: fill the arena from the pool of dead/off-field zombies. Killed
+    // bodies finish their gib burst first (group hidden), so a fresh zombie
+    // never pops out of the one that just died.
+    if (this.zombieToSpawn > 0 && this.elapsed >= this.zombieNextSpawnAt) {
+      const alivePos: Vec3[] = [this.player.pos];
+      for (const b of bots) if (b.state.alive) alivePos.push(b.state.pos);
+      for (const b of bots) {
+        if (b.state.alive || b.group.visible) continue;
+        const spot = pickSpawnPoint(this.map, alivePos, PLAYER_RADIUS);
+        b.respawnAt(spot, this.map);
+        b.setZombie(true, this.zombieSpeedMul(this.zombieWave));
+        this.botHp.set(b.state.id, ZOMBIE_HP);
+        this.zombieAttackAt.delete(b.state.id);
+        this.zombieToSpawn -= 1;
+        this.zombieNextSpawnAt = this.elapsed + ZOMBIE_SPAWN_GAP_S;
+        break;
+      }
+    }
+    // Contact damage: each living zombie that reaches you swipes on its own
+    // cooldown. Spawn protection / the warmup grace blocks it.
+    let alive = 0;
+    const player = this.player.pos;
+    for (const b of bots) {
+      if (!b.state.alive) continue;
+      alive += 1;
+      const dx = b.state.pos.x - player.x;
+      const dz = b.state.pos.z - player.z;
+      if (Math.hypot(dx, dz) > ZOMBIE_REACH) continue;
+      if (Math.abs(b.state.pos.y - player.y) > 1.8) continue;
+      if (this.localRespawnInvuln > 0 || this.localHp <= 0) continue;
+      const next = this.zombieAttackAt.get(b.state.id) ?? 0;
+      if (this.elapsed < next) continue;
+      this.zombieAttackAt.set(b.state.id, this.elapsed + ZOMBIE_ATTACK_GAP_S);
+      this.localHp = Math.max(0, this.localHp - ZOMBIE_HIT_DMG);
+      if (!this.reducedEffects) this.damageFlash = 1;
+      this.audio.hitConfirm(false, 0.4);
+      this.emitHud();
+      if (this.localHp <= 0) {
+        this.endZombieRun(b);
+        return;
+      }
+    }
+    // Wave cleared: heal a bit and take a short breather before the next one.
+    if (this.zombieToSpawn === 0 && alive === 0) {
+      this.localHp = Math.min(PLAYER_MAX_HP, this.localHp + ZOMBIE_HEAL_PER_WAVE);
+      this.zombieIntermissionUntil = this.elapsed + ZOMBIE_WAVE_GAP_S;
+      this.banner = {
+        id: this.nextEventId++,
+        tier: 'special',
+        title: `WAVE ${this.zombieWave} CLEARED`,
+        subtitle: `+${ZOMBIE_HEAL_PER_WAVE} health · next wave incoming`,
+        remaining: BANNER_DURATION_SEC,
+        total: BANNER_DURATION_SEC,
+      };
+      this.audio.play('victory', 0.7);
+      this.emitHud();
+    }
+  }
+
+  private endZombieRun(zombie: Bot) {
+    if (this.matchOver) return;
+    this.playerDeaths += 1;
+    this.medals.onDeath();
+    this.viewmodelMotion.cancelInspect(true);
+    this.localHp = 0;
+    this.localRespawnInvuln = 0;
+    this.audio.death(0.6);
+    this.addShake(SHAKE_DEATH);
+    if (!this.reducedEffects) this.damageFlash = 1;
+    this.pushKillfeed({
+      killer: zombie.state.name,
+      killerLocal: false,
+      victim: this.playerName,
+      weapon: 'rail',
+      special: null,
+    });
+    this.emitHud();
+    this.endMatch(false);
+  }
+
+  private buildZombieHud(): ZombieHud | null {
+    if (this.botMode !== 'zombies' || this.net) return null;
+    let alive = 0;
+    if (this.bots) for (const b of this.bots.bots) if (b.state.alive) alive += 1;
+    const nextWaveMs =
+      this.zombieIntermissionUntil > 0
+        ? Math.max(0, (this.zombieIntermissionUntil - this.elapsed) * 1000)
+        : 0;
+    return {
+      wave: Math.max(1, this.zombieWave),
+      alive,
+      left: this.zombieToSpawn + alive,
+      nextWaveMs,
+    };
   }
 
   // ── Bomb Defusal ──────────────────────────────────────────────────────────
@@ -1831,11 +2028,13 @@ export class Game {
     this.bots.dispose(this.scene);
     this.bots = null;
     this.bombDirector = null;
+    this.resetZombieState();
     this.botDeathCounts.clear();
     this.botFrags.clear();
     this.botShotsFired.clear();
     this.botShotsHit.clear();
     this.applyBotsState();
+    if (this.botMode === 'zombies' && this.bots) this.beginZombiesMatch();
   }
 
   // Tint + full-bright the arena surfaces (Ratz-style world color).
@@ -3224,7 +3423,10 @@ export class Game {
       // Bomb Defusal replaces it with its own round freeze + round state.
       if (!this.training && !this.net && !this.storyRun) {
         if (this.botMode === 'bomb') this.beginBombMatch();
-        else this.beginLocalWarmup();
+        else {
+          if (this.botMode === 'zombies') this.beginZombiesMatch();
+          this.beginLocalWarmup();
+        }
       }
     } else if (!this.wantBots && this.bots) {
       this.bots.dispose(this.scene);
@@ -4270,6 +4472,7 @@ export class Game {
       }
       // During the countdown bots are frozen (no intents); afterwards they frag.
       if (!this.inCountdown) for (const intent of intents) this.handleBotShot(intent);
+      if (this.botMode === 'zombies' && !this.net) this.updateZombies(dt);
       // Spawn-in effect when a bot materializes (dead→alive), so solo play shows
       // the effect too. A stable per-bot style gives variety without netcode.
       if (!this.reducedEffects) {
@@ -6346,7 +6549,7 @@ export class Game {
     // training is endless — only local/bot matches end client-side. Bomb rounds
     // own their own win condition (see updateBomb/endBombRound).
     if (this.matchOver || this.training || this.net || this.storyRun) return;
-    if (this.botMode === 'bomb') return;
+    if (this.botMode === 'bomb' || this.botMode === 'zombies') return;
     // TDM: first TEAM to the team frag limit wins.
     if (this.botMode === 'tdm' && this.localTeam != null) {
       const [t0, t1] = this.teamFragTotals();
@@ -7335,6 +7538,7 @@ export class Game {
       teamScores,
       modeState: this.net?.modeState ?? null,
       bomb: this.buildBombHud(),
+      zombies: this.buildZombieHud(),
       localGgTier:
         this.netMode === 'gungame' && this.net?.clientId
           ? this.net.modeState?.gungame?.tiers[this.net.clientId] ?? 0
@@ -7376,7 +7580,7 @@ export class Game {
   // single frag from winning, and the Comeback medal when you retake the lead
   // after trailing badly. Both fire at most once per match (reset on vote/round).
   private updateMatchDrama(scores: PlayerScore[], teamScores: [number, number] | null) {
-    if (this.matchOver || this.vote || this.training) return;
+    if (this.matchOver || this.vote || this.training || this.netMode === 'zombies') return;
 
     // My score, the best opponent's score, and the frags needed to win — all
     // mode-aware. TDM compares team totals; FFA/Duel compare individuals.
