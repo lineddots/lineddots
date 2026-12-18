@@ -3519,6 +3519,9 @@ export class Game {
       reduced: this.reducedEffects,
       maxDuration,
     });
+    // Compile the dropship's materials off the first frame so the cutscene
+    // doesn't hitch the main thread (and the ping pong that rides it) on start.
+    void this.renderer.compileAsync(this.scene, this.camera).catch(() => {});
     window.addEventListener('keydown', this.introSkipHandler);
     this.emitHud();
   }

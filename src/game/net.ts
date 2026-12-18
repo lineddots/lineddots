@@ -611,6 +611,12 @@ export class NetClient {
   mode: GameMode = 'ffa';
   ranked = false; // this room is a ranked Duel (first-to-N, no rounds/vote)
   rttMs = 0;
+  // Last few raw pong round-trips, for the min-RTT display. A single late pong
+  // (a client or server event-loop stall, or the first sample taken while the
+  // match is still loading) otherwise poisoned the EMA for ~10 seconds and read
+  // as a fake 1000 ms+ ping. The best recent sample is the honest latency.
+  private rttRing = new Float64Array(5).fill(Infinity);
+  private rttIdx = 0;
   // Warmup / breather end, converted to the local clock. `warmupMsLeft` drives
   // the client's "GET READY" countdown; 0 once play is live.
   private warmupUntilClient = 0;
@@ -743,6 +749,8 @@ export class NetClient {
       // A reconnect may land on a new host / after a clock step: re-seed the
       // clock from the next welcome instead of trusting old pong samples.
       this.clockRtt.fill(Infinity);
+      this.rttRing.fill(Infinity);
+      this.rttIdx = 0;
       this.clockSeeded = false;
       this.stopPing();
       this.setStatus('closed');
@@ -1281,7 +1289,11 @@ export class NetClient {
     if (msg.type === 'pong') {
       const rtt = Date.now() - msg.ts;
       if (rtt >= 0 && rtt < 5000) {
-        this.rttMs = this.rttMs === 0 ? rtt : this.rttMs * 0.8 + rtt * 0.2;
+        this.rttRing[this.rttIdx] = rtt;
+        this.rttIdx = (this.rttIdx + 1) % this.rttRing.length;
+        let bestRtt = Infinity;
+        for (let i = 0; i < this.rttRing.length; i++) if (this.rttRing[i] < bestRtt) bestRtt = this.rttRing[i];
+        this.rttMs = bestRtt;
         // serverTime was the server clock when it replied (~ rtt/2 ago). Refine
         // the TARGET; the applied offset slews toward it in interpolate() so the
         // correction doesn't land as a one-frame jump. Keyed off performance.now()
