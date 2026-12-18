@@ -1171,6 +1171,20 @@ function GameView({
     };
   }, [voteKey, settings.lowSpec]);
 
+  // The next online match started (map vote resolved) while the replay viewer
+  // was open. Close the viewer and its fullscreen so the player never watches
+  // the finish-line replay while the new match runs underneath. Closing the
+  // viewer clears the results card too (its state survived the hard stop).
+  const voteOpenRef = useRef(false);
+  useEffect(() => {
+    const voting = hud.vote !== null;
+    if (voteOpenRef.current && !voting) {
+      setReplayOpen(false);
+      setOnlineResults(false);
+    }
+    voteOpenRef.current = voting;
+  }, [hud.vote]);
+
   // Pause card visibility: show it whenever the pointer is unlocked and no
   // other overlay owns the screen. Keep it mounted for the fade-out so the
   // card fades away when the player goes back to the game (Esc / click).
