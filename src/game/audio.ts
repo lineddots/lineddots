@@ -39,13 +39,16 @@ export const ANNOUNCER_PACKS: ReadonlyArray<AnnouncerPack> = [
 ];
 export const DEFAULT_ANNOUNCER_PACK: AnnouncerPackId = 'legacy';
 
-// User-supplied .ogg files override the procedural / TTS fallback when present.
-// Drop CC-licensed clips at these public/ paths. See plan §6.
+// Optional .ogg overrides for the flat clips. Only list a file that is really
+// shipped in public/sounds/lined/: an empty URL skips the preload fetch (no
+// 404 console noise) and play() goes straight to the procedural SFX or the
+// browser TTS announcer (see the switch in play()).
 export const SOUND_URLS: Record<SoundClipName, string> = {
-  'fire':          '/sounds/lined/rail-fire.ogg',
-  'hit':           '/sounds/lined/hit.ogg',
-  'kill':          '/sounds/lined/kill.ogg',
-  'reload-ready':  '/sounds/lined/reload-ready.ogg',
+  // Procedural SFX (engine.railShot / hitTick / kill / ready): no .ogg shipped.
+  'fire':          '',
+  'hit':           '',
+  'kill':          '',
+  'reload-ready':  '',
   'first-blood':   '/sounds/lined/first-blood.ogg',
   'double-kill':   '/sounds/lined/double-kill.ogg',
   'triple-kill':   '/sounds/lined/triple-kill.ogg',
@@ -58,10 +61,11 @@ export const SOUND_URLS: Record<SoundClipName, string> = {
   'godlike':       '/sounds/lined/godlike.ogg',
   'headshot':      '/sounds/lined/headshot.ogg',
   'humiliation':   '/sounds/lined/humiliation.ogg',
-  'comeback':      '/sounds/lined/comeback.ogg',
-  'match-point':   '/sounds/lined/match-point.ogg',
-  'victory':       '/sounds/lined/victory.ogg',
-  'defeat':        '/sounds/lined/defeat.ogg',
+  // TTS announcer fallback: no .ogg shipped.
+  'comeback':      '',
+  'match-point':   '',
+  'victory':       '',
+  'defeat':        '',
   'spawn':         '', // deploy/encouragement — pack-only (no legacy file or TTS)
 };
 
