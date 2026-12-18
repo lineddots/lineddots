@@ -201,9 +201,10 @@ export class ReplayCinema {
       const s = Math.max(start, k.t - FRAG_LEAD);
       const e = Math.min(end, k.t + FRAG_TAIL);
       // Too short to read, or lands on top of the previous shot: skip it — the
-      // kill still happens on screen, it just doesn't get its own setup.
+      // kill still happens on screen, it just doesn't get its own setup. (The
+      // first frag may start at the clip's own start: there is no shot before it.)
       if (e - s < 1.2) continue;
-      if (s < lastEnd + 0.3) continue;
+      if (frags.length > 0 && s < lastEnd + 0.3) continue;
       frags.push({ start: s, end: e, victimId: k.victimId });
       lastEnd = e;
     }

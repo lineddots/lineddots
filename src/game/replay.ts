@@ -20,6 +20,7 @@ import { emoteClip } from './emotes';
 import { emoteKindOfLook } from './look-runtime';
 import { isKillEffectStyle, DEFAULT_KILL_EFFECT } from './cosmetics';
 import { MotionTracker, type MotionEventKind } from './sfx/motion-tracker';
+import { ReplayCinema } from './replay-cinema';
 
 // The pure data shapes live in replay-codec (so the server can import them too);
 // re-export here so existing call sites keep importing them from './replay'.
@@ -327,6 +328,8 @@ export type ReplayDeps = {
   onStarEvent?: (kind: 'fire' | MotionEventKind, strength: number) => void;
   // Replay audio (see replay-audio.ts). Optional: the player is silent without it.
   sfx?: ReplaySfx;
+  // Keep a cutscene camera out of the geometry (clamp + pull in along the boom).
+  clearCamera?: (pos: Vec3, target: Vec3) => Vec3;
 };
 
 export interface ReplaySfx {
@@ -362,7 +365,14 @@ const REPLAY_PLATE_SCALE = 0.5;
 // `aimHoldAfter` (final blow): from this match-time on, the star's view holds the
 // line of their shot that landed there instead of following their recorded
 // look — the freeze sits on the kill, not on the killer spinning to a new target.
-export type ReplayOptions = { timeScale?: number; freezeSec?: number; holdAtEnd?: boolean; aimHoldAfter?: number };
+export type ReplayOptions = {
+  timeScale?: number;
+  freezeSec?: number;
+  holdAtEnd?: boolean;
+  aimHoldAfter?: number;
+  // Third-person cutscene camera (the final blow) instead of first-person eyes.
+  cinema?: boolean;
+};
 
 // The buffers ReplayPlayer reads. MatchRecorder satisfies this directly; a
 // downloaded+decoded replay is adapted into it (replay-viewer). The fields match
@@ -447,6 +457,9 @@ export class ReplayPlayer {
   // it), and hide nameplates for clips that should read as film.
   private starBody = false;
   private platesOff = false;
+  // Third-person cutscene camera (final blow): the director frames the kill.
+  private cinema: ReplayCinema | null = null;
+  private cinemaOn = false;
   private paused = false;
   private atEnd = false;
   private seekSnap = false;
@@ -486,6 +499,8 @@ export class ReplayPlayer {
   get starSinceShot(): number { return this.t - this.lastStarShotT; }
   // The actor whose eyes first person rides — the star of the recording.
   get starId(): string { return this.clip?.starId ?? ''; }
+  // True while the cutscene camera owns the view (no first-person gun).
+  get cinemaCamera(): boolean { return this.cinemaOn; }
   // An actor's pose at the current replay time (cubic-sampled, the same poses
   // the bodies are drawn from). Null before start / after dispose.
   poseOf(id: string): ReplayPose | null { return this.lastPoses[id] ?? null; }
@@ -576,6 +591,13 @@ export class ReplayPlayer {
     this.freezeSec = Math.max(0, opts.freezeSec ?? 0);
     this.holdAtEnd = opts.holdAtEnd === true;
     this.aimHoldAfter = typeof opts.aimHoldAfter === 'number' ? opts.aimHoldAfter : null;
+    this.cinemaOn = opts.cinema === true;
+    this.cinema = this.cinemaOn ? new ReplayCinema({ start: clip.startT, end: clip.endT, kills: clip.kills }) : null;
+    if (this.cinemaOn) {
+      // Outside the star's eyes they need a body, and a cutscene reads as film.
+      this.starBody = true;
+      this.platesOff = true;
+    }
     this.totalWallSec = (clip.endT - clip.startT) / this.timeScale + this.freezeSec;
 
     // Only build actors that actually appear (visible) in the clip window, or
@@ -791,10 +813,14 @@ export class ReplayPlayer {
       if (isStarKill) this.deps.onStarKill?.(k.headshot, chain);
     }
 
-    // First-person camera riding the star's eyes (snap on the frame after a seek
-    // so the view jumps to the new vantage instead of sliding across the map).
+    // Camera: the cutscene director frames the final blow, otherwise first
+    // person rides the star's eyes (snap on the frame after a seek so the view
+    // jumps to the new vantage instead of sliding across the map).
     const star = poses[this.clip.starId] ?? this.poseAt(this.clip.starId, this.t);
-    if (star) this.placeFirstPersonCam(this.aimLocked(star), this.seekSnap);
+    if (star) {
+      if (this.cinemaOn && this.cinema) this.placeCinemaCam(star);
+      else this.placeFirstPersonCam(this.aimLocked(star), this.seekSnap);
+    }
     this.seekSnap = false;
   }
 
@@ -833,6 +859,25 @@ export class ReplayPlayer {
     pose.yaw = lerpAngle(pose.yaw, best.yaw, w);
     pose.pitch += (best.pitch - pose.pitch) * w;
     return pose;
+  }
+
+  // Third-person cutscene camera: a pure function of match-time, so slow motion
+  // and the freeze hold the same frame. The star's body is on screen.
+  private placeCinemaCam(star: ReplayPose) {
+    const cinema = this.cinema;
+    if (!cinema) return;
+    const frame = cinema.frame(this.t, star, (id) => this.poseOf(id));
+    const pos = this.deps.clearCamera ? this.deps.clearCamera(frame.pos, frame.target) : frame.pos;
+    const cam = this.deps.camera;
+    cam.position.set(pos.x, pos.y, pos.z);
+    const dx = frame.target.x - pos.x;
+    const dy = frame.target.y - pos.y;
+    const dz = frame.target.z - pos.z;
+    cam.rotation.set(Math.atan2(dy, Math.hypot(dx, dz)), Math.atan2(-dx, -dz), 0, 'YXZ');
+    if (Math.abs(cam.fov - frame.fov) > 0.01) {
+      cam.fov = frame.fov;
+      cam.updateProjectionMatrix();
+    }
   }
 
   private placeFirstPersonCam(star: ReplayPose, immediate: boolean) {

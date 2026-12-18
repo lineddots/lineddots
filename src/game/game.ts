@@ -6879,9 +6879,10 @@ export class Game {
     this.endWon = won;
     this.verdictSpoken = false;
 
-    // The cinematic is up to two first-person segments: a slow-motion replay of
-    // the match-ending blow (whose freeze frame is the VICTORY/DEFEAT beat), then
-    // the Play of the Match. Either may be absent (a 0-kill match has neither).
+    // The cinematic is up to two segments: a third-person cutscene of the
+    // match-ending blow in slow motion (whose freeze frame is the VICTORY/DEFEAT
+    // beat), then the first-person Play of the Match. Either may be absent (a
+    // 0-kill match has neither).
     const segments: ReplaySegment[] = [];
     const finale = this.recorder.selectFinale();
     if (finale) {
@@ -6889,7 +6890,12 @@ export class Game {
         kind: 'finale',
         clip: finale,
         // The freeze holds on the final blow's line (aimHoldAfter), not a turn after it.
-        opts: { timeScale: FINALE_TIME_SCALE, freezeSec: FINALE_FREEZE_SEC, aimHoldAfter: finale.kills[0]?.t },
+        opts: {
+          timeScale: FINALE_TIME_SCALE,
+          freezeSec: FINALE_FREEZE_SEC,
+          aimHoldAfter: finale.kills[0]?.t,
+          cinema: true,
+        },
       });
     }
     const potg = this.recorder.selectHighlight('you');
@@ -6924,7 +6930,9 @@ export class Game {
     // Replay audio treatment (soft low-pass, slow-mo pitch, boundary fade) + the
     // star's gun in first person.
     this.audio.replayBegin(seg.opts.timeScale ?? 1, i === 0 ? 0.4 : 0.2);
-    this.setReplayViewmodel(seg.clip.starId);
+    // The cutscene camera shows the star's body, not their first-person gun.
+    if (seg.opts.cinema) this.restoreReplayViewmodel();
+    else this.setReplayViewmodel(seg.clip.starId);
     const starLooks = seg.clip.starId === 'you' ? this.localLooks : this.recorder.profiles.get(seg.clip.starId)?.looks;
     this.pom = {
       phase: seg.kind,
@@ -7029,6 +7037,8 @@ export class Game {
         if (!this.reducedEffects) this.effects.spawnInBurst(this.scene, at, spawnEffectById(id).style);
       },
       reducedEffects: () => this.reducedEffects,
+      // Keep the final-blow cutscene camera out of the map geometry.
+      clearCamera: (pos, target) => this.clearReplayCamera(pos, target),
       // Replay audio: shots, frags + finishers, movement (see replay-audio.ts).
       sfx: makeReplaySfx(this.audio),
       // The star's own body drives the first-person viewmodel: the two-stage fire
@@ -7051,6 +7061,32 @@ export class Game {
         this.emitHud();
       },
     });
+  }
+
+  // Keep a cutscene camera out of the geometry: clamp inside the arena, then
+  // pull it in along the boom until the line to its subject is clear.
+  private clearReplayCamera(pos: Vec3, target: Vec3): Vec3 {
+    let { x, y, z } = pos;
+    const b = this.map.bounds;
+    x = Math.min(b.max.x - 0.35, Math.max(b.min.x + 0.35, x));
+    z = Math.min(b.max.z - 0.35, Math.max(b.min.z + 0.35, z));
+    y = Math.max(b.min.y + 0.4, y);
+    let dx = x - target.x;
+    let dy = y - target.y;
+    let dz = z - target.z;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist < 0.45) return { x, y, z };
+    dx /= dist;
+    dy /= dist;
+    dz /= dist;
+    let hit = dist;
+    for (const box of this.map.boxes) {
+      const t = rayAabb(target, { x: dx, y: dy, z: dz }, box);
+      if (t !== null && t > 0.05 && t < hit) hit = t;
+    }
+    if (hit >= dist) return { x, y, z };
+    const safe = Math.max(0.55, hit - 0.3);
+    return { x: target.x + dx * safe, y: target.y + dy * safe, z: target.z + dz * safe };
   }
 
   // A replay shooter's rail colours: yours, or (online) the colour the server
@@ -8046,13 +8082,15 @@ export class Game {
       // up; the third-person killcam hides it. A freshly built gun waits for its
       // shaders (vmWarming) instead of stalling a frame.
       const rp = this.replay;
+      // The final-blow cutscene is third person: no first-person gun on screen.
+      const rpVm = !!rp && !rp.cinemaCamera;
       // Slots 3-4 show the blade / frag prop instead of the gun.
       const gunSlot = this.activeSlot === 'primary' || this.activeSlot === 'secondary';
       // Scoped: past SCOPE_HIDE_AT the ocular covers the lens, so the model goes
       // away and the HUD's scope is the whole view (it is solid, not see-through).
       this.viewmodel.visible =
-        !this.freecam && !this.hideViewmodel && !this.vmWarming && !this.storyHub && (this.locked || specPov || !!rp) && (!this.killcam || !!rp) && !this.taunt && !this.intro &&
-        (gunSlot || specPov || !!rp) && this.scopeT < SCOPE_HIDE_AT;
+        !this.freecam && !this.hideViewmodel && !this.vmWarming && !this.storyHub && (this.locked || specPov || rpVm) && (!this.killcam || rpVm) && !this.taunt && !this.intro &&
+        (gunSlot || specPov || rpVm) && this.scopeT < SCOPE_HIDE_AT;
       if (rp && this.viewmodelRail) {
         // Replay: the star's killstreak drives the gun's sheen as it climbs…
         const n = rp.starStreak;

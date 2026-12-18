@@ -1922,8 +1922,9 @@ function PlayOfTheMatchOverlay({
       <ReplayTag label={isPotg ? 'Replay' : 'Final blow'} tone={isPotg ? 'cyan' : 'amber'} />
 
       {/* First-person framing: the crosshair + a kill flash so it's clear we're
-          watching someone frag. Hidden on the VICTORY/DEFEAT card. */}
-      {!isVerdict && (
+          watching someone frag. Only on the Play of the Match — the final blow
+          is a third-person cutscene, and the verdict card has no crosshair. */}
+      {isPotg && (
         <>
           <Crosshair cfg={(pom.crosshairCode && decodeCrosshair(pom.crosshairCode)) || settings.crosshair} />
           <ReplayKillMarker hitId={pom.hitId} headshot={pom.hitHeadshot} />
