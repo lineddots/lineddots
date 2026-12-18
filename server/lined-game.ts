@@ -5798,8 +5798,21 @@ export function attachLinedWs(wss: WebSocketServer) {
     }
   }, 1500);
 
+  // The sweep runs every 5 s. If it fires much later than that, the event loop
+  // just came back from a stall (a slow synchronous DB round trip can freeze
+  // the process for seconds). Clients' pings are then still unread in the
+  // socket buffers, so kicking on `lastSeen` would drop every live match and
+  // make everyone show "reconnecting". Give connected clients a fresh window
+  // and skip the stale check this round; a dead socket still fires `close`.
+  const SWEEP_INTERVAL_MS = 5000;
+  let lastSweepAt = Date.now();
   const sweepTimer = setInterval(() => {
     const now = Date.now();
+    const stalled = now - lastSweepAt > SWEEP_INTERVAL_MS + 2000;
+    lastSweepAt = now;
+    if (stalled) {
+      for (const c of clients.values()) if (c.disconnectedAt === 0) c.lastSeen = now;
+    }
     // Drop stale clients (socket dead) and AFK players (alive socket but no real
     // input in a while — pings alone keep `lastSeen` fresh but not `lastActiveMs`,
     // so an idle client used to hold a slot, e.g. blocking a 2-cap duel room).
@@ -5815,7 +5828,7 @@ export function attachLinedWs(wss: WebSocketServer) {
         }
         continue;
       }
-      const stale = now - c.lastSeen > STALE_CLIENT_TIMEOUT_MS;
+      const stale = !stalled && now - c.lastSeen > STALE_CLIENT_TIMEOUT_MS;
       const afk = c.roomId != null && now - c.lastActiveMs > AFK_TIMEOUT_MS;
       if (stale || afk) {
         try {
@@ -5848,7 +5861,7 @@ export function attachLinedWs(wss: WebSocketServer) {
     // Catch-all so the menu's online list reflects in-match joins/leaves and any
     // reaped sockets even on paths that don't call schedulePresence() directly.
     broadcastPresence();
-  }, 5000);
+  }, SWEEP_INTERVAL_MS);
 
   const roomPublishTimer = setInterval(publishRooms, 5000);
 

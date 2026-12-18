@@ -665,11 +665,28 @@ server.on('upgrade', (req, socket, head) => {
 
 // Heartbeat: terminate sockets that stop answering pings (half-open TCP, yanked
 // network) so dead peers don't hold game slots until the app-level stale sweep.
+// If the beat fires late the process just came back from an event-loop stall
+// (a slow synchronous DB round trip), so missing pongs were queued behind it,
+// not lost: reset every socket's window instead of terminating live matches.
+const HEARTBEAT_MS = 15_000;
+let lastHeartbeatAt = Date.now();
 const wsHeartbeat = setInterval(() => {
+  const now = Date.now();
+  const stalled = now - lastHeartbeatAt > HEARTBEAT_MS + 5_000;
+  lastHeartbeatAt = now;
   for (const wss of [linedWss, chatWss]) {
     if (!wss) continue;
     for (const ws of wss.clients) {
       const w = ws as WebSocket & { isAlive?: boolean };
+      if (stalled) {
+        w.isAlive = true;
+        try {
+          w.ping();
+        } catch {
+          /* socket already closing */
+        }
+        continue;
+      }
       if (w.isAlive === false) {
         w.terminate();
         continue;
@@ -682,7 +699,7 @@ const wsHeartbeat = setInterval(() => {
       }
     }
   }
-}, 15_000);
+}, HEARTBEAT_MS);
 wsHeartbeat.unref();
 if (RUN_ECONOMY && tradeRoutes) tradeRoutes.startTradeSweep(); // expire stale trade offers (48 h)
 if (RUN_MODERATION && moderationRoutes) moderationRoutes[3].startVerdictSweeper(); // close due review cases and grade the votes
