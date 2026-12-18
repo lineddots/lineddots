@@ -1435,12 +1435,12 @@ export class Game {
     this.netMode = this.botMode;
     if (this.botMode === 'zombies' && this.bots) {
       // Zombies: no teams. Every zombie shares team 0 so they ignore each other
-      // and only ever target the player, and wears the zombie green.
+      // and only ever target the player; each wears its own zombie look.
       this.localTeam = null;
       const mul = this.zombieSpeedMul(1);
       for (const b of this.bots.bots) {
-        b.setTeam(0, '#8fd16a');
         b.setZombie(true, mul);
+        b.setTeam(0);
       }
     } else if (this.botMode === 'bomb' && this.bots) {
       // 5v5: the human + four allies on one side, five bots on the other.

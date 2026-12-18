@@ -34,6 +34,7 @@ import { emoteClip } from './emotes';
 import { railgunFinishById, type KillEffectStyle } from './cosmetics';
 import type { Loadout } from './items/types';
 import type { BotState, EntityId, Vec3 } from './types';
+import { zombieLoadout, zombieLookFor } from './zombie-looks';
 
 // The AI lives in bot-brain.ts (perception, aim, movement, tactics) over the
 // nav graph in bot-nav.ts — both engine-free so scripts/bot-sim.ts can QA them
@@ -139,7 +140,9 @@ export class Bot {
   group: ENG.Group;
   private readonly brain: BotBrain;
   private gear: BodyGear | null = null;
-  readonly loadout: Loadout = randomBotLoadout(); // random cosmetics for variety (solo)
+  private readonly baseLoadout: Loadout = randomBotLoadout(); // rolled once; restored when leaving zombies
+  loadout: Loadout = this.baseLoadout; // random cosmetics for variety (solo)
+  private zombieOn = false;
   private tauntLeft = 0;
   private streak = 0;
   private tauntAura: TauntAuraLike | null = null; // an Unusual emote's aura while it plays
@@ -325,7 +328,8 @@ export class Bot {
     this.team = team;
     this.brain.team = team;
     // TDM: the armour wears the team colour too (identification > highlight).
-    const look = team != null ? color : null;
+    // Zombies have no team look: each wears its own skin/gear variant.
+    const look = team != null && !this.brain.zombie ? color : null;
     if (look !== this.teamLook) {
       this.teamLook = look;
       this.resolveLook();
@@ -344,13 +348,25 @@ export class Bot {
     return this.team;
   }
 
-  // Zombies mode: swap the gunner brain for the chaser and put the gun away.
-  // `speedMul` scales the chase speed (Game raises it each wave); callers set
-  // the green team color through setTeam().
+  // Zombies mode: swap the gunner brain for the chaser, put the gun away, and
+  // wear this pool slot's own zombie look (dye + gear, keyed by bot id so each
+  // zombie stays distinct across waves). Leaving zombies restores the bot's
+  // original cosmetic loadout. `speedMul` scales the chase speed (Game raises
+  // it each wave).
   setZombie(on: boolean, speedMul = 1) {
     this.brain.zombie = on;
     this.brain.zombieSpeedMul = speedMul;
     if (this.gun) this.gun.visible = !on;
+    if (on === this.zombieOn) return;
+    this.zombieOn = on;
+    if (on) {
+      this.teamLook = null; // no team tint over a zombie's own look
+      this.loadout = zombieLoadout(zombieLookFor(this.state.id));
+    } else {
+      this.loadout = this.baseLoadout;
+    }
+    this.gear?.setLooks(this.loadout);
+    this.resolveLook();
   }
 
   // Bomb-mode planner → the brain's navigation objective.
@@ -610,7 +626,9 @@ export class Bot {
   private resolveLook() {
     const ch = this.character;
     if (!ch) return;
-    if (this.teamLook) ch.setLook(this.teamLook, 'natural');
+    // Zombies keep their own skin/gear variant (no team or enemy tint over it).
+    if (this.brain.zombie) ch.wearDye(dyeById(this.loadout.dye?.d), skinColorFor(this.state.name));
+    else if (this.teamLook) ch.setLook(this.teamLook, 'natural');
     else if (this.highlight) ch.setLook(this.highlight, 'highlight');
     else ch.wearDye(dyeById(this.loadout.dye?.d), skinColorFor(this.state.name));
   }

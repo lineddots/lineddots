@@ -18,6 +18,7 @@ import {
   type KillEffectStyle,
 } from './cosmetics';
 import type { RemotePlayerSnapshot } from './net';
+import { zombieLoadout, zombieLookFor } from './zombie-looks';
 import { BOT_HEADSHOT_THRESHOLD, BOT_HEIGHT, BOT_RADIUS } from './constants';
 import type { AABB } from './types';
 
@@ -309,6 +310,10 @@ export class RemotePlayer {
   private resolveLook() {
     const ch = this.character;
     if (!ch) return;
+    if (this.zombie) {
+      ch.wearDye(dyeById(zombieLookFor(this.id).dye), '#8fd16a');
+      return;
+    }
     if (this.teamColor) ch.setLook(this.teamColor, 'natural');
     else if (this.highlight) ch.setLook(this.highlight, 'highlight');
     else ch.wearDye(dyeById(this.resolved?.looks.dye?.d), skinColorFor(this.name));
@@ -726,12 +731,14 @@ export class RemotePlayer {
     this.setPlateHidden(true);
   }
 
-  // Turn this body into a co-op zombie: zombie-green armour, no gun, no
-  // nameplate. One-way; the view is pooled and reused across waves.
+  // Turn this body into a co-op zombie: its own skin/gear variant (keyed by
+  // server zombie id, so every client sees the same look and a pooled body
+  // keeps its identity across waves), no gun, no nameplate. One-way.
   makeZombie() {
     this.zombie = true;
     this.setPlateSuppressed(true);
-    this.character?.setLook('#8fd16a', 'natural');
+    this.gear?.setLooks(zombieLoadout(zombieLookFor(this.id)));
+    this.resolveLook();
     // A zombie never holds a gun: drop the held model instead of building it
     // and leaving it hidden on every body.
     this.disposeWeaponGroup();
