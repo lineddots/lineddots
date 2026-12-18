@@ -3502,9 +3502,10 @@ export class Game {
     this.beginLocalWarmup();
   }
 
-  // Start the once-per-match dropship insertion cutscene. Only from a neutral
-  // first-person start: never in spectator / training / story / bomb, never
-  // once the match has gone live, and never twice in the same Game instance.
+  // Start the once-per-match dropship insertion cutscene on the first real
+  // lock of a match. Offline: never in spectator / training / story / bomb.
+  // Online: every mode (bomb included), even if the short server warmup ran
+  // out while the arena loaded — it plays once for this player's entry.
   private maybeStartIntro() {
     if (this.intro || this.introDone || !this.locked) return;
     if (this.spectator || this.training || this.storyRun) return;
@@ -3516,10 +3517,11 @@ export class Game {
       this.beginLocalWarmup(); // 3-2-1 starts after the cutscene, not behind it
       maxDuration = LOCAL_WARMUP_SEC - 0.15;
     } else {
-      if (this.netMode === 'bomb') return;
+      if (!this.netJoined) return; // wait for the server spawn so the fall lands on it
       const left = this.warmupMsLeft();
-      if (left < 1100) return; // already live: don't hide active play
-      maxDuration = left / 1000 - 0.12;
+      // Fit the beats inside a remaining warmup; if the match is already live,
+      // play the full intro once (the sim holds controls while it runs).
+      maxDuration = left >= 1100 ? left / 1000 - 0.12 : undefined;
     }
     this.introReturnYaw = this.player.yaw;
     this.introReturnPitch = this.player.pitch;
@@ -3721,6 +3723,9 @@ export class Game {
       remaining: BANNER_DURATION_SEC,
       total: BANNER_DURATION_SEC,
     };
+    // Clicked into the arena before the join confirmed: start the insertion
+    // cutscene now that the server spawn is in place.
+    if (this.locked && !this.introDone && !this.intro) this.maybeStartIntro();
     this.emitHud();
   }
 
@@ -4560,7 +4565,17 @@ export class Game {
     // Taunting: movement + fire are locked for the clip (gravity still applies);
     // jump cancels it and hands the controls straight back.
     const tauntLock = this.taunt !== null && !this.taunt.cancelled && this.taunt.t < this.taunt.dur;
-    if (tauntLock) {
+    if (this.intro) {
+      // Dropship insertion cutscene owns the view: hold every control until it
+      // ends (online it can outlast a short warmup).
+      input = {
+        ...input, forward: false, back: false, left: false, right: false, jump: false, jumpPressed: false,
+        dash: false, dashPressed: false, boost: false, boostPressed: false,
+        ability: false, abilityPressed: false, guard: false,
+        fire: false, firePressed: false, fireHeld: false, zoom: false, use: false,
+        scoreboard: false, chatPressed: false, yawDelta: 0, pitchDelta: 0,
+      };
+    } else if (tauntLock) {
       if (input.jumpPressed) this.cancelTaunt();
       else {
         input = {
