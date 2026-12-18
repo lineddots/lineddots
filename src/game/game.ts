@@ -655,6 +655,14 @@ export class Game {
   private net: NetClient | null = null;
   private remotePlayers = new Map<string, RemotePlayer>();
   private zombieViews = new Map<string, RemotePlayer>(); // online co-op zombies (server-driven)
+  // Per-zombie motion state for the ~20 Hz pose channel: the latest server
+  // sample plus its velocity, so the view can glide between updates.
+  private zombieTrack = new Map<
+    string,
+    { x: number; y: number; z: number; vx: number; vy: number; vz: number; at: number }
+  >();
+  private zombieSeen = new Set<string>();
+  private lastZombiePacket: object | null = null;
   private wantBots = true;
   private practiceBots = false; // online + alone: local bots until a player joins
   private wantMultiplayer = false;
@@ -3669,6 +3677,8 @@ export class Game {
       this.remotePlayers.clear();
       for (const zv of this.zombieViews.values()) zv.dispose(this.scene);
       this.zombieViews.clear();
+      this.zombieTrack.clear();
+      this.lastZombiePacket = null;
     }
   }
 
@@ -4246,13 +4256,28 @@ export class Game {
         for (const v of this.zombieViews.values()) v.dispose(this.scene);
         this.zombieViews.clear();
       }
+      this.zombieTrack.clear();
+      this.lastZombiePacket = null;
       return;
     }
-    const seen = new Set<string>();
+    const now = performance.now();
+    // NetClient swaps the state object for every `zombies` message, so a new
+    // reference means a fresh set of server samples arrived.
+    const fresh = zs !== this.lastZombiePacket;
+    this.lastZombiePacket = zs;
+    const seen = this.zombieSeen;
+    seen.clear();
     for (const z of zs.list) {
-      if (!z.alive) continue;
       seen.add(z.id);
       let v = this.zombieViews.get(z.id);
+      if (!z.alive) {
+        // Keep the body for reuse: rebuilding a full character per kill caused
+        // a visible hitch on every zombie death/respawn. Hidden until it walks
+        // again (the next alive pose snaps + resets its animation).
+        if (v) v.hideZombie();
+        this.zombieTrack.delete(z.id);
+        continue;
+      }
       if (v && this.botModel && !v.hasModel()) {
         // Model finished loading after the view was first made: rebuild it.
         const p = v.group.position;
@@ -4268,12 +4293,46 @@ export class Game {
         v.makeZombie();
         this.zombieViews.set(z.id, v);
       }
-      v.applyZombie(dt, z.x, z.y, z.z, z.yaw);
+      let st = this.zombieTrack.get(z.id);
+      if (!st) {
+        st = { x: z.x, y: z.y, z: z.z, vx: 0, vy: 0, vz: 0, at: now };
+        this.zombieTrack.set(z.id, st);
+      } else if (fresh) {
+        const span = (now - st.at) / 1000;
+        if (span > 0.008 && span < 0.5) {
+          // Ease the velocity estimate a little so one late packet does not
+          // launch a big extrapolation.
+          const k = 0.65;
+          st.vx += ((z.x - st.x) / span - st.vx) * k;
+          st.vy += ((z.y - st.y) / span - st.vy) * k;
+          st.vz += ((z.z - st.z) / span - st.vz) * k;
+        } else {
+          st.vx = 0;
+          st.vy = 0;
+          st.vz = 0;
+        }
+        st.x = z.x;
+        st.y = z.y;
+        st.z = z.z;
+        st.at = now;
+      }
+      // The server sends zombie poses ~16-20 times a second. Move the view
+      // along its measured velocity between those samples (capped at 150 ms)
+      // so it keeps a steady pace instead of hopping on every packet.
+      const ahead = Math.min(0.15, Math.max(0, (now - st.at) / 1000));
+      v.applyZombie(
+        dt,
+        st.x + st.vx * ahead,
+        st.y + st.vy * ahead,
+        st.z + st.vz * ahead,
+        z.yaw,
+      );
     }
     for (const [id, v] of this.zombieViews) {
       if (!seen.has(id)) {
         v.dispose(this.scene);
         this.zombieViews.delete(id);
+        this.zombieTrack.delete(id);
       }
     }
   }

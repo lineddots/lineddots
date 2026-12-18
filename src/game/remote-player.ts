@@ -727,24 +727,36 @@ export class RemotePlayer {
   }
 
   // Turn this body into a co-op zombie: zombie-green armour, no gun, no
-  // nameplate. One-way (the view is disposed when the zombie dies).
+  // nameplate. One-way; the view is pooled and reused across waves.
   makeZombie() {
     this.zombie = true;
     this.setPlateSuppressed(true);
     this.character?.setLook('#8fd16a', 'natural');
-    if (this.weaponGroup) this.weaponGroup.visible = false;
+    // A zombie never holds a gun: drop the held model instead of building it
+    // and leaving it hidden on every body.
+    this.disposeWeaponGroup();
   }
 
-  // Drive a server-owned zombie from the `zombies` channel (~20 Hz). Positions
-  // ease toward the server's truth (frame-rate independent) so the faster
-  // update rate reads as a smooth shamble; the first pose snaps.
+  // Hide a dead zombie's pooled body until the server spawns it again.
+  hideZombie() {
+    if (!this.zombiePlaced) return;
+    this.zombiePlaced = false;
+    this.group.visible = false;
+  }
+
+  // Drive a server-owned zombie from the `zombies` channel (~20 Hz, with the
+  // caller extrapolating between samples). The first pose (and every respawn)
+  // snaps and resets the animation; after that the body eases toward the
+  // extrapolated position so packet corrections never pop.
   applyZombie(dt: number, x: number, y: number, z: number, yaw: number) {
     const p = this.group.position;
     if (!this.zombiePlaced) {
       this.zombiePlaced = true;
       p.set(x, y, z);
+      this.anim?.respawn(p);
+      this.group.visible = true;
     } else {
-      const k = 1 - Math.exp(-24 * dt);
+      const k = 1 - Math.exp(-32 * dt);
       p.x += (x - p.x) * k;
       p.y = y;
       p.z += (z - p.z) * k;
