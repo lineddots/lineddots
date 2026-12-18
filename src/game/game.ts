@@ -4544,7 +4544,12 @@ export class Game {
       this.viewmodelRail?.setCharge(Math.min(1, (performance.now() - this.spectatedShotMs) / (RAIL_COOLDOWN * 1000)));
       return;
     }
-    if (!this.locked || this.matchOver) return;
+    // Solo pauses the whole sim while the pause card is up (pointer unlocked).
+    // Online the match keeps running, so the local body keeps its physics:
+    // gravity, momentum and collision still step with neutral input (the input
+    // manager ignores keys while unlocked) and the position still uploads.
+    // Pausing therefore cannot freeze you in mid-air or brake a fall.
+    if (this.matchOver || (!this.locked && !this.net)) return;
     this.elapsed += dt;
     // Ability timers tick whether you are alive or not; an open window closes
     // on its own.
