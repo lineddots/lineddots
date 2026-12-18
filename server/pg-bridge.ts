@@ -209,3 +209,45 @@ export function createPgDatabase(connectionString: string): PgDatabase {
 
   return db;
 }
+
+// A write-only bridge on its own worker + Postgres connection for periodic
+// housekeeping (the live-room directory publish). Queries are posted and NOT
+// awaited, so a slow database round trip can no longer freeze the event loop
+// (the 64 Hz game tick and every HTTP page wait behind a sync bridge call).
+export type DetachedPgDatabase = {
+  prepare(sql: string): { run(...args: unknown[]): void };
+  close(): void;
+};
+
+export function createDetachedPgDatabase(connectionString: string): DetachedPgDatabase {
+  // Small reply buffer: write-only statements return no rows.
+  const sab = new SharedArrayBuffer(16 + 64 * 1024);
+  const worker = new Worker(new URL('./pg-worker.mjs', import.meta.url), {
+    workerData: { buffer: sab, connectionString },
+  });
+  worker.unref();
+  worker.on('error', (err) => console.error('[pg-bg] worker error', err));
+  let seq = 0;
+  let closed = false;
+  const post = (rawSql: string, args: unknown[]) => {
+    if (closed) return;
+    const sql = withInsertReturning(translateSql(rawSql));
+    const { text, values } = bindParams(sql, args);
+    seq += 1;
+    worker.postMessage({ seq, sql: text, values, mode: 'query' });
+  };
+  return {
+    prepare(rawSql: string) {
+      return {
+        run(...args: unknown[]) {
+          post(rawSql, args);
+        },
+      };
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      void worker.terminate();
+    },
+  };
+}

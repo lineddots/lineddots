@@ -17,7 +17,7 @@ import * as ENG from '@lined/engine';
 import { applyMapShadowFlags, createRenderer, createScene, getArenaLighting, PostFxPipeline } from '../game/renderer';
 import { buildMapMesh, mapById, MAPS, rayAabb, type ArenaMap } from '../game/map';
 import type { AABB, Vec3 } from '../game/types';
-import { MenuHero, type HeroFrame, type HeroLoadout, type HeroPartyMember, type HeroSpot } from './menu-hero';
+import type { HeroFrame, HeroLoadout, HeroPartyMember, HeroSpot, MenuHero } from './menu-hero';
 
 // The rotation (the practice range is the one bright, empty room — skip it).
 export const BACKDROP_MAPS: readonly string[] = [
@@ -587,6 +587,8 @@ export class MenuBackdrop {
   private fadeTimer = 0;
   private readonly look = new ENG.Vector3();
   private hero: MenuHero | null = null;
+  private heroLoading = false;
+  private heroLoadToken = 0;
   private heroLoadout: HeroLoadout | null = null;
   private party: HeroPartyMember[] = [];
   private heroFrame: HeroFrame | null = null;
@@ -756,20 +758,38 @@ export class MenuBackdrop {
     this.hero?.emoteNow();
   }
 
+  // The character model pulls in the animation/skin code (~150 KB), which the
+  // landing page never shows — load it only when a menu actually has a hero.
   private ensureHero() {
-    if (this.hero || this.disposed || !this.heroLoadout || !this.heroMode) return;
+    if (this.hero || this.heroLoading || this.disposed || !this.heroLoadout || !this.heroMode) return;
     const f = this.heroFrame;
     if (!f || f.w < 2 || f.h < 2) return;
-    const hero = new MenuHero(this.heroLoadout, { still: this.still, party: this.party, scene: this.stage.scene });
-    hero.onDirty = () => this.redrawIfIdle();
-    hero.setSpot(this.heroSpot ?? { x: 0, y: 0, z: 0, yaw: 0 });
-    hero.setHover(this.heroHover);
-    hero.setShown(!!f && f.w >= 2 && f.h >= 2);
-    this.stage.heroRoot = hero.root;
-    this.hero = hero;
+    const token = ++this.heroLoadToken;
+    this.heroLoading = true;
+    void import('./menu-hero')
+      .then((m) => {
+        if (token !== this.heroLoadToken) return; // dropped or replaced while loading
+        this.heroLoading = false;
+        if (this.disposed || !this.heroLoadout || !this.heroMode) return;
+        const frame = this.heroFrame;
+        if (!frame || frame.w < 2 || frame.h < 2) return;
+        const hero = new m.MenuHero(this.heroLoadout, { still: this.still, party: this.party, scene: this.stage.scene });
+        hero.onDirty = () => this.redrawIfIdle();
+        hero.setSpot(this.heroSpot ?? { x: 0, y: 0, z: 0, yaw: 0 });
+        hero.setHover(this.heroHover);
+        hero.setShown(true);
+        this.stage.heroRoot = hero.root;
+        this.hero = hero;
+        this.redrawIfIdle();
+      })
+      .catch(() => {
+        if (token === this.heroLoadToken) this.heroLoading = false;
+      });
   }
 
   private dropHero() {
+    this.heroLoadToken++;
+    this.heroLoading = false;
     if (this.stage.heroRoot === this.hero?.root) this.stage.heroRoot = null;
     this.hero?.dispose();
     this.hero = null;

@@ -4,7 +4,7 @@
 
 import zlib from 'node:zlib';
 import { createHash, randomBytes } from 'node:crypto';
-import { addColumn, sqlite, usingPostgres } from './sqlite';
+import { addColumn, backgroundSqlite, sqlite, usingPostgres } from './sqlite';
 import {
   assertDbEncryptionReady,
   dbLookupHash,
@@ -3916,14 +3916,19 @@ function publishLiveRoomsPg(slot: string, rooms: LiveRoomRow[], now: number): vo
       now,
     );
   }
-  sqlite
-    .prepare(
-      `WITH gone AS (DELETE FROM lined_live_room WHERE slot = ? OR updated_at < ?)
+  const statement = `WITH gone AS (DELETE FROM lined_live_room WHERE slot = ? OR updated_at < ?)
        INSERT INTO lined_live_room
          (slot, room_id, name, mode, map_id, players, capacity, spectators, state, node, node_url, updated_at)
-       VALUES ${tuples.join(', ')}`,
-    )
-    .run(...args);
+       VALUES ${tuples.join(', ')}`;
+  // Fire-and-forget on the background connection: nothing reads the result,
+  // and blocking the game/page event loop here froze play whenever the DB
+  // tunnel was slow.
+  const bg = backgroundSqlite();
+  if (bg) {
+    bg.prepare(statement).run(...args);
+    return;
+  }
+  sqlite.prepare(statement).run(...args);
 }
 
 // Replace this process's published room set (its own rows only).

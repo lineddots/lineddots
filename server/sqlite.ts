@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import Database from 'better-sqlite3';
-import { createPgDatabase } from './pg-bridge';
+import { createDetachedPgDatabase, createPgDatabase, type DetachedPgDatabase } from './pg-bridge';
 
 const dataDir = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
@@ -124,6 +124,16 @@ function open(): Database.Database {
 }
 
 export const sqlite = open();
+
+// Background Postgres connection for fire-and-forget writes (live-room
+// directory). Created on first use; null on the SQLite backend, where the sync
+// write is a local file operation and stays inline.
+let bgDb: DetachedPgDatabase | null = null;
+export function backgroundSqlite(): DetachedPgDatabase | null {
+  if (!usingPostgres) return null;
+  if (!bgDb) bgDb = createDetachedPgDatabase(databaseUrl);
+  return bgDb;
+}
 
 // Additive column migration. SQLite has no `ADD COLUMN IF NOT EXISTS` and there is
 // no migration framework, so every add is guarded by a schema read. Two machines

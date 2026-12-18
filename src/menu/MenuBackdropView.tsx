@@ -63,6 +63,11 @@ export function MenuBackdropView({
   useEffect(() => {
     let cancelled = false;
     let timer = 0;
+    let idleId = 0;
+    const idle = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
     const boot = () => {
       import('./menu-backdrop')
         .then((m) => {
@@ -95,11 +100,18 @@ export function MenuBackdropView({
         })
         .catch(() => {});
     };
-    if (delayMs > 0) timer = window.setTimeout(boot, delayMs);
+    // Deferred start: wait for the page to paint and the browser to go idle
+    // before building the map + compiling shaders (a main-thread hitch).
+    const start = () => {
+      if (idle.requestIdleCallback) idleId = idle.requestIdleCallback(boot, { timeout: 800 });
+      else boot();
+    };
+    if (delayMs > 0) timer = window.setTimeout(start, delayMs);
     else boot();
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      if (idleId) idle.cancelIdleCallback?.(idleId);
       backdropRef.current?.dispose();
       backdropRef.current = null;
       setReady(false);
