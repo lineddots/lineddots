@@ -6,14 +6,16 @@
 // import it.
 //
 // Everything here is derived from what the replay records: actor poses over
-// time, kill events and shot traces. It is heuristic, not proof: a shot counts
-// as a hit when its end point lands inside or near an enemy body, or when an
-// enemy dies at that place right after the shot (blast weapons).
+// time, kill events and shot traces. It is heuristic, not proof: accuracy is
+// scored by closeness — a shot scores full credit when its ray enters an enemy
+// body (or kills one right after the shot, for blast weapons) and part credit
+// when it passes near one (see accuracy.ts).
 //
 // The rating is a simple 0-100 mix of K/D, accuracy, headshot share and result.
 // It ranks a match; it is not an official score.
 
 import type { ReplayActorKind, ReplayData, ReplayKill, ReplayPose, ReplayShot } from './replay-codec';
+import { shotCloseness } from './accuracy';
 
 const MULTIKILL_GAP_SEC = 3.5;
 const BODY_RADIUS_M = 0.7;
@@ -107,24 +109,34 @@ type PoseAt = (t: number) => Record<string, ReplayPose>;
 
 const sq = (n: number) => n * n;
 
-function poseInShot(shot: ReplayShot, pose: ReplayPose): boolean {
-  if (!pose.visible) return false;
-  if (sq(shot.end.x - pose.x) + sq(shot.end.z - pose.z) > BODY_RADIUS_M * BODY_RADIUS_M) return false;
-  return shot.end.y >= pose.y - BODY_BELOW_M && shot.end.y <= pose.y + BODY_HEIGHT_M;
-}
-
-function shotIsHit(
+// Closeness credit for one recorded shot, in [0, 1]: 1 when the ray enters an
+// enemy body, less for a near miss, 0 beyond the near-miss radius. Blast
+// weapons (rocket, launcher) end near the victim, not inside them: a kill by
+// the same shooter right after the shot at the same place still scores 1.
+function shotCredit(
   shot: ReplayShot,
   poseAt: PoseAt,
   killsByKiller: Map<string, ReplayKill[]>,
-): boolean {
+): number {
+  const dx = shot.end.x - shot.origin.x;
+  const dy = shot.end.y - shot.origin.y;
+  const dz = shot.end.z - shot.origin.z;
+  const len = Math.hypot(dx, dy, dz);
+  if (len < 1e-6) return 0;
+  const dir = { x: dx / len, y: dy / len, z: dz / len };
   const poses = poseAt(shot.t);
+  let credit = 0;
   for (const id in poses) {
     if (id === shot.killerId) continue;
-    if (poseInShot(shot, poses[id])) return true;
+    const pose = poses[id];
+    if (!pose.visible) continue;
+    const c = shotCloseness(shot.origin, dir, len, {
+      min: { x: pose.x - BODY_RADIUS_M, y: pose.y - BODY_BELOW_M, z: pose.z - BODY_RADIUS_M },
+      max: { x: pose.x + BODY_RADIUS_M, y: pose.y + BODY_HEIGHT_M, z: pose.z + BODY_RADIUS_M },
+    });
+    if (c > credit) credit = c;
   }
-  // Blast weapons (rocket, launcher) end near the victim, not inside them:
-  // count a kill by the same shooter right after the shot at the same place.
+  if (credit >= 1) return 1;
   for (const k of killsByKiller.get(shot.killerId) ?? []) {
     if (k.t < shot.t - 0.02) continue;
     if (k.t > shot.t + BLAST_WINDOW_SEC) break;
@@ -132,9 +144,9 @@ function shotIsHit(
     if (!p) continue;
     const cy = p.y + 0.9;
     const d2 = sq(shot.end.x - p.x) + sq(shot.end.y - cy) + sq(shot.end.z - p.z);
-    if (d2 <= BLAST_RADIUS_M * BLAST_RADIUS_M) return true;
+    if (d2 <= BLAST_RADIUS_M * BLAST_RADIUS_M) return 1;
   }
-  return false;
+  return credit;
 }
 
 function streaksAndMultikills(
@@ -206,15 +218,19 @@ export function analyzeReplay(data: ReplayData): ReplayAnalysis {
     pushTo(killsByVictim, k.victimId, k);
   }
 
-  // Shots, hits and per-shot hit flags for the local player (for the lives table).
+  // Shots, closeness credit and per-shot flags for the local player (for the
+  // lives table).
   const shotsByKiller = new Map<string, number>();
   const hitsByKiller = new Map<string, number>();
-  const localShotHits: { t: number; hit: boolean }[] = [];
+  const creditByKiller = new Map<string, number>();
+  const localShotHits: { t: number; hit: boolean; credit: number }[] = [];
   for (const s of shots) {
     shotsByKiller.set(s.killerId, (shotsByKiller.get(s.killerId) ?? 0) + 1);
-    const hit = shotIsHit(s, poseAt, killsByKiller);
+    const credit = shotCredit(s, poseAt, killsByKiller);
+    const hit = credit >= 1;
     if (hit) hitsByKiller.set(s.killerId, (hitsByKiller.get(s.killerId) ?? 0) + 1);
-    if (s.killerId === data.localId) localShotHits.push({ t: s.t, hit });
+    creditByKiller.set(s.killerId, (creditByKiller.get(s.killerId) ?? 0) + credit);
+    if (s.killerId === data.localId) localShotHits.push({ t: s.t, hit, credit });
   }
 
   // Movement: distance on the ground, moving time and alive time from the pose
@@ -258,7 +274,8 @@ export function analyzeReplay(data: ReplayData): ReplayAnalysis {
     const died = killsByVictim.get(p.id) ?? [];
     const ownShots = shotsByKiller.get(p.id) ?? 0;
     const ownHits = hitsByKiller.get(p.id) ?? 0;
-    const accuracyPct = ownShots > 0 ? (ownHits / ownShots) * 100 : 0;
+    const ownCredit = creditByKiller.get(p.id) ?? 0;
+    const accuracyPct = ownShots > 0 ? (ownCredit / ownShots) * 100 : 0;
     const m = motion.get(p.id) ?? { aliveSec: 0, distanceM: 0, movingSec: 0, observedSec: 0 };
     const lives = Math.max(1, died.length + (aliveAtEnd(p.id) ? 1 : 0));
     const headshots = own.filter((k) => k.headshot).length;
@@ -343,18 +360,21 @@ export function analyzeReplay(data: ReplayData): ReplayAnalysis {
     }
     return Math.max(0, lives.length - 1);
   };
+  const lifeCredits = lives.map(() => 0);
   for (const s of localShotHits) {
-    const life = lives[lifeAt(s.t)];
+    const li = lifeAt(s.t);
+    const life = lives[li];
     life.shots += 1;
     if (s.hit) life.hits += 1;
+    lifeCredits[li] += s.credit;
   }
   for (const k of localKills) {
     const life = lives[lifeAt(k.t)];
     life.kills += 1;
     if (k.headshot) life.headshots += 1;
   }
-  for (const life of lives) {
-    life.accuracyPct = life.shots > 0 ? (life.hits / life.shots) * 100 : 0;
+  for (let i = 0; i < lives.length; i++) {
+    lives[i].accuracyPct = lives[i].shots > 0 ? (lifeCredits[i] / lives[i].shots) * 100 : 0;
   }
 
   // Where the local player's kills and deaths happened (for the map plot).

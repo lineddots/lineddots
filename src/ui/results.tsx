@@ -213,7 +213,7 @@ function PerformanceCard({ result }: { result: MatchResult }) {
   const hsPct = result.kills > 0 ? Math.round((result.headshots / result.kills) * 100) : 0;
   const tiles: Tile[] = [
     { key: 'kd', label: 'K/D ratio', value: kdOf(result).toFixed(2), sub: `${result.kills} / ${result.deaths}`, tone: 'text-cyan-100' },
-    { key: 'acc', label: 'Accuracy', value: `${accOf(result)}%`, sub: `${result.shotsHit} / ${result.shotsFired} hit` },
+    { key: 'acc', label: 'Accuracy', value: `${accOf(result)}%`, sub: `${result.shotsFired} shots fired` },
     { key: 'streak', label: 'Best streak', value: result.bestStreak, sub: 'in a row' },
     { key: 'headshots', label: 'Headshots', value: result.headshots, sub: `${hsPct}% of kills` },
     { key: 'kills', label: 'Kills', value: result.kills, tone: 'text-emerald-200' },
@@ -273,7 +273,7 @@ function Scoreboard({ scores, mode }: { scores: PlayerScore[]; mode: ResultsMode
           <span className='text-right' title='Kills'>K</span>
           <span className='text-right' title='Deaths'>D</span>
           <span className='text-right' title='Kill / death ratio'>K/D</span>
-          <span className='text-right' title='Shots hit / shots fired'>Acc</span>
+          <span className='text-right' title='Accuracy by closeness: a hit scores full, a near miss scores part'>Acc</span>
           <span className='text-right' title='Longest kill streak'>Best</span>
           <span className='text-right' title='Round-trip latency'>Ping</span>
         </div>

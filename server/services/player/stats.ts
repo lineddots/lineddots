@@ -127,7 +127,13 @@ statsRouter.post('/stats', (req, res) => {
   const kills = clampInt(body.kills, 200);
   const deaths = clampInt(body.deaths, 500);
   const shotsFired = clampInt(body.shotsFired, 5_000);
-  const shotsHit = Math.min(clampInt(body.shotsHit, 5_000), shotsFired);
+  // shotsHit is closeness-weighted now (a near miss earns part credit), so it
+  // can be fractional — clamp it as a number, not as an integer.
+  const rawHits =
+    typeof body.shotsHit === 'number' && Number.isFinite(body.shotsHit)
+      ? Math.max(0, Math.min(5_000, body.shotsHit))
+      : 0;
+  const shotsHit = Math.min(rawHits, shotsFired);
   // You can't headshot or streak more times than you have kills.
   const headshots = Math.min(clampInt(body.headshots, 200), kills);
   const bestStreak = Math.min(clampInt(body.bestStreak, 200), kills);

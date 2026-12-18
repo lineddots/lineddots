@@ -660,7 +660,7 @@ function AnalysisPanel({ analysis }: { analysis: ReplayAnalysis }) {
   const kpis: { label: string; value: string; sub: string }[] = [
     { label: 'Rating', value: String(local.rating), sub: analysis.won ? 'match won' : 'match lost' },
     { label: 'K / D', value: local.kd.toFixed(2), sub: `${local.kills} kills · ${local.deaths} deaths` },
-    { label: 'Accuracy', value: pct(local.accuracyPct), sub: `${local.hits} hits / ${local.shots} shots` },
+    { label: 'Accuracy', value: pct(local.accuracyPct), sub: `${local.hits} direct hits / ${local.shots} shots` },
     { label: 'Headshots', value: pct(local.headshotPct), sub: `${local.headshots} of ${local.kills} kills` },
     { label: 'Lives', value: `${local.avgLifeSec.toFixed(1)}s`, sub: `avg life · longest ${longestLife.toFixed(0)}s` },
     { label: 'Best streak', value: String(local.bestStreak), sub: `${local.multikills} multi-kill chain${local.multikills === 1 ? '' : 's'}` },
@@ -716,7 +716,7 @@ function AnalysisPanel({ analysis }: { analysis: ReplayAnalysis }) {
               <th className='px-2 py-1 text-left font-normal'>#</th>
               <th className='px-2 py-1 text-left font-normal'>Time</th>
               <th className='px-2 py-1 text-right font-normal'>Kills</th>
-              <th className='px-2 py-1 text-right font-normal'>Hits / shots</th>
+              <th className='px-2 py-1 text-right font-normal'>Direct / shots</th>
               <th className='px-2 py-1 text-right font-normal'>Acc</th>
             </tr>
           </thead>
@@ -773,8 +773,8 @@ function AnalysisPanel({ analysis }: { analysis: ReplayAnalysis }) {
       </div>
 
       <p className='mt-2.5 text-[9px] leading-relaxed text-white/40'>
-        A shot counts as a hit when it lands on an enemy body or kills one right after. Rating mixes K/D, accuracy,
-        headshots and result. These numbers come from the replay itself.
+        Accuracy counts how close each shot passes to an enemy: a direct hit scores full, a near miss scores part.
+        Rating mixes K/D, accuracy, headshots and result. These numbers come from the replay itself.
       </p>
     </div>
   );

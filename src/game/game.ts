@@ -15,6 +15,7 @@ import {
   BANNER_DURATION_SEC,
   BOT_HEADSHOT_THRESHOLD,
   BOT_HEIGHT,
+  BOT_RADIUS,
   DEFAULT_BOT_DIFFICULTY,
   DEFAULT_FOV,
   DEFAULT_ZOOM_FOV,
@@ -151,6 +152,7 @@ import {
 } from './characters';
 import { TrainingRange, type TrainingTeleport } from './training';
 import { TRAINING_LAYOUT } from './maps/training';
+import { shotCloseness } from './accuracy';
 import { InputManager } from './input';
 import { IntroCinematic } from './intro-cinematic';
 import type { TouchButtonAction } from './touch-input';
@@ -4862,6 +4864,55 @@ export class Game {
     return { hit, headshot, t: bestT };
   }
 
+  // Accuracy credit for one shot: the closest any enemy body is to the shot
+  // rays. A direct hit scores 1; a near miss scores less, down to 0 at
+  // NEAR_MISS_RADIUS_M. Targets mirror the hit rules (alive, not a teammate,
+  // not spawn-protected). Online it reads the freshly interpolated remotes and
+  // the server-driven zombies; offline it reads the bots.
+  private shotAccuracyCredit(
+    origin: ENG.Vector3,
+    dirs: ENG.Vector3[],
+    maxDist: number,
+  ): number {
+    const o = { x: origin.x, y: origin.y, z: origin.z };
+    let credit = 0;
+    const consider = (box: AABB) => {
+      for (const d of dirs) {
+        const c = shotCloseness(o, { x: d.x, y: d.y, z: d.z }, maxDist, box);
+        if (c > credit) credit = c;
+      }
+    };
+    if (this.bots) {
+      for (const b of this.bots.bots) {
+        if (!b.state.alive || b.isInvulnerable()) continue;
+        if (this.localTeam != null && b.getTeam() === this.localTeam) continue;
+        consider(b.bounds());
+      }
+    }
+    if (this.net) {
+      const tdm = this.net.mode === 'tdm';
+      const localTeam = this.net.localTeam;
+      for (const [, snap] of this.net.remotes) {
+        if (snap.invulnMs > 0) continue;
+        if (tdm && localTeam != null && snap.team === localTeam) continue;
+        consider({
+          min: { x: snap.pos.x - PLAYER_RADIUS, y: snap.pos.y, z: snap.pos.z - PLAYER_RADIUS },
+          max: { x: snap.pos.x + PLAYER_RADIUS, y: snap.pos.y + PLAYER_HEIGHT, z: snap.pos.z + PLAYER_RADIUS },
+        });
+      }
+      if (this.netMode === 'zombies') {
+        for (const z of this.net.zombies?.list ?? []) {
+          if (!z.alive) continue;
+          consider({
+            min: { x: z.x - BOT_RADIUS, y: z.y, z: z.z - BOT_RADIUS },
+            max: { x: z.x + BOT_RADIUS, y: z.y + BOT_HEIGHT, z: z.z + BOT_RADIUS },
+          });
+        }
+      }
+    }
+    return credit;
+  }
+
   // Training range: put the player on a challenge's start mark (or back at the
   // hub), standing still, facing down the course / range.
   private trainingTeleport(tp: TrainingTeleport) {
@@ -6388,6 +6439,13 @@ export class Game {
       }
     }
 
+    // Accuracy credit for this shot (full on a hit, part on a near miss).
+    // Online is scored after the remotes are interpolated to this instant.
+    const shotMaxDist = muzzle.distanceTo(result.end);
+    if (!this.net) {
+      this.playerShotsHit += this.shotAccuracyCredit(muzzle, shotDirs, shotMaxDist);
+    }
+
     // Hand the shot to the server for authoritative, lag-compensated hit
     // detection against remote players. maxDist = distance to the nearest wall.
     if (this.net) {
@@ -6397,6 +6455,7 @@ export class Game {
       // server rewinds to. Without this the prediction used last frame's render
       // (~16ms stale), which flips edge hits on fast movers → ghost markers.
       this.net.interpolate(0);
+      this.playerShotsHit += this.shotAccuracyCredit(muzzle, shotDirs, maxDist);
       this.net.sendShot(
         { x: muzzle.x, y: muzzle.y, z: muzzle.z },
         { x: this.tmpForward.x, y: this.tmpForward.y, z: this.tmpForward.z },
@@ -6546,7 +6605,6 @@ export class Game {
       this.awardMedals(medals);
     }
 
-    this.playerShotsHit += 1;
     this.showHitDamage(totalDamage, anyHitHeadshot, anyKill, hitTargetId, hitPos);
     this.hitMarker = {
       id: this.nextEventId++,
@@ -7323,10 +7381,8 @@ export class Game {
         remaining: HIT_MARKER_KILL_DURATION_SEC,
         total: HIT_MARKER_KILL_DURATION_SEC,
       };
-      // Credit the confirmed hit so online accuracy/headshots aren't ~0 (#5).
-      // (MP has no bots, so this is the only place these increment online — no
-      // double-count with the local bot path.)
-      this.playerShotsHit += 1;
+      // Accuracy credit was already scored when the shot fired (closeness to
+      // the enemy), so only the headshot count is confirmed here.
       if (ev.headshot) this.playerHeadshots += 1;
       // "Gibbed <name>" / "Headshot <name>" floating text near crosshair.
       this.killConfirm = {

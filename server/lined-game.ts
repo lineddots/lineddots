@@ -155,6 +155,7 @@ import { clientIp, RateLimiter } from './security';
 import type { IncomingMessage } from 'node:http';
 import { mapById } from '../src/game/arena-map-data';
 import { rayAabb as rayBox } from '../src/game/collision';
+import { shotCloseness } from '../src/game/accuracy';
 import { BotBrain, type BotTarget } from '../src/game/bot-brain';
 import { navFor, pickSpawnPoint } from '../src/game/bot-nav';
 import { validPlayerMove } from './game-validation';
@@ -484,7 +485,7 @@ type ClientRecord = {
   // frags/deaths (join, map-vote reset), carried over on resume, consumed by
   // settleClient at match end / mid-match leave.
   mShots: number; // accepted shots (past the fire-rate/origin/warmup gates), minus shots spent on non-counting victims
-  mHits: number; // shots that landed a counting frag
+  mHits: number; // weighted hits: 1 for a hit, closeness credit for a near miss
   mKills: number; // counting frags: victims that aren't you (see sameIdentity)
   mKillWeight: number; // Σ repeat-victim weights of those frags (≤ mKills)
   mVictims: Map<string, number>; // victim identity (identityKey) → counting frags on them this match
@@ -1712,12 +1713,10 @@ export function attachLinedWs(wss: WebSocketServer) {
     z: ZombieEnt,
     headshot: boolean,
     now: number,
-    countsAcc: boolean,
   ) => {
     shooter.frags += 1;
     shooter.mKills += 1;
     shooter.mKillWeight += 1;
-    if (countsAcc) shooter.mHits += 1;
     if (headshot) shooter.mHeadshots += 1;
     shooter.mStreak += 1;
     if (shooter.mStreak > shooter.mBestStreak) shooter.mBestStreak = shooter.mStreak;
@@ -1781,7 +1780,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       const falloff = 1 - d / radius;
       const damage = flatDamage ? maxDamage : Math.round(minDamage + (maxDamage - minDamage) * falloff);
       const killed = damageZombie(shooter, room, z, damage, false, now, { x: cx, y: cy, z: cz });
-      if (killed) awardZombieKill(shooter, room, z, false, now, false);
+      if (killed) awardZombieKill(shooter, room, z, false, now);
     }
   };
 
@@ -3137,7 +3136,6 @@ export function attachLinedWs(wss: WebSocketServer) {
     now: number,
     countsAccuracy: boolean,
   ) => {
-    let shotCounted = false;
     for (const { victim, headshot } of killed) {
       shooter.frags += 1;
       victim.deaths += 1;
@@ -3150,10 +3148,6 @@ export function attachLinedWs(wss: WebSocketServer) {
       // hits and shots).
       if (!sameIdentity(victim, shooter)) {
         shooter.mKills += 1;
-        if (countsAccuracy && !shotCounted) {
-          shooter.mHits += 1;
-          shotCounted = true;
-        }
         const vKey = identityKey(victim); // decay per victim identity (account, else network)
         const n = (shooter.mVictims.get(vKey) ?? 0) + 1;
         shooter.mVictims.set(vKey, n);
@@ -3760,15 +3754,63 @@ export function attachLinedWs(wss: WebSocketServer) {
       anyHeadshot = anyHeadshot || bestHeadshot;
     }
 
-    if (hitsByVictim.size === 0 && zombieHits.size === 0) {
-      recordAim(shooter, false, false); // a miss
-      return;
-    }
-    recordAim(shooter, true, anyHeadshot || anyZHeadshot);
+    const anyHit = hitsByVictim.size > 0 || zombieHits.size > 0;
+    if (!anyHit) recordAim(shooter, false, false); // a miss
+    else recordAim(shooter, true, anyHeadshot || anyZHeadshot);
     // Throttle a flagged aimbot: the shot landed but we drop the frag (the stat
     // window keeps decaying, so a legit player who dips back under the threshold
     // un-flags within a window or two).
     if (shooter.aimFlagged) return;
+    // Accuracy is scored by closeness: a direct hit on a counting enemy earns
+    // 1, and a missed shot earns part credit based on how near its ray passed
+    // to an enemy body. (Melee swings never touch the counters.)
+    if (countsAccuracy(weapon)) {
+      let countsHit = zombieHits.size > 0;
+      for (const hit of hitsByVictim.values()) {
+        if (!sameIdentity(hit.victim, shooter)) countsHit = true;
+      }
+      if (countsHit) {
+        shooter.mHits += 1;
+      } else if (!anyHit) {
+        let credit = 0;
+        for (const pellet of pellets) {
+          let wallCap = isSpread
+            ? Math.min(KILL_MAX_RANGE, stats.range)
+            : Math.min(aimCap, stats.range);
+          for (const box of boxes) {
+            const hit = rayBox(origin, pellet, box);
+            if (hit !== null) wallCap = Math.min(wallCap, hit);
+          }
+          for (const id of room.members) {
+            if (id === shooter.id) continue;
+            const victim = clients.get(id);
+            if (!victim) continue;
+            if (room.mode === 'zombies' || ((room.mode === 'tdm' || room.mode === 'ctf') && victim.team != null && victim.team === shooter.team)) continue;
+            if (victim.invulnUntilMs > now || victim.respawnAt > now) continue;
+            if (victim.disconnectedAt > 0) continue;
+            const pp = rewind(victim, rt);
+            const c = shotCloseness(origin, pellet, wallCap, {
+              min: { x: pp.x - PLAYER_RADIUS, y: pp.y, z: pp.z - PLAYER_RADIUS },
+              max: { x: pp.x + PLAYER_RADIUS, y: pp.y + PLAYER_HEIGHT, z: pp.z + PLAYER_RADIUS },
+            });
+            if (c > credit) credit = c;
+          }
+          if (room.zombies) {
+            for (const z of room.zombies.list) {
+              if (!z.alive) continue;
+              const zp = z.brain.pos;
+              const c = shotCloseness(origin, pellet, wallCap, {
+                min: { x: zp.x - BOT_RADIUS, y: zp.y, z: zp.z - BOT_RADIUS },
+                max: { x: zp.x + BOT_RADIUS, y: zp.y + BOT_HEIGHT, z: zp.z + BOT_RADIUS },
+              });
+              if (c > credit) credit = c;
+            }
+          }
+        }
+        shooter.mHits += credit;
+      }
+    }
+    if (!anyHit) return;
 
     // Co-op Zombies: apply damage to the zombies this shot hit (authoritative
     // HP + hit marker; a kill gets the normal kill broadcast).
@@ -3776,7 +3818,7 @@ export function attachLinedWs(wss: WebSocketServer) {
       for (const hit of zombieHits.values()) {
         if (!hit.zombie.alive) continue;
         const killed = damageZombie(shooter, room, hit.zombie, hit.damage, hit.headshot, now, hit.point);
-        if (killed) awardZombieKill(shooter, room, hit.zombie, hit.headshot, now, countsAccuracy(weapon));
+        if (killed) awardZombieKill(shooter, room, hit.zombie, hit.headshot, now);
       }
     }
     if (hitsByVictim.size === 0) return;
