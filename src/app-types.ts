@@ -150,3 +150,40 @@ export type LinedProfile = {
   roadLevel?: number; // highest Career Road level granted
   catchUp?: RoadStep[]; // road rewards granted by this fetch (e.g. after a curve change)
 };
+
+// Account game analysis (GET /api/analysis): recent online matches with a
+// 0-100 rating each and short trends (see server/match-analysis.ts).
+export type MatchAnalysisEntry = {
+  id: number;
+  ts: number;
+  mode: string;
+  kills: number;
+  deaths: number;
+  headshots: number;
+  headshotPct: number;
+  accuracyPct: number;
+  kd: number;
+  rating: number;
+  won: boolean;
+  bestStreak: number;
+};
+
+export type MatchAnalysisSummary = {
+  games: number;
+  avgRating: number;
+  bestRating: number;
+  formRating: number;
+  avgKd: number;
+  avgAccuracyPct: number;
+  avgHeadshotPct: number;
+  avgKills: number;
+  winRatePct: number;
+  ratingTrend: number[];
+  accuracyTrend: number[];
+};
+
+export type AccountMatchAnalysis = {
+  summary: MatchAnalysisSummary;
+  matches: MatchAnalysisEntry[];
+  generatedAt: number;
+};

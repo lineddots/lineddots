@@ -6,6 +6,7 @@ import { useModalStack } from '../deck-core';
 import { DeckButton, SegButton, UtilButton } from '../deck';
 import { ReplayViewer, type ReplayViewerState } from '../game/replay-viewer';
 import { decodeReplay, type ReplayData, type ReplayKill } from '../game/replay-codec';
+import { analyzeReplay, type ReplayAnalysis } from '../game/replay-analysis';
 import { replayShareUrl, uploadReplayForShare, downloadReplayFile, copyToClipboard } from '../game/replay-share';
 import { CanvasClipRecorder, clipFileName, clipSupported, saveClip } from '../game/clip-recorder';
 import { mapById } from '../game/map';
@@ -45,6 +46,9 @@ export function ReplayViewerOverlay({
   // What the run itself holds: the map + every kill in it (the scrubber's tick
   // marks and the kill feed are drawn from this, not from live state).
   const [info, setInfo] = useState<{ mapId: string; kills: ReplayKill[]; frags: number } | null>(null);
+  // Derived analysis of the whole replay (see game/replay-analysis.ts).
+  const [analysis, setAnalysis] = useState<ReplayAnalysis | null>(null);
+  const [showAnalysis, setShowAnalysis] = useState(false);
   // Sharing. A replay opened by link already has a link; a fresh share fills
   // `createdLink` in. (Derived in render, so a route change never leaves a stale
   // link behind.)
@@ -138,6 +142,11 @@ export function ReplayViewerOverlay({
           kills: data.kills,
           frags: data.kills.filter((k) => k.killerId === data.localId).length,
         });
+        try {
+          setAnalysis(analyzeReplay(data));
+        } catch {
+          setAnalysis(null); // analysis is a bonus; playback still works
+        }
         if (!canvasRef.current) return;
         viewer = new ReplayViewer(
           canvasRef.current,
@@ -460,6 +469,14 @@ export function ReplayViewerOverlay({
           >
             {recording ? '● Stop' : 'Record clip'}
           </UtilButton>
+          <UtilButton
+            onClick={() => setShowAnalysis((v) => !v)}
+            aria-label={showAnalysis ? 'Hide game analysis' : 'Show game analysis'}
+            title='Game analysis: rating, accuracy, lives, movement and where kills happened'
+            className={showAnalysis ? 'text-cyan-200' : ''}
+          >
+            Analysis
+          </UtilButton>
           <UtilButton onClick={onShare} aria-label='Copy share link' title='Copy a permanent link to this replay'>
             {sharing ? 'Sharing…' : link ? 'Copy link' : 'Share'}
           </UtilButton>
@@ -472,6 +489,13 @@ export function ReplayViewerOverlay({
           </UtilButton>
         </div>
       </div>
+
+      {/* Game analysis panel (left side, scrollable). */}
+      {ready && showAnalysis && analysis && (
+        <div className='absolute bottom-28 left-5 top-16 z-20 w-[22rem] max-w-[calc(100vw-2.5rem)] overflow-y-auto border border-white/10 bg-black/80 p-3.5 backdrop-blur-sm'>
+          <AnalysisPanel analysis={analysis} />
+        </div>
+      )}
 
       {/* Kill feed, up to the playhead. */}
       {ready && recent.length > 0 && (
@@ -617,5 +641,141 @@ export function ReplayViewerOverlay({
       </div>
     </div>,
     document.body,
+  );
+}
+
+// Numbers-only analysis of a decoded replay: local player KPIs, where kills and
+// deaths happened on the map, a life-by-life table and a small scoreboard.
+function AnalysisPanel({ analysis }: { analysis: ReplayAnalysis }) {
+  const local = analysis.local;
+  const arena = mapById(analysis.mapId);
+  const b = arena.bounds;
+  const spanX = Math.max(1, b.max.x - b.min.x);
+  const spanZ = Math.max(1, b.max.z - b.min.z);
+  const px = (x: number) => Math.max(0, Math.min(100, ((x - b.min.x) / spanX) * 100));
+  const pz = (z: number) => Math.max(0, Math.min(75, ((z - b.min.z) / spanZ) * 75));
+  const longestLife = analysis.lives.reduce((best, l) => Math.max(best, l.endSec - l.startSec), 0);
+  const pct = (v: number) => `${v.toFixed(0)}%`;
+
+  const kpis: { label: string; value: string; sub: string }[] = [
+    { label: 'Rating', value: String(local.rating), sub: analysis.won ? 'match won' : 'match lost' },
+    { label: 'K / D', value: local.kd.toFixed(2), sub: `${local.kills} kills · ${local.deaths} deaths` },
+    { label: 'Accuracy', value: pct(local.accuracyPct), sub: `${local.hits} hits / ${local.shots} shots` },
+    { label: 'Headshots', value: pct(local.headshotPct), sub: `${local.headshots} of ${local.kills} kills` },
+    { label: 'Lives', value: `${local.avgLifeSec.toFixed(1)}s`, sub: `avg life · longest ${longestLife.toFixed(0)}s` },
+    { label: 'Best streak', value: String(local.bestStreak), sub: `${local.multikills} multi-kill chain${local.multikills === 1 ? '' : 's'}` },
+    { label: 'Opening kill', value: local.openingKill ? 'Yes' : 'No', sub: 'first kill of the match' },
+    {
+      label: 'Movement',
+      value: pct(local.movingPct),
+      sub: `${local.distanceM.toFixed(0)} m · ${local.avgSpeedMps.toFixed(1)} m/s while moving`,
+    },
+  ];
+
+  return (
+    <div className='font-mono text-white'>
+      <div className='flex items-baseline justify-between gap-2'>
+        <span className='text-[10px] uppercase tracking-[0.2em] text-cyan-300'>Game analysis</span>
+        <span className='truncate text-[11px] text-white/70'>{local.name}</span>
+      </div>
+
+      <div className='mt-2.5 grid grid-cols-2 gap-1.5'>
+        {kpis.map((k) => (
+          <div key={k.label} className='border border-white/[0.08] bg-white/[0.03] px-2.5 py-2'>
+            <div className='text-[9px] uppercase tracking-[0.15em] text-white/45'>{k.label}</div>
+            <div className='mt-0.5 text-[15px] font-semibold tabular-nums text-white/90'>{k.value}</div>
+            <div className='mt-0.5 truncate text-[9px] text-white/45'>{k.sub}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className='mt-3 text-[9px] uppercase tracking-[0.15em] text-white/45'>Kill and death places</div>
+      <div className='relative mt-1.5 aspect-[4/3] w-full overflow-hidden border border-white/10 bg-black/60'>
+        <svg viewBox='0 0 100 75' preserveAspectRatio='none' className='absolute inset-0 h-full w-full' aria-hidden='true'>
+          {analysis.killPoints.map((p, i) => (
+            <circle key={`k${i}`} cx={px(p.x)} cy={pz(p.z)} r={p.headshot ? 1.7 : 1.2} fill='#fbbf24' />
+          ))}
+          {analysis.deathPoints.map((p, i) => (
+            <circle key={`d${i}`} cx={px(p.x)} cy={pz(p.z)} r={1.3} fill='#fb7185' />
+          ))}
+        </svg>
+        <div className='pointer-events-none absolute left-2 top-1.5 flex gap-3 text-[9px] uppercase tracking-[0.12em]'>
+          <span className='text-amber-300'>● kills</span>
+          <span className='text-rose-300'>● deaths</span>
+        </div>
+        {analysis.killPoints.length + analysis.deathPoints.length === 0 && (
+          <div className='absolute inset-0 flex items-center justify-center text-[10px] text-white/35'>no kills recorded</div>
+        )}
+      </div>
+
+      <div className='mt-3 text-[9px] uppercase tracking-[0.15em] text-white/45'>Lives</div>
+      <div className='mt-1.5 max-h-44 overflow-y-auto border border-white/10'>
+        <table className='w-full border-collapse text-[10px] tabular-nums'>
+          <thead className='sticky top-0 bg-black/90 text-[9px] uppercase tracking-[0.1em] text-white/40'>
+            <tr>
+              <th className='px-2 py-1 text-left font-normal'>#</th>
+              <th className='px-2 py-1 text-left font-normal'>Time</th>
+              <th className='px-2 py-1 text-right font-normal'>Kills</th>
+              <th className='px-2 py-1 text-right font-normal'>Hits / shots</th>
+              <th className='px-2 py-1 text-right font-normal'>Acc</th>
+            </tr>
+          </thead>
+          <tbody>
+            {analysis.lives.map((life) => (
+              <tr key={life.index} className='border-t border-white/[0.06] text-white/75'>
+                <td className='px-2 py-1 text-white/40'>{life.index}</td>
+                <td className='whitespace-nowrap px-2 py-1'>
+                  {fmtChallengeTime(life.startSec * 1000)}–{fmtChallengeTime(life.endSec * 1000)}
+                </td>
+                <td className='px-2 py-1 text-right text-amber-200'>
+                  {life.kills}
+                  {life.headshots > 0 ? ' ◎' : ''}
+                </td>
+                <td className='px-2 py-1 text-right'>
+                  {life.hits}/{life.shots}
+                </td>
+                <td className='px-2 py-1 text-right'>{life.shots > 0 ? pct(life.accuracyPct) : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className='mt-3 text-[9px] uppercase tracking-[0.15em] text-white/45'>Scoreboard</div>
+      <div className='mt-1.5 max-h-40 overflow-y-auto border border-white/10'>
+        <table className='w-full border-collapse text-[10px] tabular-nums'>
+          <thead className='sticky top-0 bg-black/90 text-[9px] uppercase tracking-[0.1em] text-white/40'>
+            <tr>
+              <th className='px-2 py-1 text-left font-normal'>Player</th>
+              <th className='px-1.5 py-1 text-right font-normal'>K</th>
+              <th className='px-1.5 py-1 text-right font-normal'>D</th>
+              <th className='px-1.5 py-1 text-right font-normal'>Acc</th>
+              <th className='px-1.5 py-1 text-right font-normal'>HS</th>
+              <th className='px-2 py-1 text-right font-normal'>Rating</th>
+            </tr>
+          </thead>
+          <tbody>
+            {analysis.actors.map((a) => (
+              <tr
+                key={a.id}
+                className={`border-t border-white/[0.06] ${a.id === analysis.localId ? 'text-cyan-100' : 'text-white/70'}`}
+              >
+                <td className='max-w-[7.5rem] truncate px-2 py-1'>{a.name}</td>
+                <td className='px-1.5 py-1 text-right'>{a.kills}</td>
+                <td className='px-1.5 py-1 text-right'>{a.deaths}</td>
+                <td className='px-1.5 py-1 text-right'>{a.shots > 0 ? pct(a.accuracyPct) : '—'}</td>
+                <td className='px-1.5 py-1 text-right'>{a.kills > 0 ? pct(a.headshotPct) : '—'}</td>
+                <td className='px-2 py-1 text-right text-white/85'>{a.rating}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <p className='mt-2.5 text-[9px] leading-relaxed text-white/40'>
+        A shot counts as a hit when it lands on an enemy body or kills one right after. Rating mixes K/D, accuracy,
+        headshots and result. These numbers come from the replay itself.
+      </p>
+    </div>
   );
 }

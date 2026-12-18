@@ -55,6 +55,7 @@ const ROUTES: { root: string; origin: string }[] = [
   { root: '/api/match-replays', origin: replaysOrigin },
   { root: '/api/stats', origin: playerOrigin },
   { root: '/api/profile', origin: playerOrigin },
+  { root: '/api/analysis', origin: playerOrigin },
   { root: '/api/season', origin: playerOrigin },
   { root: '/api/equip', origin: playerOrigin },
   { root: '/api/shop', origin: playerOrigin },

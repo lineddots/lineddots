@@ -19,6 +19,7 @@ import {
   recordMatch,
 } from '../../db';
 import { accountId } from '../../auth';
+import { getMatchAnalysis } from '../../match-analysis';
 
 // The progression identity for a request: the logged-in account, or '' (guest).
 function playerId(req: Request): string {
@@ -157,6 +158,7 @@ statsRouter.post('/stats', (req, res) => {
     accuracy,
     offline,
     now: Date.now(),
+    mode,
   });
 
   // Audit every recorded match (account + guest) for moderation + future metrics.
@@ -189,6 +191,12 @@ statsRouter.post('/stats', (req, res) => {
 statsRouter.get('/profile', (req, res) => {
   const id = playerId(req);
   res.json({ profile: getProfile(id) });
+});
+
+// Account game analysis: recent online matches, a 0-100 rating per match and
+// short trends (see server/match-analysis.ts). Guests get an empty answer.
+statsRouter.get('/analysis', (req, res) => {
+  res.json({ analysis: getMatchAnalysis(playerId(req)) });
 });
 
 // Free seasonal track (current season, XP, tiers + claimed state).

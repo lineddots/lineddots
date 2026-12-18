@@ -68,6 +68,7 @@ import {
   type ChallengeDef,
   type ChallengeMetric,
 } from '../src/game/challenges';
+import { recordMatchAnalysis } from './match-analysis';
 
 // The SQLite connection lives in ./sqlite (shared with the economy modules).
 assertDbEncryptionReady();
@@ -631,6 +632,9 @@ export type MatchDelta = {
   accuracy: number;
   offline: boolean; // bot/practice match (the POST): scaled + daily-capped, no first win, no challenges
   now: number;
+  // Game mode tag ('ffa' | 'duel' | 'tdm' | 'ranked') kept for the match
+  // analysis list; omitted by older callers.
+  mode?: string;
   // 0..1 share of the flat base XP (online: time present in the match / a full
   // match). Omitted = 1.
   presence?: number;
@@ -969,6 +973,23 @@ const recordMatchTx = sqlite.transaction((delta: MatchDelta): MatchRecordResult 
   const seasonAward = delta.offline ? null : awardSeasonXp(l, l.totalXp - before.totalXp, delta.now);
   const roadRewards = grantRoad(l);
   saveLedger(l);
+  // Per-match analysis for the Career stats trends (see match-analysis.ts).
+  if (delta.playerId) {
+    recordMatchAnalysis({
+      playerId: delta.playerId,
+      ts: delta.now,
+      mode: delta.mode,
+      kills: delta.kills,
+      deaths: delta.deaths,
+      headshots: delta.headshots,
+      shotsFired: delta.shotsFired,
+      shotsHit: delta.shotsHit,
+      accuracyPct: delta.accuracy,
+      won,
+      bestStreak: delta.bestStreak,
+      offline: delta.offline,
+    });
+  }
   return {
     stats,
     ...buildReply(l, before, { saved: true, offline: delta.offline, xpLines: lines, roadRewards, challenges }),

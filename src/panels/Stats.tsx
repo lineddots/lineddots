@@ -2,7 +2,7 @@ import { apiFetch } from '../backend';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { ModalShell, Skeleton } from '../deck';
 import { rankedTier } from '../game/constants';
-import type { LinedProfile } from '../app-types';
+import type { AccountMatchAnalysis, LinedProfile } from '../app-types';
 import { PanelCard, PanelState, Ring } from './parts';
 
 // Career dashboard: level + XP up top, then a grid of KPI cards (accuracy ring,
@@ -43,12 +43,22 @@ function Kpi({
 
 export function StatsModal({ onClose }: { onClose: () => void }) {
   const [profile, setProfile] = useState<LinedProfile | null>(null);
+  const [analysis, setAnalysis] = useState<AccountMatchAnalysis | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [nonce, setNonce] = useState(0);
 
   useEffect(() => {
     let active = true;
     setState('loading');
+    // Game analysis is extra: a failure here never hides the career stats.
+    apiFetch('/api/analysis')
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('analysis unavailable'))))
+      .then((d: { analysis?: AccountMatchAnalysis }) => {
+        if (active) setAnalysis(d.analysis ?? null);
+      })
+      .catch(() => {
+        if (active) setAnalysis(null);
+      });
     apiFetch('/api/profile')
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('profile unavailable'))))
       .then((d: { profile?: LinedProfile }) => {
@@ -197,8 +207,124 @@ export function StatsModal({ onClose }: { onClose: () => void }) {
               {profile.ranked.provisional && <span className='deck-chip border-amber-400/40 text-amber-300'>Provisional</span>}
             </PanelCard>
           )}
+
+          {analysis && <MatchAnalysisCard analysis={analysis} />}
         </>
       )}
     </ModalShell>
+  );
+}
+
+const MODE_LABEL: Record<string, string> = { ffa: 'FFA', tdm: 'TDM', duel: 'Duel', ranked: 'Ranked' };
+const RECENT_SHOWN = 8;
+
+// Small line of the last few values (oldest left → newest right), 0..max.
+function TrendLine({ values, max, color }: { values: number[]; max: number; color: string }) {
+  if (values.length < 2) {
+    return <div className='font-sans py-3 text-[10px] text-white/40'>Play a few more online matches to see a trend.</div>;
+  }
+  const w = 200;
+  const h = 48;
+  const pt = (v: number, i: number): [number, number] => [
+    (i / (values.length - 1)) * w,
+    h - Math.max(0, Math.min(1, v / max)) * (h - 4) - 2,
+  ];
+  const pts = values.map((v, i) => pt(v, i));
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className='mt-1 h-12 w-full' role='img' aria-label={`Trend: ${values.join(', ')}`}>
+      <polyline
+        points={pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}
+        fill='none'
+        stroke={color}
+        strokeWidth='2'
+        strokeLinejoin='round'
+        strokeLinecap='round'
+      />
+      {pts.map(([x, y], i) => (
+        <circle key={i} cx={x} cy={y} r='2.4' fill={color} />
+      ))}
+    </svg>
+  );
+}
+
+// Account game analysis: short trends and the newest online matches with their
+// 0-100 rating (see server/match-analysis.ts).
+function MatchAnalysisCard({ analysis }: { analysis: AccountMatchAnalysis }) {
+  const s = analysis.summary;
+  const recent = analysis.matches.slice(0, RECENT_SHOWN);
+  if (s.games === 0) {
+    return (
+      <PanelCard title='Game analysis' aside='online matches' bodyClassName='px-4 py-3'>
+        <div className='font-sans text-[11px] text-white/60'>
+          Play online matches while signed in to build your analysis. Offline practice matches do not count.
+        </div>
+      </PanelCard>
+    );
+  }
+  return (
+    <PanelCard
+      title='Game analysis'
+      aside={`${s.games} recent online match${s.games === 1 ? '' : 'es'}`}
+      bodyClassName='flex flex-col gap-3 px-4 py-3.5'
+    >
+      <div className='grid grid-cols-2 gap-3 sm:grid-cols-3'>
+        <Kpi label='Form' value={s.formRating.toFixed(0)} sub='rating · last 10 avg' pct={s.formRating} accent='var(--ui-accent-soft)' />
+        <Kpi label='Best rating' value={s.bestRating} sub={`average ${s.avgRating.toFixed(0)}`} accent='#fbbf24' />
+        <Kpi label='K / D' value={s.avgKd.toFixed(2)} sub={`${s.avgKills.toFixed(1)} kills per match`} />
+        <Kpi label='Accuracy' value={`${s.avgAccuracyPct.toFixed(0)}%`} sub='per-match average' pct={s.avgAccuracyPct} accent='#34d399' />
+        <Kpi label='Headshots' value={`${s.avgHeadshotPct.toFixed(0)}%`} sub='share of kills' pct={s.avgHeadshotPct} accent='#fb923c' />
+        <Kpi label='Win rate' value={`${s.winRatePct.toFixed(0)}%`} sub={`${s.games} match${s.games === 1 ? '' : 'es'}`} pct={s.winRatePct} accent='#34d399' />
+      </div>
+
+      <div className='grid gap-3 sm:grid-cols-2'>
+        <div>
+          <div className='deck-label'>Rating trend</div>
+          <TrendLine values={s.ratingTrend} max={100} color='#5ce1ff' />
+        </div>
+        <div>
+          <div className='deck-label'>Accuracy trend</div>
+          <TrendLine values={s.accuracyTrend} max={100} color='#fbbf24' />
+        </div>
+      </div>
+
+      <div className='overflow-x-auto'>
+        <table className='w-full border-collapse font-mono text-[11px] tabular-nums'>
+          <thead>
+            <tr className='text-[9px] uppercase tracking-[0.12em] text-white/40'>
+              <th className='px-1.5 py-1 text-left font-normal'>Date</th>
+              <th className='px-1.5 py-1 text-left font-normal'>Mode</th>
+              <th className='px-1.5 py-1 text-left font-normal'>Result</th>
+              <th className='px-1.5 py-1 text-right font-normal'>K / D</th>
+              <th className='px-1.5 py-1 text-right font-normal'>Acc</th>
+              <th className='px-1.5 py-1 text-right font-normal'>HS</th>
+              <th className='px-1.5 py-1 text-right font-normal'>Streak</th>
+              <th className='px-1.5 py-1 text-right font-normal'>Rating</th>
+            </tr>
+          </thead>
+          <tbody>
+            {recent.map((m) => (
+              <tr key={m.id} className='border-t border-white/[0.06] text-white/75'>
+                <td className='whitespace-nowrap px-1.5 py-1.5'>
+                  {new Date(m.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                </td>
+                <td className='px-1.5 py-1.5 text-white/55'>{MODE_LABEL[m.mode] ?? (m.mode ? m.mode.toUpperCase() : '—')}</td>
+                <td className={`px-1.5 py-1.5 ${m.won ? 'text-emerald-300' : 'text-rose-300'}`}>{m.won ? 'Win' : 'Loss'}</td>
+                <td className='px-1.5 py-1.5 text-right'>
+                  {m.kills}/{m.deaths}
+                </td>
+                <td className='px-1.5 py-1.5 text-right'>{m.accuracyPct.toFixed(0)}%</td>
+                <td className='px-1.5 py-1.5 text-right'>{m.kills > 0 ? `${m.headshotPct.toFixed(0)}%` : '—'}</td>
+                <td className='px-1.5 py-1.5 text-right'>{m.bestStreak}</td>
+                <td className='px-1.5 py-1.5 text-right font-semibold text-cyan-100'>{m.rating}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className='font-sans text-[10px] leading-relaxed text-white/45'>
+        Rating (0–100) mixes K/D, accuracy, headshot share and result. It comes from server-recorded online matches only.
+      </div>
+    </PanelCard>
   );
 }

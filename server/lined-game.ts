@@ -1781,6 +1781,7 @@ export function attachLinedWs(wss: WebSocketServer) {
         accuracy,
         offline: false,
         now,
+        mode,
         // Base XP is always pro rata by time present (full at PRESENCE_FULL_MS).
         presence: Math.max(0, Math.min(1, (now - c.mStartedAt) / PRESENCE_FULL_MS)),
         killWeight: c.mKills > 0 ? c.mKillWeight / c.mKills : 1,
