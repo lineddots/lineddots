@@ -448,6 +448,7 @@ const INITIAL_HUD: HudState = {
   netPeers: 0,
   practice: false,
   netRttMs: 0,
+  intro: false,
   warmupMsLeft: 0,
   localInvulnMs: 0,
   vote: null,
@@ -776,6 +777,7 @@ function GameView({
     hudStore,
     (s) => ({
       locked: s.locked,
+      intro: s.intro,
       matchOver: s.matchOver,
       netStatus: s.netStatus,
       netPeers: s.netPeers,
@@ -1209,13 +1211,17 @@ function GameView({
   return (
     <div ref={containerRef} className='fixed inset-0 z-50 bg-black text-white'>
       <canvas ref={canvasRef} onClick={requestPlay} className='block h-full w-full' />
-      {/* The HUD is hidden while the Play-of-the-Match clip plays cinematically. */}
-      {!hud.pom && <HudOverlay store={hudStore} settings={settings} info={hudInfo} xpTicker={!isChallenge && loggedIn} />}
+      {hud.intro && !hud.pom && (
+        <IntroCinematicOverlay mapName={hudInfo.mapName} reduced={settings.reducedEffects} />
+      )}
+      {/* The HUD is hidden during the insertion cutscene and the Play-of-the-Match clip. */}
+      {!hud.pom && !hud.intro && <HudOverlay store={hudStore} settings={settings} info={hudInfo} xpTicker={!isChallenge && loggedIn} />}
       {/* Touch pad: only while the game has control, and never over a screen
           that owns the pointer itself (results, vote, waiting room, pause card). */}
       {settings.touchControls &&
         hud.locked &&
         !hud.pom &&
+        !hud.intro &&
         !hud.vote &&
         !hud.matchOver &&
         !onlineResults &&
@@ -1231,10 +1237,10 @@ function GameView({
             onPause={() => gameRef.current?.pauseTouch()}
           />
         )}
-      {!hud.pom && inspect && <InspectCard settings={settings} kills={inspect.kills} />}
+      {!hud.pom && !hud.intro && inspect && <InspectCard settings={settings} kills={inspect.kills} />}
       {/* In-game chat (online matches): message log + composer. Survives the
           PotG/results screens being shown, but is hidden by the Hide-chat setting. */}
-      {!settings.hideChat && config.mode === 'multiplayer' && (
+      {!settings.hideChat && config.mode === 'multiplayer' && !hud.intro && (
         <InGameChat
           chat={hud.chat}
           onSend={(t) => gameRef.current?.sendChat(t)}
@@ -1355,7 +1361,7 @@ function GameView({
       )}
       {/* Weekly challenge: live count-up run timer at top-center (hidden once the
           match ends — the result banner below takes over). */}
-      {isChallenge && !hud.matchOver && !hud.pom && <ChallengeTimer gameRef={gameRef} />}
+      {isChallenge && !hud.matchOver && !hud.pom && !hud.intro && <ChallengeTimer gameRef={gameRef} />}
       {isChallenge && challengeResult && hud.matchOver && (
         <div className='pointer-events-none absolute left-1/2 top-6 z-[55] -translate-x-1/2 rounded-lg border border-amber-400/40 bg-zinc-950/90 px-5 py-2.5 text-center font-mono shadow-lg'>
           <div className='text-[10px] uppercase tracking-[0.2em] text-amber-300'>Weekly Challenge</div>
@@ -3421,6 +3427,22 @@ const ICON_GEAR =
   'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.35a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.65 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.08a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.08a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.03Z';
 const ICON_STATS = 'M5 20V10 M12 20V4 M19 20v-7';
 const ICON_DOOR = 'M10 4h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-8 M14 12H3 M7 8l-4 4 4 4';
+
+// Start-of-match dropship insertion: letterbox bars + a small location caption
+// over the 3D cutscene (the HUD is hidden until it ends).
+function IntroCinematicOverlay({ mapName, reduced }: { mapName: string; reduced: boolean }) {
+  return (
+    <div className={`hud-cine${reduced ? ' hud-cine-reduced' : ''}`} aria-hidden='true'>
+      <div className='hud-cine-bar hud-cine-top' />
+      <div className='hud-cine-bar hud-cine-bottom' />
+      <div className='hud-cine-caption'>
+        <span className='hud-cine-kicker'>Insertion</span>
+        <span className='hud-cine-title'>{mapName || 'Lined'}</span>
+        <span className='hud-cine-sub'>Dropping in hot · stand by</span>
+      </div>
+    </div>
+  );
+}
 
 function ClickToPlay({
   onPlay,

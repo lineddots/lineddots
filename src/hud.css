@@ -1661,3 +1661,77 @@
     opacity: 0;
   }
 }
+
+/* ── Start-of-match insertion cutscene ────────────────────────────────────
+   Letterbox bars + location caption over the dropship drop (the HUD is
+   hidden while HudState.intro is true). Reduced effects: static bars, no
+   caption motion. */
+.hud-cine {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  overflow: hidden;
+}
+.hud-cine-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: clamp(44px, 9vh, 96px);
+  background: #000;
+}
+.hud-cine-top {
+  top: 0;
+}
+.hud-cine-bottom {
+  bottom: 0;
+}
+.hud-cine-caption {
+  position: absolute;
+  left: clamp(1.25rem, 4vw, 3.5rem);
+  bottom: calc(clamp(44px, 9vh, 96px) + 1.1rem);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: hud-cine-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.hud-cine-kicker {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: #7dd3fc;
+}
+.hud-cine-title {
+  font-size: clamp(1.35rem, 2.6vw, 2.1rem);
+  font-weight: 800;
+  line-height: 1.05;
+  color: #fff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+}
+.hud-cine-sub {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+}
+@keyframes hud-cine-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.hud-cine-reduced .hud-cine-caption {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-cine-caption {
+    animation: none;
+  }
+}

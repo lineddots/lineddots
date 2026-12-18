@@ -152,6 +152,7 @@ import {
 import { TrainingRange, type TrainingTeleport } from './training';
 import { TRAINING_LAYOUT } from './maps/training';
 import { InputManager } from './input';
+import { IntroCinematic } from './intro-cinematic';
 import type { TouchButtonAction } from './touch-input';
 import { buildMapMesh, DEFAULT_MAP, MAPS, mapById, rayAabb, setMapBuildQuality, type ArenaMap } from './map';
 import { BANNER_MEDALS, MEDAL_LABELS, MedalTracker, medalSting } from './medals';
@@ -624,6 +625,15 @@ export class Game {
   // timer early (the replay + run timer begin exactly at the gun-go).
   private localWarmupArmed = false;
   private shake = 0; // camera screen-shake amount, decays each render frame
+  // Start-of-match dropship insertion cutscene (once per Game instance).
+  private intro: IntroCinematic | null = null;
+  private introDone = false;
+  private introReturnYaw = 0;
+  private introReturnPitch = 0;
+  private readonly introSkipHandler = (e: KeyboardEvent) => {
+    if (e.repeat) return;
+    if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF') this.finishIntro();
+  };
 
   // Visual customization
   private worldColor = new ENG.Color(0xffffff);
@@ -1010,8 +1020,15 @@ export class Game {
         // Losing the pointer (Esc / alt-tab) closes the chat composer too — Esc
         // can't be intercepted before the browser exits pointer lock.
         if (!locked && this.chatOpen) this.closeChat();
+        // Start the insertion cutscene on the first real lock; drop it if the
+        // player escapes to the pause card mid-way.
+        if (locked) {
+          if (!this.introDone) this.maybeStartIntro();
+          this.audio.resume();
+        } else if (this.intro) {
+          this.finishIntro();
+        }
         this.emitHud();
-        if (locked) this.audio.resume();
       },
       () => {
         // Pointer lock was refused (no gesture / unsupported / touch). Surface a
@@ -3319,6 +3336,11 @@ export class Game {
     this.clearTraps();
     this.canvas.removeEventListener('webglcontextlost', this.onContextLost);
     this.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
+    if (this.intro) {
+      window.removeEventListener('keydown', this.introSkipHandler);
+      this.intro.dispose();
+      this.intro = null;
+    }
     this.replay?.dispose();
     this.replay = null;
     // (After the replay above hands its bodies back.) Parked bodies are off
@@ -3470,6 +3492,48 @@ export class Game {
     if (!this.localWarmupArmed) return;
     if (this.localWarmupUntil - performance.now() <= 0) return;
     this.beginLocalWarmup();
+  }
+
+  // Start the once-per-match dropship insertion cutscene. Only from a neutral
+  // first-person start: never in spectator / training / story / bomb, never
+  // once the match has gone live, and never twice in the same Game instance.
+  private maybeStartIntro() {
+    if (this.intro || this.introDone || !this.locked) return;
+    if (this.spectator || this.training || this.storyRun) return;
+    if (this.matchOver || this.vote || this.killcam || this.replay || this.pom) return;
+    let maxDuration: number | undefined;
+    if (!this.net) {
+      if (this.botMode === 'bomb') return;
+      if (this.wantBots && !this.localWarmupArmed) return;
+      this.beginLocalWarmup(); // 3-2-1 starts after the cutscene, not behind it
+      maxDuration = LOCAL_WARMUP_SEC - 0.15;
+    } else {
+      if (this.netMode === 'bomb') return;
+      const left = this.warmupMsLeft();
+      if (left < 1100) return; // already live: don't hide active play
+      maxDuration = left / 1000 - 0.12;
+    }
+    this.introReturnYaw = this.player.yaw;
+    this.introReturnPitch = this.player.pitch;
+    this.intro = new IntroCinematic(this.scene, this.player.pos, this.player.yaw, {
+      reduced: this.reducedEffects,
+      maxDuration,
+    });
+    window.addEventListener('keydown', this.introSkipHandler);
+    this.emitHud();
+  }
+
+  private finishIntro() {
+    if (!this.intro) return;
+    this.intro.dispose();
+    this.intro = null;
+    this.introDone = true;
+    window.removeEventListener('keydown', this.introSkipHandler);
+    // Hand the view back exactly at the spawn aim: look input was drained
+    // during the cutscene, so nothing snaps when control resumes.
+    this.player.yaw = this.introReturnYaw;
+    this.player.pitch = this.introReturnPitch;
+    this.emitHud();
   }
 
   // The 3-2-1 pre-match countdown — offline (localWarmupUntil) OR online
@@ -3975,6 +4039,23 @@ export class Game {
     this.voice.setTransmitting(this.locked && !this.chatOpen && !this.spectator && this.input.voiceHeld);
     this.voice.update(performance.now());
     this.frameDt = dt;
+    if (this.intro) {
+      const running = this.intro.update(dt);
+      // End on schedule, on unlock, on any cinematic taking over, or at the
+      // online warmup's end (the server goes live on its own clock).
+      if (
+        !running ||
+        !this.locked ||
+        this.matchOver ||
+        this.vote ||
+        this.killcam ||
+        this.replay ||
+        this.spectator ||
+        (this.net !== null && this.warmupMsLeft() <= 0)
+      ) {
+        this.finishIntro();
+      }
+    }
     if (this.replay) {
       // Play-of-the-Match clip is playing: drive the replay and age its
       // beams + bursts here, since the sim (which normally steps them) is
@@ -4376,7 +4457,7 @@ export class Game {
     // Always drain the accumulator so a held-but-not-applied delta (dead/paused/
     // match over) can't pile up and snap the view when control resumes.
     const look = this.input.consumeLook();
-    if (!this.locked || this.matchOver || this.killcam !== null || this.replay || (this.taunt && !this.taunt.cancelled)) return;
+    if (!this.locked || this.matchOver || this.killcam !== null || this.replay || this.intro || (this.taunt && !this.taunt.cancelled)) return;
     this.player.yaw -= look.yawDelta;
     this.player.pitch -= look.pitchDelta;
     if (this.player.pitch < -PITCH_LIMIT) this.player.pitch = -PITCH_LIMIT;
@@ -5807,7 +5888,7 @@ export class Game {
     const iv = this.itemViewmodel;
     if (!iv) return;
     const inFirstPerson =
-      !this.freecam && !this.hideViewmodel && !this.killcam && !this.taunt &&
+      !this.freecam && !this.hideViewmodel && !this.killcam && !this.taunt && !this.intro &&
       (this.locked || !!this.replay || (this.spectator && !!this.spectatedId));
     const melee = this.activeSlot === 'melee';
     const utility = this.activeSlot === 'utility';
@@ -7588,6 +7669,7 @@ export class Game {
       netPeers: this.net ? this.net.otherPeers() : 0,
       practice: this.practiceBots,
       netRttMs: this.net ? Math.round(this.net.rttMs) : 0,
+      intro: this.intro !== null,
       warmupMsLeft: this.warmupMsLeft(),
       localInvulnMs: this.net?.localInvulnMs ?? 0,
       vote: this.vote ? { ...this.vote, counts: { ...this.vote.counts } } : null,
@@ -7702,6 +7784,9 @@ export class Game {
     if (this.replay) {
       // Play of the Match: the ReplayPlayer owns the camera (positioned in its
       // update() earlier this frame), so leave it untouched here.
+    } else if (this.intro) {
+      // Start-of-match dropship insertion cutscene owns the camera.
+      this.intro.applyCamera(this.camera);
     } else if (this.spectator) {
       // First-person spectator: ride the watched player's eyes + aim. Their pose
       // comes from the interpolated remote snapshot (pitch is transmitted), so we
@@ -7752,7 +7837,7 @@ export class Game {
     }
     // Screen shake: jitter the camera position, decaying each frame. (Skipped
     // during the PoM replay — the ReplayPlayer owns the camera.)
-    if (!this.replay && this.shake > 1e-4) {
+    if (!this.replay && !this.intro && this.shake > 1e-4) {
       this.camera.position.x += (Math.random() * 2 - 1) * this.shake;
       this.camera.position.y += (Math.random() * 2 - 1) * this.shake;
       this.camera.position.z += (Math.random() * 2 - 1) * this.shake;
@@ -7763,9 +7848,15 @@ export class Game {
     // else the base FOV. The shared ease handles the smooth zoom-in and the
     // zoom-out back to gameplay when the killcam ends.
     const zooming =
-      this.wantZoom && this.locked && !this.killcam && !this.matchOver && !this.vote && !this.replay;
-    const targetFov = this.killcam ? KILLCAM_FOV : zooming ? this.zoomFov : this.baseFov;
-    if (Math.abs(this.camera.fov - targetFov) > 0.01) {
+      this.wantZoom && this.locked && !this.killcam && !this.matchOver && !this.vote && !this.replay && !this.intro;
+    const targetFov = this.intro ? this.intro.fov() : this.killcam ? KILLCAM_FOV : zooming ? this.zoomFov : this.baseFov;
+    if (this.intro) {
+      // The cutscene owns the lens (snaps on the door-to-drop cut).
+      if (Math.abs(this.camera.fov - targetFov) > 0.01) {
+        this.camera.fov = targetFov;
+        this.camera.updateProjectionMatrix();
+      }
+    } else if (Math.abs(this.camera.fov - targetFov) > 0.01) {
       this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-18 * this.frameDt));
       this.camera.updateProjectionMatrix();
     }
@@ -7779,7 +7870,7 @@ export class Game {
         : 0;
     // The HUD's scope overlay reads this: an eased out-and-back as the FOV
     // lerps, so the iris opens and closes with the zoom instead of snapping.
-    this.zoomT = this.killcam || this.replay || this.spectator ? 0 : zoomT;
+    this.zoomT = this.killcam || this.replay || this.spectator || this.intro ? 0 : zoomT;
     // Scope blend: the sniper in hand (either gun slot, Gun Game tiers
     // included), and never the blade / the frag slot.
     this.scopeT =
@@ -7828,7 +7919,7 @@ export class Game {
       // Scoped: past SCOPE_HIDE_AT the ocular covers the lens, so the model goes
       // away and the HUD's scope is the whole view (it is solid, not see-through).
       this.viewmodel.visible =
-        !this.freecam && !this.hideViewmodel && !this.vmWarming && (this.locked || specPov || !!rp) && (!this.killcam || !!rp) && !this.taunt &&
+        !this.freecam && !this.hideViewmodel && !this.vmWarming && (this.locked || specPov || !!rp) && (!this.killcam || !!rp) && !this.taunt && !this.intro &&
         (gunSlot || specPov || !!rp) && this.scopeT < SCOPE_HIDE_AT;
       if (rp && this.viewmodelRail) {
         // Replay: the star's killstreak drives the gun's sheen as it climbs…

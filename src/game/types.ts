@@ -386,6 +386,7 @@ export type HudState = {
   netPeers: number;
   practice: boolean; // online + alone: local practice bots are in the arena
   netRttMs: number; // round-trip time to the game server (0 when offline)
+  intro: boolean; // start-of-match dropship insertion cutscene is on screen
   warmupMsLeft: number; // ms left in the match-start "get ready" warmup; 0 when live
   localInvulnMs: number; // remaining server-tracked invuln; 0 when killable
   vote: MapVoteState | null; // non-null → end-of-match map vote in progress
