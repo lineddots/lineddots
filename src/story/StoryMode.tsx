@@ -1,15 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { shallowEqual, useStoreSlice, type HudStore } from '../hud-store';
 import {
   ALL_COLLECTIBLES,
   STORY_INTRO,
   STORY_NPCS,
   STORY_REWARDS,
-  STORY_WORLDS,
   collectibleById,
-  storyLevelsFor,
-  worldPercent,
+  storyLevelById,
 } from '../game/story/campaign';
-import type { StoryLevel, StoryLine, StoryNpc, StorySpeaker } from '../game/story/types';
+import type { StoryLevel, StoryLine, StorySpeaker } from '../game/story/types';
 import {
   isLevelCleared,
   isLevelUnlocked,
@@ -20,9 +19,12 @@ import {
 } from '../game/story/save';
 import './story.css';
 
-// The campaign hub. A world map, the five regions, the mission list for the
-// selected region, the station's NPCs and the recovered archive. It is a
-// menu surface, not a walkable space: every entry here launches a real level.
+// Story Mode used to open as a flat menu. Now the hub is a walkable 3D world
+// (the Relay Station, see src/game/story/hub.ts and src/game/maps/storyhub.ts):
+// this component is only the light HUD over it — the nearest-interactable
+// prompt, the resume card, and the panel that opens for a portal, a hologram
+// or the archive. The world itself runs in the game canvas underneath.
+
 const GOAL_LABEL: Record<string, string> = {
   reach: 'movement route',
   clear: 'arena sweep',
@@ -65,6 +67,7 @@ function DialogueSheet({
   const [i, setI] = useState(0);
   const line = lines[Math.min(i, lines.length - 1)];
   const last = i >= lines.length - 1;
+  if (!line) return null;
   return (
     <div className='story-sheet-backdrop' role='dialog' aria-modal='true' aria-label={`${title} dialogue`}>
       <div className='story-sheet'>
@@ -98,296 +101,346 @@ function DialogueSheet({
   );
 }
 
-export function StoryMode({
-  onStartLevel,
-  onClose,
+type Panel = { kind: 'mission'; id: string } | { kind: 'archive' } | null;
+type Sheet = { title: string; subtitle: string; lines: StoryLine[]; onClose: () => void } | null;
+
+function goalText(level: StoryLevel): string {
+  if (level.goal === 'reach') return 'Follow the beacons to the exit';
+  if (level.goal === 'clear') return `Frag ${level.goalTarget} sentries`;
+  if (level.goal === 'shoot') return `Break ${level.goalTarget} relay spines`;
+  return `Break ${level.goalTarget} Warden cores`;
+}
+
+export function StoryHubOverlay({
+  store,
+  onEnterMission,
+  onExit,
+  onReleaseLock,
+  onRequestLock,
+  onRefresh,
 }: {
-  onStartLevel: (level: StoryLevel) => void;
-  onClose: () => void;
+  store: HudStore;
+  onEnterMission: (level: StoryLevel) => void;
+  onExit: () => void;
+  onReleaseLock: () => void;
+  onRequestLock: () => void;
+  onRefresh: () => void;
 }) {
+  const hub = useStoreSlice(
+    store,
+    (s) => ({
+      near: s.storyHub?.near ?? null,
+      prompt: s.storyHub?.prompt ?? null,
+      cleared: s.storyHub?.cleared ?? 0,
+      clearedTotal: s.storyHub?.clearedTotal ?? 0,
+      records: s.storyHub?.records ?? 0,
+      recordsTotal: s.storyHub?.recordsTotal ?? 0,
+      revision: s.storyHub?.revision ?? 0,
+      locked: s.locked,
+    }),
+    shallowEqual,
+  );
   const [save, setSave] = useState<StorySave>(() => loadStorySave());
-  const [world, setWorld] = useState(1);
-  const [selected, setSelected] = useState<StoryLevel | null>(null);
-  const [talking, setTalking] = useState<StoryNpc | null>(null);
-  const [confirmReset, setConfirmReset] = useState(false);
-  // First contact plays once, the first time the hub is opened.
+  const [panel, setPanel] = useState<Panel>(null);
+  const [sheet, setSheet] = useState<Sheet>(null);
   const [intro, setIntro] = useState(() => !loadStorySave().seen.includes('intro'));
+  const [confirmReset, setConfirmReset] = useState(false);
 
-  const data = useMemo(() => {
-    const levelShards = save.collectibles.length;
-    const totalShards = ALL_COLLECTIBLES.length;
-    return { levelShards, totalShards, cleared: save.cleared.length };
-  }, [save]);
+  // The hub bumped its save revision (archive reset, refresh): reload the
+  // local snapshot so the panels show the new counters.
+  useEffect(() => {
+    setSave(loadStorySave());
+  }, [hub.revision]);
 
-  const activeWorld = STORY_WORLDS.find((w) => w.id === world) ?? STORY_WORLDS[0];
-  const levels = storyLevelsFor(activeWorld.id);
-  const npc = (id: string) => STORY_NPCS.find((n) => n.id === id) ?? null;
+  const closeAll = useCallback(
+    (relock = true) => {
+      setPanel(null);
+      setSheet(null);
+      setConfirmReset(false);
+      if (relock) onRequestLock();
+    },
+    [onRequestLock],
+  );
 
-  const openDialogue = (who: StoryNpc) => {
-    setTalking(who);
-    setSave(markSeen(save, `npc:${who.id}`));
-  };
+  const openSpot = useCallback(
+    (id: string | null) => {
+      if (!id) return;
+      if (id === 'archive') {
+        setPanel({ kind: 'archive' });
+        onReleaseLock();
+        return;
+      }
+      if (id.startsWith('mission:')) {
+        setPanel({ kind: 'mission', id: id.slice(8) });
+        onReleaseLock();
+        return;
+      }
+      if (id.startsWith('npc:')) {
+        const npcId = id.slice(4);
+        const npc = STORY_NPCS.find((n) => n.id === npcId);
+        if (!npc) return;
+        const now = loadStorySave();
+        setSave(now);
+        const open = !npc.requires || now.cleared.includes(npc.requires);
+        setSave(markSeen(now, `npc:${npc.id}`));
+        setSheet({
+          title: open ? npc.name : '???',
+          subtitle: open ? npc.role : 'Signal dormant',
+          lines: open
+            ? [...npc.lines]
+            : [{ speaker: 'record', text: 'This channel is dark. Restore the Outpost relay to hear it.' }],
+          onClose: () => {
+            setSheet(null);
+            onRequestLock();
+          },
+        });
+        onReleaseLock();
+      }
+    },
+    [onReleaseLock, onRequestLock],
+  );
 
-  const selectWorld = (id: number) => {
-    setWorld(id);
-    setSelected(storyLevelsFor(id)[0] ?? null);
-  };
+  // E interacts with the nearest portal / hologram / archive terminal.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'KeyE' || e.repeat) return;
+      if (!hub.locked || !hub.near || panel || sheet || intro) return;
+      e.preventDefault();
+      openSpot(hub.near);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [hub.locked, hub.near, panel, sheet, intro, openSpot]);
+
+  const level = panel?.kind === 'mission' ? storyLevelById(panel.id) : null;
+  const levelCleared = level ? isLevelCleared(save, level.id) : false;
+  const levelUnlocked = level ? isLevelUnlocked(save, level.id) : false;
+  const levelFound = level ? level.collectibles.filter((c) => save.collectibles.includes(c.id)).length : 0;
+  const activeWorld = 'Sector 01 · Rust Belt';
+  const showResume = !intro && !panel && !sheet && !hub.locked;
+  const showPrompt = !intro && !panel && !sheet && hub.locked && !!hub.near;
 
   return (
-    <div className='story-root'>
-      <div className='story-shell'>
-        <header className='story-header'>
-          <div className='min-w-0'>
-            <div className='story-kicker'>Lined · single player</div>
-            <h1 className='story-title'>Story Mode</h1>
-            <p className='story-sub'>
-              The network is dark and something is still holding the doors. Find the relaying
-              stations, recover what the crews left behind, and reach the Core.
-            </p>
-          </div>
-          <div className='flex shrink-0 items-center gap-4'>
-            <div className='story-stat'>
-              <b>{data.cleared}</b>
-              <span>levels cleared</span>
-            </div>
-            <div className='story-stat'>
-              <b>
-                {data.levelShards}/{data.totalShards}
-              </b>
-              <span>records found</span>
-            </div>
-            <button type='button' className='story-btn' onClick={onClose}>
-              Back
-            </button>
-          </div>
-        </header>
-
-        <div className='story-body'>
-          {/* ── region rail (the world map) ─────────────────────────────── */}
-          <nav className='story-map' aria-label='World map'>
-            {STORY_WORLDS.map((w, i) => {
-              const pct = Math.round(worldPercent(w.id, save.cleared) * 100);
-              const open = w.playable;
-              return (
-                <div key={w.id} className='story-map-node-wrap'>
-                  {i > 0 && <span className={`story-map-link ${open ? '' : 'is-sealed'}`} aria-hidden='true' />}
-                  <button
-                    type='button'
-                    className={`story-map-node ${world === w.id ? 'is-active' : ''} ${open ? '' : 'is-sealed'}`}
-                    onClick={() => selectWorld(w.id)}
-                    aria-current={world === w.id}
-                  >
-                    <span className='story-map-dot' style={{ background: w.accent }} aria-hidden='true' />
-                    <span className='min-w-0'>
-                      <b>
-                        {w.id}. {w.name}
-                      </b>
-                      <span>{open ? (pct === 0 ? 'unvisited' : `${pct}% cleared`) : 'sealed'}</span>
-                    </span>
-                    {open && pct === 100 && <span className='story-map-done'>✓</span>}
-                  </button>
-                </div>
-              );
-            })}
-          </nav>
-
-          {/* ── selected region ─────────────────────────────────────────── */}
-          <section className='story-main'>
-            <div className='story-region'>
-              <div>
-                <div className='story-kicker'>{activeWorld.region}</div>
-                <h2 className='story-region-title'>{activeWorld.name}</h2>
-                <p className='story-sub'>{activeWorld.blurb}</p>
-              </div>
-              {!activeWorld.playable && (
-                <div className='story-seal'>
-                  <span className='story-seal-tag'>Sealed</span>
-                  {activeWorld.sealNote}
-                </div>
-              )}
-            </div>
-
-            {activeWorld.playable ? (
-              <ul className='story-levels'>
-                {levels.map((l) => {
-                  const cleared = isLevelCleared(save, l.id);
-                  const unlocked = isLevelUnlocked(save, l.id);
-                  const found = l.collectibles.filter((c) => save.collectibles.includes(c.id)).length;
-                  return (
-                    <li key={l.id}>
-                      <button
-                        type='button'
-                        className={`story-level ${selected?.id === l.id ? 'is-active' : ''} ${unlocked ? '' : 'is-locked'}`}
-                        onClick={() => setSelected(l)}
-                      >
-                        <span className='story-level-index'>{String(l.index).padStart(2, '0')}</span>
-                        <span className='min-w-0 flex-1 text-left'>
-                          <b>{l.name}</b>
-                          <span>{l.blurb}</span>
-                        </span>
-                        <span className='story-level-meta'>
-                          {cleared ? <span className='story-chip is-done'>cleared</span> : null}
-                          {!unlocked ? <span className='story-chip is-locked'>locked</span> : null}
-                          <span className='story-shards'>
-                            {found}/{l.collectibles.length} ◈
-                          </span>
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <div className='story-empty'>
-                <p>
-                  {activeWorld.sealNote} Restore the Outpost relay to open the next sector — the
-                  campaign adds its missions as the network comes back online.
-                </p>
-              </div>
-            )}
-
-            {selected && activeWorld.playable && (
-              <div className='story-detail'>
-                <div className='story-detail-head'>
-                  <div>
-                    <div className='story-kicker'>
-                      Mission {selected.index} · {GOAL_LABEL[selected.goal]}
-                      {selected.timeLimit ? ` · ${selected.timeLimit}s limit` : ''}
-                    </div>
-                    <h3>{selected.name}</h3>
-                  </div>
-                  {isLevelCleared(save, selected.id) && <span className='story-chip is-done'>cleared</span>}
-                </div>
-                <p className='story-detail-brief'>{selected.brief}</p>
-                <div className='story-detail-row'>
-                  <span>Goal</span>
-                  <b>
-                    {selected.goal === 'reach'
-                      ? 'Follow the beacons to the exit'
-                      : selected.goal === 'clear'
-                        ? `Frag ${selected.goalTarget} sentries`
-                        : selected.goal === 'shoot'
-                          ? `Break ${selected.goalTarget} relay spines`
-                          : `Break ${selected.goalTarget} Warden cores`}
-                  </b>
-                </div>
-                <div className='story-detail-row'>
-                  <span>Records</span>
-                  <b>
-                    {selected.collectibles.filter((c) => save.collectibles.includes(c.id)).length}/
-                    {selected.collectibles.length} recovered
-                  </b>
-                </div>
-                {selected.reward && STORY_REWARDS[selected.reward] && (
-                  <div className='story-detail-row'>
-                    <span>Reward</span>
-                    <b>
-                      {STORY_REWARDS[selected.reward].name} — {STORY_REWARDS[selected.reward].kind}{' '}
-                      cosmetic, story only
-                    </b>
-                  </div>
-                )}
-                <div className='story-actions'>
-                  <button
-                    type='button'
-                    className='story-btn story-btn-primary'
-                    disabled={!isLevelUnlocked(save, selected.id)}
-                    onClick={() => onStartLevel(selected)}
-                  >
-                    {isLevelCleared(save, selected.id) ? 'Replay mission' : 'Enter mission'}
-                  </button>
-                  {selected.intro.length > 0 && (
-                    <button
-                      type='button'
-                      className='story-btn'
-                      onClick={() => {
-                        setTalking({
-                          id: 'brief',
-                          name: selected.name,
-                          role: 'Mission briefing',
-                          accent: '#6fe3ff',
-                          requires: null,
-                          lines: selected.intro,
-                        });
-                      }}
-                    >
-                      Briefing
-                    </button>
-                  )}
-                </div>
-                {!isLevelUnlocked(save, selected.id) && (
-                  <p className='story-lock-note'>Clear the previous mission in this region to open it.</p>
-                )}
-              </div>
-            )}
-          </section>
-
-          {/* ── cast + archive ──────────────────────────────────────────── */}
-          <aside className='story-side'>
-            <div className='story-side-block'>
-              <div className='story-side-head'>Station</div>
-              <ul className='story-npcs'>
-                {STORY_NPCS.map((n) => {
-                  const open = !n.requires || save.cleared.includes(n.requires);
-                  const npcName = npc(n.id)?.name ?? n.name;
-                  return (
-                    <li key={n.id}>
-                      <button
-                        type='button'
-                        className={`story-npc ${open ? '' : 'is-locked'}`}
-                        disabled={!open}
-                        onClick={() => openDialogue(n)}
-                      >
-                        <span className='story-npc-avatar' style={{ borderColor: n.accent }}>
-                          {npcName.slice(0, 1)}
-                        </span>
-                        <span className='min-w-0 text-left'>
-                          <b>{open ? npcName : '???'}</b>
-                          <span>{open ? n.role : 'Not on the line yet'}</span>
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-              {save.seen.some((s) => s.startsWith('npc:')) && (
-                <p className='story-side-note'>New lines are marked once you have heard them.</p>
-              )}
-            </div>
-
-            <div className='story-side-block story-side-archive'>
-              <div className='story-side-head'>
-                Archive <span>{save.collectibles.length}</span>
-              </div>
-              {save.collectibles.length === 0 ? (
-                <p className='story-side-note'>
-                  Nothing recovered yet. Green shards sit off the main route in every mission.
-                </p>
-              ) : (
-                <ul className='story-archive'>
-                  {save.collectibles.map((id) => (
-                    <ShardRow key={id} id={id} />
-                  ))}
-                </ul>
-              )}
-            </div>
-
-            <button
-              type='button'
-              className='story-btn story-btn-quiet'
-              onClick={() => {
-                if (confirmReset) {
-                  setSave(resetStorySave());
-                  setConfirmReset(false);
-                  setSelected(null);
-                } else setConfirmReset(true);
-              }}
-            >
-              {confirmReset ? 'Tap again to erase campaign progress' : 'Reset campaign progress'}
-            </button>
-          </aside>
+    <div className='story-hub'>
+      <header className='story-hub-top'>
+        <div className='story-hub-brand'>
+          <div className='story-kicker'>Lined · single player</div>
+          <div className='story-hub-name'>Relay Station</div>
+          <div className='story-hub-sub'>The Forgotten Outpost · story hub</div>
         </div>
+        <div className='story-hub-stats'>
+          <div className='story-stat'>
+            <b>
+              {hub.cleared}/{hub.clearedTotal}
+            </b>
+            <span>missions cleared</span>
+          </div>
+          <div className='story-stat'>
+            <b>
+              {hub.records}/{hub.recordsTotal}
+            </b>
+            <span>records found</span>
+          </div>
+          <button
+            type='button'
+            className='story-btn'
+            onClick={() => {
+              closeAll(false);
+              onExit();
+            }}
+          >
+            Exit
+          </button>
+        </div>
+      </header>
+
+      <div className='story-hub-hint'>
+        <span>
+          <b>WASD</b> move
+        </span>
+        <span>
+          <b>Mouse</b> look
+        </span>
+        <span>
+          <b>E</b> interact
+        </span>
+        <span>
+          <b>Esc</b> release cursor
+        </span>
       </div>
+
+      {showResume && (
+        <div className='story-hub-center'>
+          <div className='story-hub-resume'>
+            <div className='story-kicker'>Story mode · Relay Station</div>
+            <p>
+              Walk the station. Step up to a mission portal, a hologram or the archive, then press{' '}
+              <b>E</b>.
+            </p>
+            <button type='button' className='story-btn story-btn-primary' onClick={() => onRequestLock()}>
+              Click to explore
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showPrompt && (
+        <div className='story-hub-prompt'>
+          <span className='story-hub-key'>E</span>
+          <span className='story-hub-prompt-text'>{hub.prompt ?? 'Interact'}</span>
+          <button
+            type='button'
+            className='story-btn story-btn-primary story-hub-prompt-btn'
+            onClick={() => openSpot(hub.near)}
+          >
+            Interact
+          </button>
+        </div>
+      )}
+
+      {panel?.kind === 'mission' && level && (
+        <div
+          className='story-sheet-backdrop'
+          role='dialog'
+          aria-modal='true'
+          aria-label={`Mission ${level.name}`}
+          onClick={() => closeAll(true)}
+        >
+          <div className='story-sheet story-hub-panel' onClick={(e) => e.stopPropagation()}>
+            <div className='story-sheet-head'>
+              <div>
+                <div className='story-kicker'>
+                  {activeWorld} · Mission {level.index} · {GOAL_LABEL[level.goal]}
+                  {level.timeLimit ? ` · ${level.timeLimit}s limit` : ''}
+                </div>
+                <h2 className='story-hub-panel-title'>{level.name}</h2>
+              </div>
+              <button
+                type='button'
+                className='story-x'
+                onClick={() => closeAll(true)}
+                aria-label='Close mission panel'
+              >
+                ✕
+              </button>
+            </div>
+            <p className='story-detail-brief'>{level.brief}</p>
+            <div className='story-detail-row'>
+              <span>Goal</span>
+              <b>{goalText(level)}</b>
+            </div>
+            <div className='story-detail-row'>
+              <span>Records</span>
+              <b>
+                {levelFound}/{level.collectibles.length} recovered
+              </b>
+            </div>
+            {level.reward && STORY_REWARDS[level.reward] && (
+              <div className='story-detail-row'>
+                <span>Reward</span>
+                <b>
+                  {STORY_REWARDS[level.reward].name} — {STORY_REWARDS[level.reward].kind}{' '}
+                  cosmetic, story only
+                </b>
+              </div>
+            )}
+            <div className='story-actions'>
+              <button
+                type='button'
+                className='story-btn story-btn-primary'
+                disabled={!levelUnlocked}
+                onClick={() => {
+                  closeAll(false);
+                  onEnterMission(level);
+                }}
+              >
+                {levelCleared ? 'Replay mission' : 'Enter mission'}
+              </button>
+              {level.intro.length > 0 && (
+                <button
+                  type='button'
+                  className='story-btn'
+                  onClick={() =>
+                    setSheet({
+                      title: level.name,
+                      subtitle: 'Mission briefing',
+                      lines: [...level.intro],
+                      onClose: () => setSheet(null),
+                    })
+                  }
+                >
+                  Briefing
+                </button>
+              )}
+              <button type='button' className='story-btn' onClick={() => closeAll(true)}>
+                Close
+              </button>
+            </div>
+            {!levelUnlocked && (
+              <p className='story-lock-note'>Clear the previous mission in this region to open it.</p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {panel?.kind === 'archive' && (
+        <div
+          className='story-sheet-backdrop'
+          role='dialog'
+          aria-modal='true'
+          aria-label='Station archive'
+          onClick={() => closeAll(true)}
+        >
+          <div className='story-sheet story-hub-panel story-hub-archive' onClick={(e) => e.stopPropagation()}>
+            <div className='story-sheet-head'>
+              <div>
+                <div className='story-kicker'>Relay Station · recovered records</div>
+                <h2 className='story-hub-panel-title'>
+                  Archive <span className='story-hub-count'>{save.collectibles.length}/{ALL_COLLECTIBLES.length}</span>
+                </h2>
+              </div>
+              <button
+                type='button'
+                className='story-x'
+                onClick={() => closeAll(true)}
+                aria-label='Close archive'
+              >
+                ✕
+              </button>
+            </div>
+            {save.collectibles.length === 0 ? (
+              <p className='story-side-note'>
+                Nothing recovered yet. Green shards sit off the main route in every mission.
+              </p>
+            ) : (
+              <ul className='story-archive story-hub-archive-list'>
+                {save.collectibles.map((id) => (
+                  <ShardRow key={id} id={id} />
+                ))}
+              </ul>
+            )}
+            <div className='story-actions story-hub-archive-actions'>
+              <button
+                type='button'
+                className='story-btn story-btn-quiet'
+                onClick={() => {
+                  if (confirmReset) {
+                    const next = resetStorySave();
+                    setSave(next);
+                    setConfirmReset(false);
+                    onRefresh();
+                  } else setConfirmReset(true);
+                }}
+              >
+                {confirmReset ? 'Tap again to erase campaign progress' : 'Reset campaign progress'}
+              </button>
+              <button type='button' className='story-btn' onClick={() => closeAll(true)}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {intro && (
         <DialogueSheet
@@ -396,16 +449,19 @@ export function StoryMode({
           lines={[...STORY_INTRO]}
           onClose={() => {
             setIntro(false);
-            setSave(markSeen(save, 'intro'));
+            setSave(markSeen(loadStorySave(), 'intro'));
+            onRequestLock();
           }}
         />
       )}
-      {talking && (
+      {sheet && (
         <DialogueSheet
-          title={talking.name}
-          subtitle={talking.role}
-          lines={talking.lines}
-          onClose={() => setTalking(null)}
+          title={sheet.title}
+          subtitle={sheet.subtitle}
+          lines={sheet.lines}
+          onClose={() => {
+            sheet.onClose();
+          }}
         />
       )}
     </div>

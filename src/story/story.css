@@ -596,6 +596,197 @@
   color: rgba(232, 241, 255, 0.4);
 }
 
+/* ── walkable Story hub overlay ─────────────────────────────────────────── */
+.story-hub {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  color: #e8f1ff;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+}
+
+/* pointer-events inherits: every interactive layer re-enables it explicitly */
+.story-hub .story-sheet-backdrop {
+  pointer-events: auto;
+}
+
+.story-hub .story-sheet {
+  pointer-events: auto;
+}
+
+.story-hub-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 22px 28px;
+  background: linear-gradient(180deg, rgba(4, 9, 14, 0.78), rgba(4, 9, 14, 0));
+}
+
+.story-hub-brand {
+  min-width: 0;
+}
+
+.story-hub-name {
+  margin: 4px 0 2px;
+  font-size: clamp(22px, 3vw, 34px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+
+.story-hub-sub {
+  font-size: 11.5px;
+  color: rgba(232, 241, 255, 0.55);
+}
+
+.story-hub-stats {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex: none;
+}
+
+.story-hub-stats .story-btn {
+  pointer-events: auto;
+}
+
+.story-hub-hint {
+  position: absolute;
+  left: 22px;
+  bottom: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(232, 241, 255, 0.45);
+}
+
+.story-hub-hint b {
+  color: rgba(191, 234, 255, 0.85);
+  font-weight: 700;
+}
+
+.story-hub-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}
+
+.story-hub-resume {
+  width: min(420px, 86vw);
+  border: 1px solid rgba(92, 225, 255, 0.3);
+  background: linear-gradient(180deg, rgba(11, 22, 32, 0.94), rgba(7, 13, 20, 0.94));
+  padding: 18px 20px 20px;
+  text-align: left;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.5);
+}
+
+.story-hub-resume p {
+  margin: 8px 0 14px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: rgba(232, 241, 255, 0.72);
+}
+
+.story-hub-resume b {
+  color: #bfeaff;
+}
+
+.story-hub-prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid rgba(92, 225, 255, 0.45);
+  background: rgba(5, 12, 19, 0.86);
+  padding: 8px 12px;
+  font-size: 13px;
+  white-space: nowrap;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+}
+
+.story-hub-key {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid rgba(92, 225, 255, 0.65);
+  background: rgba(92, 225, 255, 0.12);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: #eaffff;
+}
+
+.story-hub-prompt-text {
+  color: #eaf6ff;
+}
+
+.story-hub-prompt-btn {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .story-hub-prompt-btn {
+    display: inline-block;
+  }
+}
+
+.story-hub-panel {
+  width: min(620px, 100%);
+  max-height: 86vh;
+  overflow: auto;
+}
+
+.story-hub-panel-title {
+  margin: 5px 0 0;
+  font-size: 24px;
+  font-weight: 780;
+  letter-spacing: -0.01em;
+}
+
+.story-hub-panel .story-detail-brief {
+  margin-top: 12px;
+}
+
+.story-hub-panel .story-detail-row {
+  margin-top: 8px;
+}
+
+.story-hub-panel .story-actions {
+  margin-top: 14px;
+}
+
+.story-hub-count {
+  margin-left: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(84, 227, 155, 0.9);
+}
+
+.story-hub-archive-list {
+  max-height: 46vh;
+  margin-top: 12px;
+  padding-right: 4px;
+}
+
+.story-hub-archive-actions {
+  align-items: center;
+  justify-content: space-between;
+}
+
 /* ── in-match mission panel ─────────────────────────────────────────────── */
 .story-objective {
   position: absolute;
@@ -832,6 +1023,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .story-hub-resume,
+  .story-hub-prompt {
+    animation: none;
+  }
   .story-sheet,
   .story-results,
   .story-sheet-backdrop,

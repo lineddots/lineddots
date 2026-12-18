@@ -86,9 +86,11 @@ import { FriendsPanel, PartyInviteToast } from './panels/Friends';
 import { PartyInviteBanner, PartyPanel } from './panels/Party';
 import { dismissPartyInvite, fetchFriends, type FriendsData } from './panels/friends-api';
 import { CreateMatchModal, CreateOnlineModal, InviteModal } from './lobby/CreateMatch';
-import { StoryMode } from './story/StoryMode';
+import { StoryHubOverlay } from './story/StoryMode';
 import { StoryObjective, StoryResults } from './story/StoryHud';
 import { storyLevelById } from './game/story/campaign';
+import type { StoryLevel } from './game/story/types';
+import { STORY_HUB_MAP } from './game/maps/storyhub';
 import { DisconnectedOverlay, JoinErrorOverlay, OnboardingModal, WaitingForOpponents } from './lobby/Overlays';
 import {
   AIR_JUMPS,
@@ -162,6 +164,7 @@ export type MatchConfig =
       training?: boolean; // endless practice — no frag-limit match end
       gameMode?: GameMode; // ffa (default) / duel / tdm / bomb for Solo vs Bots
       storyLevel?: string; // campaign mission id (story mode); never reports stats
+      storyHub?: boolean; // walkable Story Mode hub (relay station); never reports stats
       bombSide?: 'attack' | 'defend'; // Bomb Defusal: the side you play
       challenge?: boolean; // weekly-challenge run (8p FFA speedrun vs easy bots → weekly board, not career)
     }
@@ -333,6 +336,22 @@ function applyMatchConfig(game: Game, config: MatchConfig) {
     game.setMultiplayer({ enabled: true, url: config.serverUrl, roomId: config.roomId });
   } else {
     game.setMultiplayer({ enabled: false, url: '' });
+    // Story hub: a peaceful walkable station. Register the map with the
+    // session theme registry so the world look, audio and HUD all resolve it
+    // like any other arena, then hand the hub to the game.
+    if (config.storyHub) {
+      registerSessionMap('storyhub', STORY_HUB_MAP, 'storyhub');
+      game.setMap(STORY_HUB_MAP);
+      game.setStory(null);
+      game.setTraining(false);
+      game.setStoryHub(true);
+      game.setBotDifficulty(config.difficulty);
+      game.setBotCount(0);
+      game.setBotsEnabled(false);
+      game.setBotMode('ffa');
+      return;
+    }
+    game.setStoryHub(false);
     // Story mode: the mission table owns the goal, markers and boss; the map
     // and bot count come from the same local match config every solo run uses.
     const story = config.storyLevel ? storyLevelById(config.storyLevel) : null;
@@ -462,6 +481,7 @@ const INITIAL_HUD: HudState = {
   localGgTier: 0,
   training: null,
   story: null,
+  storyHub: null,
   pom: null,
   chat: { open: false, lines: [] },
   voice: { enabled: false, supported: true, talking: false, muted: false, error: null, peers: [] },
@@ -644,6 +664,29 @@ export default function LinedClient() {
     if (config) startMatch(config);
   }, [config, startMatch]);
 
+  // Story mode now launches straight into the walkable Relay Station hub.
+  const enterStoryHub = useCallback(() => {
+    startMatch({
+      mode: 'local',
+      mapId: 'storyhub',
+      botCount: 0,
+      difficulty: settings.difficulty,
+      storyHub: true,
+    });
+  }, [startMatch, settings.difficulty]);
+  const startStoryMission = useCallback(
+    (level: StoryLevel) => {
+      startMatch({
+        mode: 'local',
+        mapId: level.mapId,
+        botCount: level.botCount,
+        difficulty: level.difficulty,
+        storyLevel: level.id,
+      });
+    },
+    [startMatch],
+  );
+
   const finishOnboarding = useCallback(() => {
     if (typeof window !== 'undefined') window.localStorage.setItem('lined-onboarded', '1');
     setShowOnboarding(false);
@@ -679,6 +722,8 @@ export default function LinedClient() {
         onChangeSettings={setSettings}
         onExit={exitToLobby}
         onPlayAgain={playAgain}
+        onEnterHub={enterStoryHub}
+        onStartMission={startStoryMission}
         loggedIn={!!auth.account}
         admin={!!auth.account?.isAdmin}
         onLogin={(r) => {
@@ -696,6 +741,7 @@ export default function LinedClient() {
         settings={settings}
         onChangeSettings={setSettings}
         onStart={startMatch}
+        onEnterStoryHub={enterStoryHub}
         lastResult={lastResult}
         lastProgression={lastProgression}
         account={auth.account}
@@ -735,6 +781,8 @@ function GameView({
   onChangeSettings,
   onExit,
   onPlayAgain,
+  onEnterHub,
+  onStartMission,
   onLogin,
   loggedIn,
   admin,
@@ -748,6 +796,8 @@ function GameView({
     pending?: Promise<ProgressionResp | null> | null,
   ) => void;
   onPlayAgain: () => void;
+  onEnterHub: () => void;
+  onStartMission: (level: StoryLevel) => void;
   onLogin: (result: MatchResult | null) => void; // guest → back to the lobby with the login sheet open
   loggedIn: boolean; // the in-match +XP ticker only means something with an account
   admin: boolean; // staff only: the replay viewer offers the "Make trailer" tool
@@ -797,6 +847,7 @@ function GameView({
   const [endProgression, setEndProgression] = useState<ProgressionResp | null>(null);
   const storyHud = useStoreSlice(hudStore, (s) => s.story, shallowEqual);
   const storyLevel = config.mode === 'local' ? storyLevelById(config.storyLevel) : null;
+  const hubMode = config.mode === 'local' && config.storyHub === true;
   const statsPending = useRef<Promise<ProgressionResp | null> | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
   // Already in this room in another tab: retrying would hit the same refusal.
@@ -813,7 +864,7 @@ function GameView({
   // Only offline (vs-bots) matches are self-reported via POST /api/stats — the
   // server records online matches itself and pushes the rewards over the socket.
   // The training range and spectating never count as a match.
-  const reportsOwnStats = config.mode === 'local' && !config.training && !config.storyLevel;
+  const reportsOwnStats = config.mode === 'local' && !config.training && !config.storyLevel && !config.storyHub;
   // The results headline: FFA shows a Q3 placement, TDM/duel Victory/Defeat.
   const modeTag = gameRef.current?.getMatchModeTag();
   const resultsMode: 'ffa' | 'tdm' | 'duel' =
@@ -1114,8 +1165,9 @@ function GameView({
         challenge: isChallenge,
         story: config.mode === 'local' && !!config.storyLevel,
         storyName: storyLevel?.name,
+        storyHub: hubMode,
       };
-  const loadShot = useLevelshot(loadGone ? null : loadMapId, settings.lowSpec);
+  const loadShot = useLevelshot(loadGone || hubMode ? null : loadMapId, settings.lowSpec);
 
   // Map switch after an online vote: a short levelshot interstitial keyed on
   // HudState.mapSwitchId (the swap itself is synchronous).
@@ -1189,6 +1241,7 @@ function GameView({
   // other overlay owns the screen. Keep it mounted for the fade-out so the
   // card fades away when the player goes back to the game (Esc / click).
   const pauseOn =
+    !hubMode &&
     !hud.locked &&
     !hud.matchOver &&
     !hud.vote &&
@@ -1229,7 +1282,7 @@ function GameView({
         <IntroCinematicOverlay mapName={hudInfo.mapName} reduced={settings.reducedEffects} />
       )}
       {/* The HUD is hidden during the insertion cutscene and the Play-of-the-Match clip. */}
-      {!hud.pom && !hud.intro && <HudOverlay store={hudStore} settings={settings} info={hudInfo} xpTicker={!isChallenge && loggedIn} />}
+      {!hud.pom && !hud.intro && !hubMode && <HudOverlay store={hudStore} settings={settings} info={hudInfo} xpTicker={!isChallenge && loggedIn} />}
       {/* Touch pad: only while the game has control, and never over a screen
           that owns the pointer itself (results, vote, waiting room, pause card). */}
       {settings.touchControls &&
@@ -1251,7 +1304,7 @@ function GameView({
             onPause={() => gameRef.current?.pauseTouch()}
           />
         )}
-      {!hud.pom && !hud.intro && inspect && <InspectCard settings={settings} kills={inspect.kills} />}
+      {!hud.pom && !hud.intro && !hubMode && inspect && <InspectCard settings={settings} kills={inspect.kills} />}
       {/* In-game chat (online matches): message log + composer. Survives the
           PotG/results screens being shown, but is hidden by the Hide-chat setting. */}
       {!settings.hideChat && config.mode === 'multiplayer' && !hud.intro && (
@@ -1322,18 +1375,29 @@ function GameView({
         <DisconnectedOverlay error={hud.netStatus === 'error'} onLeave={leave} />
       )}
       {storyHud && !storyHud.result && <StoryObjective hud={storyHud} />}
+      {hubMode && loadGone && !hud.intro && (
+        <StoryHubOverlay
+          store={hudStore}
+          onEnterMission={(level) => {
+            exitFullscreen();
+            onStartMission(level);
+          }}
+          onExit={() => {
+            exitFullscreen();
+            onExit(null);
+          }}
+          onReleaseLock={() => gameRef.current?.releaseLock()}
+          onRequestLock={() => requestPlay()}
+          onRefresh={() => gameRef.current?.refreshStoryHub()}
+        />
+      )}
       {storyDone && storyHud?.result && (
         <StoryResults
           level={storyLevel}
           result={storyHud.result}
           onReturn={() => {
             exitFullscreen();
-            try {
-              sessionStorage.setItem('lined-story-return', '1');
-            } catch {
-              /* private mode — the menu still has the Story door */
-            }
-            onExit(null);
+            onEnterHub();
           }}
           onRetry={() => {
             exitFullscreen();
@@ -1345,7 +1409,7 @@ function GameView({
           }}
         />
       )}
-      {(pauseOn || pauseMounted) && (
+      {(pauseOn || pauseMounted) && !hubMode && (
         <ClickToPlay
           onPlay={requestPlay}
           onOpenSettings={() => setSettingsOpen(true)}
@@ -3740,6 +3804,7 @@ function Lobby({
   settings,
   onChangeSettings,
   onStart,
+  onEnterStoryHub,
   lastResult,
   account,
   auth,
@@ -3751,6 +3816,7 @@ function Lobby({
   settings: Settings;
   onChangeSettings: (s: Settings) => void;
   onStart: (config: MatchConfig) => void;
+  onEnterStoryHub: () => void;
   lastResult: MatchResult | null;
   account: Account;
   auth: AuthApi;
@@ -3763,17 +3829,6 @@ function Lobby({
   lastProgression?: ProgressionResp | null;
 }) {
   const [soloOpen, setSoloOpen] = useState(false);
-  // A finished mission asks the menu to reopen the campaign hub.
-  const [storyOpen, setStoryOpen] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    try {
-      const flag = sessionStorage.getItem('lined-story-return');
-      if (flag) sessionStorage.removeItem('lined-story-return');
-      return flag === '1';
-    } catch {
-      return false;
-    }
-  });
   const [createOnlineOpen, setCreateOnlineOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [challengesOpen, setChallengesOpen] = useState(false);
@@ -4318,7 +4373,7 @@ function Lobby({
                 >
                   Ranked duel
                 </MenuItem>
-                <MenuItem onClick={() => setStoryOpen(true)} accent='cyan' sub='Single-player campaign' delay={5}>
+                <MenuItem onClick={onEnterStoryHub} accent='cyan' sub='Single-player campaign · walk the relay station' delay={5}>
                   Story mode
                 </MenuItem>
                 <MenuItem onClick={() => setSoloOpen(true)} accent='emerald' sub='Offline, your rules' delay={6}>
@@ -4522,21 +4577,6 @@ function Lobby({
           </span>
         </footer>
       </div>
-      {storyOpen && (
-        <StoryMode
-          onClose={() => setStoryOpen(false)}
-          onStartLevel={(level) => {
-            setStoryOpen(false);
-            onStart({
-              mode: 'local',
-              mapId: level.mapId,
-              botCount: level.botCount,
-              difficulty: level.difficulty,
-              storyLevel: level.id,
-            });
-          }}
-        />
-      )}
       {soloOpen && (
         <CreateMatchModal
           settings={settings}

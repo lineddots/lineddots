@@ -102,6 +102,17 @@ export type StoryResultHud = {
   collectibles: string[]; // the shard ids picked up this run
 };
 
+// Walkable hub HUD: the nearest interactable and the campaign counters.
+export type StoryHubHud = {
+  near: string | null; // 'mission:w1-l1' | 'npc:kestrel' | 'archive'
+  prompt: string | null; // 'Enter mission · Wake Signal'
+  cleared: number;
+  clearedTotal: number;
+  records: number;
+  recordsTotal: number;
+  revision: number; // bumped when the save is re-read (reset in the hub)
+};
+
 export type StoryHud = {
   levelId: string;
   name: string;

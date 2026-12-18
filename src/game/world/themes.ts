@@ -11,6 +11,7 @@ import { KILN_LOOK } from './looks/kiln';
 import { LOUNGE } from './looks/lounge';
 import { DUSK } from './looks/nuketown';
 import { REACTOR } from './looks/reactor';
+import { STORYHUB_LOOK } from './looks/storyhub';
 import { LAB } from './looks/training';
 import { ZENITH_LOOK } from './looks/zenith';
 import type { WorldTheme } from './theme-kit';
@@ -30,6 +31,7 @@ const BY_MAP: Record<string, WorldTheme> = {
   kiln: KILN_LOOK,
   citadel: CITADEL_LOOK,
   training: LAB,
+  storyhub: STORYHUB_LOOK,
   zenith: ZENITH_LOOK,
 };
 

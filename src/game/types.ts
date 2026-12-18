@@ -1,5 +1,5 @@
 import type { AbilityHud, CharacterId } from './characters';
-import type { StoryHud } from './story/types';
+import type { StoryHud, StoryHubHud } from './story/types';
 import type { GameMode, GunLoadout, LoadoutSlot, MeleeId, UtilityId, WeaponId } from './constants';
 
 export type Vec3 = { x: number; y: number; z: number };
@@ -409,6 +409,8 @@ export type HudState = {
   training: TrainingHud | null;
   // Single-player campaign mission state; null outside story mode.
   story: StoryHud | null;
+  // Walkable Story Mode hub state; null outside the hub.
+  storyHub: StoryHubHud | null;
   // Play of the Match cinematic; non-null → replay playing, results deferred.
   pom: PomState | null;
   // In-game chat: the composer's open state + the recent message log.

@@ -153,6 +153,17 @@ export const MAP_AUDIO: Record<string, MapAudio> = {
       { k: 'noise', color: 'white', type: 'bandpass', f: 3200, q: 9, level: 0.012, gust: { rate: 0.13, depth: 0.8 }, sweep: { rate: 0.09, depth: 700 } },
     ],
   },
+  // Story hub: quiet relay station — low electrical hum, soft air handling and
+  // a distant carrier tone.
+  storyhub: {
+    room: { seconds: 1.4, predelay: 0.02, damp: 0.4, wet: 0.24 },
+    surface: { thump: 86, body: 1050, click: 3100, grit: 0.45, ring: 1200, ringQ: 8, ringAmt: 0.03 },
+    bed: [
+      { k: 'tone', type: 'sine', f: [55, 110], amps: [1, 0.35], level: 0.018, throb: { rate: 0.12, depth: 0.25 } },
+      { k: 'noise', color: 'pink', type: 'lowpass', f: 1100, level: 0.055, gust: { rate: 0.06, depth: 0.35 } },
+      { k: 'tone', type: 'sine', f: [660], level: 0.0012, throb: { rate: 0.09, depth: 0.6 } },
+    ],
+  },
   // Lab: clean HVAC air, a faint mains hum, and a barely-there electronic whine.
   training: {
     room: { seconds: 0.85, predelay: 0.01, damp: 0.35, wet: 0.2 },

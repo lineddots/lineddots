@@ -301,6 +301,7 @@ import type {
 } from './types';
 import { Railgun, type RailTarget } from './weapon';
 import { StoryRun } from './story/run';
+import { StoryHub } from './story/hub';
 import type { StoryLevel } from './story/types';
 import { VoiceChat } from './voice';
 
@@ -509,6 +510,7 @@ export class Game {
   private training = false; // endless practice — never hit the frag limit
   private trainingRange: TrainingRange | null = null; // target-practice range (training mode)
   private storyRun: StoryRun | null = null; // single-player campaign mission (story mode)
+  private storyHub: StoryHub | null = null; // walkable Story Mode hub (relay station)
   private localRespawnInvuln = 0; // seconds of post-respawn grace vs bots
   private localHp = PLAYER_MAX_HP; // authoritative online (server `damage`), local vs bots
   // ── Loadout (1 primary gun · 2 secondary gun · 3 melee · 4 utility) ──────
@@ -1303,6 +1305,10 @@ export class Game {
   setStory(level: StoryLevel | null) {
     this.storyRun?.dispose(this.scene);
     this.storyRun = null;
+    if (this.storyHub) {
+      this.storyHub.dispose(this.scene);
+      this.storyHub = null;
+    }
     if (!level) {
       this.emitHud();
       return;
@@ -1312,6 +1318,41 @@ export class Game {
     // and clock are the whole rule set.
     this.matchOver = false;
     this.emitHud();
+  }
+
+  // Walkable Story Mode hub: a peaceful station with mission portals, NPCs and
+  // the archive. No bots, no warmup, no shooting, no match end; the hub class
+  // owns the interactables and the HUD reports the nearest one.
+  setStoryHub(on: boolean) {
+    this.storyHub?.dispose(this.scene);
+    this.storyHub = null;
+    if (!on) {
+      this.emitHud();
+      return;
+    }
+    this.storyRun?.dispose(this.scene);
+    this.storyRun = null;
+    this.storyHub = new StoryHub(this.scene);
+    this.wantBots = false;
+    this.applyBotsState();
+    this.matchOver = false;
+    this.emitHud();
+  }
+
+  // Re-read the campaign save (archive reset in the hub) and restyle the props.
+  refreshStoryHub() {
+    if (!this.storyHub) return;
+    this.storyHub.refresh();
+    this.emitHud();
+  }
+
+  // Let go of the mouse (opening a hub panel / dialogue) without pausing the
+  // match flow: the hub overlay owns the cursor until the panel closes.
+  releaseLock() {
+    if (typeof document !== 'undefined' && document.pointerLockElement && !this.photoMode) {
+      document.exitPointerLock();
+    }
+    if (this.input.isTouchPlaying) this.input.exitTouchPlay();
   }
 
   setBotsEnabled(enabled: boolean) {
@@ -3366,6 +3407,8 @@ export class Game {
     this.trainingRange = null;
     this.storyRun?.dispose(this.scene);
     this.storyRun = null;
+    this.storyHub?.dispose(this.scene);
+    this.storyHub = null;
     if (this.bombProps) {
       this.scene.remove(this.bombProps);
       disposeGroup(this.bombProps);
@@ -3463,7 +3506,7 @@ export class Game {
       // countdown during which neither side can frag, plus first-spawn grace so
       // the cold open isn't a free kill for whoever the bots target first.
       // Bomb Defusal replaces it with its own round freeze + round state.
-      if (!this.training && !this.net && !this.storyRun) {
+      if (!this.training && !this.net && !this.storyRun && !this.storyHub) {
         if (this.botMode === 'bomb') this.beginBombMatch();
         else {
           if (this.botMode === 'zombies') this.beginZombiesMatch();
@@ -3508,7 +3551,7 @@ export class Game {
   // out while the arena loaded — it plays once for this player's entry.
   private maybeStartIntro() {
     if (this.intro || this.introDone || !this.locked) return;
-    if (this.spectator || this.training || this.storyRun) return;
+    if (this.spectator || this.training || this.storyRun || this.storyHub) return;
     if (this.matchOver || this.vote || this.killcam || this.replay || this.pom) return;
     let maxDuration: number | undefined;
     if (!this.net) {
@@ -3552,7 +3595,7 @@ export class Game {
   // The 3-2-1 pre-match countdown — offline (localWarmupUntil) OR online
   // (server resumeAt). During it nobody can move OR fire; bots stay put too.
   private get inCountdown(): boolean {
-    if (this.storyRun) return false; // a mission starts on its first frame
+    if (this.storyRun || this.storyHub) return false; // a mission starts on its first frame
     if (this.botMode === 'bomb') return this.bombPhase === 'freeze' || this.bombPhase === 'roundOver';
     return this.warmupMsLeft() > 0;
   }
@@ -4658,6 +4701,10 @@ export class Game {
       const tp = this.trainingRange.update(dt, { pos: this.player.pos, onGround: this.player.onGround });
       if (tp) this.trainingTeleport(tp);
     }
+    if (this.storyHub) {
+      const changed = this.storyHub.update(dt, this.player.pos);
+      if (changed) this.emitHud();
+    }
     if (this.storyRun) {
       this.storyRun.update(dt, {
         pos: this.player.pos,
@@ -4727,15 +4774,15 @@ export class Game {
     // key (Settings → Controls, Q by default), so a katana or shield pick never
     // takes the ability away.
     const guardSlot = this.activeSlot === 'melee' && this.localLoadout.melee !== 'blade';
-    this.setGuard(guardSlot && input.guard && !dead && !this.inCountdown);
-    if (input.abilityPressed && !dead && !this.inCountdown && !(this.taunt && !this.taunt.cancelled)) {
+    this.setGuard(guardSlot && input.guard && !dead && !this.inCountdown && !this.storyHub);
+    if (input.abilityPressed && !dead && !this.inCountdown && !this.storyHub && !(this.taunt && !this.taunt.cancelled)) {
       this.useAbility();
     }
     // A cancelled taunt (jump) hands aim and fire back at once, while the camera glides home.
     // The Pulse Rifle is automatic: hold fire and the weapon's own cooldown paces it.
     const autoWeapon = this.effectiveWeapon();
     const autoFire = !!WEAPONS[autoWeapon].auto && input.fireHeld && this.cooldownLeft(autoWeapon) <= 0;
-    if ((input.firePressed || autoFire) && !dead && !this.inCountdown && (this.trainingRange?.canFire() ?? true) && !(this.taunt && !this.taunt.cancelled)) this.handleFire();
+    if ((input.firePressed || autoFire) && !dead && !this.inCountdown && !this.storyHub && (this.trainingRange?.canFire() ?? true) && !(this.taunt && !this.taunt.cancelled)) this.handleFire();
 
     // Position broadcast at the sim-tick rate, with idle dedup. Sending fresher
     // samples (vs the old 32Hz) reduces the snapshot-aliasing jitter remote
@@ -5970,7 +6017,7 @@ export class Game {
     const iv = this.itemViewmodel;
     if (!iv) return;
     const inFirstPerson =
-      !this.freecam && !this.hideViewmodel && !this.killcam && !this.taunt && !this.intro &&
+      !this.freecam && !this.hideViewmodel && !this.storyHub && !this.killcam && !this.taunt && !this.intro &&
       (this.locked || !!this.replay || (this.spectator && !!this.spectatedId));
     const melee = this.activeSlot === 'melee';
     const utility = this.activeSlot === 'utility';
@@ -6120,6 +6167,8 @@ export class Game {
   }
 
   private handleFire() {
+    // The story hub is a peaceful space: no shooting, abilities or items.
+    if (this.storyHub) return;
     // A raised guard owns the hands: no swing, no shot while it is up.
     if (this.guardOn) return;
     // Slot 4 is the utility: the trigger throws it (or uses the med kit).
@@ -6769,7 +6818,7 @@ export class Game {
     // Multiplayer match-end is server-authoritative (it triggers the map vote),
     // training is endless — only local/bot matches end client-side. Bomb rounds
     // own their own win condition (see updateBomb/endBombRound).
-    if (this.matchOver || this.training || this.net || this.storyRun) return;
+    if (this.matchOver || this.training || this.net || this.storyRun || this.storyHub) return;
     if (this.botMode === 'bomb' || this.botMode === 'zombies') return;
     // TDM: first TEAM to the team frag limit wins.
     if (this.botMode === 'tdm' && this.localTeam != null) {
@@ -7773,6 +7822,7 @@ export class Game {
         !this.net.modeState.lms.aliveIds.includes(this.net.clientId),
       training: this.trainingRange ? this.trainingRange.hud() : null,
       story: this.storyRun ? this.storyRun.hud() : null,
+      storyHub: this.storyHub ? this.storyHub.hud() : null,
       pom: this.pom ? { ...this.pom } : null,
       chat: { open: this.chatOpen, lines: this.chatLines.map((l) => ({ ...l })) },
       voice: this.buildVoiceHud(),
@@ -8001,7 +8051,7 @@ export class Game {
       // Scoped: past SCOPE_HIDE_AT the ocular covers the lens, so the model goes
       // away and the HUD's scope is the whole view (it is solid, not see-through).
       this.viewmodel.visible =
-        !this.freecam && !this.hideViewmodel && !this.vmWarming && (this.locked || specPov || !!rp) && (!this.killcam || !!rp) && !this.taunt && !this.intro &&
+        !this.freecam && !this.hideViewmodel && !this.vmWarming && !this.storyHub && (this.locked || specPov || !!rp) && (!this.killcam || !!rp) && !this.taunt && !this.intro &&
         (gunSlot || specPov || !!rp) && this.scopeT < SCOPE_HIDE_AT;
       if (rp && this.viewmodelRail) {
         // Replay: the star's killstreak drives the gun's sheen as it climbs…
